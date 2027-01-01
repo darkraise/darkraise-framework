@@ -28,41 +28,19 @@ internal sealed class GrammarRules
     private const string ElisionStarts = "aeiouhàèéìíòóùú";
 
     private readonly Dictionary<(string Word, string Change), string> _verbs;
-    private readonly HashSet<string> _gluedArticles;
+    private HashSet<string> _gluedArticles = [];
 
     private GrammarRules(
         IReadOnlyList<string> labels,
         int keepLabel,
         int incorrectColumn,
-        Dictionary<(string, string), string> verbs,
-        JsonElement defaults,
-        JsonElement language
+        Dictionary<(string, string), string> verbs
     )
     {
         Labels = labels;
         KeepLabel = keepLabel;
         IncorrectColumn = incorrectColumn;
         _verbs = verbs;
-        KeepBonus = Number(defaults, "keep_confidence");
-        MinimumProbability = Number(defaults, "min_error_prob");
-        bool strips = Flag(language, "stripTrailingTerminator");
-        Terminators = !strips ? "" : Member(language, "stripTerminators", JsonValueKind.String)?.GetString() ?? ".!?";
-        AddsStop = !strips && Flag(language, "virtualTerminator");
-        JsonElement articles = Member(
-            Member(language, "elision", JsonValueKind.Object) ?? default,
-            "nonElidingArticles",
-            JsonValueKind.Array
-        )
-            ?? Member(language, "nonElidingArticles", JsonValueKind.Array)
-            ?? default;
-        _gluedArticles =
-            articles.ValueKind == JsonValueKind.Array
-                ? articles
-                    .EnumerateArray()
-                    .Where(article => article.ValueKind == JsonValueKind.String)
-                    .Select(article => article.GetString()!)
-                    .ToHashSet(StringComparer.Ordinal)
-                : [];
     }
 
     internal IReadOnlyList<string> Labels { get; }
@@ -73,15 +51,15 @@ internal sealed class GrammarRules
     /// <summary>The column of a wrong word in the other head.</summary>
     internal int IncorrectColumn { get; }
 
-    internal float KeepBonus { get; }
+    internal float KeepBonus { get; private set; }
 
-    internal float MinimumProbability { get; }
+    internal float MinimumProbability { get; private set; }
 
     /// <summary>The marks at the end of a text that the model is not shown.</summary>
-    internal string Terminators { get; }
+    internal string Terminators { get; private set; } = "";
 
     /// <summary>Whether a text that ends without a mark is shown to the model with a full stop.</summary>
-    internal bool AddsStop { get; }
+    internal bool AddsStop { get; private set; }
 
     /// <exception cref="FileFormatException">A file is damaged or over a limit.</exception>
     internal static GrammarRules Read(StoredModel stored)
@@ -97,16 +75,10 @@ internal sealed class GrammarRules
                 detection,
                 stored.Config.Has("incorrect_label") ? stored.Config.Text("incorrect_label") : "$INCORRECT"
             );
-        using JsonDocument? meta = ReadJson(stored, MetaFile),
-            language = ReadJson(stored, LanguageFile);
-        return new GrammarRules(
-            labels,
-            keep,
-            incorrect,
-            ReadVerbs(stored),
-            Member(meta?.RootElement ?? default, "defaults", JsonValueKind.Object) ?? default,
-            language?.RootElement ?? default
-        );
+        GrammarRules rules = new(labels, keep, incorrect, ReadVerbs(stored));
+        ModelJson.Read(stored.Folder, MetaFile, rules.ReadDefaults);
+        ModelJson.Read(stored.Folder, LanguageFile, rules.ReadLanguage);
+        return rules;
 
         static int IndexOf(IReadOnlyList<string> labels, string label)
         {
@@ -286,18 +258,33 @@ internal sealed class GrammarRules
         return verbs;
     }
 
-    private static JsonDocument? ReadJson(StoredModel stored, string name)
+    private void ReadDefaults(JsonElement meta)
     {
-        if (stored.ReadFile(name) is not { } file)
-            return null;
-        try
-        {
-            return JsonDocument.Parse(file);
-        }
-        catch (JsonException e)
-        {
-            throw new MalformedFileException($"The {name} of the model is damaged: {e.Message}", e);
-        }
+        JsonElement defaults = Member(meta, "defaults", JsonValueKind.Object) ?? default;
+        KeepBonus = Number(defaults, "keep_confidence");
+        MinimumProbability = Number(defaults, "min_error_prob");
+    }
+
+    private void ReadLanguage(JsonElement language)
+    {
+        bool strips = Flag(language, "stripTrailingTerminator");
+        Terminators = !strips ? "" : Member(language, "stripTerminators", JsonValueKind.String)?.GetString() ?? ".!?";
+        AddsStop = !strips && Flag(language, "virtualTerminator");
+        JsonElement articles = Member(
+            Member(language, "elision", JsonValueKind.Object) ?? default,
+            "nonElidingArticles",
+            JsonValueKind.Array
+        )
+            ?? Member(language, "nonElidingArticles", JsonValueKind.Array)
+            ?? default;
+        _gluedArticles =
+            articles.ValueKind == JsonValueKind.Array
+                ? articles
+                    .EnumerateArray()
+                    .Where(article => article.ValueKind == JsonValueKind.String)
+                    .Select(article => article.GetString()!)
+                    .ToHashSet(StringComparer.Ordinal)
+                : [];
     }
 
     private static JsonElement? Member(JsonElement parent, string name, JsonValueKind kind) =>

@@ -157,6 +157,8 @@ public sealed class GrammarTests : IDisposable
     [InlineData("gector-meta.json", "{", "gector-meta.json of the model is damaged")]
     [InlineData("gector-meta.json", "{\"defaults\":{\"min_error_prob\":1e99}}", "min_error_prob that is no number")]
     [InlineData("language-rules.json", "[1", "language-rules.json of the model is damaged")]
+    [InlineData("language-rules.json", "[1]", "language-rules.json of the model is no JSON object")]
+    [InlineData("language-rules.json", """{"nonElidingArticles":["\ud800"]}""", "language-rules.json of the model is damaged")]
     public void Damaged_rules_are_refused(string file, string content, string message)
     {
         EncoderCorpus.CopyWith("gector", _folder);
