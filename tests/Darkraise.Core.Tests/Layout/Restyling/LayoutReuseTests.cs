@@ -75,8 +75,11 @@ public sealed partial class LayoutReuseTests
     private static string? Difference(LayoutBox box, LayoutBox whole, string path)
     {
         path += "/" + box;
-        if (box.ToString() != whole.ToString() || !ReferenceEquals(box.Style, whole.Style))
-            return $"{path} is {whole}, its style {(ReferenceEquals(box.Style, whole.Style) ? "the same" : "another")}: {StylesApart(box.Style, whole.Style)}, in {string.Join(' ', box.Children)} is {string.Join(' ', whole.Children)}";
+        // The letter of a box inside the element that asks for it has its style made for it each time.
+        bool isLetter = box.IsInFirstLetter || box.Pseudo == "::first-letter";
+        bool isSame = ReferenceEquals(box.Style, whole.Style) || isLetter && StylesApart(box.Style, whole.Style) == "";
+        if (box.ToString() != whole.ToString() || !isSame)
+            return $"{path} is {whole}, its style {(isSame ? "the same" : "another")}: {StylesApart(box.Style, whole.Style)}, in {string.Join(' ', box.Children)} is {string.Join(' ', whole.Children)}";
         // What a closed details element holds shows nowhere.
         if (box.HidesContent && whole.HidesContent)
             return null;
@@ -523,8 +526,20 @@ public sealed partial class LayoutReuseTests
                 string before = Written(page.Document.Body!);
                 for (int i = random.Next(1, 3); i > 0; i--)
                     log.Add(Change(page, random));
-                DocumentLayout layout = page.Again();
-                DocumentLayout whole = page.Whole();
+                DocumentLayout layout;
+                DocumentLayout whole;
+                try
+                {
+                    layout = page.Again();
+                    whole = page.Whole();
+                }
+                catch (Exception error) when (error is InvalidOperationException or NullReferenceException)
+                {
+                    failures.Add(
+                        $"seed {seed}, step {step}: {error}\n{(seeds == 1 ? sheet + Written(page.Document.Body!) : "")}"
+                    );
+                    break;
+                }
                 // Containers that the page's queries of them size to and fro end at either.
                 if (layout.Issues.Concat(whole.Issues).Any(issue => issue.Kind == LayoutIssueKind.ContainerPasses))
                     break;
@@ -575,6 +590,17 @@ public sealed partial class LayoutReuseTests
         {
             if (comes)
                 page.Document.QuerySelector("head")!.AppendChild(style);
+    [Fact]
+    public void A_box_looked_through_for_a_first_letter_keeps_the_numbers_before_it()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><style>#a::first-letter { color: red } #b { position: absolute }</style>"
+                + "<ol><div id=a><li id=b>x</li><div>y</div></div><li id=c>z</li></ol>"
+        );
+        page["c"].AppendChild(page.Document.CreateTextNode("!"));
+        Assert.Null(Difference(page.Again(), page.Whole()));
+    }
+
             else
                 style.ParentNode!.RemoveChild(style);
             DocumentLayout layout = page.Again();

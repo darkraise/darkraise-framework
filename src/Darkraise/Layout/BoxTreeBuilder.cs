@@ -197,6 +197,11 @@ internal sealed class BoxTreeBuilder(
             if (kind is LetterKind.Letter or LetterKind.Punctuation && !FirstLetter.StartsWithSpace(text.Text))
                 Split(search.Element, waiting.Text, waiting.Text.Text.Length, waiting.Parent);
             return;
+            if (waiting.Parent.HoldsFloats)
+            {
+                search.HoldFloat();
+                into.HoldsFloats = true;
+            }
         }
         if (kind == LetterKind.Punctuation)
             search.Waiting = (into, text);
@@ -272,6 +277,8 @@ internal sealed class BoxTreeBuilder(
         if (search is not null && box is { Kind: not BoxKind.Inline, IsOutOfFlow: false, IsFloat: false })
             search.IsOver = true;
     }
+        else if (search is { IsOver: false })
+            search.Close(box);
 
     private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
     {
@@ -494,7 +501,9 @@ internal sealed class BoxTreeBuilder(
             else if (box.Children.Count > 0 && Containment.HidesContent(box))
                 HideContent(null, box);
         }
-        if (!isSearched)
+        if (isSearched)
+            _countedIn = Math.Min(_countedIn, mark.CountedIn);
+        else
             Note(box, in mark, decorations, depth);
     }
 

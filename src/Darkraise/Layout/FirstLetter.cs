@@ -35,6 +35,22 @@ internal sealed class FirstLetter(HtmlElement element)
     // Punctuation found in front of an inline box or a comment, and the box that holds it.
     internal (LayoutBox Parent, LayoutBox Text)? Waiting { get; set; }
 
+    // The boxes around that punctuation which are built already, innermost first.
+    private readonly List<LayoutBox> _closed = [];
+
+    internal void Close(LayoutBox box)
+    {
+        if (Waiting is { } waiting && (_closed is [.., var inner] ? box.Children.Contains(inner) : box == waiting.Parent))
+            _closed.Add(box);
+    }
+
+    // The letter floats, and the boxes that were built before it was found do not know it.
+    internal void HoldFloat()
+    {
+        foreach (LayoutBox box in _closed)
+            box.HoldsFloats = true;
+    }
+
     // Length: of the letter with the spaces in front of it.
     internal static LetterKind Find(string text, ComputedStyle style, LayoutBudget budget, out int length)
     {

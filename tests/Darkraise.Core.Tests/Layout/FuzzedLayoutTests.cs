@@ -800,6 +800,27 @@ public sealed class FuzzedLayoutTests
         Assert.Equal(50, layout.BorderBox(document.Body!)!.Value.Height);
     }
 
+    // Its punctuation is in a box that was built before the letter behind it was met.
+    [Theory]
+    [InlineData(
+        "<style>p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><i>(</i>a b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 0 16"
+    )]
+    [InlineData(
+        "<style>p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><b><i>(</i></b><u>a</u> b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 0 16, 32.02 16 0 16, 32.02 16 16.02 16"
+    )]
+    [InlineData(
+        "<style>p::before{content:'('}p::first-letter{float:left;font-size:32px}</style><p style='width:90px'><u>a</u> b c d</p>",
+        "0 16 800 32, 0 0 0 0, 0 16 90 32, 32.02 16 16.02 16"
+    )]
+    [InlineData(
+        "<style>div::first-letter{float:left;font-size:32px}</style><div><p style='width:90px'><i>(</i>a b c d</p></div>",
+        "0 16 800 32, 0 0 0 0, 0 16 800 32, 0 16 90 32, 32.02 16 0 16"
+    )]
+    public void A_floating_first_letter_may_be_punctuation_in_a_box_of_its_own(string html, string expected) =>
+        MatchesChrome(html, expected);
+
     // Chrome 150: U+2028 and U+2029 are where a line may end, not where it must.
     [Theory]
     [InlineData("<p style='width:70px'><i>a&#x2028;b</i></p>", "0 16 800 16, 0 16 70 16, 0 16 48.02 16")]
