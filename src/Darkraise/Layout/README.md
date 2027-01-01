@@ -28,6 +28,15 @@ positioned boxes, whose insets are of the page, are laid out. So everything afte
 where `ITextMeasurer.ShapesVertically` is false; a cell can be vertical. More than eight changes of the writing mode inside each
 other are laid out as if there were eight.
 
+`InlineOrientations` says which letters of a vertical container stand upright: by `text-orientation`, and with `mixed` by UAX #50,
+where quotation marks are upright as in Chrome, and so are brackets whose font has no form for vertical text. Such text always has
+levels, all 0 where nothing runs from right to left, so that `InlineBidi.cs` cuts a line into fragments of one level and one
+orientation. Upright runs are measured with `TextRunContext.Upright`, which gives vertical forms and the distances from letter to
+letter down the page; an upright run that would go up the page is a fragment for each letter. The baseline of a line goes through
+the middle of its letters (`FontInfo.Central`), with `text-orientation: sideways` at their foot, and pictures and boxes of another
+writing mode stand on it with their middle. Different from Chrome: with a normal `line-height`, a `sideways` text in a line of
+another orientation does not make the line wider.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its

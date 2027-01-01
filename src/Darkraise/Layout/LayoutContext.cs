@@ -26,6 +26,18 @@ internal readonly record struct FontInfo(
     internal float HalfLeading(float lineHeight) =>
         MathF.Floor((lineHeight - Ascent - Descent) / 2 * DevicePixelRatio + 1f / 256) / DevicePixelRatio;
 
+    // The metrics of a line whose baseline goes through the middle of the letters. Of an odd height the larger half is above, as
+    // in Chrome.
+    internal FontInfo Central
+    {
+        get
+        {
+            float height = Ascent + Descent;
+            float above = MathF.Ceiling(MathF.Round(height * DevicePixelRatio) / 2) / DevicePixelRatio;
+            return this with { Ascent = above, Descent = height - above };
+        }
+    }
+
     // A width that follows from the font's characters, as a field's does, in whole device pixels.
     internal float WholeWidth(float width) => MathF.Ceiling(width * DevicePixelRatio - 1f / 128) / DevicePixelRatio;
 
@@ -90,7 +102,7 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     private readonly Dictionary<ComputedStyle, FontInfo> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, CaseLanguage> _languages = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(FontHandle, string), float> _advances = [];
+    private readonly Dictionary<(FontHandle, string, bool), float> _advances = [];
     private readonly Dictionary<ComputedStyle, FontHandle> _smallFonts = new(ReferenceEqualityComparer.Instance);
 
     internal ITextMeasurer Measurer { get; } = measurer;
@@ -188,13 +200,16 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         return font;
     }
 
-    internal float AdvanceOf(FontInfo font, string text)
+    internal float AdvanceOf(FontInfo font, string text, bool isUpright = false)
     {
-        if (!_advances.TryGetValue((font.Handle, text), out float advance))
+        if (!_advances.TryGetValue((font.Handle, text, isUpright), out float advance))
         {
             float[] carets = new float[text.Length + 1];
-            Measurer.MeasureRun(font.Handle, text, carets, out _);
-            _advances[(font.Handle, text)] = advance = carets[text.Length];
+            if (isUpright)
+                Measurer.MeasureRun(font.Handle, text, TextRunContext.Upright, carets, out _);
+            else
+                Measurer.MeasureRun(font.Handle, text, carets, out _);
+            _advances[(font.Handle, text, isUpright)] = advance = carets[text.Length];
         }
         return advance;
     }
