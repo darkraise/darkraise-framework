@@ -7,7 +7,8 @@ namespace Darkraise.Documents.Rendering;
 
 /// <summary>Finds where lines may break by UAX #14, in every script the standard's rules cover.</summary>
 /// <remarks>
-/// Thai, Lao, Khmer and Burmese break only at their spaces: the standard leaves their words to a dictionary. Beside Hebrew letters
+/// Thai, Lao, Khmer and Burmese break only at their spaces: the standard leaves their words to a dictionary. A small kana and
+/// a prolonged sound mark may start a line, as in browsers; the standard's default is the strict rule. Beside Hebrew letters
 /// lines end as in browsers where they differ from the standard: behind a tab, a soft hyphen, and a hyphen in front of an ASCII
 /// character, which its rule LB21a keeps together, and not behind a hyphen that a Hebrew word begins with.
 /// </remarks>
@@ -24,7 +25,7 @@ public sealed class UnicodeLineBreaker : ILineBreaker
         if (breaks.Length < text.Length)
             throw new ArgumentException("The span is shorter than the text.", nameof(breaks));
         breaks[..text.Length].Clear();
-        foreach (LineBreakOpportunity found in LineBreaks.Enumerate(text))
+        foreach (LineBreakOpportunity found in new LineBreakEnumerator(text, default, breaksBeforeSmallKana: true))
         {
             // The end of the text is one too; whether a line ends there is the layout's to say.
             if (found.Index > 0 && (found.Index < text.Length || text[^1] == '\n'))
