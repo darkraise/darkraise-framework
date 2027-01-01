@@ -105,7 +105,7 @@ fails language/identifiers 8
 fails built-ins/RegExp/CharacterClassEscapes 3
 
 # Characters and scripts of Unicode 17 (the tables are of 16), texts too long, and Changes_When_NFKC_Casefolded.
-fails built-ins/RegExp/property-escapes/generated 80
+fails built-ins/RegExp/property-escapes/generated 79
 
 # Properties of strings.
 fails built-ins/RegExp/property-escapes/generated/strings 7
@@ -141,9 +141,6 @@ fails language/statements/class/subclass 1
 fails language/statements/variable/binding-resolution.js 1
 fails language/statements/with 7
 
-# Tens of thousands of regular expressions in one task, which pass its memory.
-fails language/literals/regexp 4
-
 # Steps only a test observes: the order or number of a built-in's inner calls, tags of altered prototypes, syntax no page writes.
 fails built-ins/ArrayIteratorPrototype/next 1
 fails built-ins/AsyncFromSyncIteratorPrototype/next 1
@@ -154,5 +151,4 @@ fails built-ins/Promise/prototype/finally 1
 fails built-ins/Set/prototype/isDisjointFrom 1
 fails built-ins/Set/prototype/isSubsetOf 1
 fails language/expressions/async-arrow-function/await-as-param-rest-nested-arrow-parameter-position.js 1
-fails language/statements/function 1
 fails language/statements/try 1
