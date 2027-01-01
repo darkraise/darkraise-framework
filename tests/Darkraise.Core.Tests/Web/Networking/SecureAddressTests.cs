@@ -30,6 +30,50 @@ public sealed class SecureAddressTests
         Assert.Equal(NetworkFailure.RefusedLocalNetwork, ofThisComputer.Failure);
     }
 
+    // A sandbox takes the page's origin, and with it its scheme, but the page came over https all the same.
+    [Theory]
+    [InlineData("https://wiki.example/sandboxed")]
+    [InlineData("http://around.example/")]
+    [InlineData("http://around.example/deep")]
+    public async Task A_sandboxed_page_read_over_https_takes_no_part_over_http(string address)
+    {
+        await using var sites = new PageSites();
+        const string Part = "<link rel=stylesheet href=http://plain.example/a.css><p>x";
+        sites.Serve(
+            "wiki.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/sandboxed" => Html(Part, "Content-Security-Policy: sandbox"),
+                    "/frame" => Html(
+                        "<iframe src=\"data:text/html,<link rel=stylesheet href=http://plain.example/b.css>\"></iframe>"
+                    ),
+                    _ => Html(Part),
+                },
+            tls: true
+        );
+        sites.Serve(
+            "around.example",
+            ask =>
+                Html(
+                    ask.Target == "/deep"
+                        ? "<iframe src=https://wiki.example/frame></iframe>"
+                        : "<iframe sandbox src=https://wiki.example/></iframe>"
+                )
+        );
+        sites.Serve("plain.example", _ => PageSites.Reply(200, "p { color: red }", "Content-Type: text/css"));
+        using var page = new OpenedPage(sites);
+
+        page.Load(address);
+        page.RunUntil(() => page.View.IsComplete);
+
+        Assert.Contains(sites.Asked, ask => ask.Host == "wiki.example");
+        Assert.DoesNotContain(sites.Asked, ask => ask.Host == "plain.example");
+
+        static byte[] Html(string markup, params string[] headers) =>
+            PageSites.Reply(200, markup, [.. headers, "Content-Type: text/html"]);
+    }
+
     [Fact]
     public async Task A_server_that_wants_https_alone_is_not_asked_over_http_again()
     {

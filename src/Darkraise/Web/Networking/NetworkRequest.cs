@@ -117,6 +117,12 @@ public sealed record NetworkInitiator(WebOrigin Origin, WebOrigin TopLevel, bool
     /// another site, whatever the page in the window is.
     /// </summary>
     public bool IsBelowOtherSite { get; init; }
+
+    /// <summary>
+    /// Gets whether the page or one around it came over https, which a page whose origin a sandbox took does not tell: it takes
+    /// no parts over http (Mixed Content §4.3).
+    /// </summary>
+    internal bool IsSecurePage { get; init; }
 }
 
 /// <summary>A request of a page to a web server.</summary>

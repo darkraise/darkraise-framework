@@ -182,7 +182,7 @@ internal sealed record PageStep
     }
 
     public static bool IsOfSecurePage(NetworkRequest request) =>
-        request.Initiator is { } page && (page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https");
+        request.Initiator is { } page && (page.IsSecurePage || page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https");
 
     private static PageNetworkException Refused(string sentence) => new(NetworkFailure.RefusedAddress, sentence);
 
