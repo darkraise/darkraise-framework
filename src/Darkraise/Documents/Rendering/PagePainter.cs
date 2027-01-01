@@ -447,7 +447,7 @@ internal sealed partial class PagePainter
         // Text that is not seen can still be found, as that over a scanned page.
         SolidPaint? own = color.IsTransparent ? null : PaintOf(color);
         foreach (ShapedTextMeasurer.PlacedRun placed in runs)
-            _surface.DrawText(text, placed, new PointD(x, baseline), own);
+            _surface.DrawRun(text, placed, new PointD(x, baseline), own);
     }
 
     // The last shadow lies lowest.

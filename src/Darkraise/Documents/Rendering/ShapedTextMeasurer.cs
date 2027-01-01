@@ -532,6 +532,9 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                 : (float)UnitsPerEm / 2;
     }
 
-    /// <summary>Glyphs on one baseline, from <paramref name="X"/> on.</summary>
-    internal readonly record struct PlacedRun(GlyphRun Run, PageFont Font, double X, float Size);
+    /// <summary>
+    /// Glyphs on one baseline, from <paramref name="X"/> on. Those of a run from top to bottom stand upright on a line of their
+    /// own, <paramref name="Across"/> below the baseline where the line of text is laid out from left to right.
+    /// </summary>
+    internal readonly record struct PlacedRun(GlyphRun Run, PageFont Font, double X, float Size, double Across = 0);
 }
