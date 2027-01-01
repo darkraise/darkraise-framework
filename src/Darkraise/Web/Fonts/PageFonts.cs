@@ -50,6 +50,7 @@ internal sealed class PageFonts
     private readonly HashSet<string> _movedFamilies = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(PageIssueKind Kind, string Message, string? Source)> _issues = [];
 
+    private bool _movesAll;
     private List<PageFontFace> _ofRules = [];
     private IReadOnlyList<CssFontFace> _seenRules = [];
     private Dictionary<string, List<PageFontFace>> _next = new(StringComparer.OrdinalIgnoreCase);
@@ -135,13 +136,20 @@ internal sealed class PageFonts
         get
         {
             Sync();
+            // No layout measures with the fonts of a page that loads none, so none would settle them.
+            if (!_options.LoadsFonts)
+            {
+                _movedFaces.Clear();
+                _movedFamilies.Clear();
+                return false;
+            }
             return _movedFaces.Count > 0 || _movedFamilies.Count > 0;
         }
     }
 
     internal bool IsMoved(string family, FaceRequest request)
     {
-        if (_movedFamilies.Contains(family))
+        if (_movesAll || _movedFamilies.Contains(family))
             return true;
         if (_movedFaces.Count == 0 || !_next.TryGetValue(family, out List<PageFontFace>? faces))
             return false;
@@ -157,6 +165,7 @@ internal sealed class PageFonts
         _movedFaces.Clear();
         Version++;
         _movedFamilies.Clear();
+        _movesAll = false;
         Families = _next;
     }
 
@@ -361,11 +370,11 @@ internal sealed class PageFonts
     {
         bool isShown = _ofRules.Contains(face) || _scripted.Contains(face);
         if (isShown)
-            _movedFamilies.Add(face.Family);
+            MoveFamily(face.Family);
         change();
         if (!isShown)
             return;
-        _movedFamilies.Add(face.Family);
+        MoveFamily(face.Family);
         Regroup();
     }
 
@@ -451,16 +460,25 @@ internal sealed class PageFonts
             (next.TryGetValue(face.Family, out List<PageFontFace>? family) ? family : next[face.Family] = []).Add(face);
         foreach ((string name, List<PageFontFace> faces) in next)
             if (!_next.TryGetValue(name, out List<PageFontFace>? before) || !before.SequenceEqual(faces))
-                _movedFamilies.Add(name);
+                MoveFamily(name);
         foreach (string name in _next.Keys)
             if (!next.ContainsKey(name))
-                _movedFamilies.Add(name);
+                MoveFamily(name);
         _next = next;
         foreach (PageFontFace face in _ofRules.Concat(_scripted))
             if (face.IsReady && !face.InUse)
                 _movedFaces.Add(face);
         if (_movedFamilies.Count > 0)
             _moved();
+    }
+
+    // A script may rename a face without end between two layouts.
+    private void MoveFamily(string name)
+    {
+        if (_movedFamilies.Count < MaxFaces)
+            _movedFamilies.Add(name);
+        else
+            _movesAll = true;
     }
 
     private void Begin(PageFontFace face)

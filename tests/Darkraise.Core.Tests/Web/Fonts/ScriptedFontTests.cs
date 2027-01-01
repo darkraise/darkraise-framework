@@ -200,4 +200,32 @@ public sealed class ScriptedFontTests
         Assert.Equal("SyntaxError", page.Log[^1]);
         Assert.Equal(0, page.View.Dom!.Page.Fonts.HeldBytes);
     }
+
+    [Fact]
+    public void A_page_without_its_fonts_comes_to_rest_when_a_script_adds_one()
+    {
+        FakeNetwork network = new FakeNetwork();
+        network.Html(
+            Site + "page.html",
+            "<!doctype html><p>a</p><script>document.fonts.add(new FontFace('X', 'url(a)'))</script>"
+        );
+        using NetworkPage page = network.Page(fonts: false);
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        page.View.Update();
+        Assert.Null(page.View.Update());
+        Assert.Null(page.View.NextWake);
+    }
+
+    [Fact]
+    public void A_face_that_is_renamed_without_end_is_shown_under_its_last_name()
+    {
+        using NetworkPage page = Open(
+            "const f = new FontFace('X', 'url(b)'); f.load().then(() => { document.fonts.add(f);"
+                + " for (let i = 0; i < 5000; i++) f.family = 'N' + i; f.family = 'Last'; })",
+            "<span id=s style='font-family:Last'>ab</span>"
+        );
+        page.Settle();
+        Assert.Equal("180", page.Eval("s.getBoundingClientRect().width"));
+    }
 }
