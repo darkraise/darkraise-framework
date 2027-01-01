@@ -199,7 +199,8 @@ internal static class StyleComputer
         bool isTakenOut = isPositioned || values[Float.Id] is not CssKeyword { Name: "none" };
         values[Display.Id] = Blockify(values[Display.Id], isTakenOut, parent, isRoot);
         // CSS Writing Modes 4 §3.2: a box in another mode than what it is in is no part of its line.
-        if (flow.Mode != (parent?.Flow.Mode ?? WritingMode.Horizontal) && values[Display.Id] is CssKeyword { Name: "inline" })
+        WritingMode around = parent?.ModeAroundChildren ?? WritingMode.Horizontal;
+        if (flow.Mode != around && values[Display.Id] is CssKeyword { Name: "inline" })
             values[Display.Id] = CssKeyword.Of("inline-block");
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
@@ -231,6 +232,7 @@ internal static class StyleComputer
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
             KeptHorizontal = keptHorizontal,
+            ModeAroundChildren = values[Display.Id] is CssKeyword { Name: "contents" } ? around : flow.Mode,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
