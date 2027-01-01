@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Inference.Files;
@@ -11,6 +12,7 @@ internal sealed class TokenVocabulary(InferenceLimits limits, CancellationToken 
     private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SpecialToken> _special = new(StringComparer.Ordinal);
     private readonly HashSet<int> _specialNumbers = [];
+    private readonly HashSet<int> _characters = [];
 
     /// <summary>One more than the highest number.</summary>
     internal int Size { get; private set; }
@@ -30,7 +32,10 @@ internal sealed class TokenVocabulary(InferenceLimits limits, CancellationToken 
             throw new MalformedFileException($"The vocabulary is damaged: it has the token {FileCursor.Quote(text)} twice.");
     }
 
-    /// <summary>Adds a token that a text never becomes by itself. The model may have it as well.</summary>
+    /// <summary>
+    /// Adds a token that a text never becomes by itself. The model may have it as well; one that it has for a single character
+    /// stays a part of texts, because nothing else stands for the character.
+    /// </summary>
     internal void Add(SpecialToken token)
     {
         Take(token.Text, token.Token);
@@ -40,6 +45,12 @@ internal sealed class TokenVocabulary(InferenceLimits limits, CancellationToken 
             throw new MalformedFileException(
                 $"The special token {FileCursor.Quote(token.Text)} has the number {token.Token}, and the vocabulary says {known}."
             );
+        if (_numbers.ContainsKey(token.Text) && IsVisibleCharacter(token.Text))
+        {
+            _characters.Add(token.Token);
+            token = token with { IsControl = false };
+        }
+
         if (!_special.TryAdd(token.Text, token) || !_specialNumbers.Add(token.Token))
             throw new MalformedFileException($"The special token {FileCursor.Quote(token.Text)} or its number is there twice.");
     }
@@ -54,7 +65,17 @@ internal sealed class TokenVocabulary(InferenceLimits limits, CancellationToken 
         : throw new MalformedFileException($"The vocabulary has no token {FileCursor.Quote(text)}.");
 
     /// <summary>Whether a text can become the token.</summary>
-    internal bool IsOrdinary(int token) => !_specialNumbers.Contains(token);
+    internal bool IsOrdinary(int token) => !_specialNumbers.Contains(token) || _characters.Contains(token);
+
+    /// <summary>Whether the text is one character that is no control.</summary>
+    internal static bool IsVisibleCharacter(string text) =>
+        Rune.DecodeFromUtf16(text, out Rune character, out int length) == OperationStatus.Done
+        && length == text.Length
+        && !Rune.IsControl(character);
+
+    /// <summary>Whether a text with this number was added as a special token.</summary>
+    internal bool IsSpecial(string text, int token) =>
+        _special.TryGetValue(text, out SpecialToken? special) && special.Token == token;
 
     /// <summary>The number of each byte, or -1, when every token is written in the <see cref="ByteAlphabet"/>.</summary>
     internal int[] NumbersOfBytes()

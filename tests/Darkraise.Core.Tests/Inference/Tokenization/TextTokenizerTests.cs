@@ -156,6 +156,36 @@ public sealed class TextTokenizerTests
         Assert.Equal(tokens, Write(Open(json).Encode(text, [])));
     }
 
+    [Fact]
+    public void Encode_ACharacterThatIsAlsoASpecialTokenStaysText()
+    {
+        JsonObject bytes = ByteLevel();
+        Append(bytes["added_tokens"]!, Added('!', "!"));
+        Dictionary<string, byte[]> notes = ByteLevelNotes();
+        int[] types =
+        [
+            .. Enumerable
+                .Range(0, Think + 1)
+                .Select(i =>
+                    i == '!' ? 3
+                    : i is ImStart or ImEnd ? 3
+                    : i < ImStart ? 1
+                    : 4
+                ),
+        ];
+        notes["token_type"] = Notes("token_type", types);
+        foreach (TextTokenizer tokenizer in new[] { Open(bytes), Open([.. notes.Values]) })
+        {
+            Assert.Equal([261, '!'], tokenizer.Encode("hello!"));
+            Assert.Equal("hello!", tokenizer.Decode([261, '!', ImEnd]));
+        }
+
+        JsonObject characters = SpaceBytePairs();
+        Append(characters["added_tokens"]!, Added(SpaceTokens["b"], "b"));
+        Assert.Equal("ab b", Open(characters).Decode(Open(characters).Encode("ab b")));
+        Assert.Equal(Open(SpaceBytePairs()).Encode("ab b"), Open(characters).Encode("ab b"));
+        Assert.Equal(Open(characters).Encode("ab b", []), Open(characters).EncodeWithAddedWords("ab b"));
+    }
 
     [Fact]
     public void Encode_ATokenTakesTheSpaceBeforeIt()

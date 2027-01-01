@@ -54,6 +54,8 @@ internal static class GgufTokenizer
                     vocabulary.Add(texts[i], i);
                     break;
                 case TokenType.Unknown or TokenType.Control:
+                    if (TokenVocabulary.IsVisibleCharacter(texts[i]))
+                        vocabulary.Add(texts[i], i);
                     vocabulary.Add(new SpecialToken(texts[i], i, IsControl: true));
                     break;
                 case TokenType.UserDefined:
