@@ -13,6 +13,7 @@ yourself before you work on its module from another folder.
 - `src/Darkraise/Imaging/CLAUDE.md` - before you work on the image engine, a codec, metadata, resizing or colour
 - `src/Darkraise/Git/CLAUDE.md` - before you work on the Git engine or write a host of it
 - `src/Darkraise/Llm/CLAUDE.md` - before you work on the clients for language models, or on `ChatTranslator`
+- `src/Darkraise/Inference/CLAUDE.md` - before you work on models that run on this machine, or on `Proofreading`
 - `src/Darkraise/Jobs/CLAUDE.md` - before you work on background jobs, a job store, or code that enqueues
 - `src/Darkraise/Text/CLAUDE.md` - before you work on INI, HTML, fonts, Unicode or shaping
 - `src/Darkraise/Documents/CLAUDE.md` - before you work on books, documents, archives or text recognition
@@ -139,7 +140,7 @@ More on most projects: `docs/guides/projects.md` and the guides of the folders; 
 
 In `src/`:
 
-- `Darkraise` - the core library: Data, Remote (SSH), Imaging, Git, Jobs, Text, Llm (language models) and the smaller parts
+- `Darkraise` - the core library: Data, Remote (SSH), Imaging, Git, Jobs, Text, Llm (clients of language models), Inference (models on this machine) and the smaller parts
 - `Darkraise.Api` - ASP.NET Core host and extensions
 - `Darkraise.DataProvider.EFCore` - `BoundedContext` over Entity Framework Core
 - `Darkraise.DataProvider.EFCore.{SqlServer,Postgresql,Sqlite,MySql}` - its database providers
@@ -173,4 +174,4 @@ In `samples/`:
 - `Darkraise.Win32UIDemo`, `Darkraise.Win32UIShowcase` - Win32UI, each also from markup (`Darkraise.Win32UIDraml*`)
 - `Darkraise.Win32UIGuiVerify` - the checks that need a real window
 - `Darkraise.ThemeDemo` - WPF theming and controls
-- `Darkraise.AutomationHelper`, `Darkraise.WebViewer`, `Darkraise.Data.Sample`, `Darkraise.Remote.Sample` - Automation, web pages, data, SSH
+- `Darkraise.AutomationHelper`, `Darkraise.WebViewer`, `Darkraise.Data.Sample`, `Darkraise.Remote.Sample`, `Darkraise.Inference.Cli` - Automation, web pages, data, SSH, local models

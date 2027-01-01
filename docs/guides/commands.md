@@ -65,6 +65,20 @@ python3 tools/tool-tests.py [--jobs N] [--part all|remote|rest] [FILE ...]  # th
 python3 tools/lfs-pointers.py [--root DIR] (--gate G)...  # the files under a gate's LFS asset globs that are still pointers; exit 0 none, 1 any, 2 bad arguments
 ```
 
+The commands of [Inference](../../src/Darkraise/Inference/README.md), none of which CI runs:
+
+```bash
+dotnet publish samples/Darkraise.Inference.Cli/Darkraise.Inference.Cli.csproj -c Release -r linux-x64 -o <dir> -p:IlcSingleThreaded=true  # darklm: info, translate, evaluate, run, bench, proofread; `darklm --help` lists the options
+python3 tools/inference/models.py list | fetch <set>... [--to DIR]  # the published models that tests with Category=ModelFiles read; `list` gives sizes and licences; DARKRAISE_INFERENCE_MODELS then names the folder
+python3 tools/inference/golden.py [--out DIR] [--check] [marian|encoders|decoders]  # writes the corpus conformance/inference with the reference programs, or compares it
+python3 tools/inference/shaders.py build|check  # compiles the shaders; needs the versions of glslangValidator and spirv-tools it names
+python3 tools/inference/vulkan_api.py generate|check [--registry vk.xml]  # VulkanApi.g.cs from the registry of Khronos
+python3 tools/inference/compare.py speed|quality|terms MODEL PAIRS.json --darklm PROGRAM  # a translator beside CTranslate2; on an idle machine
+```
+
+Publishing `darkraise-aot` under the 6 GB cap needs `-p:IlcSingleThreaded=true`, `DOTNET_GCConserveMemory=8`, `DOTNET_GCHeapHardLimitPercent=5C` and
+`DOTNET_gcConcurrent=0`; after a publish that ran out of memory, delete `obj/Release/net10.0/linux-x64/native` of the project.
+
 The commands of the [Remote module](../../src/Darkraise/Remote/README.md) are `tools/remote-check.sh`, `tools/remote/*.py`, its `remote-*` fuzz targets and the `remote.*` benchmark rows.
 
 Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test --project tests/Darkraise.Tests/Darkraise.Tests.csproj` and `dotnet test --project tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj` (portable core), `dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators). The root `global.json` selects the Microsoft Testing Platform runner; test options follow a literal `--`, as in `-- --filter "FullyQualifiedName~Html"`.

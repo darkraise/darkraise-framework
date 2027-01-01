@@ -22,6 +22,9 @@ using var deepSeek = new OpenAiCompatibleClient(CompatibleServer.DeepSeek, apiKe
 A failure of the provider is never thrown: it is in `Error`, and `IsSuccessful` says whether there is one. Keep a client and use it
 from several threads; it holds the connections.
 
+A model that runs inside the program, without a server, is an `IChatClient` too: `LanguageModel.AsChatClient()` of
+[`Darkraise.Inference`](../Inference/README.md). It knows neither tools nor files.
+
 What the clients do beside chat:
 
 | Client | Vectors (`IEmbeddingClient`) | Counting tokens (`ITokenCounter`) | List of models (`IModelCatalog`) |

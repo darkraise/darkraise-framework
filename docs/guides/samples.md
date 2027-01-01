@@ -97,6 +97,16 @@ A failure of the provider is in `Error` and is not thrown. The other clients (`A
 `AddOllama`), several at once by key, streaming, typed answers, tools and translation:
 [the README of the module](../../src/Darkraise/Llm/README.md).
 
+Models on this machine are registered the same way, a language model as an `IChatClient` and a translator as an `ITranslator`:
+
+```csharp
+container.AddLanguageModel("qwen3-1.7b-q4_k_m.gguf", key: "local");
+container.AddMarianTranslator("srhd-translation", SpaceRangerText.Configure);
+```
+
+What they can do, the files they read and what a native program needs to be fast:
+[the README of `Inference`](../../src/Darkraise/Inference/README.md).
+
 ### Mailing
 
 ```csharp

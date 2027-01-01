@@ -13,7 +13,7 @@ ever called: `src/Darkraise/Llm/README.md`. While you build, `tools/net-check.sh
 | `Anthropic`, `OpenAi`, `OpenAiCompatible`, `Gemini`, `Ollama` | one client each | the same and `Http`, never each other |
 
 `ChatTranslator` is in `src/Darkraise/Translation`, which names `Llm` and no provider. `LlmLayeringTests` holds all this. Neither `Llm` nor
-`Schemas` may need `Net`, so that a client without a network can be built on them: the build with `-p:WithoutNet=true` leaves the six
+`Schemas` may need `Net`, because `Inference/LocalChatClient` is a client without a network: the build with `-p:WithoutNet=true` leaves the six
 other folders out. No await comes back to the caller's thread: `.editorconfig` makes CA2007 an error (`LlmAwaitTests`).
 
 ## What every `IChatClient` keeps
