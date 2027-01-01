@@ -17,6 +17,8 @@ public sealed class SentenceSplitterTests
     [InlineData("См. Приложение, им. Ленина, ул. Мира, т. е. Москва", "См. Приложение, им. Ленина, ул. Мира, т. е. Москва")]
     [InlineData("А. С. Пушкин и J. R. Smith", "А. С. Пушкин и J. R. Smith")]
     [InlineData("Mr. Brown met Dr. White. They left.", "Mr. Brown met Dr. White.|They left.")]
+    [InlineData("Дом (см.) Иванова. Он «и др.» Иванов", "Дом (см.) Иванова.|Он «и др.» Иванов")]
+    [InlineData("See No. 5 here. He said no. Then left", "See No. 5 here.|He said no.|Then left")]
     [InlineData("1. Вступление 2. Глава в 1990. Конец", "1. Вступление 2. Глава в 1990. Конец")]
     [InlineData("В 1990! Да. Скидка 50%. Да", "В 1990!|Да.|Скидка 50%.|Да")]
     [InlineData("I don't. He won’t. Кто-то. Ok.", "I don't.|He won’t.|Кто-то.|Ok.")]

@@ -177,7 +177,6 @@ internal static class SentenceSplitter
             while (i < text.Length && Ends.Contains(text[i]))
                 i++;
             bool isFullStop = i == sign + 1 && text[sign] == '.';
-            int afterSigns = i;
             while (i < text.Length && Closing.Contains(text[i]))
                 i++;
             int next = SkipSpaces(text, i);
@@ -185,7 +184,7 @@ internal static class SentenceSplitter
                 next == i
                 || next == text.Length
                 || !CanBegin(text[next])
-                || isFullStop && i == afterSigns && IsShortened(text[start..sign])
+                || isFullStop && IsShortened(text[start..sign], text[next])
             )
                 continue;
             sentences.Add(start..i);
@@ -211,7 +210,7 @@ internal static class SentenceSplitter
         char.IsUpper(c) || char.IsDigit(c) || c == MarkerStart || Opening.Contains(c) || Dashes.Contains(c);
 
     /// <summary>Whether a full stop after the text belongs to its last word: an abbreviation, an initial or a number.</summary>
-    private static bool IsShortened(ReadOnlySpan<char> text)
+    private static bool IsShortened(ReadOnlySpan<char> text, char next)
     {
         int start = text.Length;
         int letters = 0;
@@ -228,6 +227,10 @@ internal static class SentenceSplitter
         }
 
         ReadOnlySpan<char> word = text[start..];
-        return letters == 0 && digits > 0 || letters == 1 && digits == 0 || AbbreviationsBySpan.Contains(word);
+        return letters == 0 && digits > 0
+            || letters == 1 && digits == 0
+            || AbbreviationsBySpan.Contains(word)
+            // Before anything but a number it is a word.
+            || char.IsDigit(next) && word.Equals("no", StringComparison.OrdinalIgnoreCase);
     }
 }
