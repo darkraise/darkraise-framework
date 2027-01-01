@@ -437,7 +437,7 @@ public static class InferenceFilesTarget
                     : Words.Value;
             ConversationWriter
                 .Create(template, model.Folder, tokenizer, InferenceInput.Limits, TimeProvider.System, cancellation)
-                .Write([new TemplateMessage("user", Sentence)], thinking: null, cancellation);
+                .Write([new TemplateMessage("user", Sentence)], [], thinking: null, cancellation);
         }
 
         if (model.Spec.Head?.Kind == HeadKind.Edits)

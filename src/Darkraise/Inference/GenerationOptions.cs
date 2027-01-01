@@ -1,4 +1,5 @@
 using Darkraise.Inference.Constraints;
+using Darkraise.Inference.Running;
 
 namespace Darkraise.Inference;
 
@@ -40,4 +41,7 @@ public sealed record GenerationOptions
 
     /// <summary>What the answer must look like; null for anything.</summary>
     public OutputConstraint? Constraint { get; init; }
+
+    /// <summary>The tools that the answer can call, which <see cref="Constraint"/> cannot stand beside; null for none.</summary>
+    internal ToolRules? Tools { get; init; }
 }

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
+using Darkraise.Inference.Constraints;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Templates;
 using Darkraise.Inference.Tokenization;
@@ -33,7 +34,14 @@ public sealed class LanguageModel : IDisposable
         _conversations = conversations;
         _marksReasoning = tokenizer.SpecialTokens.ContainsKey("</think>");
         Tokenizer = tokenizer;
+        if (
+            conversations?.ToolForm is { } form
+            && (!ToolGrammar.HasMarksIn(form) || HasToken(ToolGrammar.Start) && HasToken(ToolGrammar.End))
+        )
+            ToolForm = form;
         Info = runner.Info with { HasChatTemplate = hasOwnTemplate };
+
+        bool HasToken(string text) => tokenizer.SpecialTokens.ContainsKey(text);
     }
 
     /// <summary>What the files of the model say.</summary>
@@ -50,6 +58,12 @@ public sealed class LanguageModel : IDisposable
 
     /// <summary>Whether a request can say that the model is to think first, or not.</summary>
     internal bool HasThinkingSwitch => _conversations?.HasThinkingSwitch ?? false;
+
+    /// <summary>
+    /// How the model writes calls of tools. Null when its template has a form that is not supported, or its vocabulary lacks a mark
+    /// of the form; a model without a template refuses every conversation anyway.
+    /// </summary>
+    internal ToolCallForm? ToolForm { get; }
 
     /// <summary>Whether the model knows marks around its reasoning.</summary>
     internal bool MarksReasoning => _marksReasoning;
@@ -102,7 +116,12 @@ public sealed class LanguageModel : IDisposable
         ArgumentNullException.ThrowIfNull(message);
         GenerationResult? result = null;
         await foreach (
-            GenerationUpdate update in AnswerAsync([new TemplateMessage("user", message)], options ?? new(), cancellationToken)
+            GenerationUpdate update in AnswerAsync(
+                    [new TemplateMessage("user", message)],
+                    [],
+                    options ?? new(),
+                    cancellationToken
+                )
                 .ConfigureAwait(false)
         )
             result = update.Result;
@@ -155,11 +174,13 @@ public sealed class LanguageModel : IDisposable
 
     /// <summary>Answers a conversation.</summary>
     /// <param name="messages">Its messages, the oldest first.</param>
+    /// <param name="tools">The tools that the model reads of.</param>
     /// <param name="options">How the answer is made.</param>
     /// <param name="cancellationToken">Drops the request.</param>
     /// <returns>The parts of the answer, and last the whole result.</returns>
     internal async IAsyncEnumerable<GenerationUpdate> AnswerAsync(
         IReadOnlyList<TemplateMessage> messages,
+        IReadOnlyList<TemplateTool> tools,
         GenerationOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
@@ -174,7 +195,7 @@ public sealed class LanguageModel : IDisposable
             yield break;
         }
 
-        TemplatePrompt prompt = _conversations.Write(messages, options.Thinking, cancellationToken);
+        TemplatePrompt prompt = _conversations.Write(messages, tools, options.Thinking, cancellationToken);
         int[] tokens = prompt.Error is null
             ?
             [

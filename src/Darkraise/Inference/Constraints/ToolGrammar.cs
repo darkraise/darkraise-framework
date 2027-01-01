@@ -1,0 +1,207 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Darkraise.Inference.Constraints;
+
+/// <summary>How a model writes that it calls a tool.</summary>
+internal enum ToolCallForm
+{
+    /// <summary>A JSON object between the tokens <see cref="ToolGrammar.Start"/> and <see cref="ToolGrammar.End"/>.</summary>
+    TaggedJson,
+
+    /// <summary>An answer that is a JSON object and nothing else.</summary>
+    BareJson,
+
+    /// <summary>The same, as the engine itself asks for it.</summary>
+    Prompted,
+}
+
+/// <summary>A tool whose calls are held to a schema.</summary>
+/// <param name="Name">ASCII letters, digits, underscores and hyphens.</param>
+/// <param name="Schema">The JSON Schema of the arguments, in which no object has two members of one name.</param>
+/// <param name="IsStrict">Whether the arguments must fit the schema; else what cannot be held to it may be any object.</param>
+internal sealed record ToolSchema(string Name, JsonElement Schema, bool IsStrict);
+
+/// <summary>A call that the model wrote.</summary>
+/// <param name="Name">The tool.</param>
+/// <param name="Arguments">A JSON object, as the model wrote it.</param>
+internal sealed record ToolCall(string Name, string Arguments);
+
+/// <summary>What one call of some tools can look like. Thread-safe; it remembers what it allows, as its constraints do.</summary>
+internal sealed class ToolGrammar
+{
+    /// <summary>The token before a call in a form with marks.</summary>
+    internal const string Start = "<tool_call>";
+
+    /// <summary>The token behind a call in a form with marks.</summary>
+    internal const string End = "</tool_call>";
+
+    private ToolGrammar(ToolCallForm form, Grammar call, IReadOnlyList<string> loose)
+    {
+        Form = form;
+        Call = new OutputConstraint(call);
+        Loose = loose;
+    }
+
+    internal ToolCallForm Form { get; }
+
+    internal bool HasMarks => HasMarksIn(Form);
+
+    /// <summary>One call as a whole, without the marks.</summary>
+    internal OutputConstraint Call { get; }
+
+    /// <summary>
+    /// Any text that begins as a call does. It is complete from the place on at which the text is one. Null for a form with marks.
+    /// </summary>
+    internal OutputConstraint? Opening =>
+        Form switch
+        {
+            ToolCallForm.BareJson => BareOpening,
+            ToolCallForm.Prompted => PromptedOpening,
+            _ => null,
+        };
+
+    /// <summary>For each tool whose arguments are held to no more than any object, the reason with its name.</summary>
+    internal IReadOnlyList<string> Loose { get; }
+
+    private static OutputConstraint BareOpening { get; } = new(CreateOpening(ToolCallForm.BareJson));
+
+    private static OutputConstraint PromptedOpening { get; } = new(CreateOpening(ToolCallForm.Prompted));
+
+    internal static bool HasMarksIn(ToolCallForm form) => form == ToolCallForm.TaggedJson;
+
+    /// <param name="form">How the model writes calls.</param>
+    /// <param name="tools">The tools that can be called, at least one.</param>
+    /// <exception cref="ArgumentException">A strict tool has a schema that is not supported, or the grammar becomes too large.</exception>
+    internal static ToolGrammar Create(ToolCallForm form, IReadOnlyList<ToolSchema> tools)
+    {
+        JsonRules rules = new();
+        List<string> loose = [];
+        GrammarElement space = SpaceOf(form, rules);
+        int names = rules.AddRule();
+        foreach (ToolSchema tool in tools)
+        {
+            int arguments = WriteArguments(tool, rules, loose);
+            rules.Add(
+                names,
+                [
+                    .. JsonRules.Literal($"{tool.Name}\""),
+                    space,
+                    .. JsonRules.Literal(","),
+                    space,
+                    .. JsonRules.Literal($"\"{ArgumentsIn(form)}\""),
+                    space,
+                    .. JsonRules.Literal(":"),
+                    space,
+                    JsonRules.Of(arguments),
+                    space,
+                ]
+            );
+        }
+
+        int call = rules.Enclosed([
+            .. WriteHead(form, rules, space),
+            space,
+            .. JsonRules.Literal("\""),
+            JsonRules.Of(names),
+            .. JsonRules.Literal("}"),
+        ]);
+        int root = rules.AddRule();
+        rules.Add(
+            root,
+            HasMarksIn(form)
+                ? [.. JsonRules.Literal("\n"), JsonRules.Of(call), .. JsonRules.Literal("\n")]
+                : [.. WriteLead(form, rules, space), JsonRules.Of(call)]
+        );
+        return new ToolGrammar(form, rules.Build(root), loose);
+    }
+
+    /// <summary>Reads a call that the grammar held.</summary>
+    /// <param name="call">All that the model wrote of it, without the marks.</param>
+    internal ToolCall Read(ReadOnlySpan<byte> call)
+    {
+        JsonElement json = JsonElement.Parse(call[call.IndexOf((byte)'{')..]);
+        return new ToolCall(json.GetProperty("name").GetString()!, json.GetProperty(ArgumentsIn(Form)).GetRawText());
+    }
+
+    private static string ArgumentsIn(ToolCallForm form) => HasMarksIn(form) ? "arguments" : "parameters";
+
+    // What has no mark is recognized by its beginning, so it may have more forms. Behind a mark white space only costs tokens.
+    private static GrammarElement SpaceOf(ToolCallForm form, JsonRules rules) =>
+        JsonRules.Of(HasMarksIn(form) ? rules.Space : rules.LooseSpace);
+
+    private static int WriteArguments(ToolSchema tool, JsonRules rules, List<string> loose)
+    {
+        try
+        {
+            // Alone first, because what was added to the rules of the others cannot be taken back. The call is a level itself.
+            JsonSchemaGrammar.Create(tool.Schema, Grammar.MaxLevels - 1);
+        }
+        catch (ArgumentException e) when (!tool.IsStrict)
+        {
+            loose.Add($"The arguments of the tool '{tool.Name}' are not held to its schema. {e.Message}");
+            return rules.AnyObject;
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException($"The tool '{tool.Name}' is strict. {e.Message}", e);
+        }
+
+        return JsonSchemaGrammar.Write(tool.Schema, rules);
+    }
+
+    /// <summary>What may stand before the object: white space, and for a model that was asked in words the line that opens a fence.</summary>
+    private static GrammarElement[] WriteLead(ToolCallForm form, JsonRules rules, GrammarElement space)
+    {
+        if (form != ToolCallForm.Prompted)
+            return [space];
+        int fence = rules.AddRule();
+        rules.Add(fence);
+        foreach (string name in new[] { "", "json", "tool_code" })
+            rules.Add(fence, [.. JsonRules.Literal($"```{name}\n"), space]);
+        return [space, JsonRules.Of(fence)];
+    }
+
+    /// <summary>The object up to the sign before the name of the tool.</summary>
+    private static GrammarElement[] WriteHead(ToolCallForm form, JsonRules rules, GrammarElement space)
+    {
+        int type = rules.AddRule();
+        rules.Add(type);
+        // Some models write the member that the tools have in the prompt.
+        if (form == ToolCallForm.BareJson)
+            rules.Add(
+                type,
+                [
+                    .. JsonRules.Literal("\"type\""),
+                    space,
+                    .. JsonRules.Literal(":"),
+                    space,
+                    .. JsonRules.Literal("\"function\""),
+                    space,
+                    .. JsonRules.Literal(","),
+                    space,
+                ]
+            );
+        return
+        [
+            .. JsonRules.Literal("{"),
+            space,
+            JsonRules.Of(type),
+            .. JsonRules.Literal("\"name\""),
+            space,
+            .. JsonRules.Literal(":"),
+        ];
+    }
+
+    private static Grammar CreateOpening(ToolCallForm form)
+    {
+        JsonRules rules = new();
+        GrammarElement space = SpaceOf(form, rules);
+        int rest = rules.AddRule();
+        rules.Add(rest);
+        rules.Add(rest, GrammarElement.OneOf(ByteSet.Between(0, 255)), JsonRules.Of(rest));
+        int root = rules.AddRule();
+        rules.Add(root, [.. WriteLead(form, rules, space), .. WriteHead(form, rules, space), JsonRules.Of(rest)]);
+        return rules.Build(root);
+    }
+}

@@ -1,3 +1,5 @@
+using Darkraise.Inference.Constraints;
+
 namespace Darkraise.Inference;
 
 /// <summary>An answer, or why there is none.</summary>
@@ -29,6 +31,9 @@ public sealed record GenerationResult
 
     /// <summary>What kind of failure <see cref="Error"/> tells of.</summary>
     internal GenerationFailure Failure { get; init; }
+
+    /// <summary>Whether the answer ends within a call of a tool, of which nothing is given then.</summary>
+    internal bool HasOpenCall { get; init; }
 }
 
 /// <summary>Why an answer ends.</summary>
@@ -54,7 +59,11 @@ public enum GenerationEnd
 /// <param name="Text">The text that comes next.</param>
 /// <param name="IsReasoning">Whether it belongs to the reasoning.</param>
 /// <param name="Result">The whole answer in the last update, which has no text; else null.</param>
-public readonly record struct GenerationUpdate(string Text, bool IsReasoning, GenerationResult? Result);
+public readonly record struct GenerationUpdate(string Text, bool IsReasoning, GenerationResult? Result)
+{
+    /// <summary>A complete call of a tool, in an update without a text; else null.</summary>
+    internal ToolCall? Call { get; init; }
+}
 
 internal enum GenerationFailure
 {

@@ -56,8 +56,11 @@ internal sealed class Grammar
 
     internal int Root { get; }
 
+    /// <summary>The levels that the shortest text opens, which are more than <see cref="MaxLevels"/> when there is none.</summary>
+    internal int Levels => _rules[Root].Select(alternative => alternative.Levels).DefaultIfEmpty(int.MaxValue).Min();
+
     /// <summary>Whether any text within <see cref="MaxLevels"/> follows the rules.</summary>
-    internal bool HasText => Array.Exists(_rules[Root], alternative => alternative.Levels <= MaxLevels);
+    internal bool HasText => Levels <= MaxLevels;
 
     internal GrammarElement this[int position] => _elements[position];
 

@@ -254,11 +254,12 @@ internal static class TinyLanguage
         string id = "llama3",
         GenerationSettings? settings = null,
         Func<GenerationModel>? load = null,
-        TimeProvider? clock = null
+        TimeProvider? clock = null,
+        TextTokenizer? tokenizer = null
     ) =>
         new(
             Model(backend, sizes ?? new GenerationSizes(4, 128, 512, 128), id),
-            Tokenizer,
+            tokenizer ?? Tokenizer,
             settings ?? new GenerationSettings { EndTokens = [End, 4000] },
             _ => load?.Invoke() ?? throw new NotSupportedException(),
             clock ?? TimeProvider.System

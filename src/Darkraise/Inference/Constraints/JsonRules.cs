@@ -37,6 +37,12 @@ internal sealed partial class JsonRules
             Add(rule, Of(List(Anything, 0, null)));
         });
 
+    /// <summary>Any object.</summary>
+    internal int AnyObject => Shared("object", rule => Add(rule, Of(Object([], Anything))));
+
+    /// <summary>White space of any form between two signs.</summary>
+    internal int LooseSpace => Shared("loose space", rule => Add(rule, Of(Repeat(Pattern("[ \t\r\n]")[0], 0, LongestIndent))));
+
     /// <summary>White space between two signs: nothing, a space, or one or two new lines with an indent.</summary>
     internal int Space => Shared("space", rule =>
         {
@@ -167,7 +173,8 @@ internal sealed partial class JsonRules
         return rule;
     }
 
-    private int Enclosed(GrammarElement[] elements)
+    /// <summary>A rule that counts as a level; its last element has to be a byte.</summary>
+    internal int Enclosed(GrammarElement[] elements)
     {
         int rule = _builder.AddRule(isContainer: true);
         Add(rule, elements);

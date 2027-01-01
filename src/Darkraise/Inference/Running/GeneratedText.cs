@@ -12,6 +12,7 @@ internal sealed class GeneratedText
     private readonly AnswerWriter _writer;
     private readonly List<int> _tokens;
     private readonly int _cachedTokens;
+    private readonly GeneratedCalls? _calls;
     private GrammarMatcher? _matcher;
     private int _next;
     private bool _isDone;
@@ -34,9 +35,13 @@ internal sealed class GeneratedText
         );
         if (_request.Prompt.IsText)
             _writer.GoOnFrom(_tokens[^1]);
+        if (_request.Options.Tools is { } tools)
+            _calls = new GeneratedCalls(tools, vocabulary, _tokens);
+        BeginConstraint();
         if (_request.Prompt.StartsInReasoning)
             _writer.BeginReasoning();
-        BeginConstraint();
+        else
+            _calls?.BeginAnswer();
     }
 
     internal WorkItem<GenerationRequest, GenerationResult> Item { get; }
@@ -62,8 +67,9 @@ internal sealed class GeneratedText
         logits = logits[.._vocabulary.Tokenizer.VocabularySize];
         foreach (int token in _vocabulary.Unwritten)
             logits[token] = float.NegativeInfinity;
+        _calls?.Ban(logits);
         // The constraint is for the answer, so the model may not end before it.
-        if (_matcher is not null && _writer.IsReasoning)
+        if ((_matcher is not null || _calls is { IsRequired: true }) && _writer.IsReasoning)
         {
             foreach (int token in _vocabulary.Ends)
                 logits[token] = float.NegativeInfinity;
@@ -73,8 +79,12 @@ internal sealed class GeneratedText
         _next = _sampler.Draw(logits);
         if (_next < 0)
             _failure = "The model failed: what it gives for the next token are no numbers.";
-        else if (_matcher is not null && !_writer.IsReasoning && !BeginsReasoning(_next) && !_matcher.TryAccept(_next))
-            ChooseAllowed(logits, _matcher, cancellationToken);
+        else if (!_writer.IsReasoning && !BeginsReasoning(_next))
+        {
+            GrammarMatcher? matcher = _matcher;
+            if (!(_calls?.TryAccept(ref _next, logits, out matcher) ?? _matcher?.TryAccept(_next) ?? true))
+                ChooseAllowed(logits, matcher, cancellationToken);
+        }
     }
 
     /// <summary>Adds the chosen token.</summary>
@@ -87,12 +97,19 @@ internal sealed class GeneratedText
         if (_isDone || _vocabulary.Ends.Contains(_next))
             return Finish(GenerationEnd.Complete);
 
+        bool beginsReasoning = BeginsReasoning(_next);
         _tokens.Add(_next);
-        bool wasReasoning = _writer.IsReasoning;
-        if (_writer.Write(_next))
+        if (_calls is not null && !beginsReasoning && _calls.Take(_next, out ToolCall? call))
+        {
+            _writer.EndBeforeCall();
+            if (call is not null)
+                _request.Updates.Writer.TryWrite(new GenerationUpdate("", false, null) { Call = call });
+            if (_calls.IsFinished)
+                return Finish(GenerationEnd.Complete);
+        }
+        else if (WriteText())
             return ToResult(GenerationEnd.StopText);
-        if (wasReasoning && !_writer.IsReasoning)
-            BeginConstraint();
+
         GenerationEnd? limit =
             AnswerTokens == _request.Options.MaxTokens ? GenerationEnd.TokenLimit
             : _tokens.Count == contextLength ? GenerationEnd.ContextFull
@@ -106,12 +123,39 @@ internal sealed class GeneratedText
     /// <summary>The answer up to here, with the reason why it ends here.</summary>
     internal GenerationResult Fail(Exception failure) => GenerationQueue.ToResult(failure, Finish(GenerationEnd.Failed));
 
-    private bool BeginsReasoning(int token) => token == _vocabulary.ReasoningStart && _writer.CanReason;
+    /// <returns>Whether a stop text ends the answer.</returns>
+    private bool WriteText()
+    {
+        bool wasReasoning = _writer.IsReasoning;
+        _writer.Held = _calls?.Held ?? HeldText.None;
+        if (_writer.Write(_next))
+            return true;
+        if (!wasReasoning && _writer.IsReasoning)
+            _calls?.BeginReasoning();
+        if (!wasReasoning || _writer.IsReasoning)
+            return false;
+        BeginConstraint();
+        _calls?.BeginAnswer();
+        return false;
+    }
+
+    private bool BeginsReasoning(int token) =>
+        token == _vocabulary.ReasoningStart && _writer.CanReason && _calls is not { CanReason: false };
 
     private void BeginConstraint() => _matcher = _request.Options.Constraint?.Match(_vocabulary.TrieFor(CancellationToken.None));
 
-    private void ChooseAllowed(Span<float> logits, GrammarMatcher matcher, CancellationToken cancellationToken)
+    /// <param name="logits">The logits, of which the matcher leaves those of the tokens that can come.</param>
+    /// <param name="matcher">Null when they are left already, or none because the answer is done.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
+    private void ChooseAllowed(Span<float> logits, GrammarMatcher? matcher, CancellationToken cancellationToken)
     {
+        if (matcher is null)
+        {
+            _next = _sampler.Draw(logits);
+            _isDone = _next < 0;
+            return;
+        }
+
         using CancellationTokenSource either = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             _request.CancellationToken
@@ -150,5 +194,6 @@ internal sealed class GeneratedText
             PromptTokens = _request.Prompt.Tokens.Length,
             CachedTokens = _cachedTokens,
             AnswerTokens = AnswerTokens,
+            HasOpenCall = _calls is { IsOpen: true },
         };
 }

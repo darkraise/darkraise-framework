@@ -20,12 +20,18 @@ internal sealed partial class LampJson : JsonSerializerContext;
 
 internal static partial class InferenceChecks
 {
-    private static void RegisterModels(List<Check> checks) =>
+    private const string PlainTemplate =
+        "{{ bos_token }}{% for m in messages %}{{ m.role }}: {{ m.content }}\n{% endfor %}assistant:";
+
+    private static void RegisterModels(List<Check> checks)
+    {
         checks.Add(new("Inference", "a language model reads its template and gives typed answers as a chat client", Chat));
+        RegisterTools(checks);
+    }
 
     private static void Chat(CheckContext context)
     {
-        string path = WriteLanguageModel(context, AddTokenizer(ReadLanguageModel()));
+        string path = WriteLanguageModel(context, AddTokenizer(ReadLanguageModel(), PlainTemplate));
         using LanguageModel model = LanguageModel.Load(path, options => options.Threads = 2);
         using IChatClient client = model.AsChatClient();
         ChatOptions options = new() { System = "Be short.", Temperature = 0 };
@@ -54,8 +60,8 @@ internal static partial class InferenceChecks
         context.Require(file.Error?.Kind == LlmErrorKind.Unsupported, $"a picture gives {file.Error}");
     }
 
-    // The tiny model has no tokenizer, so it gets one with a token for each character.
-    private static byte[] AddTokenizer(byte[] model)
+    // The tiny model has no tokenizer, so it gets one with a token for each character but those that the marks replace.
+    private static byte[] AddTokenizer(byte[] model, string template, params string[] marks)
     {
         const int text = 8,
             list = 9,
@@ -67,23 +73,28 @@ internal static partial class InferenceChecks
             "<s>",
             "\u010A",
             "\u0120",
-            .. Enumerable.Range('!', 93).Select(character => ((char)character).ToString()).Except(["$"]),
+            .. marks,
+            .. Enumerable
+                .Range('!', 93)
+                .Select(character => ((char)character).ToString())
+                .Except("$%&"[..(1 + marks.Length)].Select(character => character.ToString())),
         ];
         using MemoryStream added = new();
         using (BinaryWriter writer = new(added, Encoding.UTF8, leaveOpen: true))
         {
             WriteText("tokenizer.ggml.model", "gpt2");
             WriteText("tokenizer.ggml.pre", "qwen2");
-            WriteText(
-                "tokenizer.chat_template",
-                "{{ bos_token }}{% for m in messages %}{{ m.role }}: {{ m.content }}\n{% endfor %}assistant:"
-            );
+            WriteText("tokenizer.chat_template", template);
             WriteList("tokenizer.ggml.tokens", text, tokens.Length);
             foreach (string token in tokens)
                 WriteBytes(token);
             WriteList("tokenizer.ggml.token_type", number, tokens.Length);
             for (int i = 0; i < tokens.Length; i++)
-                writer.Write(i < 2 ? 3 : 1);
+                writer.Write(
+                    i < 2 ? 3
+                    : marks.Contains(tokens[i]) ? 4
+                    : 1
+                );
             WriteList("tokenizer.ggml.merges", text, 0);
             WriteBytes("tokenizer.ggml.bos_token_id");
             writer.Write(number);

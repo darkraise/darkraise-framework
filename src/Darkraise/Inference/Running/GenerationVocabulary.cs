@@ -22,6 +22,10 @@ internal sealed class GenerationVocabulary
         ];
         ReasoningEnd = tokenizer.SpecialTokens.GetValueOrDefault("</think>", -1);
         ReasoningStart = ReasoningEnd < 0 ? -1 : tokenizer.SpecialTokens.GetValueOrDefault("<think>", -1);
+        CallEnd = tokenizer.SpecialTokens.GetValueOrDefault(ToolGrammar.End, -1);
+        CallStart = CallEnd < 0 ? -1 : tokenizer.SpecialTokens.GetValueOrDefault(ToolGrammar.Start, -1);
+        CallHint = tokenizer.SpecialTokens.GetValueOrDefault("<|python_tag|>", -1);
+        LineBreak = CallStart >= 0 && tokenizer.Encode("\n") is [int token] ? token : -1;
     }
 
     internal TextTokenizer Tokenizer { get; }
@@ -36,6 +40,18 @@ internal sealed class GenerationVocabulary
 
     /// <summary>The mark behind the reasoning; -1 when the model has none.</summary>
     internal int ReasoningEnd { get; }
+
+    /// <summary>The mark before a call of a tool; -1 when the model has none, or none behind it.</summary>
+    internal int CallStart { get; }
+
+    /// <summary>The mark behind a call of a tool; -1 when the model has none.</summary>
+    internal int CallEnd { get; }
+
+    /// <summary>The token that Llama models write before some calls; -1 when the model has none.</summary>
+    internal int CallHint { get; }
+
+    /// <summary>The token of a line break between two calls; -1 when the model has no marks for calls.</summary>
+    internal int LineBreak { get; }
 
     /// <summary>
     /// The tokens for constraints. Making them takes some time, which the first caller spends. Two that come together both make

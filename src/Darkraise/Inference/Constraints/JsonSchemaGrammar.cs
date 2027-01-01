@@ -28,11 +28,11 @@ internal sealed class JsonSchemaGrammar
     };
 
     private readonly JsonElement _root;
-    private readonly JsonRules _rules = new();
+    private readonly JsonRules _rules;
     private readonly Dictionary<string, int> _known = new(StringComparer.Ordinal);
     private readonly Queue<(int Rule, JsonElement Schema, string Place)> _open = new();
 
-    private JsonSchemaGrammar(JsonElement root) => _root = root;
+    private JsonSchemaGrammar(JsonElement root, JsonRules rules) => (_root, _rules) = (root, rules);
 
     /// <exception cref="ArgumentException">The schema is not supported, too large, or nothing fits it.</exception>
     internal static Grammar Create(JsonObject schema)
@@ -48,8 +48,30 @@ internal sealed class JsonSchemaGrammar
             throw new ArgumentException($"The JSON Schema cannot be read: {exception.Message}", exception);
         }
 
-        return new JsonSchemaGrammar(root).Write();
+        return Create(root, Grammar.MaxLevels);
     }
+
+    /// <param name="schema">The schema, in which no object has two members of one name.</param>
+    /// <param name="levels">The levels that a text that fits may open.</param>
+    /// <exception cref="ArgumentException">The schema is not supported, too large, or nothing fits it.</exception>
+    internal static Grammar Create(JsonElement schema, int levels)
+    {
+        JsonRules rules = new();
+        Grammar grammar = Finish(rules, Write(schema, rules));
+        return grammar.Levels <= levels
+            ? grammar
+            : throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"No JSON of at most {levels} levels fits the schema: it needs itself again and again."
+                )
+            );
+    }
+
+    /// <summary>Adds the rules of a schema to others.</summary>
+    /// <returns>The rule of what fits the schema.</returns>
+    /// <exception cref="ArgumentException">The schema is not supported, or the grammar becomes too large.</exception>
+    internal static int Write(JsonElement schema, JsonRules rules) => new JsonSchemaGrammar(schema, rules).Write();
 
     /// <summary>The grammar of any object or list.</summary>
     internal static Grammar CreateForAnything()
@@ -58,7 +80,7 @@ internal sealed class JsonSchemaGrammar
         return Finish(rules, rules.Container);
     }
 
-    private Grammar Write()
+    private int Write()
     {
         int root = RuleOf(_root, "#");
         // A reference can lead back to a schema that is being written, so each waits for its turn.
@@ -68,15 +90,7 @@ internal sealed class JsonSchemaGrammar
             Write(next.Rule, next.Schema, next.Place);
         }
 
-        Grammar grammar = Finish(_rules, root);
-        return grammar.HasText
-            ? grammar
-            : throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"No JSON of at most {Grammar.MaxLevels} levels fits the schema: it needs itself again and again."
-                )
-            );
+        return root;
     }
 
     private static Grammar Finish(JsonRules rules, int value)

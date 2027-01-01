@@ -3,6 +3,16 @@ using Darkraise.Inference.Tokenization;
 
 namespace Darkraise.Inference.Running;
 
+/// <summary>What of an answer waits for the text behind it.</summary>
+internal enum HeldText
+{
+    None,
+
+    /// <summary>White space at the end, which is no part of the answer when a call follows it.</summary>
+    WhiteSpace,
+    All,
+}
+
 /// <summary>
 /// Turns the tokens of an answer into its text as they come, apart from the reasoning before it, and finds the texts that end
 /// it. Not thread-safe.
@@ -16,8 +26,8 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
     private readonly StringBuilder _answer = new();
     private StringBuilder? _reasoning;
 
-    // Of the answer what may begin a stop text or come before the reasoning, and of the reasoning the white space that may be
-    // its end.
+    // Of the answer what may begin a stop text, come before the reasoning or belong to a call, and of the reasoning the white
+    // space that may be its end.
     private string _held = "";
 
     /// <summary>Whether the next token belongs to the reasoning.</summary>
@@ -25,6 +35,9 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
 
     /// <summary>Whether the model can begin to think, which it only does once and first.</summary>
     internal bool CanReason => _reasoning is null && _answer.Length == 0 && string.IsNullOrWhiteSpace(_held);
+
+    /// <summary>What of the answer has to wait beside the beginning of a stop text.</summary>
+    internal HeldText Held { get; set; }
 
     internal string Answer => _answer.ToString();
 
@@ -60,10 +73,18 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
             return false;
         }
 
-        WriteReasoning(_tokens.End());
-        _held = "";
-        IsReasoning = false;
+        EndReasoning();
         return false;
+    }
+
+    /// <summary>Tells that a call of a tool stands here, and not in the text. Nothing of the answer comes behind one.</summary>
+    internal void EndBeforeCall()
+    {
+        if (IsReasoning)
+            EndReasoning();
+        else if (Held != HeldText.All)
+            Push(_answer, (_held + _tokens.End()).TrimEnd());
+        _held = "";
     }
 
     /// <summary>Writes what was held back, because no other token comes.</summary>
@@ -72,9 +93,21 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
         string last = _tokens.End();
         if (IsReasoning)
             WriteReasoning(last);
-        else if (!WriteAnswer(last))
-            Push(_answer, _held);
+        else
+        {
+            Held = HeldText.None;
+            if (!WriteAnswer(last))
+                Push(_answer, _held);
+        }
+
         _held = "";
+    }
+
+    private void EndReasoning()
+    {
+        WriteReasoning(_tokens.End());
+        _held = "";
+        IsReasoning = false;
     }
 
     private void WriteReasoning(string text)
@@ -92,9 +125,10 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
         // The line breaks between the reasoning and the answer belong to neither.
         if (_reasoning is not null && _answer.Length == 0 && _held.Length == 0)
             text = text.TrimStart('\r', '\n');
-        if (text.Length == 0)
-            return false;
         _held += text;
+        // In a call stop texts do not count, so they are looked for when this is none.
+        if (_held.Length == 0 || Held == HeldText.All)
+            return false;
         int end = -1;
         foreach (string stop in stopTexts)
         {
@@ -107,11 +141,13 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
         int sure =
             end >= 0 ? end
             : vocabulary.ReasoningStart >= 0 && CanReason ? 0
-            : _held.Length - CountBeginning();
+            : Math.Min(_held.Length - CountBeginning(), CountWithoutSpace());
         Push(_answer, _held[..sure]);
         _held = end >= 0 ? "" : _held[sure..];
         return end >= 0;
     }
+
+    private int CountWithoutSpace() => Held == HeldText.WhiteSpace ? _held.AsSpan().TrimEnd().Length : _held.Length;
 
     /// <summary>The length of the longest end of what is held that a stop text begins with.</summary>
     private int CountBeginning()

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Darkraise.Inference;
@@ -54,10 +53,8 @@ public sealed class LocalChatClientTests
     }
 
     [Theory]
-    [InlineData("tools")]
-    [InlineData("tool choice")]
-    [InlineData("tool result")]
     [InlineData("file")]
+    [InlineData("file in a result")]
     [InlineData("extra body")]
     [InlineData("schema")]
     [InlineData("schema with half a pair of surrogates")]
@@ -69,8 +66,6 @@ public sealed class LocalChatClientTests
         using IChatClient client = model.AsChatClient();
         ChatOptions options = what switch
         {
-            "tools" => new() { Tools = [new ChatTool("look", "Looks.", new JsonObject { ["type"] = "object" }, LookAsync)] },
-            "tool choice" => new() { ToolChoice = ChatToolChoice.Required },
             "extra body" => new() { ExtraBody = new JsonObject { ["top_a"] = 1 } },
             "schema" => new() { OutputFormat = new ChatOutputFormat("a", new JsonObject { ["not"] = new JsonObject() }) },
             "schema with half a pair of surrogates" => new()
@@ -85,11 +80,14 @@ public sealed class LocalChatClientTests
         };
         ChatMessage[] messages = what switch
         {
-            "tool result" =>
+            "file in a result" =>
             [
                 ChatMessage.User("a"),
                 new(ChatRole.Assistant, [new ToolCallPart("1", "look", "{}")]),
-                new(ChatRole.Tool, [new ToolResultPart("1", "look", ToolOutput.FromText("b"))]),
+                new(
+                    ChatRole.Tool,
+                    [new ToolResultPart("1", "look", new ToolOutput([new FilePart(new byte[] { 1 }, "image/png")], false))]
+                ),
             ],
             "file" => [new(ChatRole.User, [new TextPart("a"), new FilePart(new byte[] { 1 }, "image/png")])],
             _ => [ChatMessage.User("a")],
@@ -100,9 +98,6 @@ public sealed class LocalChatClientTests
         Assert.Equal(LlmErrorKind.Unsupported, response.Error?.Kind);
         Assert.Null(response.Message);
         Assert.Empty(script.Prompt);
-
-        static Task<ToolOutput> LookAsync(JsonElement arguments, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
 
         static JsonObject DeepSchema(int levels)
         {

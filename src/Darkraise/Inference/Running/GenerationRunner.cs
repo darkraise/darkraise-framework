@@ -194,7 +194,7 @@ internal sealed class GenerationRunner : IDisposable
         }
 
         // Here and not on the thread of the model, which others wait for.
-        if (options.Constraint is not null)
+        if (options.Constraint is not null || options.Tools?.Grammar is not null)
             _vocabulary.TrieFor(cancellationToken);
         using CancellationTokenSource abandoned = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         GenerationRequest request = new(prompt, options, sampling, abandoned.Token);

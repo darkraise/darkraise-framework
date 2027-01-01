@@ -8,6 +8,7 @@ using Darkraise.Inference.Tokenization;
 using Darkraise.Inference.Translation;
 using Darkraise.Llm;
 using Darkraise.Tests.Inference.Architectures;
+using Darkraise.Tests.Inference.Constraints;
 using Darkraise.Translation;
 
 namespace Darkraise.Tests.Inference.Models;
@@ -93,6 +94,94 @@ public sealed class PublishedModelsTests
         Assert.Equal(ChatFinishReason.Stop, thought.FinishReason);
     }
 
+    [Fact]
+    public async Task A_small_model_calls_the_right_tool_of_two()
+    {
+        (string Question, string Tool, string Argument)[] asked =
+        [
+            ("What is the weather in Paris?", "get_weather", "Paris"),
+            ("Is it raining in Oslo right now?", "get_weather", "Oslo"),
+            ("How warm is it in Lisbon today?", "get_weather", "Lisbon"),
+            ("Will I need a coat in Toronto today?", "get_weather", "Toronto"),
+            ("Tell me the weather of Nairobi.", "get_weather", "Nairobi"),
+            ("How many euros are 20 dollars?", "convert_money", "20"),
+            ("Convert 150 yen to pounds.", "convert_money", "150"),
+            ("I have 75 Swiss francs. What is that in dollars?", "convert_money", "75"),
+            ("What are 300 pesos worth in euros?", "convert_money", "300"),
+            ("Change 42 pounds into kroner, please.", "convert_money", "42"),
+        ];
+        using LanguageModel model = LanguageModel.Load(PathOf("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf"));
+        using IChatClient client = model.AsChatClient();
+        ChatOptions options = new()
+        {
+            Temperature = 0,
+            Tools =
+            [
+                ChatTool.Create("get_weather", "The weather of a city today.", CityJson.Default.Place, (_, _) =>
+                    Task.FromResult("")
+                ),
+                ChatTool.Create(
+                    "convert_money",
+                    "Converts an amount of money from one currency to another.",
+                    CityJson.Default.Money,
+                    (_, _) => Task.FromResult("")
+                ),
+            ],
+        };
+
+        List<string> wrong = [];
+        foreach ((string question, string tool, string argument) in asked)
+        {
+            ChatResponse response = await client.CompleteAsync(question, options, Token);
+            ToolCallPart[] calls = [.. response.Message!.Parts.OfType<ToolCallPart>()];
+            if (
+                response.FinishReason != ChatFinishReason.ToolCalls
+                || calls is not [var call]
+                || call.Name != tool
+                || !call.Arguments.Contains(argument, StringComparison.Ordinal)
+            )
+                wrong.Add(question);
+            foreach (ToolCallPart made in calls)
+            {
+                JsonElement schema = JsonElement.Parse(options.Tools.Single(t => t.Name == made.Name).InputSchema.ToJsonString());
+                Assert.True(SchemaCheck.Fits(JsonElement.Parse(made.Arguments), schema, schema));
+            }
+        }
+
+        Assert.True(wrong.Count <= 1, $"{wrong.Count} of {asked.Length} are wrong: {string.Join(' ', wrong)}");
+    }
+
+    [Fact]
+    public async Task A_session_answers_with_what_a_tool_says()
+    {
+        using LanguageModel model = LanguageModel.Load(PathOf("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf"));
+        string? asked = null;
+        ChatTool weather = ChatTool.Create("get_weather", "The weather of a city today.", CityJson.Default.Place, (city, _) =>
+        {
+            asked = city.Name;
+            return Task.FromResult("Heavy rain, 23 degrees.");
+        });
+        using IChatClient client = model.AsChatClient();
+        ChatSession session = new(
+            client,
+            new()
+            {
+                Chat = new() { Tools = [weather], Temperature = 0 },
+            }
+        );
+        ChatSession sampled = new(client, new() { Chat = new() { Tools = [weather] } });
+
+        ChatResponse response = await session.SendAsync("Do I need an umbrella in Huế? How many degrees are there?", Token);
+        ChatResponse other = await sampled.SendAsync("Do I need an umbrella in Huế?", Token);
+
+        Assert.Equal((null, ChatFinishReason.Stop), (response.Error, response.FinishReason));
+        Assert.Equal("Huế", asked);
+        Assert.Contains("23", response.Text);
+        Assert.Contains("umbrella", response.Text);
+        Assert.Equal((null, ChatFinishReason.Stop), (other.Error, other.FinishReason));
+        Assert.NotEqual("", other.Text);
+    }
+
     // The reference is given to the model, which has to want each of its tokens most.
     private static int CountEqualTokens(string path, string[] messages)
     {
@@ -115,7 +204,7 @@ public sealed class PublishedModelsTests
         int equal = 0;
         foreach ((string message, (_, int[] expected)) in messages.Zip(Reference))
         {
-            var prompt = conversations.Write([new("user", message)], thinking: null, Token);
+            var prompt = conversations.Write([new("user", message)], [], thinking: null, Token);
             int[] asked = [.. tokenizer.Encode(prompt.Text, prompt.Trusted).Select(token => token.Token)],
                 all = [.. asked, .. expected[..^1]];
             float[] logits = runner.Run(new DecoderPiece(0, 0, all))[0].Logits;
@@ -151,7 +240,13 @@ public sealed class PublishedModelsTests
     }
 }
 
+internal sealed record Place(string Name);
+
+internal sealed record Money(decimal Amount, string From, string To);
+
 internal sealed record City(string Name, string Country, bool IsCapital);
 
 [JsonSerializable(typeof(City))]
+[JsonSerializable(typeof(Money))]
+[JsonSerializable(typeof(Place))]
 internal sealed partial class CityJson : JsonSerializerContext;
