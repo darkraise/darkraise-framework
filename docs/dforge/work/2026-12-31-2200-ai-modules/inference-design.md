@@ -1118,7 +1118,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | Quality of the owner's model on unseen text | measured on 1,000 of 22,599 pairs from 300 community mods, which were never trained on and whose texts are not in the base game: chrF++ 64.01 (CTranslate2 called as the modder does: 63.47), tokens intact 398 of 398 (370). Without categories 63.84 (63.30) | - |
 | The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); used from the start it changes 28 of 1,500 texts, 9 for the better and 10 for the worse by chrF++, so it is used for second tries only | settled |
 | 99 % successes in INF-10 | measured on 2027-01-01 on all 4,313 rows with tokens: 4,311 with 256 bits in the native program, 4,313 with 512 bits; no success has a changed token | settled |
-| Gate A on an idle machine | it holds at loads of 12 to 159 in every round; the host was never idle | an idle machine; the ratios with 8 threads could be lower there |
+| Gate A on an idle machine | it holds at loads of 12 to 172 in every round; the host was never idle | an idle machine; the ratios with 8 threads could be lower there |
 | Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |
 | A native program with `x86-64-v3` on a processor without AVX2 | not tested | an emulator or an old machine; the README names the requirement |
 | The `avx` setting on a processor without AVX2 | not tested; with AVX2 the whole translator is as fast as with `x86-64-v3` | an old machine or an emulator for the processor |
