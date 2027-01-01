@@ -46,6 +46,7 @@ public sealed partial class ScriptEngine
         _realm = new Realm(Limits, clock, options.Console, options.CodeFromText, sibling?._realm)
         {
             OriginOfUnasked = options.OriginOfUnasked,
+            CodeFromTrustedText = options.CodeFromTrustedText ?? options.CodeFromText,
         };
         _agent = _realm.Agent;
         _unhandledRejection = options.UnhandledRejection;
@@ -446,6 +447,9 @@ public sealed class ScriptEngineOptions
 
     // Asked each time a script makes code from a text (eval, new Function), for what refuses it; null refuses every text.
     internal Func<JsException?>? CodeFromText { get; init; }
+
+    // The same for a text that the page vouched for (JsTrustedCode); CodeFromText is asked where this is null.
+    internal Func<JsException?>? CodeFromTrustedText { get; init; }
 
     // The origin (ScriptError.Origin) of code that a text becomes while no script runs: a timer that calls eval itself.
     internal object? OriginOfUnasked { get; init; }

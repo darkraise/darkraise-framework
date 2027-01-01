@@ -56,6 +56,101 @@ public sealed class WebPageTextCodeTests
         Assert.Equal([ByTrustedTypes], page.Log);
     }
 
+    private const string Made =
+        "const ok = { createHTML: s => s + '!', createScript: (s, ...a) => s + a.join(''), createScriptURL: s => s }, q = trustedTypes.createPolicy('a', ok);"
+        + "const T = f => { try { return String(f()) } catch (e) { return String(e).trim() } };";
+
+    [Theory]
+    [InlineData("eval(q.createScript('1+1'))", "2")]
+    [InlineData("(0, eval)(q.createScript('1+', 2))", "3")]
+    [InlineData("(() => { let here = 7; return eval(q.createScript('here')) })()", "7")]
+    [InlineData("eval('1')", ByTrustedTypes)]
+    [InlineData("new Function(q.createScript('return 4'))", ByTrustedTypes)]
+    [InlineData("typeof eval(q.createHTML('1'))", "object")]
+    [InlineData("(setTimeout(q.createScript('1')), 1)", "1")]
+    [InlineData(
+        "setTimeout('1')",
+        "TypeError: Failed to execute 'setTimeout' on 'Window': This document requires 'TrustedScript' assignment."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('a', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"a\" already exists."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('zz', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy \"zz\" disallowed."
+    )]
+    public void A_text_that_a_policy_of_the_page_made_becomes_code(string script, string expected)
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} console.log(T(() => {script}))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'; trusted-types a a2")
+        );
+
+        Assert.Equal([expected], page.Log);
+    }
+
+    [Fact]
+    public void A_checked_text_becomes_no_code_where_no_text_may()
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} console.log(T(() => eval(q.createScript('1'))), setTimeout(q.createScript('1')))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'; script-src 'unsafe-inline'")
+        );
+
+        Assert.Equal([ByPolicy + "script-src 'unsafe-inline'\". 0"], page.Log);
+    }
+
+    [Theory]
+    [InlineData(
+        "[q.name, q, q instanceof TrustedTypePolicy, trustedTypes]",
+        "a,[object TrustedTypePolicy],true,[object TrustedTypePolicyFactory]"
+    )]
+    [InlineData(
+        "(h => [h, h.toJSON(), h instanceof TrustedHTML, Object.prototype.toString.call(h), JSON.stringify(h)])(q.createHTML('<b>'))",
+        "<b>!,<b>!,true,[object TrustedHTML],\"<b>!\""
+    )]
+    [InlineData("(d => (d.innerHTML = q.createHTML('<i>'), d.innerHTML))(document.createElement('div'))", "<i>!</i>")]
+    [InlineData(
+        "[trustedTypes.isHTML(q.createHTML('x')), trustedTypes.isHTML('x'), trustedTypes.isScript(q.createScript('x')), trustedTypes.isScriptURL(q.createScript('x'))]",
+        "true,false,true,false"
+    )]
+    [InlineData(
+        "[trustedTypes.emptyHTML === trustedTypes.emptyHTML, trustedTypes.emptyScript instanceof TrustedScript, trustedTypes.defaultPolicy]",
+        "true,true,"
+    )]
+    [InlineData(
+        "[['script', 'src'], ['div', 'onclick'], ['iframe', 'srcdoc'], ['div', 'id']].map(a => trustedTypes.getAttributeType(...a))",
+        "TrustedScriptURL,TrustedScript,TrustedHTML,"
+    )]
+    [InlineData(
+        "[['div', 'innerHTML'], ['script', 'text'], ['script', 'src'], ['div', 'x']].map(a => trustedTypes.getPropertyType(...a))",
+        "TrustedHTML,TrustedScript,TrustedScriptURL,"
+    )]
+    [InlineData("trustedTypes.createPolicy('a', ok).name", "a")]
+    [InlineData("(trustedTypes.createPolicy('default', ok), trustedTypes.defaultPolicy.name)", "default")]
+    [InlineData(
+        "trustedTypes.createPolicy('default', ok), trustedTypes.createPolicy('default', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"default\" already exists."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('b', {}).createHTML('x')",
+        "TypeError: Failed to execute 'createHTML' on 'TrustedTypePolicy': Policy b's TrustedTypePolicyOptions did not specify a 'createHTML' member."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('b', { createHTML: 5 })",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Failed to read the 'createHTML' property from 'TrustedTypePolicyOptions': The given value is not a function."
+    )]
+    [InlineData("trustedTypes.createPolicy('b', { createHTML: () => null }).createHTML('x')", "")]
+    [InlineData("new TrustedHTML('x')", "TypeError: Failed to construct 'TrustedHTML': Illegal constructor")]
+    [InlineData("new Function('a', q.createScript('return a'))(5)", "5")]
+    public void A_page_makes_policies_for_its_texts(string script, string expected)
+    {
+        using NetworkPage page = Open($"<script>{Made} console.log(T(() => {script}))</script>");
+
+        Assert.Equal([expected], page.Log);
+    }
+
     [Fact]
     public void Every_header_counts_but_one_that_only_reports()
     {

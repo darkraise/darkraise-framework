@@ -9,6 +9,8 @@ internal sealed partial class Realm
     // Asked before each text becomes code, for what refuses it. Null refuses every text, and there is no `eval`.
     public Func<JsException?>? CodeFromText { get; }
 
+    public Func<JsException?>? CodeFromTrustedText { get; init; }
+
     // The origin of code that a built-in function makes while no script runs, as when a timer calls eval.
     public object? OriginOfUnasked { get; init; }
 
@@ -26,10 +28,13 @@ internal sealed partial class Realm
             static (realm, _, arguments) =>
             {
                 JsValue text = Argument(arguments, 0);
-                return text.IsString ? realm.Interpreter.Call(realm.CompileEval(text, null, null), JsValue.Undefined, []) : text;
+                return IsCode(text) ? realm.Interpreter.Call(realm.CompileEval(text, null, null), JsValue.Undefined, []) : text;
             }
         );
     }
+
+    // Whether eval runs a value; it gives any other back.
+    public static bool IsCode(in JsValue value) => value.IsString || value.ObjectOrNull is JsTrustedCode;
 
     private NativeFunction FunctionConstructor(string name, bool isAsync, bool isGenerator) =>
         new(
@@ -93,11 +98,12 @@ internal sealed partial class Realm
     // imports.
     private T Compile<T>(in JsValue text, ScriptSource? directIn, Func<string, ScriptSource, T> compile)
     {
-        if (CodeFromText!() is { } refusal)
+        var trusted = text.ObjectOrNull as JsTrustedCode;
+        if ((trusted is null ? CodeFromText! : CodeFromTrustedText!)() is { } refusal)
             throw refusal;
-        if (text.StringLength > Limits.MaxSourceLength)
+        if ((trusted?.Text.Length ?? text.StringLength) > Limits.MaxSourceLength)
             throw JsException.Range($"The script is longer than {Limits.MaxSourceLength} characters");
-        string written = text.AsStringUnchecked;
+        string written = trusted?.Text ?? text.AsStringUnchecked;
         // Reading it can end within its first token, and all of it is walked over to place an error.
         Heap.Step(written.Length >> 7);
         SourcePosition at = Interpreter.CurrentPosition;

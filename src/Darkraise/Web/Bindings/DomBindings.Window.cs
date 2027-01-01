@@ -300,14 +300,15 @@ internal sealed partial class DomBindings
         if (callback is not { IsCallable: true })
         {
             callback = null;
-            JsValue text = Operations.ToStringValue(realm, Argument(arguments, 0));
+            var trusted = Argument(arguments, 0).ObjectOrNull as JsTrustedCode;
+            JsValue text = trusted?.Text ?? Operations.ToStringValue(realm, Argument(arguments, 0));
             if (Page.Identity.CodePolicy is not { } policy)
             {
                 Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
                 return _nextTimer++;
             }
-            if (Page.CodeRefusal is not null)
-                return policy.RequiresTrustedTypes
+            if (Page.CodeRefusal(trusted is not null) is not null)
+                return policy.RequiresTrustedTypes && trusted is null
                     ? throw JsException.Type(
                         $"Failed to execute '{(repeat ? "setInterval" : "setTimeout")}' on 'Window': This document requires 'TrustedScript' assignment."
                     )

@@ -26,6 +26,7 @@ internal sealed partial class DomBindings
         AddUrl();
         AddFiles();
         AddImageData();
+        AddTrustedTypes();
         AddFormData();
         AddAbort();
         AddMessages();

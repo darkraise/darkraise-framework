@@ -268,8 +268,12 @@ to allow it.
 | A policy with | Text |
 |---|---|
 | `script-src`, or without that `default-src`, that lacks `'unsafe-eval'` | becomes no code: Chrome's `EvalError`; a timer's string is dropped, and its number is 0 |
-| `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. There is no `trustedTypes` to make a trusted text with |
+| `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. A `TrustedScript` that a policy of the page made is taken by `eval` and the timers where `'unsafe-eval'` is not missing |
 | none of them, or only a `Content-Security-Policy-Report-Only` | becomes code |
+
+`trustedTypes` makes policies as the `trusted-types` directives allow, and these make `TrustedHTML`, `TrustedScript` and
+`TrustedScriptURL`, which every place for a text takes. A policy named `default` is made but never asked, so a plain text stays refused
+where Chrome would ask it; and `innerHTML`, a script's `src` and their kin take a plain text whatever `require-trusted-types-for` says.
 
 The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
 from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and

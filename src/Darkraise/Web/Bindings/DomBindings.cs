@@ -1298,7 +1298,10 @@ internal interface IScriptPage
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     // Why no text of a script becomes code, which the report then tells once; null when it may.
-    string? CodeRefusal { get; }
+    string? CodeRefusal(bool isTrusted);
+
+    // Why the page may make no Trusted Types policy of a name.
+    PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken);
 
     // Whether an error is of a script of another origin, whose words the page's scripts are not told.
     bool IsMuted(object? origin);

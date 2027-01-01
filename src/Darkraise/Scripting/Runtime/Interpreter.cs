@@ -1730,7 +1730,7 @@ internal sealed partial class Interpreter(Realm realm)
                     count < 0 ? ((JsArray)s[sp + 2].AsObject).DenseElements : s.AsSpan(sp + 2, count);
                 if (s[sp].Ref is NativeFunction called && called == realm.Eval)
                 {
-                    if (arguments.Length == 0 || !arguments[0].IsString)
+                    if (arguments.Length == 0 || !Realm.IsCode(arguments[0]))
                         s[sp] = arguments.Length == 0 ? JsValue.Undefined : arguments[0];
                     else
                     {

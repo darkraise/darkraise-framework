@@ -1,5 +1,6 @@
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -17,18 +18,40 @@ internal sealed class CodePolicy
     private readonly Queue<(int Order, string Policies)> _ahead = new();
     private string? _refusing;
 
-    /// <summary>Gets whether a policy lets no text become code without the page's own check of it, which there is no way to give.</summary>
+    // The `trusted-types` directives, which say what policies for its texts the page may make.
+    private readonly List<string> _namesOfPolicies = [];
+
+    /// <summary>Gets whether a policy lets no text become code without the page's own check of it: a <c>TrustedScript</c>.</summary>
     public bool RequiresTrustedTypes { get; private set; }
 
     /// <summary>Gets why text becomes no code, as the message of the error that Chrome throws; null when it may.</summary>
     public string? Refusal =>
-        RequiresTrustedTypes ? Refused + "this document's Trusted Type assignment requirements."
-        : _refusing is not null
+        RequiresTrustedTypes ? Refused + "this document's Trusted Type assignment requirements." : TrustedRefusal;
+
+    /// <summary>Gets why not even a text that the page checked becomes code; null when it may.</summary>
+    public string? TrustedRefusal =>
+        _refusing is not null
             ? Refused
                 + "the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: "
                 + _refusing
                 + "\".\n"
-        : null;
+            : null;
+
+    /// <summary>Tells whether the page may make a policy of a name for its texts (Trusted Types §4.1.3).</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="isTaken">Whether it has one of that name.</param>
+    public PolicyNameRefusal RefusalOfName(string name, bool isTaken)
+    {
+        foreach (string names in _namesOfPolicies)
+        {
+            bool mayRepeat = Has(names, "'allow-duplicates'");
+            if (isTaken && !mayRepeat)
+                return PolicyNameRefusal.Taken;
+            if (!ContentPolicies.WordsOf(names).Skip(1).Any(word => word == "*" || word == name))
+                return PolicyNameRefusal.Disallowed;
+        }
+        return isTaken && name == "default" ? PolicyNameRefusal.Taken : PolicyNameRefusal.None;
+    }
 
     /// <summary>Takes the policies of an answer.</summary>
     public void Add(IReadOnlyList<NetworkHeader> headers)
@@ -67,6 +90,7 @@ internal sealed class CodePolicy
     public CodePolicy Copy()
     {
         var copy = new CodePolicy { _refusing = _refusing, RequiresTrustedTypes = RequiresTrustedTypes };
+        copy._namesOfPolicies.AddRange(_namesOfPolicies);
         foreach ((_, string policies) in _ahead)
             copy.AddPolicies(policies);
         return copy;
@@ -88,6 +112,8 @@ internal sealed class CodePolicy
     {
         if (ContentPolicies.DirectiveOf(policy, "require-trusted-types-for") is { } groups && Has(groups, "'script'"))
             RequiresTrustedTypes = true;
+        if (ContentPolicies.DirectiveOf(policy, "trusted-types") is { } names && !_namesOfPolicies.Contains(names))
+            _namesOfPolicies.Add(names);
         if (
             (ContentPolicies.DirectiveOf(policy, "script-src") ?? ContentPolicies.DirectiveOf(policy, "default-src"))
                 is { } sources

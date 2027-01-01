@@ -457,7 +457,8 @@ public sealed partial class WebPage
                     Console = page._options.ScriptConsole,
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
-                    CodeFromText = load.Identity.CodePolicy is null ? null : RefuseCode,
+                    CodeFromText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: false),
+                    CodeFromTrustedText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: true),
                     OriginOfUnasked = new ScriptOrigin(load.FileName, 1, 1) { IsMuted = true },
                 },
                 around?.Engine
@@ -1247,22 +1248,29 @@ public sealed partial class WebPage
         // The policies of the markup count for the scripts after them.
         private void Reach(int order) => _load.Identity.CodePolicy?.Reach(_phase == Phase.Classic ? order : int.MaxValue);
 
-        private JsException? RefuseCode() => CodeRefusal is { } refusal ? JsException.Eval(refusal) : null;
+        private JsException? RefuseCode(bool isTrusted) =>
+            CodeRefusal(isTrusted) is { } refusal ? JsException.Eval(refusal) : null;
 
-        public string? CodeRefusal
+        public string? CodeRefusal(bool isTrusted)
         {
-            get
+            Reach(_running ?? ReachedOrder);
+            CodePolicy? policy = _load.Identity.CodePolicy;
+            if ((isTrusted ? policy?.TrustedRefusal : policy?.Refusal) is not { } refusal)
+                return null;
+            if (_toldRefusal != refusal)
             {
-                Reach(_running ?? ReachedOrder);
-                if (_load.Identity.CodePolicy?.Refusal is not { } refusal)
-                    return null;
-                if (_toldRefusal != refusal)
-                {
-                    Report(Engine.ErrorHere(JsException.Eval(refusal)), rejected: false);
-                    _toldRefusal = refusal;
-                }
-                return refusal;
+                Report(Engine.ErrorHere(JsException.Eval(refusal)), rejected: false);
+                _toldRefusal = refusal;
             }
+            return refusal;
+        }
+
+        public PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken)
+        {
+            Reach(_running ?? ReachedOrder);
+            return _load.Identity.CodePolicy is { } policy ? policy.RefusalOfName(name, isTaken)
+                : isTaken && name == "default" ? Bindings.PolicyNameRefusal.Taken
+                : Bindings.PolicyNameRefusal.None;
         }
 
         // What a policy refused is told once, whether a script caught it or not.
