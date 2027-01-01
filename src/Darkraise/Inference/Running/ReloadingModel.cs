@@ -1,3 +1,5 @@
+using Darkraise.Imaging;
+
 namespace Darkraise.Inference.Running;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace Darkraise.Inference.Running;
 /// within a minute, which a failed loading is too, makes the model fail for good. One thread uses it.
 /// </summary>
 /// <param name="model">The model, which is disposed with this object or when its device is lost.</param>
-/// <param name="load">Loads it again. Every reason for which that can fail is a <see cref="ComputeDeviceException"/>.</param>
+/// <param name="load">Loads it again. Files that are gone or damaged by then are a loss too.</param>
 /// <param name="clock">Tells the time between two losses.</param>
 internal sealed class ReloadingModel<TModel>(TModel model, Func<CancellationToken, TModel> load, TimeProvider clock) : IDisposable
     where TModel : class, IDisposable
@@ -24,7 +26,7 @@ internal sealed class ReloadingModel<TModel>(TModel model, Func<CancellationToke
             throw new ComputeDeviceException(_whyGone);
         try
         {
-            _model ??= load(cancellationToken);
+            _model ??= Load(cancellationToken);
             use(_model);
         }
         catch (ComputeDeviceException e)
@@ -44,5 +46,17 @@ internal sealed class ReloadingModel<TModel>(TModel model, Func<CancellationToke
     {
         _model?.Dispose();
         _model = null;
+    }
+
+    private TModel Load(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return load(cancellationToken);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileFormatException)
+        {
+            throw new ComputeDeviceException($"The model could not be loaded again: {e.Message}", e);
+        }
     }
 }

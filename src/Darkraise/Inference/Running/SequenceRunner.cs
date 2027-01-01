@@ -134,16 +134,7 @@ internal sealed class SequenceRunner : IDisposable
 
     private LoadedSearch LoadAgain(Func<CancellationToken, SequenceModel> load, CancellationToken cancellationToken)
     {
-        SequenceModel model;
-        try
-        {
-            model = load(cancellationToken);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileFormatException)
-        {
-            throw new ComputeDeviceException($"The model could not be loaded again: {e.Message}", e);
-        }
-
+        SequenceModel model = load(cancellationToken);
         if ((model.Sizes.Positions, model.Sizes.MostTokens) != (Sizes.Positions, Sizes.MostTokens))
         {
             model.Dispose();
