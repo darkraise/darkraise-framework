@@ -24,8 +24,8 @@ internal static class ProofreadCommand
         string file = line.TakeArguments(1, 1)[0];
         if (accept is null == (grammar is null && chat is null && ngrams is null))
             throw new UsageException("proofread needs --grammar, --chat or --ngrams, or else --accept");
-        if (chat is null != server is null)
-            throw new UsageException("--chat and --server go together");
+        if (chat is null && server is not null)
+            throw new UsageException("--server needs --chat with a model of it");
         if (accept is not null && target is null)
             throw new UsageException("--accept needs --out with the file to write");
         if (target is not null)
@@ -36,12 +36,13 @@ internal static class ProofreadCommand
 
         List<IProofreadingCheck> checks = [];
         using GrammarTagger? tagger = grammar is null ? null : GrammarTagger.Load(grammar, device.Configure);
-        using IChatClient? client = chat is null ? null : Connect(server!, chat);
+        using LanguageModel? model = chat is null || server is not null ? null : LanguageModel.Load(chat, device.Configure);
+        using IChatClient? client = server is null ? model?.AsChatClient() : Connect(server, chat!);
         using NgramModel? characters = ngrams is null ? null : NgramModel.Load(ngrams);
         if (tagger is not null)
             checks.Add(new GrammarCheck(tagger));
         if (client is not null)
-            checks.Add(new ChatCheck(client));
+            checks.Add(new ChatCheck(client, model is null ? null : ForLocalModel()));
         if (characters is not null)
             checks.Add(new UnlikelyTextCheck(characters));
         Proofreader proofreader = new(checks);
@@ -57,6 +58,12 @@ internal static class ProofreadCommand
 
     private static OpenAiCompatibleClient Connect(string server, string model) =>
         new(CompatibleServer.At(server), Environment.GetEnvironmentVariable(KeyVariable) ?? "", model);
+
+    private static ChatCheckOptions ForLocalModel() =>
+        new()
+        {
+            Chat = new ChatOptions { Temperature = 0, Reasoning = ReasoningEffort.None },
+        };
 
     private static bool IsBook(string path) => Path.GetExtension(path).Equals(".epub", StringComparison.OrdinalIgnoreCase);
 

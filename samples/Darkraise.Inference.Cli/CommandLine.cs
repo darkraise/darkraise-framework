@@ -21,6 +21,12 @@ internal sealed class CommandLine
         "--chat",
         "--server",
         "--accept",
+        "--context",
+        "--max-tokens",
+        "--temperature",
+        "--seed",
+        "--system",
+        "--schema",
     ];
 
     private readonly List<string> _arguments = [];

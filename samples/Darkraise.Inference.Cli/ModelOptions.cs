@@ -22,6 +22,15 @@ internal sealed class ModelOptions
 
     internal bool IsSpaceRangers { get; set; }
 
+    /// <summary>Whether a path is that of a language model, and not of a translator, which has the file <c>source.spm</c>.</summary>
+    internal static bool IsLanguageModel(string path) =>
+        File.Exists(path) || (Directory.Exists(path) && !File.Exists(Path.Combine(path, "source.spm")));
+
+    internal LanguageModel LoadLanguageModel(string path) =>
+        _beams is null && _category is null && !_usesWholeVocabulary && !IsSpaceRangers
+            ? LanguageModel.Load(path, _device.Configure)
+            : throw new UsageException("--beams, --category, --whole-vocabulary and --space-rangers are for translators");
+
     internal MarianTranslator Load(string path) => MarianTranslator.Load(path, Configure);
 
     private void Configure(MarianTranslatorOptions options)

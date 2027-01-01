@@ -9,22 +9,36 @@ internal static class InfoCommand
     internal static Task<int> RunAsync(CommandLine line)
     {
         ModelOptions options = new(line);
-        using MarianTranslator translator = options.Load(line.TakeArguments(1, 1)[0]);
-        LocalModelInfo info = translator.Info;
+        string path = line.TakeArguments(1, 1)[0];
+        if (ModelOptions.IsLanguageModel(path))
+        {
+            using LanguageModel model = options.LoadLanguageModel(path);
+            WriteModel(model.Info, model.Device, "chat template", model.Info.HasChatTemplate);
+        }
+        else
+        {
+            using MarianTranslator translator = options.Load(path);
+            WriteModel(translator.Info, translator.Device, "markers", translator.Info.KnowsMarkers);
+        }
+
+        foreach (GpuDevice card in GpuDevices.List())
+            Write("graphics card", card.WhyUnusable is { } why ? $"{card.Name}: {why}" : card.Name);
+        return Task.FromResult(0);
+    }
+
+    private static void WriteModel(LocalModelInfo info, ComputeDevice device, string ability, bool hasAbility)
+    {
         Write("name", info.Name);
         Write("architecture", info.Architecture);
         Write("parameters", info.Parameters.ToString("N0", CultureInfo.InvariantCulture));
         Write("layers", info.LayerCount.ToString(CultureInfo.InvariantCulture));
         Write("context", $"{info.ContextLength} tokens");
         Write("weights", info.WeightTypes);
-        Write("markers", info.KnowsMarkers ? "yes" : "no");
-        Write("device", $"{translator.Device.Name} ({translator.Device.Backend}, {translator.Device.Details})");
-        if (translator.Device.FallbackReason is { } reason)
+        Write(ability, hasAbility ? "yes" : "no");
+        Write("device", $"{device.Name} ({device.Backend}, {device.Details})");
+        if (device.FallbackReason is { } reason)
             Write("fallback", reason);
-        foreach (GpuDevice card in GpuDevices.List())
-            Write("graphics card", card.WhyUnusable is { } why ? $"{card.Name}: {why}" : card.Name);
-        return Task.FromResult(0);
-
-        static void Write(string name, string value) => Console.Out.WriteLine($"{name + ':', -15}{value}");
     }
+
+    private static void Write(string name, string value) => Console.Out.WriteLine($"{name + ':', -15}{value}");
 }
