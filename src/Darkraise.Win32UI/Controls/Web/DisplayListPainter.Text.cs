@@ -284,7 +284,10 @@ internal sealed partial class DisplayListPainter
         if (_outlines.TryGetValue(key, out (TextOutline Outline, long LastUsed) known))
         {
             _outlines[key] = known with { LastUsed = _frame };
-            return known.Outline;
+            if (run.PageFont is null)
+                return known.Outline;
+            _shownPoints += known.Outline.Points;
+            return _shownPoints <= MostPagePoints ? known.Outline : null;
         }
         var outline = new TextOutline();
         // A host's measurer may know no outlines; the letters drawn have some.

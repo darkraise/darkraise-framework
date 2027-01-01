@@ -156,6 +156,18 @@ public sealed class WebViewPageFontTests
         Assert.DoesNotContain(Fills(context), fill => fill.Color != Red);
     }
 
+    // An outline that is kept counts each time it is shown.
+    [Fact]
+    public void Letters_that_clip_a_background_count_against_what_a_frame_shows()
+    {
+        using Page page = Opened("background:rgb(255,0,0);background-clip:text;color:transparent", "ab<br>ab");
+        Box(5, 10, 110, 170, Assert.Single(page.Paint().PathClips));
+
+        page.Painter.MostPagePoints = 8;
+
+        Box(5, 10, 110, 70, Assert.Single(page.Paint().PathClips));
+    }
+
     [Fact]
     public void A_glyph_in_colours_is_drawn_from_its_pixels_and_as_translucent_as_the_text()
     {
