@@ -56,7 +56,8 @@ public sealed class EpubTextMap
 
     /// <summary>
     /// Writes the document with changed text. Only characters of the text change: an edit over a tag puts its replacement
-    /// at its first character, deletes the others and leaves the tag. Without edits the bytes are those that were read.
+    /// at its first character, deletes the others and leaves the tag. Without edits the bytes are those that were read. In a
+    /// document that is not well formed a sign that stands for itself up to the last edit is escaped.
     /// </summary>
     /// <param name="edits">The changes in any order. Their places are those of <see cref="Passages"/>, before any edit.</param>
     /// <exception cref="ArgumentException">
@@ -79,16 +80,20 @@ public sealed class EpubTextMap
             if (!isFirst && edit.Start < sorted[i - 1].Start + sorted[i - 1].Length)
                 throw new ArgumentException($"Two edits of passage {edit.Passage} overlap at {edit.Start}.", nameof(edits));
             Passages[edit.Passage].AddSplices(edit, splices);
-            if (i == sorted.Length - 1 || sorted[i + 1].Passage != edit.Passage)
-                Passages[edit.Passage].AddEscapes(splices);
         }
+
+        HashSet<int> changed = [.. sorted.Select(edit => edit.Passage)];
+        for (int i = 0; i <= (sorted.Length == 0 ? -1 : sorted[^1].Passage); i++)
+            Passages[i].AddEscapes(splices, changed.Contains(i));
 
         // Stable, so that of two splices at one place an edit goes before the escape of the sign that it may delete.
         string text = splices.Count == 0 ? _source : new EpubTextWriter(_source).Write(splices.OrderBy(splice => splice.Start));
-        byte[] document = new byte[(_hasPreamble ? _encoding.Preamble.Length : 0) + _encoding.GetByteCount(text)];
-        if (_hasPreamble)
+        // Without a preamble only the "<" at the start says that a document is in UTF-16.
+        bool hasPreamble = _hasPreamble || (_encoding is UnicodeEncoding && !text.StartsWith('<'));
+        byte[] document = new byte[(hasPreamble ? _encoding.Preamble.Length : 0) + _encoding.GetByteCount(text)];
+        if (hasPreamble)
             _encoding.Preamble.CopyTo(document);
-        _encoding.GetBytes(text, document.AsSpan(_hasPreamble ? _encoding.Preamble.Length : 0));
+        _encoding.GetBytes(text, document.AsSpan(hasPreamble ? _encoding.Preamble.Length : 0));
         return document;
     }
 

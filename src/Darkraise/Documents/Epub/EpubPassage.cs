@@ -61,13 +61,13 @@ public sealed class EpubPassage
 
     /// <summary>
     /// Adds the escapes that a document lacks which is not well formed, because an edit beside a bare sign could make
-    /// markup of it.
+    /// markup of it. Of a "&lt;" it can be an edit in any later passage, as far as quotes reach.
     /// </summary>
-    internal void AddEscapes(List<EpubTextSplice> splices)
+    internal void AddEscapes(List<EpubTextSplice> splices, bool isChanged)
     {
         foreach (EpubTextPart part in _parts)
         {
-            if (part.Kind == EpubTextPartKind.Bare)
+            if (part.Kind == EpubTextPartKind.Bare && (isChanged || Text[part.TextStart] == '<'))
                 splices.Add(new(part.SourceStart, part.SourceLength, Text.Substring(part.TextStart, part.TextLength), false));
         }
     }

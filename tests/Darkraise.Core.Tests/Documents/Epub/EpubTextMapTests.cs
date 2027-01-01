@@ -124,6 +124,22 @@ public sealed class EpubTextMapTests
         Assert.Equal(expected, Encoding.UTF8.GetString(changed));
     }
 
+    // The quote of the edit would end the value of an attribute, and the sign before it begin a tag.
+    [Theory]
+    [InlineData("<e != '><li>a' \"<>\">", "&lt;e != '><li>\"b\" a' \"&lt;>\">")]
+    [InlineData("<pre><e x=\"</pre><p>a> b</p>", "<pre><e x=\"</pre><p>\"b\" a> b</p>")]
+    public void An_edit_makes_no_tag_of_a_sign_before_it(string body, string expected)
+    {
+        EpubTextMap map = EpubTextMap.Read(Encoding.UTF8.GetBytes(body));
+
+        byte[] changed = map.Apply([new(map.Passages.Count - 1, 0, 0, "\"b\" ")]);
+
+        Assert.Equal(expected, Encoding.UTF8.GetString(changed));
+        string[] texts = [.. map.Passages.Select(passage => passage.Text)];
+        texts[^1] = "\"b\" " + texts[^1];
+        Assert.Equal(texts, EpubTextMap.Read(changed).Passages.Select(passage => passage.Text));
+    }
+
     [Theory]
     [InlineData("<p><b>one</b> two</p>", 0, "x ", "<p><b>x one</b> two</p>")]
     [InlineData("<p><b>one</b> two</p>", 3, ",", "<p><b>one,</b> two</p>")]
@@ -295,6 +311,19 @@ public sealed class EpubTextMapTests
         Assert.Equal("Дети \U0001F600", Assert.Single(map.Passages).Text);
         Assert.Equal(document, map.Apply([]));
         Assert.Equal([.. mark, .. encoding.GetBytes("<p>Да \U0001F600</p>\r\n")], map.Apply([new(0, 0, 4, "Да")]));
+    }
+
+    [Theory]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    public void A_document_in_UTF_16_that_begins_with_text_after_an_edit_gets_a_mark(string name)
+    {
+        Encoding encoding = Encoding.GetEncoding(name);
+
+        byte[] changed = EpubTextMap.Read(encoding.GetBytes("< a")).Apply([new(0, 0, 0, "b ")]);
+
+        Assert.Equal([.. encoding.GetPreamble(), .. encoding.GetBytes("b &lt; a")], changed);
+        Assert.Equal("b < a", Assert.Single(EpubTextMap.Read(changed).Passages).Text);
     }
 
     [Fact]

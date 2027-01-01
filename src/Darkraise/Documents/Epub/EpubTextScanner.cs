@@ -163,6 +163,7 @@ internal sealed class EpubTextScanner(string source)
     private static bool IsNameStart(char one) => char.IsAsciiLetter(one) || one is '_' or ':' || one > '\u007F';
 
     // A tag with a "<" in it is none, because the sign before it was meant as text, unless the "<" is in the value of an attribute.
+    // In what is left out it is none even so: nothing there can be escaped, and an edit behind it must not make a tag of it.
     private int FindTagEnd(int position)
     {
         int start = position;
@@ -181,7 +182,10 @@ internal sealed class EpubTextScanner(string source)
                 return -1;
             bool hasSign = source.AsSpan(position, length).Contains('<');
             position += length + 1;
-            if (hasSign && !(isValue && position < source.Length && s_nameEnds.Contains(source[position])))
+            if (
+                hasSign
+                && !(_skippedFrom == NotSkipping && isValue && position < source.Length && s_nameEnds.Contains(source[position]))
+            )
                 return -1;
         }
     }
