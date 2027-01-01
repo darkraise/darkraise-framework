@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Kindle.Mobi;
 
@@ -77,7 +78,7 @@ internal sealed class MobiIndex
         // Many entries may name the same long text.
         _labelBytes += length;
         if (_labelBytes > MaxLabelBytes)
-            throw new ImageLimitExceededException("The names in an index of the book are too long.");
+            throw new LimitExceededException("The names in an index of the book are too long.");
         return _encoding.GetString(record[..length]);
     }
 
@@ -117,7 +118,7 @@ internal sealed class MobiIndex
         if (places > record.Length - 4 || count > (record.Length - places - 4) / 2)
             throw Damaged();
         if (count > MaxEntries - Entries.Count)
-            throw new ImageLimitExceededException("An index of the book has too many entries.");
+            throw new LimitExceededException("An index of the book has too many entries.");
         for (int i = 0; i < count; i++)
         {
             int at = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan((int)places + 4 + (i * 2)));
@@ -130,7 +131,7 @@ internal sealed class MobiIndex
     private void Count()
     {
         if (++_values > MaxValues)
-            throw new ImageLimitExceededException("An index of the book has too many numbers.");
+            throw new LimitExceededException("An index of the book has too many numbers.");
     }
 
     private MobiIndexEntry ReadEntry(ReadOnlySpan<byte> entry, ReadOnlySpan<byte> table, int controls)

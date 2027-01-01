@@ -4,6 +4,7 @@ using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Tests.Codecs.Jpeg2000;
 
@@ -239,7 +240,7 @@ public class TileLayoutTests
         Assert.Equal(14400, layout.ChargedBytes);
 
         budget = new Jpeg2000Budget(new DecodeLimits { MaxDecompressedBytes = 14399 });
-        Assert.Throws<ImageLimitExceededException>(() => TileLayout.Create(Header, Tile(Coding), 0, false, budget));
+        Assert.Throws<LimitExceededException>(() => TileLayout.Create(Header, Tile(Coding), 0, false, budget));
         Assert.Equal(0, budget.Held);
     }
 
@@ -286,7 +287,7 @@ public class TileLayoutTests
         );
         ComponentCoding coding = Coding with { Levels = 0, Precincts = [(0, 0)] };
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             TileLayout.Create(header, Tile(coding), 0, false, new Jpeg2000Budget(DecodeLimits.Default))
         );
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);

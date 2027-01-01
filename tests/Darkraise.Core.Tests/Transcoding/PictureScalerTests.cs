@@ -1,5 +1,5 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Darkraise.Tests.Video.Encoders;
 using Darkraise.Transcoding;
 using Darkraise.Video;
@@ -91,7 +91,7 @@ public sealed class PictureScalerTests
         using VideoFrame frame = MovingPictures.MakeFrame(2, 30_000, 0, 25);
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PictureScaler(4_000, 2, 0, s_color, 1).Scale(frame, TimeSpan.Zero).Dispose()
         );
 

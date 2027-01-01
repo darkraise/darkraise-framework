@@ -1,7 +1,7 @@
 namespace Darkraise.Graphics.Svg;
 
 /// <summary>What drawing one SVG document may cost. A document past a limit is refused with an
-/// <see cref="Darkraise.Imaging.ImageLimitExceededException"/>.</summary>
+/// <see cref="Darkraise.IO.LimitExceededException"/>.</summary>
 public sealed record SvgLimits
 {
     /// <summary>The limits for documents from anywhere.</summary>

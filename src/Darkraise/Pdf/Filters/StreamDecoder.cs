@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Filters;
@@ -26,7 +27,7 @@ internal static class StreamDecoder
             _ => 0,
         };
         if (count > MaxFilters)
-            throw new ImageLimitExceededException($"A stream of the PDF file has more than {MaxFilters} filters.");
+            throw new LimitExceededException($"A stream of the PDF file has more than {MaxFilters} filters.");
         ReadOnlyMemory<byte> bytes = raw;
         bool isComplete = true;
         for (int i = 0; i < count; i++)

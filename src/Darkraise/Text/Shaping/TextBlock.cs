@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Unicode;
 
@@ -40,7 +41,7 @@ public sealed class TextBlock
     /// An argument is out of range: the runs do not cover the text in order, a size is not a positive finite number, a
     /// language has more than 64 characters, or a feature is the default value.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// Shaping the whole text passes a cap of the fonts' <see cref="ShapingFont.Limits"/>, the smallest where they
     /// differ: the glyphs, operations and metric work of all the items count together.
     /// </exception>
@@ -116,7 +117,7 @@ public sealed class TextBlock
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="width"/> is negative or not a number, or <paramref name="overflow"/> is not a defined value.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// Reshaping the cut items passes a cap of the fonts' <see cref="ShapingFont.Limits"/>, counted over the whole
     /// call as for <see cref="Create"/>.
     /// </exception>

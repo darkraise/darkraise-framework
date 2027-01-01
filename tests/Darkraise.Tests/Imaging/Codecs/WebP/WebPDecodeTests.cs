@@ -694,7 +694,7 @@ public sealed class WebPDecodeTests
             DecodeOne(Codec, file, frame, new DecodeLimits { MaxDecompressedBytes = limit });
             return true;
         }
-        catch (ImageLimitExceededException)
+        catch (LimitExceededException)
         {
             return false;
         }
@@ -734,7 +734,7 @@ public sealed class WebPDecodeTests
         using (IByteSource source = ByteSource.FromMemory(file))
         {
             var collector = new FrameCollector();
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.DecodeFrames(source, new DecodeRequest { Limits = new() { MaxDecompressedBytes = limit } }, collector, Ct)
             );
             Assert.Equal(7, collector.Frames.Count);
@@ -750,7 +750,7 @@ public sealed class WebPDecodeTests
         {
             var collector = new FrameCollector();
             WebPCodec.BitstreamDecodersCreated = 0;
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.DecodeFrames(
                     source,
                     new DecodeRequest { Limits = new() { MaxDecompressedBytes = first + 1024 } },
@@ -779,7 +779,7 @@ public sealed class WebPDecodeTests
         byte[] five = ManyFrames(500, 16, 16);
         Assert.True(Decodes(five, 0, frameZero + 10 * Rect));
         using (IByteSource source = ByteSource.FromMemory(five))
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.DecodeFrames(
                     source,
                     new DecodeRequest { Limits = new() { MaxDecompressedBytes = frameZero + 10 * Rect } },
@@ -836,9 +836,9 @@ public sealed class WebPDecodeTests
         AllocationHook.Requested = requested.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => DecodeOne(Codec, file, 0, unlimited));
+            Assert.Throws<LimitExceededException>(() => DecodeOne(Codec, file, 0, unlimited));
             using IByteSource source = ByteSource.FromMemory(file);
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.DecodeFrames(source, new DecodeRequest { Limits = unlimited }, new NullFrames(), Ct)
             );
         }

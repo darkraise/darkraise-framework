@@ -7,7 +7,7 @@ namespace Darkraise.Imaging.Formats.Raw;
 /// <summary>
 /// A camera raw decoder (D-IM12). <see cref="RawDecoder"/> is the engine's own and reads DNG and the camera makers' formats;
 /// a host replaces it through <c>EngineOptions.RawDecoder</c>. Every member throws <see cref="RawDecodeException"/> for a file it cannot read and
-/// <see cref="ImageLimitExceededException"/> for one that passes a limit; any other exception is not handled as a bad file and
+/// <see cref="LimitExceededException"/> for one that passes a limit; any other exception is not handled as a bad file and
 /// fails the open. One instance serves every open on the runtime, concurrently, so an implementation must be thread-safe.
 /// </summary>
 public interface IRawDecoder
@@ -28,7 +28,7 @@ public interface IRawDecoder
     /// <param name="limits">The limits to enforce.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <exception cref="RawDecodeException">The file cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     RawCameraColor ReadCameraColor(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default) =>
         ReadCameraColor(RawInput.ReadAll(source, limits, cancellationToken).Span);
 
@@ -43,7 +43,7 @@ public interface IRawDecoder
     /// <param name="sink">Receives the pixels; the header states the orientation, which is not applied.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <exception cref="RawDecodeException">The file cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     RawCameraColor DecodeCameraSpace(
         IByteSource source,
         DecodeLimits limits,

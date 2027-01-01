@@ -54,7 +54,7 @@ internal static class ColourRows
         [
             .. inputs
                 .Where(input => input.Length >= 40 && input.AsSpan(36, 4).SequenceEqual("acsp"u8))
-                .Select(input => ColorProfile.Parse(input))
+                .Select(input => ColorProfile.Read(input))
                 .Where(profile => profile.ColorSpace == space && profile.IsMatrixShaper == matrix),
         ];
         string name = (matrix ? "matrix " : "table ") + space;

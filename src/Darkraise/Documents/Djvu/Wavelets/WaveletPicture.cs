@@ -2,7 +2,7 @@
 
 using System.Buffers.Binary;
 using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Wavelets;
 
@@ -44,7 +44,7 @@ internal sealed class WaveletPicture(long maxPixels)
             if (width == 0 || height == 0)
                 throw DjvuFile.Damaged("a picture has no size");
             if ((long)width * height > maxPixels)
-                throw new ImageLimitExceededException($"A picture has {width}x{height} pixels; the limit is {maxPixels}.");
+                throw new LimitExceededException($"A picture has {width}x{height} pixels; the limit is {maxPixels}.");
             _light = new WaveletPlane(width, height);
             if ((part[2] & 0x80) == 0)
                 (_blue, _red) = (new WaveletPlane(width, height), new WaveletPlane(width, height));

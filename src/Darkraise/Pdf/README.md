@@ -69,7 +69,7 @@ Drawing reads the page anew each time. Different pages may be drawn at once, and
 ## Writing
 
 ```csharp
-ShapingFont font = ShapingFont.Create(FontFile.Load(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
+ShapingFont font = ShapingFont.Create(FontFile.Read(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
 var black = new SolidPaint(new ColorRgba(0, 0, 0, 255));
 
 using FileStream output = File.Create("report.pdf");
@@ -265,7 +265,7 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 bookmarks and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each
 step of its unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use,
 `MaxDrawingWork` the steps that drawing one takes, and `MaxPages`. `PdfRenderOptions.MaxPixels` bounds the picture itself. Past
-one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
+one, `LimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
 read until they take about 256 MiB, and reads them again after that.
 
 ## Inside

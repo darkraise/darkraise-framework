@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Sfnt;
@@ -42,7 +41,7 @@ public sealed class FontLimitsTests
         Assert.Contains(row.Asked, asked);
 
         asked = Read(row, row.With(row.Needed - 1), out Exception? passed);
-        Assert.IsType<ImageLimitExceededException>(passed);
+        Assert.IsType<LimitExceededException>(passed);
         Assert.All(asked, bytes => Assert.True(bytes < row.Asked, $"{bytes} bytes were asked for"));
     }
 
@@ -58,7 +57,7 @@ public sealed class FontLimitsTests
             .Glyphs(Repeated(20_000), Composite(0, Part(Offsets, 0, 0, 0), Part(Offsets, 0, 0, 0)))
             .Set("name", SfntBuilder.Names((3, 1, 0x0409, 1, SfntBuilder.Utf16("Family"))))
             .Build();
-        FontInstance instance = FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance instance = FontFile.Read(font, cancellationToken: Token).Faces[0].DefaultInstance;
         using var source = new CancellationTokenSource();
         using IByteSource bytes = ByteSource.FromMemory(font);
         AllocationHook.Requested = _ => source.Cancel();
@@ -67,10 +66,10 @@ public sealed class FontLimitsTests
             Task Run() =>
                 member switch
                 {
-                    "Load" => Task.FromResult(FontFile.Load(font, cancellationToken: source.Token)),
+                    "Load" => Task.FromResult(FontFile.Read(font, cancellationToken: source.Token)),
                     // A memory stream is read where it is called, so the hook of this thread sees it.
                     "ReadAsync" => FontFile.ReadAsync(new MemoryStream(font), cancellationToken: source.Token),
-                    "ReadInfo" => Task.FromResult(FontFile.ReadInfo(bytes, new FontLoadOptions(), source.Token)),
+                    "ReadInfo" => Task.FromResult(FontFile.ReadInfo(bytes, new FontReadOptions(), source.Token)),
                     _ => Task.FromResult(instance.GetOutline(1, new OutlineRecorder(), source.Token)),
                 };
 
@@ -93,7 +92,7 @@ public sealed class FontLimitsTests
             case nameof(FontLimits.MaxDecompressedBytes):
                 byte[] packed = new WoffBuilder { Font = plain.Set("GSUB", new byte[3_000]).Build() }.Build();
                 int unpacked = (int)
-                    FontFile.Load(packed, cancellationToken: Token).Faces[0].Sfnt.Tables.ToArray().Sum(t => t.Length);
+                    FontFile.Read(packed, cancellationToken: Token).Faces[0].Sfnt.Tables.ToArray().Sum(t => t.Length);
                 return new(limit => new() { MaxDecompressedBytes = limit }, unpacked, packed, null, unpacked);
             case nameof(FontLimits.MaxTables):
                 return new(limit => new() { MaxTables = limit }, plain.Count, plain.Build(), null, Records(plain.Count));
@@ -157,7 +156,7 @@ public sealed class FontLimitsTests
         {
             raised = Record.Exception(() =>
             {
-                FontFace face = FontFile.Load(row.Font, new FontLoadOptions { Limits = limits }, Token).Faces[0];
+                FontFace face = FontFile.Read(row.Font, new FontReadOptions { Limits = limits }, Token).Faces[0];
                 if (row.Glyph is not { } glyph)
                 {
                     return;

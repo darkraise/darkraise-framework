@@ -335,7 +335,7 @@ public sealed class ConformanceRunnerTests : IDisposable
             "refused with UnsupportedFormatException where the manifest records MalformedFileException: no",
             other.Message
         );
-        Assert.IsType<ConformanceVerdict.Fail>(Run(malformed, Throwing(new ImageLimitExceededException("big"))));
+        Assert.IsType<ConformanceVerdict.Fail>(Run(malformed, Throwing(new LimitExceededException("big"))));
     }
 
     // The registry calls a file no sniff accepts an unknown format; the row names what its extension's decoder says.
@@ -349,11 +349,8 @@ public sealed class ConformanceRunnerTests : IDisposable
 
         Assert.IsType<ConformanceVerdict.Pass>(Run(row, Unsniffed(new MalformedFileException("no signature"))));
 
-        var other = Assert.IsType<ConformanceVerdict.Fail>(Run(row, Unsniffed(new ImageLimitExceededException("big"))));
-        Assert.Equal(
-            "refused with ImageLimitExceededException where the manifest records MalformedFileException: big",
-            other.Message
-        );
+        var other = Assert.IsType<ConformanceVerdict.Fail>(Run(row, Unsniffed(new LimitExceededException("big"))));
+        Assert.Equal("refused with LimitExceededException where the manifest records MalformedFileException: big", other.Message);
         // No decoder has the extension: the registry's own refusal is the one compared.
         File.WriteAllBytes(Path.Combine(_dir, "cases", "unsigned.bin"), [1, 2, 3, 4, 5, 6, 7, 8]);
         var none = Assert.IsType<ConformanceVerdict.Fail>(

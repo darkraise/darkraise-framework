@@ -13,11 +13,11 @@ namespace Darkraise.Imaging.Tests.Color;
 public sealed class IccProfileLoadTests
 {
     [Fact]
-    public void LoadProfile_OfSRgb_RecoversTheEngineSRgbPrimaries()
+    public void Read_OfSRgb_RecoversTheEngineSRgbPrimaries()
     {
         byte[] icc = IccTestProfiles.SRgb();
 
-        var profile = ColorEngine.LoadProfile(icc);
+        var profile = ColorProfile.Read(icc);
 
         Assert.Equal(ColorSpaceClass.Rgb, profile.ColorSpace);
         Assert.False(profile.IccBytes.IsEmpty); // unlike the built-ins, which carry no bytes
@@ -25,34 +25,34 @@ public sealed class IccProfileLoadTests
     }
 
     [Fact]
-    public void LoadProfile_KeepsTheProfileDescription()
+    public void Read_KeepsTheProfileDescription()
     {
         byte[] icc = IccTestProfiles.SRgb();
 
-        var profile = ColorEngine.LoadProfile(icc);
+        var profile = ColorProfile.Read(icc);
 
         Assert.False(string.IsNullOrWhiteSpace(profile.Description));
         Assert.Contains("rgb", profile.Description, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void LoadProfile_OfGarbage_ReportsMalformed()
+    public void Read_OfGarbage_ReportsMalformed()
     {
-        Assert.Throws<MalformedFileException>(() => ColorEngine.LoadProfile(new byte[128]));
+        Assert.Throws<MalformedFileException>(() => ColorProfile.Read(new byte[128]));
     }
 
     [Fact]
-    public void LoadProfile_OfAnEmptyBuffer_ReportsMalformed()
+    public void Read_OfAnEmptyBuffer_ReportsMalformed()
     {
-        Assert.Throws<MalformedFileException>(() => ColorEngine.LoadProfile(ReadOnlyMemory<byte>.Empty));
+        Assert.Throws<MalformedFileException>(() => ColorProfile.Read(ReadOnlyMemory<byte>.Empty));
     }
 
     [Fact]
-    public void LoadProfile_GivesEachProfileItsOwnIdentity()
+    public void Read_GivesEachProfileItsOwnIdentity()
     {
         // The id must come from the profile, not a fixed constant, or every loaded profile would
         // collide in the transform cache and silently reuse another profile's transform.
-        var a = ColorEngine.LoadProfile(IccTestProfiles.SRgb());
+        var a = ColorProfile.Read(IccTestProfiles.SRgb());
         Assert.NotEqual(default, a.Id);
         Assert.False(string.IsNullOrWhiteSpace(a.Id.Name));
     }

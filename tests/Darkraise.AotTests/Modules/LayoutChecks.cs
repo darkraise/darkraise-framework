@@ -68,7 +68,7 @@ internal static class LayoutChecks
         );
     }
 
-    private static FontFileTextMeasurer Measurer() => new(FontFile.Load(FontSamples.TrueType).Faces[0]);
+    private static FontFileTextMeasurer Measurer() => new(FontFile.Read(FontSamples.TrueType).Faces[0]);
 
     private static void Text(CheckContext context)
     {

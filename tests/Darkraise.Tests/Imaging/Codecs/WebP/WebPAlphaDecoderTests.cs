@@ -262,7 +262,7 @@ public sealed class WebPAlphaDecoderTests
         byte[] alph = file.AsSpan((int)frame.AlphaOffset, frame.AlphaSize).ToArray();
         long argbBytes = 4L * frame.Width * frame.Height;
         long charged = 0;
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             WebPAlphaDecoder.Decode(
                 alph,
                 frame.Width,

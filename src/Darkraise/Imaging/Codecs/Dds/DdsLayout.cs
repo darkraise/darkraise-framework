@@ -42,7 +42,7 @@ internal sealed class DdsLayout
         if (read < HeaderBytes || !HasSignature(header))
             throw new MalformedFileException("Not a DDS file: the signature or header size is wrong.");
         if (source.Length > limits.MaxInputBytes)
-            throw new ImageLimitExceededException($"The DDS file is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
+            throw new LimitExceededException($"The DDS file is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
 
         uint flags = U32(header, 8);
         int height = Dimension(U32(header, 12), "height");
@@ -74,7 +74,7 @@ internal sealed class DdsLayout
             if (items == 0)
                 throw new MalformedFileException("The DDS DX10 header declares an array of 0 items.");
             if (items > limits.MaxFrames)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The DDS file holds {items} array items; the limit is {limits.MaxFrames} frames."
                 );
             arraySize = (int)items;
@@ -131,7 +131,7 @@ internal sealed class DdsLayout
 
         limits.CheckImage(width, height);
         if (depth > limits.MaxFrames)
-            throw new ImageLimitExceededException($"The DDS volume has {depth} slices; the limit is {limits.MaxFrames} frames.");
+            throw new LimitExceededException($"The DDS volume has {depth} slices; the limit is {limits.MaxFrames} frames.");
 
         // Some writers leave the mip count set without DDSD_MIPMAPCOUNT, so the count alone decides; 0 means one level.
         int maxMips = 1 + (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)Math.Max(width, Math.Max(height, depth))));
@@ -146,9 +146,7 @@ internal sealed class DdsLayout
             perFace += Math.Max(1, depth >> mip);
         long count = perFace * faces.Length * arraySize;
         if (count > limits.MaxFrames)
-            throw new ImageLimitExceededException(
-                $"The DDS file holds {count} sub-images; the limit is {limits.MaxFrames} frames."
-            );
+            throw new LimitExceededException($"The DDS file holds {count} sub-images; the limit is {limits.MaxFrames} frames.");
 
         int dataOffset = dx10 ? Dx10HeaderBytes : HeaderBytes;
         var subImages = new DdsSubImage[count];

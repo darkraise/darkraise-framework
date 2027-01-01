@@ -1,7 +1,7 @@
 using Darkraise.Graphics;
 using Darkraise.Graphics.Rasterization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -155,10 +155,10 @@ public sealed class StrokeTests
     {
         GraphicsPath line = new PathBuilder().MoveTo(0, 0).LineTo(1e9, 0).ToPath();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new Stroke(1) { Dashes = [1, 1] }.GetOutline(line, Matrix3x2D.Identity, new GraphicsLimits { MaxPathPoints = 10_000 })
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new Stroke(1) { Dashes = [1e-12, 1e-12] }.GetOutline(line, Matrix3x2D.Identity)
         );
     }
@@ -171,7 +171,7 @@ public sealed class StrokeTests
         for (int i = 0; i < 50; i++)
             path.CubicTo(0, 1e5, 1e5, 1e5, 1e5, 0).CubicTo(1e5, -1e5, 0, -1e5, 0, 0);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new Stroke(1) { Dashes = [1e24, 1e24] }.GetOutline(
                 path.ToPath(),
                 Matrix3x2D.Identity,
@@ -187,7 +187,7 @@ public sealed class StrokeTests
         for (int i = 0; i < 100; i++)
             path.MoveTo(0, 0).CubicTo(0, 1e4, 1e4, 1e4, 1e4, 0);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new Stroke(1) { Dashes = [1e6, 1] }.GetOutline(
                 path.ToPath(),
                 Matrix3x2D.Identity,
@@ -238,7 +238,7 @@ public sealed class StrokeTests
             )
         );
 
-        Assert.True(refused is null or ImageLimitExceededException, $"{refused}");
+        Assert.True(refused is null or LimitExceededException, $"{refused}");
     }
 
     [Theory]

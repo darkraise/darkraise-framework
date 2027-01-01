@@ -197,9 +197,7 @@ public sealed class Cff2Tests
         var font = new Cff2Builder { Glyphs = [Code("10 20 1 blend hmoveto 5 hlineto")], Store = Regions };
 
         Assert.NotEqual("", Draw(Load(font, new FontLimits { MaxGlyphWork = 9 }).DefaultInstance, 0));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0)
-        );
+        Assert.Throws<LimitExceededException>(() => Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0));
     }
 
     // Blending 500 values by no region changes nothing, and takes as long as if it did.
@@ -211,7 +209,7 @@ public sealed class Cff2Tests
         var font = new Cff2Builder { Glyphs = [Code($"0 hmoveto 2 vsindex {values} {blends} rlineto")], Store = Regions };
 
         Assert.NotEqual("", Draw(Load(font).DefaultInstance, 0));
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(Load(font, new FontLimits { MaxGlyphWork = 50_000 }).DefaultInstance, 0)
         );
     }
@@ -319,7 +317,7 @@ public sealed class Cff2Tests
 
         Assert.Throws<UnsupportedFormatException>(() => Load(font.Wrap().Set("CFF2", [3, .. table[1..]])));
         Assert.Throws<UnsupportedFormatException>(() =>
-            FontFile.Load(table, new FontLoadOptions { Format = FontFormat.Cff }, Token)
+            FontFile.Read(table, new FontReadOptions { Format = FontFormat.Cff }, Token)
         );
         Assert.Throws<MalformedFileException>(() =>
             Load(font.Wrap().Set("maxp", [0, 0, 0x50, 0, 0, 2]).Set("hmtx", Words(500, 0, 0)))
@@ -333,7 +331,7 @@ public sealed class Cff2Tests
             .Wrap()
             .BuildCollection(3);
 
-        FontFile loaded = FontFile.Load(font, cancellationToken: Token);
+        FontFile loaded = FontFile.Read(font, cancellationToken: Token);
 
         Assert.NotNull(loaded.Faces[0].Sfnt.Cff);
         Assert.Same(loaded.Faces[0].Sfnt.Cff, loaded.Faces[2].Sfnt.Cff);
@@ -353,7 +351,7 @@ public sealed class Cff2Tests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<MalformedFileException>(() => FontFile.Load(font, cancellationToken: Token));
+            Assert.Throws<MalformedFileException>(() => FontFile.Read(font, cancellationToken: Token));
         }
         finally
         {
@@ -423,14 +421,14 @@ public sealed class Cff2Tests
         Assert.InRange(drawn, 500, int.MaxValue);
         Assert.InRange(refused, 100, int.MaxValue);
 
-        static bool IsExpected(FileFormatException e) => e is MalformedFileException or ImageLimitExceededException;
+        static bool IsExpected(FileFormatException e) => e is MalformedFileException or LimitExceededException;
     }
 
     private static FontFace Load(Cff2Builder font, FontLimits? limits = null) =>
         Load(font.Wrap().Set("fvar", WeightAxis), limits);
 
     private static FontFace Load(SfntBuilder font, FontLimits? limits = null) =>
-        Assert.Single(FontFile.Load(font.Build(), new FontLoadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces);
+        Assert.Single(FontFile.Read(font.Build(), new FontReadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces);
 
     private static string Draw(FontInstance instance, int glyph)
     {

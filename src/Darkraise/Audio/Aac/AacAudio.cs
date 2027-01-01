@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media;
 
 namespace Darkraise.Audio.Aac;
@@ -71,7 +72,7 @@ public static class AacAudio
                     break;
             }
         }
-        catch (ImageLimitExceededException exceeded)
+        catch (LimitExceededException exceeded)
         {
             throw new AudioLimitExceededException(exceeded.Message);
         }

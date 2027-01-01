@@ -104,7 +104,7 @@ internal static partial class CrxDecoder
             (int columns, int[] widths) = Split(_header.Width / scale, _header.TileWidth / scale);
             (int rows, int[] heights) = Split(_header.Height / scale, _header.TileHeight / scale);
             if (columns * rows > MostTiles)
-                throw new ImageLimitExceededException($"The CRX picture has {columns}x{rows} tiles; the most is {MostTiles}.");
+                throw new LimitExceededException($"The CRX picture has {columns}x{rows} tiles; the most is {MostTiles}.");
 
             var tiles = new Tile[columns * rows];
             long offset = 0;
@@ -141,7 +141,7 @@ internal static partial class CrxDecoder
             if (count == 0 || last < SmallestTile)
                 throw new MalformedFileException($"A CRX plane of {whole} samples cannot be split into tiles of {part}.");
             if (count > MostTiles)
-                throw new ImageLimitExceededException($"The CRX picture has {count} tiles in a row; the most is {MostTiles}.");
+                throw new LimitExceededException($"The CRX picture has {count} tiles in a row; the most is {MostTiles}.");
 
             int[] sizes = new int[count];
             Array.Fill(sizes, part);

@@ -77,7 +77,7 @@ public sealed class TiffFrameTests
 
         var frames = new Frames();
         var limits = new DecodeLimits { MaxDecompressedBytes = 85 };
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             Codec.DecodeFrames(source, new DecodeRequest { Limits = limits }, frames, Ct)
         );
 
@@ -137,7 +137,7 @@ public sealed class TiffFrameTests
         Assert.Equal(3, frames.Sinks.Count);
 
         frames = new Frames();
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             Codec.DecodeFrames(source, new DecodeRequest { Limits = new DecodeLimits { MaxInputBytes = 8_007 } }, frames, Ct)
         );
 
@@ -157,7 +157,7 @@ public sealed class TiffFrameTests
         Assert.Equal(4, frames.Sinks.Count);
 
         frames = new Frames();
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             Codec.DecodeFrames(source, new DecodeRequest { Limits = new DecodeLimits { MaxInputBytes = 1_000_000 } }, frames, Ct)
         );
 

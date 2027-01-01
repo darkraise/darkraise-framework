@@ -90,6 +90,7 @@ public static class AvifDecodeTarget
         "src/Darkraise/IO/Containers/IsoTrack.cs",
         "src/Darkraise/IO/Containers/TiffIfdWriter.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

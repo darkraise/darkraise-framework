@@ -20,7 +20,7 @@ public sealed class CappedBufferStreamTests
             stream.Write(new byte[40_000]);
             Assert.Equal(100_000, stream.Length);
 
-            var past = Assert.Throws<ImageLimitExceededException>(() => stream.WriteByte(1));
+            var past = Assert.Throws<LimitExceededException>(() => stream.WriteByte(1));
             Assert.Contains("Output 2", past.Message, StringComparison.Ordinal);
             Assert.Contains("100000", past.Message, StringComparison.Ordinal);
             Assert.Equal(100_000, stream.Length);
@@ -38,9 +38,9 @@ public sealed class CappedBufferStreamTests
         using var stream = new CappedBufferStream(100_000, "0");
         stream.Write(new byte[60_000]);
 
-        Assert.Throws<ImageLimitExceededException>(() => stream.Charge(50_000));
+        Assert.Throws<LimitExceededException>(() => stream.Charge(50_000));
         stream.Charge(40_000);
-        Assert.Throws<ImageLimitExceededException>(() => stream.WriteByte(1));
+        Assert.Throws<LimitExceededException>(() => stream.WriteByte(1));
 
         stream.Release(10_000);
         stream.Write(new byte[10_000]);

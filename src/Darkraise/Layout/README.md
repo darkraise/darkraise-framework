@@ -36,7 +36,7 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
   measures from one font face's advances with no shaping, exact for the box font the tests use.
 
 ```csharp
-var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
+var measurer = new FontFileTextMeasurer(FontFile.Read(fontBytes).Faces[0]);
 FontHandle font = measurer.ResolveFont(new FontQuery(["sans-serif"], 16));
 float[] offsets = new float[6];
 measurer.MeasureRun(font, "ab cd", offsets, out FontLineMetrics metrics);

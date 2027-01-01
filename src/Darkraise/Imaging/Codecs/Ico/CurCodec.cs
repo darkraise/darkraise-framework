@@ -62,7 +62,7 @@ public sealed class CurCodec : IImageCodec
     /// <param name="cancellationToken">Checked for each directory entry and each band of at most 256 rows.</param>
     /// <returns>What <see cref="Identify"/> returns, with the warnings of a PNG image decoded.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses it.</exception>
-    /// <exception cref="ImageLimitExceededException">The frame's four bytes per pixel pass <see cref="DecodeLimits.MaxDecompressedBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">The frame's four bytes per pixel pass <see cref="DecodeLimits.MaxDecompressedBytes"/>.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
         IconFile.Decode(source, cursor: true, Info.Id, request, sink, cancellationToken);
 
@@ -79,7 +79,7 @@ public sealed class CurCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">
     /// The first frame does not exist, or the region misses a frame; the frames before that one were delivered.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// A frame takes the bytes delivered past the limit; the frames before it were delivered.
     /// </exception>
     public ImageInfo DecodeFrames(

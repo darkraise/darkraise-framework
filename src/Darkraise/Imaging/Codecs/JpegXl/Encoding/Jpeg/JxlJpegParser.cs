@@ -262,7 +262,7 @@ internal sealed class JxlJpegParser
         _keptBytes += bytes;
         if (_keptBytes > _limits.MaxMetadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG holds {_keptBytes} bytes of segments and other data to keep; the limit is {_limits.MaxMetadataBytes}."
             );
         }
@@ -373,7 +373,7 @@ internal sealed class JxlJpegParser
             long coefficients = (long)component.WidthInBlocks * component.HeightInBlocks * 64;
             if (coefficients > Array.MaxLength)
             {
-                throw new ImageLimitExceededException($"A JPEG component has {coefficients} coefficients.");
+                throw new LimitExceededException($"A JPEG component has {coefficients} coefficients.");
             }
 
             component.Coefficients = AllocationHook.Allocate<short>(coefficients);
@@ -547,7 +547,7 @@ internal sealed class JxlJpegParser
 
         if (_scanInfos.Count >= _limits.MaxScans)
         {
-            throw new ImageLimitExceededException($"The JPEG has more than {_limits.MaxScans} scans, the limit.");
+            throw new LimitExceededException($"The JPEG has more than {_limits.MaxScans} scans, the limit.");
         }
 
         int count = payload[0];
@@ -589,7 +589,7 @@ internal sealed class JxlJpegParser
         long frameBlocks = _blocks.Sum();
         if (_blockVisits > JpegDecoder.MaxBlockVisitsPerBlock * frameBlocks)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG's scans make {_blockVisits} block visits, over {JpegDecoder.MaxBlockVisitsPerBlock} for each of its {frameBlocks} blocks."
             );
         }

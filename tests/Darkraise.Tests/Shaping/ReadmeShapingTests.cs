@@ -18,7 +18,7 @@ public sealed class ReadmeShapingTests
         Readme.AssertShows("Shaping", "# Text shaping", "ReadmeShapingTests.cs", "shaping");
         string path = Corpus();
         // README:shaping
-        FontFace face = FontFile.Load(File.ReadAllBytes(path)).Faces[0];
+        FontFace face = FontFile.Read(File.ReadAllBytes(path)).Faces[0];
         ShapingFont font = ShapingFont.Create(face.DefaultInstance);
         GlyphRun run = TextShaper.Shape(font, "office", 0, 6, new ShapingOptions { Features = [FontFeature.Parse("liga=0")] });
         var glyphs = new List<string>();
@@ -40,7 +40,7 @@ public sealed class ReadmeShapingTests
     public void Lines_sample()
     {
         Readme.AssertShows("Shaping", "## Lines", "ReadmeShapingTests.cs", "lines");
-        ShapingFont font = ShapingFont.Create(FontFile.Load(File.ReadAllBytes(Corpus())).Faces[0].DefaultInstance);
+        ShapingFont font = ShapingFont.Create(FontFile.Read(File.ReadAllBytes(Corpus())).Faces[0].DefaultInstance);
         // README:lines
         var fonts = new FontFallback([font]);
         string text = "Shaping turns text into glyphs, and a block breaks them into lines.";

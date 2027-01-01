@@ -1,9 +1,9 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Graphics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -168,8 +168,8 @@ public sealed class CanvasTests
         canvas.Clip(GraphicsPath.Rectangle(new RectD(10, 20, 30, 40)));
 
         Assert.Equal(new RectI(10, 20, 30, 40), canvas.ClipBounds);
-        Assert.Throws<ImageLimitExceededException>(() => canvas.Clip(GraphicsPath.Ellipse(new RectD(10, 20, 30, 40))));
-        Assert.Throws<ImageLimitExceededException>(() => canvas.BeginGroup());
+        Assert.Throws<LimitExceededException>(() => canvas.Clip(GraphicsPath.Ellipse(new RectD(10, 20, 30, 40))));
+        Assert.Throws<LimitExceededException>(() => canvas.BeginGroup());
         Assert.Throws<InvalidOperationException>(canvas.EndGroup);
     }
 
@@ -195,7 +195,7 @@ public sealed class CanvasTests
 
         Assert.Equal(new RectI(0, 0, 100, 100), canvas.ClipBounds);
         canvas.BeginGroup(isolated: false);
-        Assert.Throws<ImageLimitExceededException>(() => canvas.BeginGroup(isolated: false));
+        Assert.Throws<LimitExceededException>(() => canvas.BeginGroup(isolated: false));
     }
 
     [Theory]

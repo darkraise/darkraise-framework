@@ -618,7 +618,7 @@ internal static partial class MwgReader
                     entry.LittleEndian
                 );
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException)
             {
                 return null;
             }

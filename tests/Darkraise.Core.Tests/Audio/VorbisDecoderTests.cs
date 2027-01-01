@@ -213,7 +213,7 @@ public sealed class VorbisDecoderTests
     public void Seek_InAChainedFileWithADamagedPageGivesWhatPlayingGives(int fromTheEnd)
     {
         float[] tone = [.. Enumerable.Range(0, 110_250).Select(i => MathF.Sin(i * 0.0001f * (1000 + (i / 100f))) / 2)];
-        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions()),
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(22_050, 1, tone), new VorbisEncoderOptions()),
             damaged = [.. whole];
         Assert.True(PageOffsets(whole).Count > 4);
         damaged[PageOffsets(damaged)[^fromTheEnd] + 60] ^= 1;
@@ -235,7 +235,7 @@ public sealed class VorbisDecoderTests
     {
         const int Files = 200;
         float[] tone = [.. Enumerable.Range(0, 60_000).Select(i => MathF.Sin(i * 0.02f * (1 + (i / 90_000f))) / 2)];
-        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions());
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(22_050, 1, tone), new VorbisEncoderOptions());
         List<long> offsets = [.. PageOffsets(whole), whole.Length];
         int heard = 0;
         for (int seed = 0; seed < Files; seed++)

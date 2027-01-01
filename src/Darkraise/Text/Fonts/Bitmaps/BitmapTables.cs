@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Bitmaps;
 
@@ -44,7 +45,7 @@ internal sealed class BitmapTables : BitmapStrikes
         uint count = reader.ReadUInt32();
         if (count > MaxStrikes)
         {
-            throw new ImageLimitExceededException($"The {Structure} declares {count} strikes; the limit is {MaxStrikes}.");
+            throw new LimitExceededException($"The {Structure} declares {count} strikes; the limit is {MaxStrikes}.");
         }
 
         if (count > reader.Remaining / SizeBytes)
@@ -61,7 +62,7 @@ internal sealed class BitmapTables : BitmapStrikes
 
         return subtables <= MaxSubtables
             ? tables
-            : throw new ImageLimitExceededException($"The {Structure} has {subtables} subtables; the limit is {MaxSubtables}.");
+            : throw new LimitExceededException($"The {Structure} has {subtables} subtables; the limit is {MaxSubtables}.");
     }
 
     public override int GetSize(int strike) => Strike(strike)[45];
@@ -133,9 +134,7 @@ internal sealed class BitmapTables : BitmapStrikes
                 top = y + (sbyte)reader.ReadByte();
             if (nesting == MaxDepth || ++parts > MaxParts)
             {
-                throw new ImageLimitExceededException(
-                    $"A bitmap is made of more than {MaxParts} others or deeper than {MaxDepth}."
-                );
+                throw new LimitExceededException($"A bitmap is made of more than {MaxParts} others or deeper than {MaxDepth}.");
             }
 
             if (Locate(strike, glyphId) is not { } place)

@@ -68,7 +68,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         {
             try
             {
-                return new FontFileTextMeasurer(FontFile.Load(File.ReadAllBytes(path)).Faces[index]);
+                return new FontFileTextMeasurer(FontFile.Read(File.ReadAllBytes(path)).Faces[index]);
             }
             catch (Exception e) when (IsUnreadable(e))
             {

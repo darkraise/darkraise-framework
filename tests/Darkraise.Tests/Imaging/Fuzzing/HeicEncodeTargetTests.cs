@@ -215,7 +215,7 @@ public sealed class HeicEncodeTargetTests(ITestOutputHelper output)
     [InlineData(typeof(InvalidOperationException))]
     [InlineData(typeof(NullReferenceException))]
     [InlineData(typeof(OperationCanceledException))]
-    [InlineData(typeof(ImageLimitExceededException))]
+    [InlineData(typeof(LimitExceededException))]
     public void Every_other_exception_fails(Type type)
     {
         var error = (Exception)Activator.CreateInstance(type, "refused")!;

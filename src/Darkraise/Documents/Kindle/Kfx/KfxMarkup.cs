@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents.Kindle.Ion;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
@@ -496,6 +496,6 @@ internal sealed class KfxMarkup(KfxPages book, int section, long maxLength)
     {
         _left -= length;
         if (_left < 0)
-            throw new ImageLimitExceededException("A document of the book is longer than the limit.");
+            throw new LimitExceededException("A document of the book is longer than the limit.");
     }
 }

@@ -2,6 +2,7 @@ using System.Text;
 using Darkraise.Documents;
 using Darkraise.Documents.Rendering;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.FontCollections;
 
 namespace Darkraise.Tests.Documents.Rendering;
@@ -65,7 +66,7 @@ internal sealed class MemoryBook(params (string Path, string Text)[] texts) : IB
     internal string? Refused { get; init; }
 
     public byte[] ReadResource(string path) =>
-        path == Refused ? throw new ImageLimitExceededException("Too much.")
+        path == Refused ? throw new LimitExceededException("Too much.")
         : _files.TryGetValue(path, out byte[]? bytes) ? bytes
         : throw new MalformedFileException($"No file {path}.");
 

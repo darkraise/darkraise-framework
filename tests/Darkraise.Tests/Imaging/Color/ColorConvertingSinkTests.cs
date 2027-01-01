@@ -21,7 +21,7 @@ public sealed class ColorConvertingSinkTests
 
     private static readonly byte[] Truncated = IccProfileBuilder.Matrix(4).Truncate(140);
     private static readonly byte[] CmykBytes = IccProfileBuilder.CmykTable(withB2A: false).Build();
-    private static readonly ColorProfile Cmyk = ColorProfile.Parse(CmykBytes);
+    private static readonly ColorProfile Cmyk = ColorProfile.Read(CmykBytes);
     private static readonly byte[] AdobeBytes = ColorProfile.AdobeRgbCompatible.ToIcc().ToArray();
 
     private sealed class RecordingSink : IPixelSink
@@ -176,7 +176,7 @@ public sealed class ColorConvertingSinkTests
                 Reason: false
             )
             {
-                Target = ColorProfile.Parse(parsedTarget),
+                Target = ColorProfile.Read(parsedTarget),
             },
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "no such case"),
         };
@@ -244,8 +244,8 @@ public sealed class ColorConvertingSinkTests
         (string Name, Type Thrown)[] cases =
         [
             ("truncated", typeof(MalformedFileException)),
-            ("17 MiB", typeof(ImageLimitExceededException)),
-            ("101 tags", typeof(ImageLimitExceededException)),
+            ("17 MiB", typeof(LimitExceededException)),
+            ("101 tags", typeof(LimitExceededException)),
             ("abstract class", typeof(UnsupportedFormatException)),
             ("cmyk profile on rgb", typeof(UnsupportedFormatException)),
             ("cmyk truncated", typeof(MalformedFileException)),
@@ -292,8 +292,8 @@ public sealed class ColorConvertingSinkTests
         Assert.Equal(Argb8, TargetFormat(Argb8, ColorProfile.DisplayP3));
         Assert.Equal(PixelFormat.RgbaFloat, TargetFormat(PixelFormat.RgbaFloat, ColorProfile.DisplayP3));
         Assert.Equal(Lab8, TargetFormat(PixelFormat.Rgb8, ColorProfile.LabD50));
-        Assert.Equal(PixelFormat.Rgb16, TargetFormat(PixelFormat.Rgb8, ColorProfile.Parse(IccProfileBuilder.Xyz().Build())));
-        Assert.Equal(PixelFormat.Gray8, TargetFormat(PixelFormat.Rgb8, ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build())));
+        Assert.Equal(PixelFormat.Rgb16, TargetFormat(PixelFormat.Rgb8, ColorProfile.Read(IccProfileBuilder.Xyz().Build())));
+        Assert.Equal(PixelFormat.Gray8, TargetFormat(PixelFormat.Rgb8, ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build())));
         Assert.Equal(
             PixelFormat.Bgra8,
             Run(

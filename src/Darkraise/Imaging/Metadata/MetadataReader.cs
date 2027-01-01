@@ -30,7 +30,7 @@ public static class MetadataReader
     /// <exception cref="MalformedFileException">
     /// The locating structure is broken, or, in a strict read, any block or the element sequence is.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">A structural limit is passed, or, in a strict read, any limit.</exception>
+    /// <exception cref="LimitExceededException">A structural limit is passed, or, in a strict read, any limit.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public static MetadataSet Read(
         IByteSource source,
@@ -47,7 +47,7 @@ public static class MetadataReader
     /// <param name="options">The limits and the strictness of the read; <see cref="MetadataReadOptions.Default"/> when null.</param>
     /// <returns>The parsed blocks with <see cref="MetadataSet.ContainerId"/> null; warning offsets are block-relative.</returns>
     /// <exception cref="MalformedFileException">In a strict read, a block does not parse.</exception>
-    /// <exception cref="ImageLimitExceededException">A structural limit is passed, or, in a strict read, any limit.</exception>
+    /// <exception cref="LimitExceededException">A structural limit is passed, or, in a strict read, any limit.</exception>
     public static MetadataSet Parse(ImageMetadata blocks, MetadataReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(blocks);

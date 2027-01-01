@@ -151,11 +151,11 @@ public sealed class ServeValidationTests
             "jpeg-xl" => valid with { FormatId = "jxl" },
             "foreign-options" => valid with { FormatId = "webp", Encoder = new JpegEncoderOptions() },
             "encoder-metadata" => valid with { Encoder = new EncoderOptions { Metadata = new ImageMetadata(Exif: [1]) } },
-            "cmyk-profile" => valid with { Profile = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build()) },
-            "gray-profile" => valid with { Profile = ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build()) },
+            "cmyk-profile" => valid with { Profile = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build()) },
+            "gray-profile" => valid with { Profile = ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build()) },
             "input-class-profile" => valid with
             {
-                Profile = ColorProfile.Parse(IccProfileBuilder.Matrix(4).WithHeader(12, "scnr").Build()),
+                Profile = ColorProfile.Read(IccProfileBuilder.Matrix(4).WithHeader(12, "scnr").Build()),
             },
             "codestream-profile" => Codestream(valid) with { Profile = ColorProfile.DisplayP3 },
             "codestream-metadata" => Codestream(valid) with { Metadata = MetadataScope.All },

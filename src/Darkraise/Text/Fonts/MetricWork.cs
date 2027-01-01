@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts;
 
@@ -18,7 +18,7 @@ internal sealed class MetricWork(long maxWork, CancellationToken cancellationTok
     {
         if (units > maxWork - Done)
         {
-            throw new ImageLimitExceededException($"Reading the glyphs takes more than {maxWork} steps.");
+            throw new LimitExceededException($"Reading the glyphs takes more than {maxWork} steps.");
         }
 
         Done += units;

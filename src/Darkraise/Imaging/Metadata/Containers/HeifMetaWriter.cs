@@ -483,7 +483,7 @@ internal sealed class HeifMetaWriter
             cancellationToken.ThrowIfCancellationRequested();
             if (depth > reader.Limits.MaxNestingDepth)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"Box '{box.TypeName}' at {box.Offset} is nested past the MaxNestingDepth cap of {reader.Limits.MaxNestingDepth}."
                 );
             }

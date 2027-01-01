@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Cameras;
@@ -74,7 +73,7 @@ internal static class WorkingMemory
             );
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => Read(Workers, frameBytes + held - 1, out _).Dispose());
+        Assert.Throws<LimitExceededException>(() => Read(Workers, frameBytes + held - 1, out _).Dispose());
 
         // What is asked for once the frame is there; before it, only what the file states of itself is read.
         long Beside(List<long> requests) => requests.Skip(requests.IndexOf(frameBytes) + 1).Sum();

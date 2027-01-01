@@ -62,8 +62,8 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
     )
         : this(inner, target, options, parseSource: null, cancellationToken) { }
 
-    // parseSource stands in for ColorProfile.Parse of the header's profile, so a caller converting one source through
-    // several sinks parses its profile once; it throws what Parse throws.
+    // parseSource stands in for ColorProfile.Read of the header's profile, so a caller converting one source through
+    // several sinks reads its profile once; it throws what Read throws.
     internal ColorConvertingSink(
         IPixelSink inner,
         ColorProfile target,
@@ -112,7 +112,7 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
     /// or with alpha) and the image has no usable profile.
     /// </exception>
     /// <exception cref="FileFormatException">
-    /// With <see cref="ColorConversionOptions.StrictProfiles"/>, what <see cref="ColorProfile.Parse"/> throws for the
+    /// With <see cref="ColorConversionOptions.StrictProfiles"/>, what <see cref="ColorProfile.Read"/> throws for the
     /// header's profile, or <see cref="UnsupportedFormatException"/> when the profile is for another colour model
     /// than the pixels' or has no conversion from its device values.
     /// </exception>
@@ -132,7 +132,7 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
             try
             {
                 ColorProfile parsed = _parseSource is null
-                    ? ColorProfile.Parse(icc, _options.Limits, _cancellationToken)
+                    ? ColorProfile.Read(icc, _options.Limits, _cancellationToken)
                     : _parseSource(icc);
                 source = Usable(parsed, format);
             }

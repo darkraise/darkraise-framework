@@ -141,7 +141,7 @@ public class SigmaCorpusTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => new SigmaX3fReader().ReadFrame(source, context));
+            Assert.Throws<LimitExceededException>(() => new SigmaX3fReader().ReadFrame(source, context));
         }
         finally
         {

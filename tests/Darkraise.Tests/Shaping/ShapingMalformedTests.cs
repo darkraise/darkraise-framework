@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Tests.Fonts;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
@@ -12,7 +13,7 @@ namespace Darkraise.Tests.Shaping;
 
 /// <summary>
 /// Damaged fonts (shaping plan D11): a table cut anywhere is left out or repaired when the font is created, never thrown
-/// from there, and shaping over it throws only <see cref="ImageLimitExceededException"/> or
+/// from there, and shaping over it throws only <see cref="LimitExceededException"/> or
 /// <see cref="MalformedFileException"/>; a glyph whose metric cannot be read fails the call with the latter.
 /// </summary>
 public sealed class ShapingMalformedTests
@@ -36,7 +37,7 @@ public sealed class ShapingMalformedTests
                 ShapingLimitsTests.Shape(font, "abcabc");
                 ShapingLimitsTests.Shape(font, "cba", new ShapingOptions { Direction = ShapingDirection.RightToLeft });
             }
-            catch (FileFormatException error) when (error is ImageLimitExceededException or MalformedFileException) { }
+            catch (FileFormatException error) when (error is LimitExceededException or MalformedFileException) { }
         }
     }
 
@@ -55,7 +56,7 @@ public sealed class ShapingMalformedTests
             {
                 ShapingLimitsTests.Shape(font, "abcabc");
             }
-            catch (FileFormatException error) when (error is ImageLimitExceededException or MalformedFileException) { }
+            catch (FileFormatException error) when (error is LimitExceededException or MalformedFileException) { }
         }
     }
 
@@ -70,7 +71,7 @@ public sealed class ShapingMalformedTests
             .Set("fvar", Fvar(("wght", 100, 400, 900)))
             .Set("gvar", Gvar(1, [], [], variations))
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Single(
             ShapingLimitsTests.Shape(ShapingFont.Create(face.DefaultInstance, cancellationToken: Token), "a").Glyphs.ToArray()
@@ -90,7 +91,7 @@ public sealed class ShapingMalformedTests
             .Set("vmtx", Words(1_000, 680, 1_000, 680))
             .Build();
         ShapingFont shaping = ShapingFont.Create(
-            FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance,
+            FontFile.Read(font, cancellationToken: Token).Faces[0].DefaultInstance,
             cancellationToken: Token
         );
 

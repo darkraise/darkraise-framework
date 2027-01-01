@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Video;
 using Darkraise.Video.H264;
@@ -30,7 +30,7 @@ public sealed class H264DamageTests
     {
         using VideoPacketDecoder decoder = Decoder(maxPixels: 1024);
         Assert.True(decoder.TryDecode(Packet(Sequence(), Set(), Sequence(id: 1, size: 4), Set(id: 1), KeyPicture(0))));
-        Assert.Throws<ImageLimitExceededException>(() => decoder.TryDecode(Packet(KeyPicture(1, set: 1, count: 16))));
+        Assert.Throws<LimitExceededException>(() => decoder.TryDecode(Packet(KeyPicture(1, set: 1, count: 16))));
         Assert.True(decoder.TryDecode(Packet(KeyPicture(2))));
         decoder.Finish();
         Assert.Equal(2, Take(decoder));

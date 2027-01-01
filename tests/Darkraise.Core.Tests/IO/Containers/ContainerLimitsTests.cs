@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
@@ -21,15 +20,15 @@ public sealed class ContainerLimitsTests
             long[] reported = [1000];
             Assert.Equal(reported, requested);
 
-            var perValue = Assert.Throws<ImageLimitExceededException>(() => budget.Allocate<long>(126, "tag 0x0111", 8));
+            var perValue = Assert.Throws<LimitExceededException>(() => budget.Allocate<long>(126, "tag 0x0111", 8));
             Assert.Contains("tag 0x0111", perValue.Message, StringComparison.Ordinal);
             Assert.Contains("at 8", perValue.Message, StringComparison.Ordinal);
             Assert.Contains("over the MaxValueBytes cap of 1000", perValue.Message, StringComparison.Ordinal);
 
-            var total = Assert.Throws<ImageLimitExceededException>(() => budget.Allocate<byte>(600, "tag 0x0111", 8));
+            var total = Assert.Throws<LimitExceededException>(() => budget.Allocate<byte>(600, "tag 0x0111", 8));
             Assert.Contains("over the MaxTotalBytes cap of 1500", total.Message, StringComparison.Ordinal);
 
-            Assert.Throws<ImageLimitExceededException>(() => budget.Allocate<long>((long)Array.MaxLength + 1, "tag 0x0111", 8));
+            Assert.Throws<LimitExceededException>(() => budget.Allocate<long>((long)Array.MaxLength + 1, "tag 0x0111", 8));
 
             Assert.Equal(reported, requested);
         }

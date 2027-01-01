@@ -64,7 +64,7 @@ public sealed class FontMalformedTests
     {
         FontCorpusCase row = FontCorpus.Case(id);
         FontCorpus.Require(row);
-        var options = new FontLoadOptions { Format = row.IsBareCff ? FontFormat.Cff : null };
+        var options = new FontReadOptions { Format = row.IsBareCff ? FontFormat.Cff : null };
         using IByteSource source = ByteSource.FromMemory(FontCorpus.Read(row.File));
 
         Exception? raised = Record.Exception(() => Assert.NotEmpty(FontFile.ReadInfo(source, options, Token)));

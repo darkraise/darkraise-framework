@@ -57,7 +57,7 @@ public static class TextShapingTarget
         }
 
         CancellationToken token = context.CancellationToken;
-        FontFile file = FontFile.Load(input, new FontLoadOptions { Limits = FontRun.Limits }, token);
+        FontFile file = FontFile.Read(input, new FontReadOptions { Limits = FontRun.Limits }, token);
         context.MarkIdentifyDone();
         FontFace face = file.Faces[0];
         ShapingFont font = ShapingFont.Create(face.DefaultInstance, TextRun.Limits, token);

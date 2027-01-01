@@ -76,7 +76,7 @@ internal sealed class Type1Font
             {
                 metrics[glyph] = Type1Program.ReadMetrics(this, glyph, work);
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException) { }
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException) { }
 
             // A small font can hold many glyphs that each call subroutines up to the limit of one glyph.
             context.Charge(work.Done, Structure);

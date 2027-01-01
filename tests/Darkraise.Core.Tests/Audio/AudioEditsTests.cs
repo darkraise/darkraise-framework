@@ -52,7 +52,7 @@ public sealed class AudioEditsTests
         samples[100] = float.PositiveInfinity;
         samples[200] = 0.5f;
 
-        AudioClip clip = new(samples, 1, Rate);
+        AudioClip clip = new(Rate, 1, samples);
 
         Assert.Same(clip, AudioEdits.Normalize(clip, -23).Clip);
     }
@@ -66,7 +66,7 @@ public sealed class AudioEditsTests
         samples.AsSpan(19_200).Fill(1);
 
         double whole = Loudness.Measure(AudioEdits.Trim(tone, 0, 19_200)).IntegratedLufs,
-            longer = Loudness.Measure(AudioEdits.Trim(new AudioClip(samples, 1, Rate), 0, 19_201)).IntegratedLufs,
+            longer = Loudness.Measure(AudioEdits.Trim(new AudioClip(Rate, 1, samples), 0, 19_201)).IntegratedLufs,
             shorter = Loudness.Measure(AudioEdits.Trim(tone, 0, 9_600)).IntegratedLufs;
 
         Assert.Equal(whole, longer);
@@ -78,7 +78,7 @@ public sealed class AudioEditsTests
     {
         float[] samples = new float[Rate];
         samples.AsSpan(20_000, 1000).Fill(0.5f);
-        AudioClip clip = new(samples, 1, Rate);
+        AudioClip clip = new(Rate, 1, samples);
 
         Assert.Equal((19_952, 21_048), AudioEdits.SoundBounds(clip, -40, TimeSpan.FromMilliseconds(1)));
         Assert.Equal((0, Rate), AudioEdits.SoundBounds(clip, -40, TimeSpan.FromHours(13)));
@@ -97,7 +97,7 @@ public sealed class AudioEditsTests
 
         foreach (TimeSpan window in (TimeSpan[])[TimeSpan.Zero, TimeSpan.FromHours(1), TimeSpan.MaxValue])
         {
-            (AudioClip clip, bool isLimited) = AudioEdits.Limit(new AudioClip(samples, 1, Rate), -12, window);
+            (AudioClip clip, bool isLimited) = AudioEdits.Limit(new AudioClip(Rate, 1, samples), -12, window);
 
             Assert.True(isLimited);
             Assert.InRange(clip.Samples[500], 0.24f, 0.2513f);
@@ -110,6 +110,6 @@ public sealed class AudioEditsTests
         float[] samples = new float[frames * channels];
         for (int i = 0; i < frames; i++)
             samples[i * channels + channel] = (float)Math.Sin(Math.Tau * hertz * i / rate);
-        return new AudioClip(samples, channels, rate);
+        return new AudioClip(rate, channels, samples);
     }
 }

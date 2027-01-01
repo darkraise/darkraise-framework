@@ -3,8 +3,8 @@ using Darkraise.Graphics.Svg;
 using Darkraise.Graphics.Svg.Document;
 using Darkraise.Graphics.Svg.Scene;
 using Darkraise.Graphics.Svg.Text;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Text.FontCollections;
 using Xunit;
 
@@ -81,7 +81,7 @@ public sealed class SvgSceneTests
     [MemberData(nameof(Refused))]
     public void A_scene_of_too_many_numbers_is_refused(string what, string content)
     {
-        ImageLimitExceededException refusal = Assert.Throws<ImageLimitExceededException>(() => Convert(content));
+        LimitExceededException refusal = Assert.Throws<LimitExceededException>(() => Convert(content));
 
         Assert.True(refusal.Message.Contains("numbers", StringComparison.Ordinal), $"{what}: {refusal.Message}");
     }

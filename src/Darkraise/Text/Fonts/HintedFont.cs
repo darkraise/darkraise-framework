@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts.TrueType.Hinting;
 
 namespace Darkraise.Text.Fonts;
@@ -46,7 +47,7 @@ public sealed class HintedFont
     /// font does not hold it.
     /// </returns>
     /// <exception cref="MalformedFileException">The glyph is damaged. The font's other glyphs may still be sound.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph, its program included, passes one of the limits the font was loaded with.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -67,7 +68,7 @@ public sealed class HintedFont
     /// <param name="cancellationToken">Stops the hinting.</param>
     /// <returns>The advance; 0 for a glyph the font does not hold.</returns>
     /// <exception cref="MalformedFileException">The glyph is damaged. The font's other glyphs may still be sound.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph, its program included, passes one of the limits the font was loaded with.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>

@@ -99,7 +99,7 @@ public sealed class WebFontNamesTests
     [InlineData("WebBox", "Verdana", "WebBox")]
     public void Names_that_have_no_font_on_Windows_are_passed_over(string first, string second, string family)
     {
-        FontFace box = FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0];
+        FontFace box = FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0];
         IWebTextMeasurer measurer = WebTextMeasurers.Wrap(new FontFileTextMeasurer(box));
 
         WebTextFont font = measurer.FontOf(measurer.ResolveFont(new FontQuery([first, second], 16)));

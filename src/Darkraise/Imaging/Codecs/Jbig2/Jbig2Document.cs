@@ -1,3 +1,5 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.Jbig2;
 
 // A page's size and resolution. Height is the page's own even where the file gives it only through its stripes. The
@@ -130,7 +132,7 @@ internal sealed class Jbig2Document
             {
                 if (byAssociation.Count >= limits.MaxFrames)
                 {
-                    throw new ImageLimitExceededException($"The JBIG2 file has more than {limits.MaxFrames} pages, the limit.");
+                    throw new LimitExceededException($"The JBIG2 file has more than {limits.MaxFrames} pages, the limit.");
                 }
 
                 page = new Jbig2PageSegments();

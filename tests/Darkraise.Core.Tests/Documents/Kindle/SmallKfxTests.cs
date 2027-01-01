@@ -41,7 +41,7 @@ public sealed class SmallKfxTests
     {
         byte[] element = Struct((159, Symbol(269)), (145, Struct((4, Symbol(Texts)), (403, Integer(0)))));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Open(List(Enumerable.Repeat(element, 10_000)), (145, Texts, Struct((146, List([Text(new string('a', 100_000))])))))
         );
     }

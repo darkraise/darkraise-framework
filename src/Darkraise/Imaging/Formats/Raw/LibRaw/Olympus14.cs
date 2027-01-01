@@ -39,12 +39,12 @@ internal sealed unsafe class Olympus14(MakerNote imageProcessing)
 
     /// <summary>Fills the frame.</summary>
     /// <exception cref="MalformedFileException">The stream is damaged or not of the numbers the file states.</exception>
-    /// <exception cref="ImageLimitExceededException">The stream is longer than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The stream is longer than MaxInputBytes.</exception>
     public void Decode(IByteSource source, RawStream stream, RawFrame frame, RawDecodeContext context)
     {
         if (stream.Length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stream.Length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

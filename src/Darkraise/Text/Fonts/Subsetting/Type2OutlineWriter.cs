@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Subsetting;
 
@@ -77,7 +77,7 @@ internal sealed class Type2OutlineWriter : IGlyphOutlineSink
     private void Number(long value)
     {
         if (value is < int.MinValue or > int.MaxValue)
-            throw new ImageLimitExceededException($"The glyph is too large for a CFF font: it steps {value / Steps:F0} units.");
+            throw new LimitExceededException($"The glyph is too large for a CFF font: it steps {value / Steps:F0} units.");
         if (value % (long)Steps != 0)
         {
             _target.WriteByte(Fixed);

@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Kindle.Mobi;
 
@@ -52,5 +52,5 @@ internal sealed class TextBuffer(long max, CancellationToken cancellationToken)
             Array.Resize(ref _bytes, (int)Math.Min(Array.MaxLength, Math.Max(_bytes.Length * 2L, (long)Length + count)));
     }
 
-    private ImageLimitExceededException TooLong() => new($"The text of the book has more than {max} bytes.");
+    private LimitExceededException TooLong() => new($"The text of the book has more than {max} bytes.");
 }

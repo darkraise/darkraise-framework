@@ -132,7 +132,7 @@ public sealed class JpegCodec : IImageCodec
     {
         long length = source.Length;
         if (length > limits.MaxInputBytes || length > Array.MaxLength)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG is {length} bytes; the limit is {Math.Min(limits.MaxInputBytes, Array.MaxLength)}."
             );
         byte[] input = AllocationHook.Allocate<byte>(length);

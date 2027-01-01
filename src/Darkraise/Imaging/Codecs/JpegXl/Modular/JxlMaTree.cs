@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Modular;
 
@@ -105,7 +106,7 @@ internal sealed record JxlMaTree(JxlTreeNode[] Nodes, JxlEntropyCode Code, long 
         {
             if (count > sizeLimit)
             {
-                throw new ImageLimitExceededException($"A JPEG XL MA tree has more than {sizeLimit} nodes.");
+                throw new LimitExceededException($"A JPEG XL MA tree has more than {sizeLimit} nodes.");
             }
 
             if (count > 0 && (count & 0xFFFF) == 0)

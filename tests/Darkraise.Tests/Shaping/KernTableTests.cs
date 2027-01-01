@@ -141,7 +141,7 @@ public sealed class KernTableTests
         }
 
         byte[] font = builder.Build();
-        return ShapingFont.Create(FontFile.Load(font).Faces[0].DefaultInstance);
+        return ShapingFont.Create(FontFile.Read(font).Faces[0].DefaultInstance);
     }
 
     private static (float Advance, float Offset)[] Shape(ShapingFont font, string text)

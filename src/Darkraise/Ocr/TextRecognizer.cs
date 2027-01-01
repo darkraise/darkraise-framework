@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Ocr.Recognition;
 
 namespace Darkraise.Ocr;
@@ -35,7 +36,7 @@ public sealed class TextRecognizer
         if (models.Count == 0)
             throw new ArgumentException("At least one model is needed.", nameof(models));
         if (models.Any(model => model.Length > MaxModelBytes))
-            throw new ImageLimitExceededException("The model is larger than any OCR model is.");
+            throw new LimitExceededException("The model is larger than any OCR model is.");
         return new TextRecognizer([.. models.Select(model => new LineReader(model))]);
     }
 
@@ -43,7 +44,7 @@ public sealed class TextRecognizer
     /// <param name="picture">The picture. Where it is transparent, it is taken as white.</param>
     /// <param name="options">What is known about it; null for the defaults.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
-    /// <exception cref="ImageLimitExceededException">The picture is larger than the options allow, or has more than four million specks.</exception>
+    /// <exception cref="LimitExceededException">The picture is larger than the options allow, or has more than four million specks.</exception>
     /// <exception cref="UnsupportedFormatException">The pixels cannot be made grey.</exception>
     public RecognizedPage Read(
         PixelBuffer picture,
@@ -54,14 +55,14 @@ public sealed class TextRecognizer
         ArgumentNullException.ThrowIfNull(picture);
         options ??= new TextRecognizerOptions();
         if (Math.BigMul(picture.Width, picture.Height) > options.MaxPixels)
-            throw new ImageLimitExceededException($"The picture has more than {options.MaxPixels} pixels.");
+            throw new LimitExceededException($"The picture has more than {options.MaxPixels} pixels.");
         return new PageReader(_models, options, cancellationToken).Read(picture);
     }
 
     private static ReadOnlyMemory<byte> ReadModel(string path)
     {
         if (new FileInfo(path).Length > MaxModelBytes)
-            throw new ImageLimitExceededException("The file is larger than any OCR model is.");
+            throw new LimitExceededException("The file is larger than any OCR model is.");
         return File.ReadAllBytes(path);
     }
 }

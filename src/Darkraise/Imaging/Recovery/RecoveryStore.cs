@@ -234,7 +234,7 @@ internal sealed class RecoveryStore
         var warns = new List<ImportWarning>();
         DocumentRevision revision;
         using (var resolver = new RecoveryTileResolver(_dir, manifest, runtime.Store, new DeflateTileCodec()))
-            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder, out unknownNodes);
+            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder, runtime.DevelopSources, out unknownNodes);
         warnings = warns.Count == 0 ? ImmutableArray<ImportWarning>.Empty : [.. warns];
         _generation = pointer.Generation;
         return revision;
@@ -402,12 +402,20 @@ internal sealed class RecoveryStore
         RecoveryTileResolver resolver,
         Action<ImportWarning> warn,
         Formats.Raw.IRawDecoder? rawDecoder,
+        DevelopSourceFiles developSources,
         out DfpUnknownNodeSidecar unknownNodes
     )
     {
         try
         {
-            return new DfpDocumentSerializer().FromManifest(manifest, resolver, warn, out unknownNodes, rawDecoder: rawDecoder);
+            return new DfpDocumentSerializer().FromManifest(
+                manifest,
+                resolver,
+                warn,
+                out unknownNodes,
+                rawDecoder: rawDecoder,
+                developSources: developSources
+            );
         }
         catch (Exception ex) when (IsManifestDataError(ex))
         {

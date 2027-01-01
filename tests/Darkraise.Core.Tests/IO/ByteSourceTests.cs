@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.IO;
 
 namespace Darkraise.Tests.IO;
@@ -51,7 +50,7 @@ public sealed class ByteSourceTests : IDisposable
     [Fact]
     public void NonSeekableStream_PastItsCap_ThrowsImageLimitExceeded()
     {
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             ByteSource.FromStream(new NonSeekableStream(new MemoryStream(_payload)), maxBufferedBytes: PayloadLength - 1)
         );
 

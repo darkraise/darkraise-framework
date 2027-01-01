@@ -69,6 +69,7 @@ public static class QoiDecodeTarget
                 "src/Darkraise/IO/IByteSource.cs",
                 "src/Darkraise/IO/AllocationHook.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/QoiDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
@@ -85,7 +86,7 @@ public static class QoiDecodeTarget
             "qoi-decode.dict",
             false,
             (input, context) => Run(input, context, createCodec),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
@@ -340,7 +341,7 @@ internal static class JxlIccPredictor
         ulong csize = Check32(DecodeVarInt(enc, ref pos));
         if ((long)osize > maxBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL ICC profile declares {osize} bytes, more than the {maxBytes}-byte block limit."
             );
         }

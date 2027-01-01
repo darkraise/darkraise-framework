@@ -205,10 +205,10 @@ public sealed class ArchiveFileTests
     {
         byte[] file = Zip(("a.txt", new string('a', 100_000)), ("b.txt", "two"));
 
-        Assert.Throws<ImageLimitExceededException>(() => Open(file, new ArchiveOptions { MaxEntries = 1 }));
+        Assert.Throws<LimitExceededException>(() => Open(file, new ArchiveOptions { MaxEntries = 1 }));
         using ArchiveFile archive = Open(file, new ArchiveOptions { MaxExpandedBytes = 50_000 });
-        Assert.Throws<ImageLimitExceededException>(() => archive.ReadEntry(archive.Entries[0]));
-        Assert.Throws<ImageLimitExceededException>(() => archive.ReadEntry(archive.Entries[1], 2));
+        Assert.Throws<LimitExceededException>(() => archive.ReadEntry(archive.Entries[0]));
+        Assert.Throws<LimitExceededException>(() => archive.ReadEntry(archive.Entries[1], 2));
         Assert.Equal("two", Read(archive, archive.Entries[1]));
     }
 
@@ -276,9 +276,9 @@ public sealed class ArchiveFileTests
         using ArchiveFile archive = Open(Convert.FromBase64String(Solid), new ArchiveOptions { MaxExpandedBytes = 400_000 });
         archive.OpenEntry(archive.Entries[0]);
 
-        Assert.Throws<ImageLimitExceededException>(() => archive.OpenEntry(archive.Entries[2]));
+        Assert.Throws<LimitExceededException>(() => archive.OpenEntry(archive.Entries[2]));
         // It is out of reach too, and not damaged.
-        Assert.Throws<ImageLimitExceededException>(() => archive.OpenEntry(archive.Entries[1]));
+        Assert.Throws<LimitExceededException>(() => archive.OpenEntry(archive.Entries[1]));
         Assert.Equal(300_000, archive.ReadEntry(archive.Entries[0]).Length);
     }
 

@@ -89,7 +89,7 @@ internal sealed class PanasonicRw2Reader : IRawFormatReader
         var stream = new RawStream(offset, PanasonicPackets.StoredBytes(picture.Width, picture.Height), 12);
         if (stream.Length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The Panasonic packets take {stream.Length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

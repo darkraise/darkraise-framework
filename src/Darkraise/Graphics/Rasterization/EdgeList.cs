@@ -5,8 +5,8 @@
 // and public NuGet distribution.
 
 using System.Buffers;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Rasterization;
 
@@ -253,7 +253,7 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
     {
         // Counted before the clip is asked, because a curve that only touches it costs all its pieces.
         if (++_segments > maxPoints)
-            throw new ImageLimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
+            throw new LimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
 
         // A level edge covers nothing, and neither does one whose rows or columns the clip leaves out.
         if (y != _y && !IsOutside(Math.Min(_x, x), Math.Min(_y, y), Math.Max(_y, y)))

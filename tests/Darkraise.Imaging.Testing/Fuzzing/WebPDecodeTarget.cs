@@ -89,6 +89,7 @@ public static class WebPDecodeTarget
                 "src/Darkraise/IO/Containers/ContainerLimits.cs",
                 "src/Darkraise/IO/Containers/RiffReader.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/WebPDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",

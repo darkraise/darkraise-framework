@@ -1,7 +1,7 @@
 // Ported from djvu-rs 0.43.0 (crate djvu-jb2), MIT License, Copyright (c) 2026 Lev Matyushkin.
 
 using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Mask;
 
@@ -109,7 +109,7 @@ internal ref struct MaskDecoder
         // Without a size it is that of the first encoders.
         (_imageWidth, _imageHeight) = (_imageWidth == 0 ? 200 : _imageWidth, _imageHeight == 0 ? 200 : _imageHeight);
         if ((long)_imageWidth * _imageHeight > maxPixels)
-            throw new ImageLimitExceededException($"A page has {_imageWidth}x{_imageHeight} pixels; the limit is {maxPixels}.");
+            throw new LimitExceededException($"A page has {_imageWidth}x{_imageHeight} pixels; the limit is {maxPixels}.");
         var page = new PageMask(_imageWidth, _imageHeight, findColour is not null);
         var places = new PlaceReader(_imageHeight);
         int placed = 0;
@@ -146,7 +146,7 @@ internal ref struct MaskDecoder
         if (_decoder.IsPastEnd)
             throw DjvuFile.Damaged("a mask ends too early");
         if (++_records > MaxRecords)
-            throw new ImageLimitExceededException("A mask has too many shapes.");
+            throw new LimitExceededException("A mask has too many shapes.");
         if (_records % 64 == 0)
             _cancellationToken.ThrowIfCancellationRequested();
         int record = _numbers.Record.Read(ref _decoder, 0, 11);
@@ -158,7 +158,7 @@ internal ref struct MaskDecoder
             int length = _numbers.CommentLength.Read(ref _decoder, 0, ZpNumber.Most);
             _letters += length;
             if (_letters > MaxCommentLetters)
-                throw new ImageLimitExceededException("The comments of a mask are too long.");
+                throw new LimitExceededException("The comments of a mask are too long.");
             for (; length > 0 && !_decoder.IsPastEnd; length--)
                 _numbers.CommentLetter.Read(ref _decoder, 0, 255);
         }
@@ -184,7 +184,7 @@ internal ref struct MaskDecoder
             throw DjvuFile.Damaged("a shape has no size");
         _pixels += (width * height) + PixelsOfAShape;
         if (width * height > MaxShapePixels || _pixels > _maxPixels)
-            throw new ImageLimitExceededException("The shapes of a mask have too many pixels.");
+            throw new LimitExceededException("The shapes of a mask have too many pixels.");
         if (width == 0 || height == 0)
             return new Shape((int)width, (int)height, []);
         return model is null ? ReadNew((int)width, (int)height) : ReadRefined((int)width, (int)height, model);

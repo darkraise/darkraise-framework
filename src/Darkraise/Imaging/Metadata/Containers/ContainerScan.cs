@@ -69,7 +69,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     public void Locate(MetadataKinds kind, long offset, long length) => _locations.Add((kind, offset, length));
 
     // Whether a block of this size may be loaded: false (with a warning) over MaxBlockBytes in a lenient read; an
-    // ImageLimitExceededException past MaxTotalBytes in either mode.
+    // LimitExceededException past MaxTotalBytes in either mode.
     public bool Admit(MetadataWarningKind kind, long length, long offset)
     {
         if (length > _limits.MaxBlockBytes)
@@ -77,7 +77,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             Fail(
                 kind,
                 offset,
-                new ImageLimitExceededException(
+                new LimitExceededException(
                     $"The {kind} block at {offset} takes {length} bytes, more than the MaxBlockBytes limit of {_limits.MaxBlockBytes}."
                 )
             );
@@ -93,7 +93,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     {
         if (length > _limits.MaxTotalBytes - _total)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The metadata blocks take more than the MaxTotalBytes limit of {_limits.MaxTotalBytes}; the {kind} block at {offset} adds {length} bytes."
             );
         }
@@ -264,7 +264,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
                 cancellationToken.ThrowIfCancellationRequested();
                 if (output.Length + read > _limits.MaxBlockBytes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The compressed {kind} block at {offset} inflates past the MaxBlockBytes limit of {_limits.MaxBlockBytes}."
                     );
                 }
@@ -285,7 +285,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             );
             return null;
         }
-        catch (ImageLimitExceededException e)
+        catch (LimitExceededException e)
         {
             Fail(kind, offset, e);
             return null;

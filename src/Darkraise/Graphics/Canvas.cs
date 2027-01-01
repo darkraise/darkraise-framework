@@ -1,8 +1,8 @@
 using System.Numerics;
 using Darkraise.Graphics.Rasterization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -115,7 +115,7 @@ public sealed class Canvas
     /// <summary>Keeps all further drawing inside a path as well.</summary>
     /// <param name="path">The path.</param>
     /// <param name="rule">Which points are inside.</param>
-    /// <exception cref="ImageLimitExceededException">The path or the clip is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path or the clip is past the canvas's limits.</exception>
     public void Clip(GraphicsPath path, FillRule rule = FillRule.NonZero)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -160,7 +160,7 @@ public sealed class Canvas
     /// <param name="path">The path.</param>
     /// <param name="paint">The colours.</param>
     /// <param name="rule">Which points are inside.</param>
-    /// <exception cref="ImageLimitExceededException">The path or the paint is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path or the paint is past the canvas's limits.</exception>
     public void Fill(GraphicsPath path, Paint paint, FillRule rule = FillRule.NonZero)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -229,7 +229,7 @@ public sealed class Canvas
     /// <param name="path">The path.</param>
     /// <param name="stroke">The pen.</param>
     /// <param name="paint">The colours.</param>
-    /// <exception cref="ImageLimitExceededException">The path, its outline or the paint is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path, its outline or the paint is past the canvas's limits.</exception>
     public void Stroke(GraphicsPath path, Stroke stroke, Paint paint)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -273,7 +273,7 @@ public sealed class Canvas
     /// matters only when one has another blend than <see cref="PaintBlend.Normal"/>.
     /// </param>
     /// <param name="knockout">Whether each object replaces the group's earlier ones instead of covering them.</param>
-    /// <exception cref="ImageLimitExceededException">The open groups take more memory than the canvas's limits allow.</exception>
+    /// <exception cref="LimitExceededException">The open groups take more memory than the canvas's limits allow.</exception>
     public void BeginGroup(bool isolated = true, bool knockout = false)
     {
         RectI bounds = _state.Clip.Bounds;
@@ -378,7 +378,7 @@ public sealed class Canvas
     {
         if (bytes > _limits.MaxLayerBytes - _layerBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The groups and clips need {_layerBytes + bytes} bytes; the limit is {_limits.MaxLayerBytes}."
             );
         }
@@ -393,7 +393,7 @@ public sealed class Canvas
         long work = paint.CountWork(toPaint, _state.Clip.Bounds);
         if (work > _limits.MaxMeshPixels)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The triangles of the mesh cover {work} pixels; the limit is {_limits.MaxMeshPixels}."
             );
         }

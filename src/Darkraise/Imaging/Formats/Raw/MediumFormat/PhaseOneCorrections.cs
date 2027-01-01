@@ -24,7 +24,7 @@ internal static class PhaseOneCorrections
     /// <param name="file">Its directory.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <exception cref="MalformedFileException">The block is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">It has too many entries.</exception>
+    /// <exception cref="LimitExceededException">It has too many entries.</exception>
     public static IReadOnlyList<RawCorrection> Read(
         IByteSource source,
         PhaseOneDirectory file,
@@ -39,7 +39,7 @@ internal static class PhaseOneCorrections
         long directory = block.U32(8);
         uint count = block.U32(directory);
         if (count > MaxEntries)
-            throw new ImageLimitExceededException($"The Phase One file has {count} corrections; the most is {MaxEntries}.");
+            throw new LimitExceededException($"The Phase One file has {count} corrections; the most is {MaxEntries}.");
 
         bool hasLinearity = false;
         bool hasMultipliers = false;

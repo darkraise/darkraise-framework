@@ -16,7 +16,7 @@ internal static class LineFonts
         (int First, int Last, int Advance)[] ranges,
         ShapingLimits? limits,
         params (string Tag, byte[] Data)[] tables
-    ) => ShapingFont.Create(FontFile.Load(Build(ranges, tables)).Faces[0].DefaultInstance, limits);
+    ) => ShapingFont.Create(FontFile.Read(Build(ranges, tables)).Faces[0].DefaultInstance, limits);
 
     public static byte[] Build((int First, int Last, int Advance)[] ranges, params (string Tag, byte[] Data)[] tables) =>
         Build(ranges, [], tables);

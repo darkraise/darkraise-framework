@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using Darkraise.Games.SpaceRanger.Res;
 using Darkraise.Games.SpaceRanger.Res.Compression;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -92,7 +92,7 @@ public sealed class ZlibChunkStreamTests
 
         var allocated = AllocatedBy(() => ZlibChunkStream.Decompress(src, 65_536, HeaderSize, under), out var thrown);
 
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(allocated < 32_768, $"{allocated} bytes allocated");
         Assert.Equal(
             original,

@@ -1,7 +1,7 @@
 using System.Numerics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -24,7 +24,7 @@ public sealed class ImagePaint : Paint
     /// <param name="vertical">What is painted above and below it.</param>
     /// <param name="sampling">How the picture is read between its pixels.</param>
     /// <exception cref="NotSupportedException">The picture's format cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture's pixels do not fit into one array.</exception>
+    /// <exception cref="LimitExceededException">The picture's pixels do not fit into one array.</exception>
     public ImagePaint(
         PixelBuffer image,
         TileMode horizontal = TileMode.None,

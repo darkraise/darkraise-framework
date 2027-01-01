@@ -57,7 +57,7 @@ public sealed class ExportProfileTests
         var (result, info) = await ExportAsync(engine, profile.Id, format, policy, ExportColorMode.KeepWorkingProfile);
 
         Assert.Empty(result.Warnings);
-        ColorProfile written = ColorProfile.Parse(Assert.IsType<byte[]>(info.IccProfile), cancellationToken: Ct);
+        ColorProfile written = ColorProfile.Read(Assert.IsType<byte[]>(info.IccProfile), cancellationToken: Ct);
         Assert.Equal(profile.Id, written.Id);
         if (!embedded)
         {
@@ -84,7 +84,7 @@ public sealed class ExportProfileTests
     {
         var engine = new ColorEngine();
         // Parsed but never registered, so the engine cannot resolve its id and treats the document as sRGB.
-        ColorProfileId unknown = ColorEngine.LoadProfile(EmbeddedProfile).Id;
+        ColorProfileId unknown = ColorProfile.Read(EmbeddedProfile).Id;
         Assert.False(engine.TryGetProfile(unknown, out _));
 
         foreach (string format in Formats)

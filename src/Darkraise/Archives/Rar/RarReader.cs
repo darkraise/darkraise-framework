@@ -234,7 +234,7 @@ internal abstract class RarHeaders(ArchiveOptions options, CancellationToken can
         else
         {
             if (Files.Count == Options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {Options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {Options.MaxEntries} entries.");
             Files.Add(file);
         }
 

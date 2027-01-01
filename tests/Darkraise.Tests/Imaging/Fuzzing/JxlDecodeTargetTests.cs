@@ -18,7 +18,7 @@ public sealed class JxlDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget JxlDecode => FuzzTargets.Find("jxl-decode") ?? throw new InvalidOperationException("no jxl-decode");

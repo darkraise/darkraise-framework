@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Darkraise.Documents;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Documents.FictionBook;
 
@@ -185,9 +186,9 @@ public class FictionBookFileTests
             entry.Write(new byte[100_000]);
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(FictionBookFixture.Bytes, small));
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(new MemoryStream(FictionBookFixture.Bytes), small));
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(packed.ToArray(), new FictionBookOptions(1000)));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(FictionBookFixture.Bytes, small));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(new MemoryStream(FictionBookFixture.Bytes), small));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(packed.ToArray(), new FictionBookOptions(1000)));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read("<html/>"u8.ToArray()));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read([]));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read("PK\u0003\u0004nothing"u8.ToArray()));

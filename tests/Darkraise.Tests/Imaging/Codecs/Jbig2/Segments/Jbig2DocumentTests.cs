@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -99,8 +100,8 @@ public sealed class Jbig2DocumentTests
     public void A_stripe_that_ends_past_the_limits_fails_the_file()
     {
         byte[] page = PageInformation(0, 1, 8, uint.MaxValue, striped: true);
-        Assert.Throws<ImageLimitExceededException>(() => Open(File(page, EndOfStripe(1, 1, uint.MaxValue))));
-        Assert.Throws<ImageLimitExceededException>(() => Open(File(page, EndOfStripe(1, 1, 65_535))));
+        Assert.Throws<LimitExceededException>(() => Open(File(page, EndOfStripe(1, 1, uint.MaxValue))));
+        Assert.Throws<LimitExceededException>(() => Open(File(page, EndOfStripe(1, 1, 65_535))));
         Assert.Equal(65_535, Assert.Single(Open(File(page, EndOfStripe(1, 1, 65_534))).Pages).Height);
     }
 
@@ -128,7 +129,7 @@ public sealed class Jbig2DocumentTests
     {
         byte[] file = File([.. Enumerable.Range(1, 4).Select(page => PageInformation((uint)page, (uint)page, 8, 2))]);
         Assert.Equal(4, Open(file, new DecodeLimits { MaxFrames = 4 }).Pages.Count);
-        Assert.Throws<ImageLimitExceededException>(() => Open(file, new DecodeLimits { MaxFrames = 3 }));
+        Assert.Throws<LimitExceededException>(() => Open(file, new DecodeLimits { MaxFrames = 3 }));
     }
 
     [Fact]

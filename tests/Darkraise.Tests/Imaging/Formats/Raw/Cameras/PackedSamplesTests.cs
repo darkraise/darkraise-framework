@@ -224,7 +224,7 @@ public class PackedSamplesTests
 
         Assert.InRange(requested, RowBytes, 2 * RowBytes);
         Assert.Equal(Decode(file, layout, Width, Height)[63], frame.Row(63).ToArray());
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, layout, Width, Height, 8, one with { MaxDecompressedBytes = FrameBytes })
         );
     }
@@ -305,7 +305,7 @@ public class PackedSamplesTests
         Assert.Throws<UnsupportedFormatException>(() =>
             Decode(file, new PackedLayout(0, 8, 14, 1) { ByteAfterTenSamples = true }, 2, 2)
         );
-        Assert.Throws<ImageLimitExceededException>(() => Decode(file, new PackedLayout(0, 8, 12, 1), 2, 2, 1, limits));
+        Assert.Throws<LimitExceededException>(() => Decode(file, new PackedLayout(0, 8, 12, 1), 2, 2, 1, limits));
     }
 
     [Fact]

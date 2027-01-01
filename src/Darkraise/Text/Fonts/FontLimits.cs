@@ -1,9 +1,9 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts;
 
 /// <summary>
-/// The sizes a font, or one of its glyphs, is refused for with <see cref="ImageLimitExceededException"/>, before anything
+/// The sizes a font, or one of its glyphs, is refused for with <see cref="LimitExceededException"/>, before anything
 /// is allocated for them. Every limit is at least 1 and at most <see cref="Array.MaxLength"/>, unless it says less.
 /// </summary>
 public sealed record FontLimits

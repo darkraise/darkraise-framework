@@ -68,7 +68,7 @@ internal static class WoffFile
 
         if (count > limits.MaxTables)
         {
-            throw new ImageLimitExceededException($"The WOFF font has {count} tables; the limit is {limits.MaxTables}.");
+            throw new LimitExceededException($"The WOFF font has {count} tables; the limit is {limits.MaxTables}.");
         }
 
         var entries = new FontReader(

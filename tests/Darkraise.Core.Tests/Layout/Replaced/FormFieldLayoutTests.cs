@@ -127,7 +127,7 @@ public sealed class FormFieldLayoutTests
             int firstOffset = table + 16 + 3 * 2 * segments;
             Write(font, firstOffset + BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(firstOffset)) + 2 * ('x' - ' '), 0);
         }
-        return new FontFileTextMeasurer(FontFile.Load(font).Faces[0]);
+        return new FontFileTextMeasurer(FontFile.Read(font).Faces[0]);
     }
 
     // The box font with a line gap of 0.3em.
@@ -135,7 +135,7 @@ public sealed class FormFieldLayoutTests
     {
         byte[] font = BoxFont();
         Write(font, TableAt(font, "OS/2"u8) + 72, 300);
-        return new FontFileTextMeasurer(FontFile.Load(font).Faces[0]);
+        return new FontFileTextMeasurer(FontFile.Read(font).Faces[0]);
     }
 
     private static byte[] BoxFont() => File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"));

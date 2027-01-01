@@ -119,7 +119,7 @@ internal sealed class OfficePackage : IDisposable
         if (_opened.Add(path))
             CountUnpacked(entry, ref _unpacked);
         else if (!isAsked && (_readAgain += (entry.Length ?? 0) + OpeningBytes) > _options.MaxPartBytes)
-            throw new ImageLimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
+            throw new LimitExceededException($"The document reads more than {_options.MaxPartBytes} bytes again.");
         return new PartReader(_archive.OpenBeside(entry, _opening), _options.MaxPartBytes, _opening);
     }
 
@@ -136,14 +136,14 @@ internal sealed class OfficePackage : IDisposable
     private void Check(ArchiveEntry entry)
     {
         if (entry.Length > _options.MaxPartBytes)
-            throw new ImageLimitExceededException($"{entry.Path} is longer than {_options.MaxPartBytes} bytes.");
+            throw new LimitExceededException($"{entry.Path} is longer than {_options.MaxPartBytes} bytes.");
     }
 
     // Many names in an archive can stand for the same packed bytes.
     private void CountUnpacked(ArchiveEntry entry, ref long unpacked)
     {
         if ((unpacked += entry.Length ?? _options.MaxPartBytes) > _options.MaxTotalBytes)
-            throw new ImageLimitExceededException($"The parts of the file have more than {_options.MaxTotalBytes} bytes.");
+            throw new LimitExceededException($"The parts of the file have more than {_options.MaxTotalBytes} bytes.");
     }
 
     /// <summary>Counts a text that is made anew for each item that names it: one item for 64 characters.</summary>
@@ -162,7 +162,7 @@ internal sealed class OfficePackage : IDisposable
     internal void Count(int items = 1)
     {
         if ((_items += items) > _options.MaxItems)
-            throw new ImageLimitExceededException($"The document has more than {_options.MaxItems} items.");
+            throw new LimitExceededException($"The document has more than {_options.MaxItems} items.");
     }
 
     /// <summary>The media type of a part.</summary>
