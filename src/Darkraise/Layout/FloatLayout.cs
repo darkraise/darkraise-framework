@@ -206,8 +206,8 @@ internal static class FloatLayout
                 // Its left margin is what this room leaves it, which is not that of the layout it may keep.
                 if (child.OuterFlow.IsRightToLeft)
                     child.Margin = margin;
-                bool isPushed = child.OuterFlow.IsRightToLeft ? to < right : from > left;
-                if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || isPushed) && space.NextBottom(y) is { } next)
+                // In a container without a width only floats at its left have it go below them, whatever its direction (Chrome).
+                if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || from > left) && space.NextBottom(y) is { } next)
                 {
                     if (onlyHere)
                         return false;
