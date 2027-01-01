@@ -118,8 +118,9 @@ internal static class Positioning
         }
     }
 
-    // A relatively positioned box's offset (CSS 2.1 §9.4.3): left wins over right, or right over left where the containing
-    // block runs from right to left, and top over bottom; percentages of the containing block, a grid item's being its area, top and bottom only when its height is definite.
+    // A relatively positioned box's offset (CSS 2.1 §9.4.3): of two opposite insets the one wins where the containing block's
+    // lines or blocks begin; percentages of the containing block, a grid item's being its area, top and bottom only when its
+    // height is definite.
     private static (float Dx, float Dy) Offset(LayoutBox box, LayoutBox container)
     {
         ComputedStyle style = box.Style;
@@ -130,8 +131,8 @@ internal static class Positioning
         float? right = style.Inset(1, width);
         float? bottom = style.Inset(2, height);
         float? left = style.Inset(3, width);
-        float dx = box.OuterFlow.IsRightToLeft && right is not null ? -right.Value : left ?? -(right ?? 0);
-        float dy = style.Inset(0, height) ?? -(bottom ?? 0);
+        float dx = box.OuterFlow.StartsAtRight && right is not null ? -right.Value : left ?? -(right ?? 0);
+        float dy = box.OuterFlow.StartsAtBottom && bottom is not null ? -bottom.Value : style.Inset(0, height) ?? -(bottom ?? 0);
         box.Insets = new BoxEdges(dy, right ?? -dx, bottom ?? -dy, left ?? dx);
         return (dx, dy);
     }
@@ -209,7 +210,7 @@ internal static class Positioning
         ComputedStyle style = box.Style;
         bool isFixed = style.PositionScheme() == "fixed";
         box.ContainingBlock = isFixed ? frame.FixedBox : frame.AbsoluteBox;
-        bool isRightToLeft = (box.ContainingBlock?.Flow ?? frame.Page).IsRightToLeft;
+        StyleFlow around = box.ContainingBlock?.Flow ?? frame.Page;
         LayoutRect rect = isFixed ? frame.Fixed : frame.Absolute;
         float cbWidth = rect.Width;
         float cbHeight = rect.Height;
@@ -217,7 +218,8 @@ internal static class Positioning
         float staticY = flowY + box.StaticY - rect.Y;
 
         BoxEdges border = TableLayout.BorderOf(box);
-        BoxEdges padding = TableLayout.PaddingOf(box, cbWidth);
+        float edgeBasis = around.IsVertical ? cbHeight : cbWidth;
+        BoxEdges padding = TableLayout.PaddingOf(box, edgeBasis);
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = style.IsBorderBox();
@@ -226,10 +228,10 @@ internal static class Positioning
         float? right = style.Inset(1, cbWidth);
         float? top = style.Inset(0, cbHeight);
         float? bottom = style.Inset(2, cbHeight);
-        float? marginLeft = style.Margin(3, cbWidth);
-        float? marginRight = style.Margin(1, cbWidth);
-        float? marginTop = style.Margin(0, cbWidth);
-        float? marginBottom = style.Margin(2, cbWidth);
+        float? marginLeft = style.Margin(3, edgeBasis);
+        float? marginRight = style.Margin(1, edgeBasis);
+        float? marginTop = style.Margin(0, edgeBasis);
+        float? marginBottom = style.Margin(2, edgeBasis);
 
         float? width = ContentSize(style, BoxStyles.Width, cbWidth, borderBox, bpWidth);
         float? height = ContentSize(style, BoxStyles.Height, cbHeight, borderBox, bpHeight);
@@ -263,6 +265,17 @@ internal static class Positioning
                 if (width is null)
                     (least, most) = BlockLayout.RatioLimits(box, cbHeight, bpWidth, bpHeight);
             }
+        }
+
+        if (around.IsVertical)
+            box.Crossing ??= new FlowCrossing(null, FrameTop.Top, FrameTop.Top);
+        if (box.Crossing is { } crossing)
+        {
+            float roomY =
+                top is null && bottom is null
+                    ? RoomAt(staticY, box.StaticEdgeY, cbHeight)
+                    : cbHeight - (top ?? 0) - (bottom ?? 0);
+            crossing.Place(new FlowCrossing.Placement(cbHeight, roomY, stretched, edgeBasis));
         }
 
         // Horizontally (§10.3.7): no inset given puts the box at its static position, in the room it has there.
@@ -301,9 +314,9 @@ internal static class Positioning
             float free = cbWidth - left.Value - right.Value - usedWidth - bpWidth;
             if (marginLeft is null && marginRight is null)
             {
-                marginLeft = free > 0 ? units.Part(free, 2) : 0;
+                marginLeft = free > 0 || around.IsVertical ? units.Part(free, 2) : 0;
                 marginRight = free - marginLeft.Value;
-                if (isRightToLeft)
+                if (around.StartsAtRight)
                     (marginLeft, marginRight) = (marginRight, marginLeft);
             }
             else if (marginLeft is null)
@@ -316,7 +329,7 @@ internal static class Positioning
         float outerWidth = marginLeft.Value + bpWidth + usedWidth + marginRight.Value;
         left ??= staysX ? StartAt(staticX, box.StaticEdgeX, cbWidth, outerWidth, units) : cbWidth - right!.Value - outerWidth;
         // Of two insets that leave the box no choice the one at the containing block's end gives way.
-        float x = isRightToLeft && right is not null ? cbWidth - right.Value - outerWidth : left.Value;
+        float x = around.StartsAtRight && right is not null ? cbWidth - right.Value - outerWidth : left.Value;
 
         BlockLayout.Layout(
             box,
@@ -334,7 +347,7 @@ internal static class Positioning
             float free = cbHeight - top.Value - bottom.Value - outerHeight;
             if (marginTop is null && marginBottom is null)
             {
-                marginTop = units.Part(free, 2);
+                marginTop = free > 0 || !around.IsVertical ? units.Part(free, 2) : 0;
                 marginBottom = free - marginTop.Value;
             }
             else if (marginTop is null)
@@ -347,7 +360,8 @@ internal static class Positioning
         float marginBox = marginTop.Value + outerHeight + marginBottom.Value;
         if (top is null && bottom is null)
             top = StartAt(staticY, box.StaticEdgeY, cbHeight, marginBox, units);
-        top ??= cbHeight - bottom!.Value - marginBox;
+        if (top is null || around.StartsAtBottom && bottom is not null)
+            top = cbHeight - bottom!.Value - marginBox;
 
         box.Margin = new BoxEdges(marginTop.Value, marginRight.Value, marginBottom.Value, marginLeft.Value);
         box.Insets = new BoxEdges(

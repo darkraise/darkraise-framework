@@ -499,6 +499,8 @@ internal static class FlexLayout
                 (float min, float max) = BlockLayout.ContentIntrinsic(child, context);
                 return maxContent ? max : min;
             }
+            if (!maxContent && child.Crossing is { IsOrthogonal: true } crossing)
+                return crossing.AlongLines(child, context).Min;
             item.Measured ??= MeasureColumn(item);
             return item.Measured.Value;
         }

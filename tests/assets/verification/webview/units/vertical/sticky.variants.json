@@ -1,0 +1,8 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    { "name": "scrolled", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false, "steps": [
+      { "scroll": { "selector": "#lr", "x": 60, "y": 15 } }, { "scroll": { "selector": "#a", "x": 90, "y": 20 } }, { "scroll": { "selector": "#b", "x": 0, "y": 30 } }
+    ] }
+  ]
+}

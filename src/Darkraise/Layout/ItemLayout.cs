@@ -91,7 +91,8 @@ internal static class ItemLayout
     // it is neither and the pass's budget is spent, which only a layout that can be skipped heeds.
     internal static bool Run(LayoutBox box, Sizes sizes, LayoutContext context, bool measure, bool canSkip)
     {
-        if (!box.IsAnonymous && !box.Style.HasPercentHeight())
+        bool followsHeight = box.Crossing is { IsOrthogonal: true };
+        if (!box.IsAnonymous && !followsHeight && !box.Style.HasPercentHeight())
             sizes = sizes with { ContainerHeight = null };
         Memory memory = box.Item ??= new Memory();
         if (memory.Reuse(box, sizes, measure, context))

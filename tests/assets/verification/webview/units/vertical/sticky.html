@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sticky boxes in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  b { display: block; position: sticky; background: #cdc; font-weight: normal; }
+  i { position: sticky; background: #dcc; }
+  p { margin: 4px; width: 60px; height: 30px; background: #ddd; }
+  section { height: 120px; width: 200px; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="overflow: auto; border: 2px solid"><b style="left: 10px; width: 20px">a</b><p></p><b style="left: 50px; right: 120px; width: 60px">b</b><p></p></section>
+  <section class="lr" id="a" style="overflow: auto; border: 2px solid"><b style="left: 10px; width: 20px">a</b><p></p><b style="top: 10px; height: 140px">a</b><b style="left: 50px; right: 120px; width: 60px">b</b><p></p><p></p>aa <i style="left: 5px">bb</i><p></p><b style="right: 5px; width: 20px">a</b><p></p><b style="bottom: 70px; height: 20px">b</b></section>
+  <section class="v" style="overflow: auto; border: 2px solid; position: relative" id="b"><p style="height: 160px"></p><b style="top: 10px; height: 40px">a</b><b style="top: 50px; bottom: 60px; height: 30px">b</b><div style="height: 200px"><b style="top: 5px; height: 20px">c</b></div></section>
+  <section class="v" dir="rtl" style="overflow: auto; border: 2px solid"><b style="top: 50px; bottom: 60px; height: 30px">b</b><b style="right: 30px; width: 20px">b</b></section>
+  <section class="lr" dir="rtl" id="lr" style="overflow: auto; border: 2px solid"><p></p><p></p><p></p><b style="left: 40px; right: 130px; width: 50px">b</b><p></p></section>
+</body>
+</html>

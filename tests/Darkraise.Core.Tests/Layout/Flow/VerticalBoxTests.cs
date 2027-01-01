@@ -13,16 +13,26 @@ public sealed class VerticalBoxTests
     private const float Tolerance = 0.12f;
 
     [Theory]
-    [InlineData("blocks-lr")]
-    [InlineData("blocks-rl")]
-    [InlineData("borders-of-flow")]
-    [InlineData("logical-sides")]
-    [InlineData("margins")]
-    [InlineData("root")]
-    [InlineData("root-lr")]
-    public void Page_matches_Chrome(string page)
+    [InlineData("blocks-lr", "light-1280")]
+    [InlineData("blocks-rl", "light-1280")]
+    [InlineData("borders-of-flow", "light-1280")]
+    [InlineData("cells", "light-1280")]
+    [InlineData("containers", "light-1280")]
+    [InlineData("floats", "light-1280")]
+    [InlineData("images", "light-1280")]
+    [InlineData("islands", "light-1280")]
+    [InlineData("lists", "light-1280")]
+    [InlineData("logical-sides", "light-1280")]
+    [InlineData("margins", "light-1280")]
+    [InlineData("percentages", "light-1280")]
+    [InlineData("positioned", "light-1280")]
+    [InlineData("root", "light-1280")]
+    [InlineData("root-lr", "light-1280")]
+    [InlineData("sticky", "light-1280")]
+    [InlineData("sticky", "scrolled")]
+    public void Page_matches_Chrome(string page, string variant)
     {
-        List<string> differences = WebUnitLayout.Compare($"units/vertical/{page}", "light-1280", Tolerance);
+        List<string> differences = WebUnitLayout.Compare($"units/vertical/{page}", variant, Tolerance);
 
         Assert.True(differences.Count == 0, WebUnitLayout.Report(differences));
     }
@@ -160,6 +170,77 @@ public sealed class VerticalBoxTests
         Assert.Equal(new LayoutRect(0, 5, 1280, 16), layout.BorderBox(document.GetElementById("a")!));
         LayoutIssue issue = Assert.Single(layout.Issues);
         Assert.Equal((LayoutIssueKind.WritingMode, "text of this page"), (issue.Kind, issue.Subject));
+    }
+
+    // As Chrome says it for what runs to the right and down; the rest can not be scrolled to.
+    [Theory]
+    [InlineData("vertical-lr", "width: 150px; height: 20px", 164, 90)]
+    [InlineData("vertical-rl", "width: 150px; height: 20px", 114, 90)]
+    [InlineData("vertical-lr", "width: 20px; height: 150px", 114, 160)]
+    [InlineData("vertical-rl", "width: 20px; height: 150px", 114, 160)]
+    [InlineData("vertical-rl; direction: rtl", "width: 20px; height: 150px", 114, 90)]
+    [InlineData("vertical-lr", "width: 20px; height: 20px; margin-right: 150px", 184, 90)]
+    [InlineData("vertical-lr", "width: 20px; height: 80px; margin: 0 2px 30px 4px", 114, 120)]
+    [InlineData("vertical-rl", "width: 20px; height: 80px; margin: 0 2px 30px 4px", 114, 120)]
+    [InlineData("vertical-lr", "float: left; width: 150px; height: 20px; margin: 1px 2px 3px 4px", 170, 90)]
+    public void A_scroll_container_ends_where_its_content_does(string mode, string style, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=a style='width: 100px; height: 80px; overflow: auto; padding: 3px 5px 7px 9px;"
+                + $" writing-mode: {mode}'><div style='{style}'></div></div>"
+        );
+
+        LayoutBox box = layout.BoxOf(document.GetElementById("a")!)!;
+        Assert.Equal((width, height), (box.ScrollWidth, box.ScrollHeight));
+    }
+
+    // Chrome's bullets, numbers and triangles are those of a horizontal line, turned with it: seen in its pictures.
+    [Theory]
+    [InlineData("disc", "ltr")]
+    [InlineData("disc", "rtl")]
+    [InlineData("decimal", "ltr")]
+    [InlineData("decimal", "rtl")]
+    [InlineData("disclosure-closed", "ltr")]
+    public void A_marker_stands_before_its_line_as_in_horizontal_text(string type, string direction)
+    {
+        LayoutBox horizontal = Item("horizontal-tb");
+
+        foreach (string mode in (string[])["vertical-rl", "vertical-lr"])
+        foreach (string orientation in (string[])["mixed", "sideways"])
+        {
+            LayoutBox item = Item($"{mode}; text-orientation: {orientation}");
+
+            LayoutBox expected = horizontal.Marker!;
+            LayoutBox marker = item.Marker!;
+            Assert.Equal((30, 200), (item.Width, item.Height));
+            Assert.Equal((30 - expected.Y - expected.Height, expected.X), (marker.X, marker.Y));
+            Assert.Equal((expected.Height, expected.Width), (marker.Width, marker.Height));
+        }
+
+        LayoutBox Item(string mode)
+        {
+            (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+                $"<ul dir={direction} style='margin: 0; padding: 0; width: 200px; height: 200px; font-size: 20px; line-height: 30px;"
+                    + $" list-style-type: {type}; writing-mode: {mode}'><li id=a>aa</li></ul>"
+            );
+            return layout.BoxOf(document.GetElementById("a")!)!;
+        }
+    }
+
+    // A cell is laid out for its width, for its height and at that of its row, in each layout of the cell around it.
+    [Theory]
+    [InlineData("<table><tr><td style='writing-mode: vertical-rl'>a<p>b</p>", "<td>a", 4)]
+    [InlineData("<div style='display: grid; grid-template-rows: auto 1fr'><div style='writing-mode: vertical-rl'>a", "", 4)]
+    [InlineData("<div style='display: flex'><div style='writing-mode: vertical-rl'>a", "", 4)]
+    [InlineData("<table><tr><td style='writing-mode: vertical-rl'>a", "", 100)]
+    public void Vertical_cells_in_each_other_end_within_the_budget(string open, string close, int depth)
+    {
+        string html = string.Concat(Enumerable.Repeat(open, depth)) + string.Concat(Enumerable.Repeat(close, depth));
+
+        DocumentLayout layout = WebUnitLayout.Load($"<body style='height: 300px'>{html}").Layout;
+
+        Assert.All(State(layout.Root!).OfType<float>(), value => Assert.True(float.IsFinite(value)));
+        Assert.InRange(layout.Context!.BoxLayouts, 1, 20_000);
     }
 
     private sealed class HorizontalMeasurer : ITextMeasurer
