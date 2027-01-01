@@ -1,3 +1,4 @@
+using Darkraise.Graphics;
 using Darkraise.Graphics.Text;
 using Darkraise.Imaging;
 using Darkraise.Layout.Text;
@@ -8,7 +9,7 @@ using Darkraise.Text.Unicode;
 namespace Darkraise.Web.Fonts;
 
 /// <summary>A face of a page at a size, with the settings of a style.</summary>
-internal sealed class ShapedPageFont : PageTextFont
+internal sealed partial class ShapedPageFont : PageTextFont
 {
     // Longer text is shaped in parts, between which the page's time is looked at.
     private const int PartLength = 4096;
@@ -36,15 +37,12 @@ internal sealed class ShapedPageFont : PageTextFont
                 .Select(setting => new FontFeature(setting.Tag, (uint)Math.Clamp(setting.Value, 0, ushort.MaxValue))),
         ];
         FontLineMetrics metrics = font.GetMetrics(size);
-        _metrics = Overridden(metrics, face, size);
+        _metrics = owner.Lines(Overridden(metrics, face, size));
     }
 
     public override FontLineMetrics Metrics => _metrics;
 
     public override object Outlines => _font;
-
-    /// <summary>Draws the glyphs that are pictures or have colours of their own, which have no outline.</summary>
-    internal GlyphPainter Painter => _font.Painter;
 
     internal static FontLineMetrics Overridden(FontLineMetrics metrics, PageFontFace face, float size) =>
         metrics with
@@ -126,16 +124,23 @@ internal sealed class ShapedPageFont : PageTextFont
     public override void WriteGlyph(ushort glyph, IGlyphOutlineSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
+        if (OutlineOf(glyph) is { } outline)
+            ShapedText.WriteOutline(outline, Imaging.Primitives.Matrix3x2D.Identity, sink);
+    }
+
+    private GraphicsPath? OutlineOf(ushort glyph)
+    {
         if (_font.Damaged.Contains(glyph))
-            return;
+            return null;
         try
         {
             using var late = new CancellationTokenSource(OutlineTime);
-            ShapedText.WriteOutline(_font.Painter.GetOutline(glyph, late.Token), Imaging.Primitives.Matrix3x2D.Identity, sink);
+            return _font.Painter.GetOutline(glyph, late.Token);
         }
         catch (Exception e) when (e is FileFormatException or OperationCanceledException)
         {
             _font.Damaged.Add(glyph);
+            return null;
         }
     }
 

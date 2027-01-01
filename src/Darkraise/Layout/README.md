@@ -540,6 +540,7 @@ foreach (PageGlyph glyph in run.PageFont.Place(run.Text, run.Advances))
 - `WriteOutline` gives a whole run at once in CSS pixels, for a painter without a cache. Both end early and give what there is
   where a font's outlines take too long, and a damaged glyph shows nothing.
 - The ink that `DecorationItem.SkippedInk` leaves gaps for has its `Parts` where it is in several fonts.
-- Glyphs that have colours or are pictures have no outline that says so: inside the framework `ShapedPageFont.Painter` draws
-  them as it does those of a book.
+- A glyph that has colours or is a picture (`IsPicture`) has no outline that says so: `DrawGlyph` gives it as pixels for a
+  text colour and a scale. `DrawShadow` gives the shadow of many glyphs the same way, colour glyphs in the shadow's one colour,
+  blurred as Chrome blurs. Both hold a picture to a fixed number of pixels, a coarser one where it would be larger.
 

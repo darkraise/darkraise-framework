@@ -142,7 +142,7 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
                     continue;
                 float size = SizeOf(entry, face);
                 if (InstalledOf(face, size) is { } installed)
-                    return ShapedPageFont.Overridden(host.GetMetrics(installed), face, size);
+                    return fonts.Lines(ShapedPageFont.Overridden(host.GetMetrics(installed), face, size));
                 if (FontOf(entry, face) is { } own)
                     return own.Metrics;
             }

@@ -83,6 +83,69 @@ public sealed class PaintedPageFontTests
         Assert.NotNull(line.SkippedInk.Parts[0].PageFont);
     }
 
+    // The bar of 50 x 70 px under a Gaussian of 5 px: whole in its middle, half at its edge, and 97.7 and 2.3 % two deviations
+    // from it.
+    [Fact]
+    public void A_shadow_is_the_glyphs_shape_in_one_colour_and_blurred()
+    {
+        TextRunItem run = Assert.Single(Painted("", "a").Cast<TextRunItem>());
+        IReadOnlyList<PageGlyph> glyphs = run.PageFont!.Place(run.Text, run.Advances);
+        PageTextPicture sharp = run.PageFont.DrawShadow(glyphs, 2, new DisplayColor(1, 0, 0, 0.6f), 0)!.Value;
+        Assert.Equal("0 0 153 153", At(sharp, 30, -35));
+        Assert.Equal("0 0 0 0", At(sharp, 30, 0.2f));
+
+        PageTextPicture soft = run.PageFont.DrawShadow(glyphs, 2, new DisplayColor(0, 0, 0, 1), 5)!.Value;
+        Assert.InRange(soft.Bounds.X, -11, -9.5f);
+        Assert.InRange(AlphaAt(soft, 30, -35), 253, 255);
+        Assert.InRange(AlphaAt(soft, 5, -35), 119, 136);
+        Assert.InRange(AlphaAt(soft, 15, -35), 244, 252);
+        Assert.InRange(AlphaAt(soft, -5, -35), 3, 11);
+    }
+
+    [Fact]
+    public void A_glyph_in_colours_is_drawn_in_them_and_its_shadow_in_one()
+    {
+        TestFont font = new TestFont { Colored = 'c' }
+            .With("a", 600)
+            .With("b", 300)
+            .With("c", 600);
+        TextRunItem run = Assert.Single(Painted("color:rgb(0,0,255)", "ac", font).Cast<TextRunItem>());
+        PageTextFont own = run.PageFont!;
+        Assert.Equal([false, true], own.Place(run.Text, run.Advances).Select(glyph => own.IsPicture(glyph.Glyph)));
+        PageTextPicture picture = own.DrawGlyph(3, 1, run.Color)!.Value;
+        Assert.Equal("255 0 0 255", At(picture, 15, -35));
+        Assert.Equal("0 0 255 255", At(picture, 45, -35));
+        Assert.Equal("0 0 0 0", At(picture, 45, 10));
+        PageTextPicture shadow = own.DrawShadow([new PageGlyph(3, 0, 0)], 1, new DisplayColor(0, 1, 0, 1), 0)!.Value;
+        Assert.Equal("0 255 0 255", At(shadow, 15, -35));
+        Assert.Equal("0 255 0 255", At(shadow, 45, -35));
+    }
+
+    [Fact]
+    public void A_picture_of_text_is_bounded_however_large_it_is_asked_for()
+    {
+        TextRunItem run = Assert.Single(Painted("font-size:1000px", "a").Cast<TextRunItem>());
+        PageGlyph[] far = [new(2, 0, 0), new(2, 1e6f, 0)];
+        PageTextPicture shadow = run.PageFont!.DrawShadow(far, 64, new DisplayColor(0, 0, 0, 1), 10)!.Value;
+        Assert.InRange(shadow.Width * (long)shadow.Height, 1, 2_200_000);
+        Assert.Null(run.PageFont.DrawShadow([], 1, new DisplayColor(0, 0, 0, 1), 1));
+        Assert.Null(run.PageFont.DrawShadow([new(1, 0, 0)], float.NaN, new DisplayColor(0, 0, 0, 1), 1));
+        Assert.Null(run.PageFont.DrawGlyph(0xFFFF, 1, new DisplayColor(0, 0, 0, 1)));
+    }
+
+    private static int AlphaAt(PageTextPicture picture, float x, float y) =>
+        int.Parse(At(picture, x, y).Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
+
+    // Blue, green, red and alpha of the pixel over a place.
+    private static string At(PageTextPicture picture, float x, float y)
+    {
+        int column = (int)((x - picture.Bounds.X) * picture.Width / picture.Bounds.Width);
+        int row = (int)((y - picture.Bounds.Y) * picture.Height / picture.Bounds.Height);
+        if (column < 0 || row < 0 || column >= picture.Width || row >= picture.Height)
+            return "0 0 0 0";
+        return string.Join(' ', picture.Pixels.Skip(4 * (row * picture.Width + column)).Take(4));
+    }
+
     private sealed class Bounds : IGlyphOutlineSink
     {
         private (float Left, float Top, float Right, float Bottom) _all = (1e9f, 1e9f, -1e9f, -1e9f);

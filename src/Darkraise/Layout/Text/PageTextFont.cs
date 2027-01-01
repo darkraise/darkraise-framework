@@ -1,3 +1,4 @@
+using Darkraise.Layout.Painting;
 using Darkraise.Text.Fonts;
 
 namespace Darkraise.Layout.Text;
@@ -34,6 +35,33 @@ public abstract class PageTextFont
     /// <param name="sink">Receives the outline, contour by contour; nothing for a glyph that shows nothing or is damaged.</param>
     public abstract void WriteGlyph(ushort glyph, IGlyphOutlineSink sink);
 
+    /// <summary>
+    /// Whether a glyph has colours of its own or is a picture, which its outline does not say: it is drawn from
+    /// <see cref="DrawGlyph"/>.
+    /// </summary>
+    /// <param name="glyph">The glyph's number.</param>
+    public abstract bool IsPicture(ushort glyph);
+
+    /// <summary>Draws a glyph with its own colours.</summary>
+    /// <param name="glyph">The glyph's number.</param>
+    /// <param name="scale">How many pixels a CSS pixel has.</param>
+    /// <param name="color">The text's colour, for the parts that take it. The caller applies its alpha to the whole.</param>
+    /// <returns>The picture, its place from the glyph's origin; null for a glyph that shows nothing or is damaged.</returns>
+    public abstract PageTextPicture? DrawGlyph(ushort glyph, float scale, DisplayColor color);
+
+    /// <summary>Draws the shadow of glyphs: their shape in one colour, colour glyphs too, under a Gaussian blur.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="scale">How many pixels a CSS pixel has; a large shadow has fewer.</param>
+    /// <param name="color">The shadow's colour.</param>
+    /// <param name="deviation">The blur's standard deviation in CSS pixels, half of CSS's radius; 0 for a sharp shadow.</param>
+    /// <returns>The picture, its place from the start of the run's baseline; null where there is nothing to show.</returns>
+    public abstract PageTextPicture? DrawShadow(
+        IReadOnlyList<PageGlyph> glyphs,
+        float scale,
+        DisplayColor color,
+        float deviation
+    );
+
     /// <summary>Writes the outlines of a whole run, in CSS pixels from the start of its baseline, with y pointing down.</summary>
     /// <param name="text">The run's text.</param>
     /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
@@ -53,6 +81,13 @@ public abstract class PageTextFont
 /// <param name="X">How far right of the run's start its origin is, in CSS pixels.</param>
 /// <param name="Y">How far below the baseline it is, in CSS pixels.</param>
 public readonly record struct PageGlyph(ushort Glyph, float X, float Y);
+
+/// <summary>Text drawn as pixels, which are stretched over a place: rows top down, BGRA, premultiplied.</summary>
+/// <param name="Bounds">Where it is drawn, in CSS pixels.</param>
+/// <param name="Width">The width in pixels.</param>
+/// <param name="Height">The height in pixels.</param>
+/// <param name="Pixels">Four bytes per pixel: blue, green, red and alpha, the colours multiplied by alpha.</param>
+public readonly record struct PageTextPicture(DisplayRect Bounds, int Width, int Height, byte[] Pixels);
 
 /// <summary>Scales an outline and moves it to its place.</summary>
 internal sealed class PlacedGlyphSink(IGlyphOutlineSink sink, float scale, float left, float top) : IGlyphOutlineSink

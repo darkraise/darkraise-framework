@@ -23,6 +23,9 @@ internal sealed class TestFont
     /// <summary>Two characters that <c>liga</c> puts one glyph of 700 units for.</summary>
     public string? Ligature { get; init; }
 
+    /// <summary>A character whose glyph is the first character's bar in red under the second one's in the text's colour.</summary>
+    public char? Colored { get; init; }
+
     public static TestFont Of(string characters, int advance) => new TestFont().With(characters, advance);
 
     public TestFont With(string characters, int advance)
@@ -74,6 +77,16 @@ internal sealed class TestFont
         };
         if (Axis is not null)
             AddAxis(tables, advances.Length);
+        if (Colored is { } shown)
+        {
+            tables["COLR"] = new Data()
+                .I16(0, 1)
+                .U32(14, 20)
+                .I16(2)
+                .I16(Array.IndexOf(characters, shown) + 1, 0, 2)
+                .I16(1, 0, 2, 0xFFFF);
+            tables["CPAL"] = new Data().I16(0, 1, 1, 1).U32(14).I16(0).Raw(0, 0, 255, 255);
+        }
         if (Ligature is { } pair)
             tables["GSUB"] = Ligatures(
                 Array.IndexOf(characters, pair[0]) + 1,

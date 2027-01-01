@@ -146,6 +146,8 @@ internal sealed class PageFonts
 
     internal void Step(int count) => _meter.Step(count);
 
+    internal FontLineMetrics Lines(FontLineMetrics metrics) => _options.PageFontLines?.Invoke(metrics) ?? metrics;
+
     internal static bool IsBroken(PageFontFace face) => face.Status == FontFaceStatus.Error;
 
     /// <summary>A file that says it is a font and then cannot set the text.</summary>

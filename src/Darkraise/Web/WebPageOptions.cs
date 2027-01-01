@@ -79,6 +79,9 @@ public sealed class WebPageOptions
     /// </summary>
     public bool LoadsFonts { get; init; } = true;
 
+    // Another browser's rounding of the lines of page fonts, for a comparison with it.
+    internal Func<FontLineMetrics, FontLineMetrics>? PageFontLines { get; init; }
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 
