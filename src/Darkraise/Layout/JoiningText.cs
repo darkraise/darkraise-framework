@@ -5,12 +5,13 @@ namespace Darkraise.Layout;
 
 /// <summary>
 /// The text of a block container with embedding levels, for the contexts its runs are measured and painted in: letters join over
-/// the border of an inline box, but not over that of one that isolates, as in Chrome.
+/// the border of an inline box, but not over that of one that isolates, as in Chrome. Scripts know no such border.
 /// </summary>
 internal sealed class JoiningText
 {
     private readonly string _text;
     private readonly List<int> _borders = [];
+    private ParagraphScripts? _scripts;
 
     internal JoiningText(string text, List<InlineItem> items)
     {
@@ -34,7 +35,17 @@ internal sealed class JoiningText
             int before = LowerBound(start + 1) - 1;
             from = before >= 0 ? _borders[before] : from;
         }
-        return TextRunContext.Of(_text.AsSpan(from, to - from), start - from, length, isRightToLeft);
+        TextRunContext? context = TextRunContext.Of(_text.AsSpan(from, to - from), start - from, length, isRightToLeft);
+        ReadOnlySpan<char> run = _text.AsSpan(start, length);
+        return
+            context is null or { Before: "" }
+            && ParagraphScripts.IsOpen(run)
+            && (_scripts ??= new ParagraphScripts(_text)).LetterFor(run, start) is { } letter
+            ? (context ?? new TextRunContext()) with
+            {
+                Before = letter,
+            }
+            : context;
     }
 
     // The first border that is not in front of a place.

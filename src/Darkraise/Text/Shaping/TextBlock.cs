@@ -78,7 +78,7 @@ public sealed class TextBlock
     }
 
     // A part of a paragraph at the level it has there, set by the runs, which cover that part alone: its letters join those around
-    // it, and its breaks and lines are its own.
+    // it, its first characters take the script of those before it, and its breaks and lines are its own.
     internal static TextBlock CreateAtLevel(
         string text,
         TextRange part,
@@ -278,9 +278,15 @@ public sealed class TextBlock
         {
             ReadOnlySpan<char> span = text.AsSpan(range.Start, range.Length);
             var scripts = new List<ScriptRun>();
-            foreach (ScriptRun run in ScriptRuns.Enumerate(span, cancellationToken))
+            // What is behind the range changes no script in it.
+            foreach (
+                ScriptRun run in ScriptRuns.Enumerate(
+                    text.AsSpan(context.Start, range.Start + range.Length - context.Start),
+                    cancellationToken
+                )
+            )
             {
-                scripts.Add(run);
+                scripts.Add(run with { Start = run.Start + context.Start - range.Start });
             }
 
             var opportunities = new List<LineBreakOpportunity>();

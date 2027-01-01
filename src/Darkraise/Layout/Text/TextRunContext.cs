@@ -24,7 +24,10 @@ public sealed record TextRunContext
     // Whether the letters stand upright one below the other. Only a measurer whose ShapesVertically is true is asked for such a run.
     internal bool IsUpright { get; init; }
 
-    /// <summary>The characters before the run, in the order of the text: at most five, and none where nothing joins.</summary>
+    /// <summary>
+    /// The characters before the run, in the order of the text: at most five, and none where nothing joins. For a run that begins
+    /// with a bracket, a digit or a sign it can be a letter of the script that these have in the paragraph.
+    /// </summary>
     public string Before { get; init; } = "";
 
     /// <summary>The characters after the run, in the order of the text: at most five, and none where nothing joins.</summary>

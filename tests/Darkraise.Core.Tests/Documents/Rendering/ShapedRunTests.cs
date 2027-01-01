@@ -2,6 +2,7 @@ using Darkraise.Documents.Rendering;
 using Darkraise.Layout.Text;
 using Darkraise.Text.FontCollections;
 using Darkraise.Text.Fonts;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Tests.Documents.Rendering;
 
@@ -66,6 +67,21 @@ public sealed class ShapedRunTests
     {
         Assert.Equal(Set(Mixed, ")", null)[0].Id, Set(Mixed, "(", Backwards)[0].Id);
         Assert.NotEqual(Set(Mixed, "(", null)[0].Id, Set(Mixed, "(", Backwards)[0].Id);
+    }
+
+    [Fact]
+    public void A_bracket_has_the_script_of_the_letter_before_it()
+    {
+        TextRunContext latin = Backwards with { Before = "r" };
+
+        Assert.Equal([UnicodeScript.Hebrew], ScriptsOf("(\u05D0)", Backwards));
+        Assert.Equal([UnicodeScript.Latin, UnicodeScript.Hebrew, UnicodeScript.Latin], ScriptsOf("(\u05D0)", latin));
+
+        static IEnumerable<UnicodeScript> ScriptsOf(string text, TextRunContext context)
+        {
+            (ShapedTextMeasurer measurer, FontHandle font) = Load(Mixed);
+            return measurer.Place(font, text, context, new float[text.Length]).Select(placed => placed.Run.Script);
+        }
     }
 
     [Theory]
