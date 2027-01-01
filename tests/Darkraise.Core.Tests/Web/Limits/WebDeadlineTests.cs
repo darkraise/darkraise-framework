@@ -69,8 +69,11 @@ public sealed class WebDeadlineTests
         Assert.Null(page.View.Dom!.Engine.StoppedBy);
     }
 
-    [Fact]
-    public void A_task_has_no_more_time_once_somebody_used_the_page()
+    // The click may be used up by a window that it opened: the page was used all the same.
+    [Theory]
+    [InlineData("")]
+    [InlineData("b.onclick = () => open('https://example.test/')")]
+    public void A_task_has_no_more_time_once_somebody_used_the_page(string setup)
     {
         using Scripted.Page page = Scripted.Open(
             "<button id=b>b</button>",
@@ -81,7 +84,10 @@ public sealed class WebDeadlineTests
         page.Advance(1);
         Assert.Empty(Limits(page));
         page.Host.AdvancePerCheck = TimeSpan.Zero;
+        Assert.Equal("false", page.Eval("navigator.userActivation.hasBeenActive"));
+        page.Do("const b = document.getElementById('b'); " + setup);
         WebInteraction.Click(page.View, "#b");
+        Assert.Equal("true", page.Eval("navigator.userActivation.hasBeenActive"));
         page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(10);
         page.Do("setTimeout(busy)");
         page.Advance(1);

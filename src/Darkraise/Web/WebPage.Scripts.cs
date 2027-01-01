@@ -538,7 +538,7 @@ public sealed partial class WebPage
 
         // An application makes its parts in tasks after the load event, and one that is ended in the middle of that never shows
         // them: a page has the time of one that loads until somebody clicks or presses a key in it.
-        private bool MayTakeLong => IsLoading || HasLoadingTime && _page._place is null && _page._activatedAt is null;
+        private bool MayTakeLong => IsLoading || HasLoadingTime && _page._place is null && !_load.WasActivated;
 
         // Holds or stops scripts that take too much of the time; what they take while the page loads counts by half.
         private void Count(TimeSpan now, TimeSpan length, bool timedOut)
@@ -1097,7 +1097,7 @@ public sealed partial class WebPage
 
         public bool HasActivation => IsShown && _page.HasActivation;
 
-        public bool HasBeenActive => IsShown && _page._activatedAt is not null;
+        public bool HasBeenActive => IsShown && _load.WasActivated;
 
         public void Navigate(string href, NavigationMode mode)
         {
