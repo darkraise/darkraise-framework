@@ -76,7 +76,8 @@ internal static class SmallCaps
         return TextCase.ToUpper(letter, CaseLanguage.None, out _) != letter;
     }
 
-    // The caret offsets of a text's own characters, each as wide as the capitals shown for it.
+    // The caret offsets of a text's own characters, each as wide as the capitals shown for it. Around: the
+    // context of the text, null for none, which starts at a place in the whole one; each size has its own there.
     internal static void Measure(
         string text,
         bool all,
@@ -84,7 +85,10 @@ internal static class SmallCaps
         FontHandle smallFont,
         HtmlElement? element,
         Span<float> carets,
-        LayoutContext context
+        LayoutContext context,
+        TextRunContext? around,
+        string whole,
+        int first
     )
     {
         float x = 0;
@@ -96,7 +100,11 @@ internal static class SmallCaps
             string shown = isSmall ? context.Capitals(part, element, out int[]? origins) : Plain(part, out origins);
             float[] offsets = new float[shown.Length + 1];
             context.Step(shown.Length);
-            context.Measurer.MeasureRun(isSmall ? smallFont : font, shown, offsets, out _);
+            FontHandle used = isSmall ? smallFont : font;
+            if (around is not null && TextRunContext.Of(whole, first + start, end - start, around.IsRightToLeft) is { } beside)
+                context.Measurer.MeasureRun(used, shown, beside, offsets, out _);
+            else
+                context.Measurer.MeasureRun(used, shown, offsets, out _);
             int at = 0;
             for (int i = 0; i < part.Length; i++)
             {

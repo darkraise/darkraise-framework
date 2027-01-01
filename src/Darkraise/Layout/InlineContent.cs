@@ -530,7 +530,18 @@ internal sealed class InlineContent
             string run = text[start..end];
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
-                SmallCaps.Measure(run, all, font.Handle, context.SmallFontOf(style), element, carets, context);
+                SmallCaps.Measure(
+                    run,
+                    all,
+                    font.Handle,
+                    context.SmallFontOf(style),
+                    element,
+                    carets,
+                    context,
+                    around,
+                    text,
+                    start
+                );
             else if (around is null)
                 context.Measurer.MeasureRun(font.Handle, run, carets, out _);
             else
