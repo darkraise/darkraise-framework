@@ -7,11 +7,6 @@ using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
-// Aliased deliberately: there are two types named GradientSpec and two named GradientPlacement. The
-// Ops.Paint pair is the one the renderer consumes; the Documents pair belongs to fill layers and carries
-// neither an alpha track nor a dither flag.
-using GradientPlacement = Darkraise.Imaging.Ops.Paint.GradientPlacement;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Editor.Tests.Ports;
 

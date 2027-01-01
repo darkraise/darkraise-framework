@@ -282,14 +282,14 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         }
 
         // Stop POSITIONS are geometry along the ramp and must survive untouched; only the colours move.
-        private GradientSpec ConvertGradient(GradientSpec spec)
+        private FillGradientSpec ConvertGradient(FillGradientSpec spec)
         {
             var stops = ImmutableArray.CreateBuilder<GradientStop>(spec.Stops.Length);
             foreach (var stop in spec.Stops)
             {
                 stops.Add(stop with { Color = Convert(stop.Color) });
             }
-            return new GradientSpec(stops.ToImmutable(), spec.Kind);
+            return new FillGradientSpec(stops.ToImmutable(), spec.Kind);
         }
 
         private TextContent ConvertText(TextContent content)

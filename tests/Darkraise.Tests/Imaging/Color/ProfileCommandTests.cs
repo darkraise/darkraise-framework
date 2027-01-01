@@ -172,11 +172,11 @@ public sealed class ProfileCommandTests
     {
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        var spec = new GradientSpec(
+        var spec = new FillGradientSpec(
             [new GradientStop(0f, new ColorRgba(255, 0, 0, 255)), new GradientStop(1f, new ColorRgba(255, 255, 255, 255))],
             GradientKind.Linear
         );
-        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, GradientPlacement.Default)));
+        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, FillGradientPlacement.Default)));
 
         await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 

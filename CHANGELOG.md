@@ -756,10 +756,15 @@ The names that changed in the core library, for a search and replace in an appli
 | Before | Now |
 |---|---|
 | `Darkraise.Imaging.ImageLimitExceededException` | `Darkraise.IO.LimitExceededException` |
+| `Darkraise.Imaging.Documents.GradientSpec` | `Darkraise.Imaging.Documents.FillGradientSpec` |
+| `Darkraise.Imaging.Documents.GradientPlacement` | `Darkraise.Imaging.Documents.FillGradientPlacement` |
 
 - **Breaking:** `ImageLimitExceededException` is `LimitExceededException`, because archives, PDF files, fonts, sound and video throw it too.
   It moved to `Darkraise.IO`, so a file that catches it needs `using Darkraise.IO;`. It is still a `FileFormatException`, and
   `MetadataWarning.ExceptionType` has the new name.
+- **Breaking:** the two records of `FillContent.GradientFill` are `FillGradientSpec` and `FillGradientPlacement`. `GradientSpec` and
+  `GradientPlacement` are only those of `Darkraise.Imaging.Ops.Paint` now, which the gradient tool, shapes and the renderer take, so an
+  alias that told them apart can go. `.dfp` files are read and written as before.
 - **Breaking:** the constructor of `AudioClip` is `AudioClip(int sampleRate, int channels, float[] samples)`, with the rate before the
   channels as everywhere else in the audio module. It was `(samples, channels, sampleRate)`; the samples moved to the end too, so a
   call in the old order does not compile, where two swapped numbers would have been a wrong sound.
