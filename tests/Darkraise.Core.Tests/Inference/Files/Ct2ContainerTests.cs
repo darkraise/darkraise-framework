@@ -55,6 +55,23 @@ public sealed class Ct2ContainerTests
     }
 
     [Fact]
+    public void Scales_can_have_aliases_of_their_own()
+    {
+        using Ct2Container container = Read(
+            Write(
+                [Weight, Scales],
+                ("b/weight_scale", "a/weight_scale"),
+                ("b/weight", "a/weight"),
+                ("c/weight", "b/weight"),
+                ("c/weight_scale", "b/weight_scale")
+            )
+        );
+
+        Assert.Equal(["a/weight", "b/weight", "c/weight"], container.Weights.Keys.Order(StringComparer.Ordinal));
+        Assert.Same(container.Weights["a/weight"], container.Weights["c/weight"]);
+    }
+
+    [Fact]
     public void A_slice_stays_inside_its_weight()
     {
         using Ct2Container container = Read(Write([Weight, Scales]));
@@ -117,6 +134,21 @@ public sealed class Ct2ContainerTests
         Damaged(Write([Weight, Scales], ("b", "c")), "'b' is an alias of 'c'");
         Damaged(Write([Weight, Scales], ("a/weight", "a/weight")), "'a/weight' is there twice");
         Damaged(Write([Weight, Scales], ("b", "a/weight"), ("b", "a/weight")), "'b' is there twice");
+
+        (string, string) scales = ("b/weight_scale", "a/weight_scale");
+        Damaged(Write([Weight, Scales], scales), "'b/weight_scale' is an alias of 'a/weight_scale', which are not the scales");
+        Damaged(Write([Weight, Scales], ("b/weight", "a/weight"), scales, scales), "'b/weight_scale' is there twice");
+        Damaged(
+            Write([Weight, Scales], ("b/weight", "a/weight"), ("b/weight_scale", "c_scale")),
+            "'c_scale', which is not there"
+        );
+        Damaged(
+            Write(
+                [Weight, Scales, Variable("b/weight", I8, [1, 1], Bytes(1)), Variable("b/weight_scale", F32, [1], Floats(1))],
+                scales
+            ),
+            "'b/weight_scale' is there twice"
+        );
 
         static void Damaged(byte[] file, string reason) => Assert.Contains(reason, Throws<MalformedFileException>(file));
     }

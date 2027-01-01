@@ -35,7 +35,7 @@ internal sealed class Ct2Container : MappedContainer
             Add(file, cursor, variables, name, variable);
         }
 
-        ReadAliases(cursor, limits, cancellationToken);
+        ReadAliases(cursor, variables, limits, cancellationToken);
         if (cursor.Left != 0)
             throw cursor.Damaged($"{cursor.Left} bytes are left over at its end");
     }
@@ -201,23 +201,54 @@ internal sealed class Ct2Container : MappedContainer
         };
     }
 
-    private void ReadAliases(FileCursor cursor, InferenceLimits limits, CancellationToken cancellationToken)
+    private void ReadAliases(
+        FileCursor cursor,
+        Dictionary<string, Variable> variables,
+        InferenceLimits limits,
+        CancellationToken cancellationToken
+    )
     {
         uint count = ReadCount(cursor, limits, SmallestAlias, "aliases");
+        Dictionary<string, string> scales = new(StringComparer.Ordinal);
         for (uint i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string alias = ReadName(cursor, "an alias"),
                 target = ReadName(cursor, "the target of an alias");
-            if (_weights.ContainsKey(alias) || _attributes.ContainsKey(alias))
+            if (
+                variables.ContainsKey(alias)
+                || _weights.ContainsKey(alias)
+                || _attributes.ContainsKey(alias)
+                || scales.ContainsKey(alias)
+            )
                 throw cursor.Damaged($"the name {FileCursor.Quote(alias)} is there twice");
             if (_weights.TryGetValue(target, out WeightEntry? weight))
                 _weights.Add(alias, weight);
             else if (_attributes.TryGetValue(target, out double attribute))
                 _attributes.Add(alias, attribute);
+            else if (
+                alias.EndsWith(ScaleSuffix, StringComparison.Ordinal) && target.EndsWith(ScaleSuffix, StringComparison.Ordinal)
+            )
+                scales.Add(alias, target);
             else
-                throw cursor.Damaged($"{FileCursor.Quote(alias)} is an alias of {FileCursor.Quote(target)}, which is not there");
+                throw NotThere(alias, target);
         }
+
+        // A weight has its scales already, so such an alias is only held against them. The weights' own aliases may follow it.
+        foreach ((string alias, string target) in scales)
+        {
+            if (ScalesOf(target) is not { } shared)
+                throw NotThere(alias, target);
+            if (!ReferenceEquals(ScalesOf(alias), shared))
+                throw cursor.Damaged(
+                    $"{FileCursor.Quote(alias)} is an alias of {FileCursor.Quote(target)}, which are not the scales of its weight"
+                );
+        }
+
+        WeightEntry? ScalesOf(string name) => _weights.GetValueOrDefault(name[..^ScaleSuffix.Length])?.Scales;
+
+        MalformedFileException NotThere(string alias, string target) =>
+            cursor.Damaged($"{FileCursor.Quote(alias)} is an alias of {FileCursor.Quote(target)}, which is not there");
     }
 
     private static uint ReadCount(FileCursor cursor, InferenceLimits limits, int smallest, string what)
