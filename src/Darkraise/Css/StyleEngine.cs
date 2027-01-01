@@ -1271,36 +1271,37 @@ public sealed partial class StyleEngine : IDisposable
         DirectionState state = ElementDirection.StateOf(element);
         if (state == DirectionState.None)
             return "";
+        bool isRightToLeft = state == DirectionState.RightToLeft;
         if (state == DirectionState.Auto)
         {
             _hasAutoDirection = true;
-            bool isRightToLeft = ElementDirection.IsRightToLeft(element, Context.Meter);
-            // What it inherits anyway needs no hint, which would keep it from sharing a style.
-            if (isRightToLeft == around.IsRightToLeft)
-                return "";
-            state = isRightToLeft ? DirectionState.RightToLeft : DirectionState.LeftToRight;
+            isRightToLeft = ElementDirection.IsRightToLeft(element, Context.Meter);
         }
-        else if (state == DirectionState.LeftToRight && !around.IsRightToLeft && !element.HasAttribute("dir"))
-            return "";
-        return state == DirectionState.RightToLeft ? "direction: rtl;" : "direction: ltr;";
+        // What it inherits anyway needs no hint, which would keep it from sharing a style.
+        return isRightToLeft == around.IsRightToLeft ? ""
+            : isRightToLeft ? "direction: rtl;"
+            : "direction: ltr;";
     }
 
     // Whether an element took its direction from its text, so that a change of the text may change it.
     private bool _hasAutoDirection;
 
-    // The element that takes its direction from what a node holds, for a change in it (HTML §3.2.6.4).
+    // The element that takes its direction from what a node holds, for a change in it (HTML §3.2.6.4). The meter can end the
+    // script here, so this comes after everything else a change marks.
     private void MarkAutoDirection(HtmlNode? changed)
     {
         if (!_hasAutoDirection)
             return;
+        int steps = 0;
         for (HtmlNode? at = changed; at is HtmlElement element; at = element.ParentNode)
         {
-            Context.Meter?.Step(1);
+            steps++;
             if (ElementDirection.StateOf(element) == DirectionState.Auto)
                 MarkDirty(element);
             if (ElementDirection.IsSkipped(element))
-                return;
+                break;
         }
+        Context.Meter?.Step(steps);
     }
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
@@ -1702,12 +1703,12 @@ public sealed partial class StyleEngine : IDisposable
         }
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
-        MarkAutoDirection(parent);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
             _allDirty = true;
+        MarkAutoDirection(parent);
     }
 
     private void SheetsChanged(HtmlNode changed)
@@ -1732,12 +1733,12 @@ public sealed partial class StyleEngine : IDisposable
             SheetsChanged(parent);
         Raise(StyleImpact.Layout);
         MarkFieldContainers(parent);
-        MarkAutoDirection(parent);
         _formsChanged |= NamesForm(child);
         if (parent is HtmlElement element)
             MarkDirty(element);
         else
             _allDirty = true;
+        MarkAutoDirection(parent);
     }
 
     // An element taken out of the document is no longer hovered, active, focused or targeted. The element it was taken out of
@@ -1787,9 +1788,7 @@ public sealed partial class StyleEngine : IDisposable
         if (value == oldValue)
             return;
         _formsChanged |= name.Equals("form", StringComparison.OrdinalIgnoreCase);
-        if (name.Equals("dir", StringComparison.OrdinalIgnoreCase))
-            MarkAutoDirection(element.ParentNode);
-        else if (
+        if (
             _hasAutoDirection
             && element.LocalName == "input"
             && name.Equals("value", StringComparison.OrdinalIgnoreCase)
@@ -1809,6 +1808,8 @@ public sealed partial class StyleEngine : IDisposable
             if (_rules.Subjects.NamesId(oldValue) || _rules.Subjects.NamesId(value))
                 MarkDirty(element);
         }
+        if (name.Equals("dir", StringComparison.OrdinalIgnoreCase))
+            MarkAutoDirection(element.ParentNode);
     }
 
     // What a changed attribute asks for besides the style: a layout, unless layout is known not to read it.
@@ -1839,8 +1840,8 @@ public sealed partial class StyleEngine : IDisposable
             SheetsChanged(parent);
         else
             MarkDirty(parent);
-        MarkAutoDirection(parent);
         Raise(StyleImpact.Layout);
+        MarkAutoDirection(parent);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>
