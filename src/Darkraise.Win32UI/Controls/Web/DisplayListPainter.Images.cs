@@ -234,7 +234,7 @@ internal sealed partial class DisplayListPainter
             float[] advances = new float[alt.Length];
             for (int i = 0; i < alt.Length; i++)
                 advances[i] = offsets[i + 1] - offsets[i];
-            DrawGlyphs(context, alt, image.AltFont, x + 16, image.AltBaseline, advances, ToColor(image.AltColor), []);
+            DrawGlyphs(context, alt, image.AltFont, null, x + 16, image.AltBaseline, advances, ToColor(image.AltColor), []);
         }
         context.RestoreState(state);
     }
