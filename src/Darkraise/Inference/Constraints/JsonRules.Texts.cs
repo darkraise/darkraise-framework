@@ -43,20 +43,51 @@ internal sealed partial class JsonRules
     private int Date => Shared("date", rule =>
         {
             int year = OneOf("[1-9][0-9][0-9][0-9]", "0[1-9][0-9][0-9]", "00[1-9][0-9]", "000[1-9]");
-            int leapYear = OneOf(
-                "[0-9][0-9]0[48]",
-                "[0-9][0-9][2468][048]",
-                "[0-9][0-9][13579][26]",
-                "0[48]00",
-                "[2468][048]00",
-                "[13579][26]00"
-            );
-            AddDays(OneOf("0[1-9]", "1[0-2]"), OneOf("0[1-9]", "1[0-9]", "2[0-8]"));
-            AddDays(OneOf("0[13-9]", "1[0-2]"), OneOf("29", "30"));
-            AddDays(OneOf("0[13578]", "1[02]"), OneOf("31"));
-            Add(rule, [Of(leapYear), .. Pattern("-02-29")]);
+            AddDays(rule, year, OneOf("0[1-9]", "1[0-2]"), OneOf("0[1-9]", "1[0-9]", "2[0-8]"));
+            AddDays(rule, year, OneOf("0[13-9]", "1[0-2]"), OneOf("29", "30"));
+            AddDays(rule, year, OneOf("0[13578]", "1[02]"), OneOf("31"));
+            Add(rule, [Of(LeapYear), .. Pattern("-02-29")]);
+        });
 
-            void AddDays(int month, int day) => Add(rule, [Of(year), .. Pattern("-"), Of(month), .. Pattern("-"), Of(day)]);
+    private int LeapYear => Shared("leap year", rule =>
+        {
+            Add(rule, Pattern("[0-9][0-9]0[48]"));
+            Add(rule, Pattern("[0-9][0-9][2468][048]"));
+            Add(rule, Pattern("[0-9][0-9][13579][26]"));
+            Add(rule, Pattern("0[48]00"));
+            Add(rule, Pattern("[2468][048]00"));
+            Add(rule, Pattern("[13579][26]00"));
+        });
+
+    /// <summary>
+    /// A moment that .NET can read, which has to lie within its years in UTC too. So the first day has no offset ahead of UTC,
+    /// and the last day none behind it.
+    /// </summary>
+    private int Moment => Shared("moment", rule =>
+        {
+            int day = AddRule();
+            int month = OneOf("0[1-9]", "1[0-2]");
+            int anyYear = Between("0001", "9999");
+            AddDays(day, anyYear, month, OneOf("0[2-9]", "1[0-9]", "2[0-8]"));
+            AddDays(day, anyYear, OneOf("0[13-9]", "1[0-2]"), OneOf("29", "30"));
+            AddDays(day, Between("0002", "9999"), month, OneOf("01"));
+            AddDays(day, OneOf("0001"), OneOf("0[2-9]", "1[0-2]"), OneOf("01"));
+            AddDays(day, Between("0001", "9998"), OneOf("0[13578]", "1[02]"), OneOf("31"));
+            AddDays(day, OneOf("9999"), OneOf("0[13578]", "10"), OneOf("31"));
+            Add(day, [Of(LeapYear), .. Pattern("-02-29")]);
+
+            int offset = OneOf("0[0-9]:[0-5][0-9]", "1[0-3]:[0-5][0-9]", "14:00");
+            int ahead = OneOf("Z", "-00:00");
+            Add(ahead, [.. Pattern("+"), Of(offset)]);
+            int behind = OneOf("Z", "+00:00");
+            Add(behind, [.. Pattern("-"), Of(offset)]);
+            int any = AddRule();
+            Add(any, Pattern("Z"));
+            Add(any, [.. Pattern("[-+]"), Of(offset)]);
+
+            Add(rule, [Of(day), .. Pattern("T"), Of(Time), Of(any)]);
+            Add(rule, [.. Pattern("0001-01-01T"), Of(Time), Of(behind)]);
+            Add(rule, [.. Pattern("9999-12-31T"), Of(Time), Of(ahead)]);
         });
 
     private int Time => Shared("time", rule =>
@@ -67,6 +98,9 @@ internal sealed partial class JsonRules
             Add(fraction, [.. Pattern("."), Of(Repeat(Digit, 1, 7))]);
             Add(rule, [Of(OneOf("[01][0-9]", "2[0-3]")), .. Pattern(":[0-5][0-9]:[0-5][0-9]"), Of(fraction)]);
         });
+
+    private void AddDays(int rule, int year, int month, int day) =>
+        Add(rule, [Of(year), .. Pattern("-"), Of(month), .. Pattern("-"), Of(day)]);
 
     /// <summary>A text as it is written in JSON, with the quotes.</summary>
     internal static GrammarElement[] Quote(string text)
@@ -105,12 +139,7 @@ internal sealed partial class JsonRules
             "date" => Quoted(Of(Date)),
             // Without an offset, as .NET writes and reads a time of the day.
             "time" => Quoted(Of(Time)),
-            "date-time" => Quoted([
-                Of(Date),
-                .. Pattern("T"),
-                Of(Time),
-                Of(OneOf("Z", "[-+]0[0-9]:[0-5][0-9]", "[-+]1[0-3]:[0-5][0-9]", "[-+]14:00")),
-            ]),
+            "date-time" => Quoted(Of(Moment)),
             "uuid" => Quoted(
                 Pattern(string.Join('-', UuidGroups.Select(count => string.Concat(Enumerable.Repeat(HexDigit, count)))))
             ),

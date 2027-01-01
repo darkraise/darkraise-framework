@@ -29,7 +29,8 @@ public sealed class OutputConstraint
     /// <c>description</c> and <c>title</c>.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The schema uses a keyword that is not supported, which the message names with its place, it is too large, or nothing fits it.
+    /// The schema uses a keyword that is not supported, which the message names with its place, it has two members of one name or
+    /// half a pair of surrogates, it is too large, or nothing fits it.
     /// </exception>
     public static OutputConstraint FromJsonSchema(JsonObject schema)
     {

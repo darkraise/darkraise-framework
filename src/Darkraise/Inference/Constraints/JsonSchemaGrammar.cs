@@ -40,9 +40,10 @@ internal sealed class JsonSchemaGrammar
         JsonElement root;
         try
         {
-            root = JsonElement.Parse(schema.ToJsonString());
+            root = JsonElement.Parse(schema.ToJsonString(), new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
-        catch (JsonException exception)
+        // The second one is for half a pair of surrogates.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             throw new ArgumentException($"The JSON Schema cannot be read: {exception.Message}", exception);
         }
@@ -246,24 +247,55 @@ internal sealed class JsonSchemaGrammar
 
     private int WholeNumberRule(JsonElement schema, string place)
     {
-        long min = (long)Math.Ceiling(Bound("minimum", -JsonRules.LargestWhole));
-        long max = (long)Math.Floor(Bound("maximum", JsonRules.LargestWhole));
+        long min = -JsonRules.LargestWhole;
+        long max = JsonRules.LargestWhole;
+        if (Bound("minimum") is { } low)
+            min = Math.Max(min, low.IsWhole ? low.Floor : low.Floor + 1);
+        if (Bound("maximum") is { } high)
+            max = Math.Min(max, high.Floor);
         return min <= max ? _rules.WholeNumber(min, max) : throw Refuse(place, "allows no whole number of at most 18 digits");
 
-        decimal Bound(string keyword, long otherwise)
+        (long Floor, bool IsWhole)? Bound(string keyword) =>
+            !schema.TryGetProperty(keyword, out JsonElement bound) ? null
+            : bound.ValueKind == JsonValueKind.Number ? Round(bound)
+            : throw Refuse(Below(place, keyword), "is no number");
+    }
+
+    /// <summary>
+    /// The largest whole number that is not above a number, and whether it is that number. No type of .NET holds every number of
+    /// JSON, and a rounded one could be on the other side of a limit. One of more than 18 digits gives the next one behind
+    /// <see cref="JsonRules.LargestWhole"/>.
+    /// </summary>
+    private static (long Floor, bool IsWhole) Round(JsonElement number)
+    {
+        string text = number.GetRawText();
+        bool isNegative = text[0] == '-';
+        string[] parts = text[(isNegative ? 1 : 0)..].Split('e', 'E');
+        int point = parts[0].IndexOf('.', StringComparison.Ordinal);
+        string digits = parts[0].Replace(".", "", StringComparison.Ordinal);
+        string significant = digits.TrimStart('0');
+        long before = (point < 0 ? digits.Length : point) - (digits.Length - significant.Length);
+        significant = significant.TrimEnd('0');
+        if (significant.Length == 0)
+            return (0, true);
+        if (parts.Length == 2)
         {
-            // One beyond what an answer can have is as good as any other there.
-            const decimal beyond = JsonRules.LargestWhole + 1m;
-            if (!schema.TryGetProperty(keyword, out JsonElement bound))
-                return otherwise;
-            if (bound.ValueKind != JsonValueKind.Number)
-                throw Refuse(Below(place, keyword), "is no number");
-            if (!bound.TryGetDecimal(out decimal number))
-                number = bound.GetDouble() < 0 ? -beyond : beyond;
-            return keyword == "minimum"
-                ? Math.Clamp(number, -JsonRules.LargestWhole, beyond)
-                : Math.Clamp(number, -beyond, JsonRules.LargestWhole);
+            if (!long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long exponent))
+                exponent = parts[1][0] == '-' ? long.MinValue : long.MaxValue;
+            before += Math.Clamp(exponent, int.MinValue, int.MaxValue);
         }
+
+        bool isWhole = significant.Length <= before;
+        long whole = JsonRules.LargestWhole + 1;
+        if (before <= 0)
+            whole = 0;
+        else if (before < whole.ToString(CultureInfo.InvariantCulture).Length)
+            whole = long.Parse(
+                significant.PadRight((int)before, '0').AsSpan(0, (int)before),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture
+            );
+        return (isNegative ? -whole - (isWhole ? 0 : 1) : whole, isWhole);
     }
 
     private static (int Min, int? Max) Counts(JsonElement schema, string place, string minimum, string maximum)
@@ -276,12 +308,8 @@ internal sealed class JsonSchemaGrammar
         {
             if (!schema.TryGetProperty(keyword, out JsonElement count))
                 return null;
-            return
-                count.ValueKind == JsonValueKind.Number
-                && count.TryGetDecimal(out decimal number)
-                && number >= 0
-                && number == decimal.Truncate(number)
-                ? (int)Math.Min(number, int.MaxValue)
+            return count.ValueKind == JsonValueKind.Number && Round(count) is { Floor: >= 0, IsWhole: true } number
+                ? (int)Math.Min(number.Floor, int.MaxValue)
                 : throw Refuse(Below(place, keyword), "is no count");
         }
     }
@@ -365,9 +393,7 @@ internal sealed class JsonSchemaGrammar
     private static bool IsOf(JsonElement value, string type) =>
         type switch
         {
-            "integer" => value.ValueKind == JsonValueKind.Number
-                && value.TryGetDecimal(out decimal number)
-                && number == decimal.Truncate(number),
+            "integer" => value.ValueKind == JsonValueKind.Number && Round(value).IsWhole,
             "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
             _ => value.ValueKind.ToString().Equals(type, StringComparison.OrdinalIgnoreCase),
         };

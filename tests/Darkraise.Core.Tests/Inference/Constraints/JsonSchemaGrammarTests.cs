@@ -53,6 +53,13 @@ public sealed class JsonSchemaGrammarTests
     [InlineData("""{"type":"string","format":"uuid"}""", "\"0f8fad5b-D9CB-469f-a165-70867728950e\"")]
     [InlineData("""{"format":"date-time"}""", "\"2026-12-31T23:59:59.1234567+14:00\"")]
     [InlineData("""{"format":"date-time"}""", "\"2026-12-31T00:00:00Z\"")]
+    [InlineData("""{"format":"date-time"}""", "\"0001-01-01T00:00:00Z\"")]
+    [InlineData("""{"format":"date-time"}""", "\"0001-01-01T23:00:00-14:00\"")]
+    [InlineData("""{"format":"date-time"}""", "\"9999-12-31T23:59:59.9999999Z\"")]
+    [InlineData("""{"format":"date-time"}""", "\"9999-12-31T00:00:00+14:00\"")]
+    [InlineData("""{"minimum":1e-40,"maximum":5}""", "1")]
+    [InlineData("""{"minimum":-0.00000000000000000000000000000000001,"maximum":0.0}""", "0")]
+    [InlineData("""{"minimum":120e-1,"maximum":0.0012e4}""", "12")]
     [InlineData("""{"format":"time"}""", "\"23:59:59.5\"")]
     public void AnAnswerThatFits_IsTaken(string schema, string answer) => Assert.True(Fits(Read(schema), answer.TrimEnd(' ')));
 
@@ -93,6 +100,12 @@ public sealed class JsonSchemaGrammarTests
     [InlineData("""{"format":"date-time"}""", "\"2026-12-31T23:59:59\"")]
     [InlineData("""{"format":"date-time"}""", "\"2026-12-31T23:59:59+14:01\"")]
     [InlineData("""{"format":"time"}""", "\"24:00:00\"")]
+    [InlineData("""{"format":"date-time"}""", "\"0001-01-01T00:00:00+14:00\"")]
+    [InlineData("""{"format":"date-time"}""", "\"9999-12-31T23:59:59-14:00\"")]
+    [InlineData("""{"minimum":1e-40,"maximum":5}""", "0")]
+    [InlineData("""{"maximum":-1e-40}""", "0")]
+    [InlineData("""{"minimum":1.00000000000000000000000000000000001}""", "1")]
+    [InlineData("""{"type":"integer","enum":[1.0000000000000000000000000000000001,1]}""", "1.0000000000000000000000000000000001")]
     public void AnAnswerThatDoesNotFit_IsNotCompleted(string schema, string answer) =>
         Assert.False(Fits(Read(schema), answer.TrimEnd(' ')));
 
@@ -119,12 +132,22 @@ public sealed class JsonSchemaGrammarTests
     [InlineData("""{"properties":{},"required":"a"}""", "#/required is no list")]
     [InlineData("""{"minItems":1.5}""", "#/minItems is no count")]
     [InlineData("""{"minItems":-1}""", "#/minItems is no count")]
+    [InlineData("""{"minItems":1.0000000000000000000000000000000001}""", "#/minItems is no count")]
     [InlineData("""{"minLength":"1"}""", "#/minLength is no count")]
     [InlineData("""{"minItems":2,"maxItems":1}""", "#/maxItems is less than 'minItems'")]
     [InlineData("""{"type":"number","minimum":1}""", "#/minimum is supported for the type 'integer' alone")]
     [InlineData("""{"type":"integer","minimum":"1"}""", "#/minimum is no number")]
     [InlineData("""{"minimum":2,"maximum":1.9}""", "# allows no whole number")]
     [InlineData("""{"minimum":1e40}""", "# allows no whole number")]
+    [InlineData("""{"minimum":1e99999999999999999999}""", "# allows no whole number")]
+    [InlineData("""{"minimum":1e-99999999999999999999,"maximum":0.5}""", "# allows no whole number")]
+    [InlineData("""{"properties":{"a":{"type":"string"},"\u0061":{"type":"integer"}}}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"enum":[{"a":1,"a":2}]}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"const":"\ud800"}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"enum":["\udc00"]}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"properties":{"\ud800":{}}}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"type":"\ud800"}""", "The JSON Schema cannot be read")]
+    [InlineData("""{"title":"\ud800"}""", "The JSON Schema cannot be read")]
     [InlineData("""{"format":"email"}""", "#/format is \"email\"")]
     [InlineData("""{"format":"date","maxLength":3}""", "#/format is not supported beside")]
     [InlineData("""{"$ref":"other.json"}""", "#/$ref is \"other.json\"; only a path")]
@@ -279,6 +302,45 @@ public sealed class JsonSchemaGrammarTests
         JsonElement.Parse(answer);
         Assert.False(Write(constraint, Encoding.UTF8.GetBytes(deepest + open[..1])).IsAllowed);
         Assert.ThrowsAny<JsonException>(() => JsonElement.Parse($"[{answer}]"));
+    }
+
+    [Fact]
+    public void EveryMomentThatIsTaken_IsReadByDotNet()
+    {
+        OutputConstraint moment = Read("""{"format":"date-time"}""");
+        int taken = 0;
+        foreach (
+            string day in new[]
+            {
+                "0001-01-01",
+                "0001-01-02",
+                "0001-02-01",
+                "2024-02-29",
+                "9999-11-30",
+                "9999-12-30",
+                "9999-12-31",
+            }
+        )
+        {
+            foreach (string time in new[] { "00:00:00", "13:59:59.9999999", "23:59:59" })
+            {
+                foreach (string offset in new[] { "Z", "+00:00", "-00:00", "+14:00", "-14:00" })
+                {
+                    string answer = $"\"{day}T{time}{offset}\"";
+                    if (!Fits(moment, answer))
+                    {
+                        // Whatever is left out stands beside the first or the last moment that there is.
+                        Assert.True(day is "0001-01-01" or "9999-12-31", answer);
+                        continue;
+                    }
+
+                    taken++;
+                    Assert.True(JsonElement.Parse(answer).TryGetDateTimeOffset(out _), answer);
+                }
+            }
+        }
+
+        Assert.True(taken >= 90, $"{taken} moments are taken.");
     }
 
     private static OutputConstraint Read(string schema) => OutputConstraint.FromJsonSchema((JsonObject)JsonNode.Parse(schema)!);

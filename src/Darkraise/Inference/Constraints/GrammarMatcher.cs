@@ -25,10 +25,12 @@ internal sealed class GrammarMatcher(GrammarStates states)
     }
 
     /// <summary>Bans each token that is not allowed next, and every column without a token.</summary>
+    /// <param name="logits">The logits of the next token.</param>
+    /// <param name="cancellationToken">Ends the search for the allowed tokens; the answer and the logits stay as they are.</param>
     /// <returns>False when nothing is left, because the vocabulary cannot write what has to come.</returns>
-    internal bool Apply(Span<float> logits)
+    internal bool Apply(Span<float> logits, CancellationToken cancellationToken = default)
     {
-        ReadOnlySpan<ulong> mask = states.MaskOf(_state);
+        ReadOnlySpan<ulong> mask = states.MaskOf(_state, cancellationToken);
         ulong any = 0;
         for (int start = 0; start < logits.Length; start += 64)
         {

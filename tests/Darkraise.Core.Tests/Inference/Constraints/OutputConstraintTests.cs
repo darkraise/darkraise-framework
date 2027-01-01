@@ -156,6 +156,52 @@ public sealed class OutputConstraintTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void TheMaskOfManyAlternatives_TakesNotMuchLonger()
+    {
+        TokenTrie tokens = Create(LargeVocabulary(150_000));
+        string lengths = string.Join(',', Enumerable.Range(1, 80).Select(length => $$"""{"maxLength":{{length}}}"""));
+        string schema = $$"""{"anyOf":[{{lengths}}]}""";
+        TimeSpan best = TimeSpan.MaxValue;
+        for (int round = 0; round < 5; round++)
+        {
+            GrammarMatcher matcher = OutputConstraint.FromJsonSchema((JsonObject)JsonNode.Parse(schema)!).Match(tokens);
+            Assert.True(matcher.TryAccept('"'));
+            float[] logits = new float[151_000];
+            long start = Stopwatch.GetTimestamp();
+            Assert.True(matcher.Apply(logits));
+            best = TimeSpan.FromTicks(Math.Min(best.Ticks, Stopwatch.GetElapsedTime(start).Ticks));
+        }
+
+        Assert.True(best < TimeSpan.FromMilliseconds(50), $"The mask takes {best.TotalMilliseconds} ms.");
+    }
+
+    [Fact]
+    public void ACancelledMask_LeavesTheAnswerAsItIs()
+    {
+        GrammarMatcher matcher = OutputConstraint.Json.Match(Create(Pieces));
+        float[] logits = new float[Columns];
+
+        Assert.Throws<OperationCanceledException>(() => matcher.Apply(logits, new CancellationToken(canceled: true)));
+
+        Assert.All(logits, logit => Assert.Equal(0, logit));
+        Assert.Contains('{', Allowed(matcher, Columns));
+    }
+
+    [Fact]
+    public void AnswersAtTheSameTime_AllowTheSame()
+    {
+        OutputConstraint constraint = OutputConstraint.FromJsonSchema(JsonSchemas.For(SchemaJson.Default.Everything));
+        string?[] expected = [.. Enumerable.Range(0, 40).Select(seed => Answer(new Random(seed), constraint))];
+        OutputConstraint shared = OutputConstraint.FromJsonSchema(JsonSchemas.For(SchemaJson.Default.Everything));
+        string?[] answers = new string?[expected.Length];
+
+        Parallel.For(0, answers.Length, seed => answers[seed] = Answer(new Random(seed), shared));
+
+        Assert.Equal(expected, answers);
+    }
+
     /// <summary>Each byte, and words of Latin, Cyrillic and Chinese letters that share beginnings, as tokens do.</summary>
     private static byte[][] LargeVocabulary(int count)
     {

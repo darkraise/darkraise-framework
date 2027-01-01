@@ -58,6 +58,7 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
     private readonly Lock _gate = new();
     private readonly Dictionary<GrammarPlace[], GrammarPlaces> _known = new(new SamePlaces());
     private readonly Dictionary<GrammarPlace[], GrammarState> _states = new(new SamePlaces());
+    private readonly Dictionary<GrammarPlace[], GrammarState> _followed = new(new SamePlaces());
     private readonly Queue<GrammarState> _masked = new();
     private GrammarState? _start;
     private long _lastNumber;
@@ -90,37 +91,38 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
     {
         if (tokens.BytesOf(token) is not { } bytes)
             return null;
-        lock (_gate)
+        foreach (byte value in bytes)
         {
-            foreach (byte value in bytes)
-            {
-                state = Step(state, value);
-                if (state.IsDead)
-                    return null;
-            }
-
-            return state;
+            state = Step(state, value);
+            if (state.IsDead)
+                return null;
         }
+
+        return state;
     }
 
     /// <summary>A bit for each token that is allowed in a state, the tokens that end an answer included.</summary>
-    internal ReadOnlySpan<ulong> MaskOf(GrammarState state)
+    internal ReadOnlySpan<ulong> MaskOf(GrammarState state, CancellationToken cancellationToken = default)
     {
+        if (state.Mask is { } known)
+            return known;
+        // Without the lock, so that other answers go on meanwhile. Two that need the same mask both make it.
+        ulong[] mask = CreateMask(state, cancellationToken);
         lock (_gate)
         {
             if (state.Mask is null)
             {
-                state.Mask = CreateMask(state);
+                state.Mask = mask;
                 if (_masked.Count == MaxMasks)
                     _masked.Dequeue().Mask = null;
                 _masked.Enqueue(state);
             }
-
-            return state.Mask;
         }
+
+        return mask;
     }
 
-    private ulong[] CreateMask(GrammarState state)
+    private ulong[] CreateMask(GrammarState state, CancellationToken cancellationToken)
     {
         ulong[] mask = new ulong[tokens.MaskLength];
         if (state.IsComplete)
@@ -134,6 +136,7 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
         path[0] = state;
         for (int i = 1; i < nodes.Length - 1; )
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ref readonly TokenTrie.Node node = ref nodes[i];
             GrammarState next = Step(path[node.Depth - 1], node.Label);
             if (next.IsDead)
@@ -153,7 +156,13 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
         void Allow(int token) => mask[token >> 6] |= 1UL << token;
     }
 
-    private GrammarState Step(GrammarState state, byte value) => state.Next[value] ??= Follow(state, value);
+    private GrammarState Step(GrammarState state, byte value)
+    {
+        if (state.Next[value] is { } known)
+            return known;
+        lock (_gate)
+            return state.Next[value] ??= Follow(state, value);
+    }
 
     private GrammarState Follow(GrammarState state, byte value)
     {
@@ -163,7 +172,24 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
                 _open.Push(place with { Position = place.Position + 1 });
         }
 
-        return Take();
+        if (_open.Count == 0)
+            return Dead;
+        // Most bytes lead where others did, as the letters of a text do.
+        GrammarPlace[] behind = [.. _open];
+        if (_followed.TryGetValue(behind, out GrammarState? known))
+        {
+            _open.Clear();
+            return known;
+        }
+
+        GrammarState next = Take();
+        if (_placeCount <= MaxPlaces)
+        {
+            _followed.Add(behind, next);
+            _placeCount += behind.Length;
+        }
+
+        return next;
     }
 
     /// <summary>Follows the open places up to the next bytes and gives the state that they make.</summary>
@@ -204,6 +230,7 @@ internal sealed class GrammarStates(Grammar grammar, TokenTrie tokens)
             // Answers that run keep the states that they are in, and lead to new ones from there.
             _states.Clear();
             _known.Clear();
+            _followed.Clear();
             _masked.Clear();
             _start = null;
             _placeCount = 0;
