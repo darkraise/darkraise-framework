@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
@@ -369,7 +370,8 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
                 shares[shared] = shares.GetValueOrDefault(shared) + 1;
         }
         var written = new HashSet<CssProperty>();
-        // A shorthand with var() that another declaration took a part of goes before that one.
+        // A shorthand with var() that another declaration took a part of goes before that one, and behind what stood before both.
+        Dictionary<int, List<Entry>>? split = null;
         foreach (Entry entry in entries)
             if (
                 entry.Shared is { } shared
@@ -377,11 +379,18 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
                 && count < shared.Shorthand.Longhands.Count
             )
             {
-                Declare(text, shared.Shorthand.Name, shared.Text, entry.Important);
+                Heap.Step(shared.Shorthand.Longhands.Count);
+                int first = shared.Shorthand.Longhands.Min(longhand =>
+                    longhands.TryGetValue(longhand, out (Entry Entry, int Index) known) ? known.Index : int.MaxValue
+                );
+                (CollectionsMarshal.GetValueRefOrAddDefault(split ??= [], first, out _) ??= []).Add(entry);
                 shares.Remove(shared);
             }
-        foreach (Entry entry in entries)
+        for (int i = 0; i < entries.Count; i++)
         {
+            Entry entry = entries[i];
+            foreach (Entry parted in split?.GetValueOrDefault(i) ?? [])
+                Declare(text, parted.Shared!.Shorthand.Name, parted.Shared.Text, parted.Important);
             Heap.Step();
             if (entry.Shared is { } shared)
             {

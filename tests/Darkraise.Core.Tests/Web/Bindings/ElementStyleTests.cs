@@ -140,6 +140,35 @@ public sealed partial class ElementStyleTests
         );
     }
 
+    // What stood before a shorthand with var() still does when another declaration takes a side of it.
+    [Fact]
+    public void A_parted_shorthand_keeps_its_place()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "--m: 7px; margin-inline-end: 3px; margin: var(--m); margin-left: 9px; 7px",
+            ElementPages.Answer(
+                page,
+                "(st.style.cssText = '--m: 7px; margin-inline-end: 3px; margin: var(--m)', st.style.setProperty('margin-left', '9px'), "
+                    + "st.style.cssText + ' ' + getComputedStyle(st).marginRight)"
+            )
+        );
+    }
+
+    [Fact]
+    public void Two_parted_shorthands_with_one_place_are_both_written()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "border: var(--b); border-top: var(--b); border-top-width: 5px;",
+            ElementPages.Answer(
+                page,
+                "(st.style.cssText = 'border: var(--b)', st.style.borderTopWidth = '5px', st.style.borderTop = 'var(--b)', "
+                    + "st.style.borderTopWidth = '5px', st.style.cssText)"
+            )
+        );
+    }
+
     [Fact]
     public void Computed_logical_properties_are_those_of_the_elements_direction()
     {
