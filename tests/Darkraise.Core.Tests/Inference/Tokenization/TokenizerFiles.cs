@@ -363,7 +363,13 @@ internal static class TokenizerFiles
 
     public static JsonObject Plainly(string text) => new() { ["String"] = text };
 
-    public static JsonObject Added(int number, string text, bool isSpecial = true, bool takesSpaceBefore = false) =>
+    public static JsonObject Added(
+        int number,
+        string text,
+        bool isSpecial = true,
+        bool takesSpaceBefore = false,
+        bool isNormalized = false
+    ) =>
         new()
         {
             ["id"] = number,
@@ -371,7 +377,7 @@ internal static class TokenizerFiles
             ["single_word"] = false,
             ["lstrip"] = takesSpaceBefore,
             ["rstrip"] = false,
-            ["normalized"] = false,
+            ["normalized"] = isNormalized,
             ["special"] = isSpecial,
         };
 

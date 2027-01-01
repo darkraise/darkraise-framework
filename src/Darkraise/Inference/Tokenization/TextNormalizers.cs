@@ -250,15 +250,10 @@ internal sealed class CharacterMapNormalizer(CharacterMap map) : TextNormalizer
 
     internal override List<PlacedCharacter> Apply(List<PlacedCharacter> text, CancellationToken cancellationToken)
     {
-        StringBuilder units = new(text.Count);
-        Span<char> pair = stackalloc char[2];
-        foreach (PlacedCharacter character in text)
-            units.Append(pair[..new Rune(character.CodePoint).EncodeToUtf16(pair)]);
-
         List<PlacedCharacter> changed = new(text.Count);
         ReadOnlySpan<PlacedCharacter> rest = CollectionsMarshal.AsSpan(text);
         Span<byte> bytes = stackalloc byte[MostBytesOfAWhole + 4];
-        foreach (TextRange whole in Graphemes.Enumerate(units.ToString(), cancellationToken))
+        foreach (TextRange whole in Graphemes.Enumerate(PlacedCharacter.Write(text), cancellationToken))
         {
             int count = 0;
             int length = 0;

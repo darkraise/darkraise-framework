@@ -24,6 +24,16 @@ internal readonly record struct PlacedCharacter(int CodePoint, int Start, int En
         return characters;
     }
 
+    /// <summary>The text of characters.</summary>
+    internal static string Write(List<PlacedCharacter> characters)
+    {
+        StringBuilder text = new(characters.Count);
+        Span<char> units = stackalloc char[2];
+        foreach (PlacedCharacter character in characters)
+            text.Append(units[..new Rune(character.CodePoint).EncodeToUtf16(units)]);
+        return text.ToString();
+    }
+
     public PlacedCharacter Part(int codePoint) => this with { CodePoint = codePoint };
 
     public PlacedCharacter Join(PlacedCharacter mark, int composed) =>

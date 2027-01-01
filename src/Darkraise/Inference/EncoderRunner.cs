@@ -119,7 +119,7 @@ internal sealed class EncoderRunner : IDisposable
     /// <param name="cancellationToken">Ends the work.</param>
     internal WordTokens Tokenize(string text, IReadOnlyList<TextWord> words, CancellationToken cancellationToken)
     {
-        List<TextToken> tokens = _tokenizer.Encode(text, [], isFramed: false, cancellationToken);
+        List<TextToken> tokens = _tokenizer.EncodeWithAddedWords(text, cancellationToken);
         (int First, int End)[] places = new (int, int)[words.Count];
         int first = 0;
         for (int i = 0; i < places.Length; i++)

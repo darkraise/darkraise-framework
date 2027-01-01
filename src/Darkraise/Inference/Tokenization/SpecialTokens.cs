@@ -15,6 +15,12 @@ internal sealed record SpecialToken(string Text, int Token, bool IsControl)
 
     /// <summary>Whether white space behind it belongs to it.</summary>
     internal bool TakesSpaceAfter { get; init; }
+
+    /// <summary>Whether it is a word that was added to the vocabulary, and no sign for the model.</summary>
+    internal bool IsWord { get; init; }
+
+    /// <summary>Whether a word is looked for after the normalizers changed the text, and its own text as well.</summary>
+    internal bool IsNormalized { get; init; }
 }
 
 /// <summary>Finds special tokens in the parts of a text that may have them. Thread-safe.</summary>

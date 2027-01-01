@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Translation;
@@ -184,6 +185,34 @@ public sealed class LabelTests : IDisposable
                     );
             }
         }
+    }
+
+    [Fact]
+    public async Task A_word_that_was_added_to_the_vocabulary_has_its_own_row()
+    {
+        EncoderCorpus.CopyWith("bert-words", _folder);
+        string file = Path.Combine(_folder, "tokenizer.json");
+        JsonNode json = JsonNode.Parse(File.ReadAllText(file))!;
+        JsonObject vocabulary = json["model"]!["vocab"]!.AsObject();
+        int number = vocabulary["магазин"]!.GetValue<int>();
+        vocabulary.Remove("магазин");
+        Tokenization.TokenizerFiles.Append(
+            json["added_tokens"]!,
+            Tokenization.TokenizerFiles.Added(number, "covid19", isSpecial: false, isNormalized: true)
+        );
+        File.WriteAllText(file, json.ToJsonString());
+        using TokenTagger original = TokenTagger.Load(EncoderCorpus.Folder("bert-words"), Exact);
+        using TokenTagger changed = TokenTagger.Load(_folder, Exact);
+
+        IReadOnlyList<TaggedWord> expected = (await original.TagAsync(["Мой магазин."], TestContext.Current.CancellationToken))[
+            0
+        ];
+        IReadOnlyList<TaggedWord> words = (await changed.TagAsync(["Мой covid19."], TestContext.Current.CancellationToken))[0];
+
+        Assert.Equal(
+            expected.Select(word => (word.Label, word.Probability)),
+            words.Select(word => (word.Label, word.Probability))
+        );
     }
 
     [Fact]

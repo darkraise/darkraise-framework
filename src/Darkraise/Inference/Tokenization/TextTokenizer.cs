@@ -47,6 +47,8 @@ public sealed class TextTokenizer
 {
     private readonly TokenizerParts _parts;
     private readonly SpecialTokenFinder _finder;
+    private readonly SpecialTokenFinder? _words;
+    private readonly SpecialTokenFinder? _normalizedWords;
     private readonly HashSet<int> _control;
     private readonly WordCache _cache = new();
 
@@ -54,8 +56,22 @@ public sealed class TextTokenizer
     {
         _parts = parts;
         _finder = new SpecialTokenFinder([.. parts.Special], cancellationToken);
+        SpecialToken[] words = [.. parts.Special.Where(token => token.IsWord)];
+        _words = CreateFinder(words.Where(word => !word.IsNormalized));
+        _normalizedWords = CreateFinder(
+            words.Where(word => word.IsNormalized).Select(word => word with { Text = Normalize(word.Text) })
+        );
         _control = [.. parts.Special.Where(token => token.IsControl).Select(token => token.Token)];
         SpecialTokens = parts.Special.ToDictionary(token => token.Text, token => token.Token, StringComparer.Ordinal);
+
+        SpecialTokenFinder? CreateFinder(IEnumerable<SpecialToken> tokens)
+        {
+            SpecialToken[] known = [.. tokens.Where(token => token.Text.Length > 0).DistinctBy(token => token.Text)];
+            return known.Length == 0 ? null : new SpecialTokenFinder(known, cancellationToken);
+        }
+
+        string Normalize(string text) =>
+            PlacedCharacter.Write(Normalized(PlacedCharacter.Read(text, 0, text.Length), cancellationToken));
     }
 
     /// <summary>One more than the highest number of a token. A model can have more columns, which mean nothing.</summary>
@@ -189,6 +205,23 @@ public sealed class TextTokenizer
         }
     }
 
+    /// <summary>
+    /// The tokens of a text with their places, where a word that was added to the vocabulary is its token. Those that steer the
+    /// model stay text. It is for models that only label a text; to one that answers, such words can be signs as well.
+    /// </summary>
+    internal List<TextToken> EncodeWithAddedWords(string text, CancellationToken cancellationToken = default)
+    {
+        if (_words is null && _normalizedWords is null)
+            return Encode(text, [], isFramed: false, cancellationToken);
+        List<TextToken> tokens = [];
+        CutAtWords(_words, PlacedCharacter.Read(text, 0, text.Length), tokens, part =>
+            CutAtWords(_normalizedWords, Normalized(part, cancellationToken), tokens, rest =>
+                EncodeNormalized(rest, tokens, cancellationToken)
+            )
+        );
+        return tokens;
+    }
+
     /// <summary>The bytes that a token writes, or null for a number without a token.</summary>
     internal byte[]? BytesOf(int token) => (uint)token < (uint)_parts.Texts.Length ? _parts.Texts[token] : null;
 
@@ -199,9 +232,65 @@ public sealed class TextTokenizer
     {
         if (start == end)
             return;
-        List<PlacedCharacter> characters = PlacedCharacter.Read(text, start, end);
+        EncodeNormalized(Normalized(PlacedCharacter.Read(text, start, end), cancellationToken), tokens, cancellationToken);
+    }
+
+    private List<PlacedCharacter> Normalized(List<PlacedCharacter> characters, CancellationToken cancellationToken)
+    {
         foreach (TextNormalizer normalizer in _parts.Normalizers)
             characters = normalizer.Apply(characters, cancellationToken);
+        return characters;
+    }
+
+    /// <summary>Adds the tokens of the words in a part of a text, and hands over what is between them.</summary>
+    private static void CutAtWords(
+        SpecialTokenFinder? words,
+        List<PlacedCharacter> characters,
+        List<TextToken> tokens,
+        Action<List<PlacedCharacter>> encode
+    )
+    {
+        if (words is null)
+        {
+            encode(characters);
+            return;
+        }
+
+        string text = PlacedCharacter.Write(characters);
+        int range = 0;
+        // The units of the text and the characters advance together, because a character can be two units.
+        int character = 0;
+        for (int from = 0; from < text.Length; )
+        {
+            SpecialToken? word = words.Next(text, from, [Range.All], ref range, out int start);
+            int next = word is null ? start : start + word.Text.Length;
+            while (word is { TakesSpaceBefore: true } && start > from && CharacterKind.IsSpace(text[start - 1]))
+                start--;
+            while (word is { TakesSpaceAfter: true } && next < text.Length && CharacterKind.IsSpace(text[next]))
+                next++;
+            List<PlacedCharacter> before = Take(from, start);
+            if (before.Count > 0)
+                encode(before);
+            if (word is not null)
+            {
+                List<PlacedCharacter> own = Take(start, next);
+                tokens.Add(new TextToken(word.Token, own.Min(part => part.Start), own.Max(part => part.End)));
+            }
+
+            from = next;
+        }
+
+        List<PlacedCharacter> Take(int start, int end)
+        {
+            int first = character;
+            for (int unit = start; unit < end; character++)
+                unit += new Rune(characters[character].CodePoint).Utf16SequenceLength;
+            return characters.GetRange(first, character - first);
+        }
+    }
+
+    private void EncodeNormalized(List<PlacedCharacter> characters, List<TextToken> tokens, CancellationToken cancellationToken)
+    {
         WordList words = new();
         words.Add(CollectionsMarshal.AsSpan(characters));
         foreach (WordSplitter splitter in _parts.Splitters)

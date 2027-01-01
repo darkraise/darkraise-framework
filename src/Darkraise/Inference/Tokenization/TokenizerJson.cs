@@ -157,15 +157,18 @@ internal sealed class TokenizerJson
     internal static void AddSpecialToken(TokenVocabulary vocabulary, JsonElement token, int number)
     {
         string text = Text(token, "content");
+        bool isSpecial = Flag(token, "special", false);
         if (Flag(token, "single_word", false))
             throw new UnsupportedFormatException(
                 $"The special token {FileCursor.Quote(text)} uses single_word, which is not supported."
             );
         vocabulary.Add(
-            new SpecialToken(text, number, Flag(token, "special", false))
+            new SpecialToken(text, number, isSpecial)
             {
                 TakesSpaceBefore = Flag(token, "lstrip", false),
                 TakesSpaceAfter = Flag(token, "rstrip", false),
+                IsWord = !isSpecial,
+                IsNormalized = Flag(token, "normalized", !isSpecial),
             }
         );
     }

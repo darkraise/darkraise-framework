@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Darkraise.Inference.Tokenization;
 using static Darkraise.Tests.Inference.Tokenization.TokenizerFiles;
 
@@ -104,6 +105,38 @@ public sealed class TextTokenizerTests
             Assert.DoesNotContain(tokenizer.Encode(text, [Range.EndAt(5)]), token => special.Contains(token.Token));
         }
     }
+
+    [Theory]
+    [InlineData("play COVID19 play", "5:0-4 19:5-12 5:13-17")]
+    [InlineData("playcovid19s", "5:0-4 19:4-11 1:11-12")]
+    [InlineData("covid19xing", "24:0-8 1:8-11")]
+    [InlineData("Raw raw", "21:0-3 1:4-7")]
+    [InlineData("и\u0306+e", "22:0-3 15:3-4")]
+    [InlineData("play  e  play", "5:0-4 23:4-9 5:9-13")]
+    [InlineData("[NAME] covid19", "1:0-1 1:1-5 1:5-6 19:7-14")]
+    [InlineData("coVID\u00AD19", "19:0-8")]
+    [InlineData("👍covid19", "1:0-2 19:2-9")]
+    [InlineData("", "")]
+    public void EncodeWithAddedWords_FindsThemAsTheReferenceDoes(string text, string tokens)
+    {
+        JsonObject json = WordPieces();
+        foreach (
+            JsonObject added in new[]
+            {
+                Added(19, "Covid19", isSpecial: false, isNormalized: true),
+                Added(20, "[NAME]"),
+                Added(21, "Raw", isSpecial: false),
+                Added(22, "й+", isSpecial: false, isNormalized: true),
+                Added(23, " e ", isSpecial: false, takesSpaceBefore: true, isNormalized: true),
+                Added(24, "covid19x", isSpecial: false, isNormalized: true),
+            }
+        )
+            Append(json["added_tokens"]!, added);
+        json["added_tokens"]![9]!["rstrip"] = true;
+
+        Assert.Equal(tokens, Write(Open(json).EncodeWithAddedWords(text)));
+    }
+
 
     [Fact]
     public void Encode_ATokenTakesTheSpaceBeforeIt()
