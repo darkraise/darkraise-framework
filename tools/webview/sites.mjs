@@ -99,6 +99,7 @@ async function withTab(args, options, work) {
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     const tab = new Tab(cdp, sessionId);
+    await tab.send("Emulation.setUserAgentOverride", asShown(await cdp.send("Browser.getVersion")));
     await tab.send("Page.enable");
     await tab.send("Network.enable");
     await tab.send("Network.setBypassServiceWorker", { bypass: true });
@@ -113,6 +114,18 @@ async function withTab(args, options, work) {
     await new Promise((ok) => (chrome.exitCode !== null || chrome.signalCode !== null ? ok() : chrome.once("exit", ok)));
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   }
+}
+
+// The name of the browser with a window: pages give one without a window other contents, all of a page at once for instance.
+function asShown({ userAgent, product }) {
+  const version = product.split("/")[1], major = version.split(".")[0];
+  const brands = (of) => [{ brand: "Chromium", version: of }, { brand: "Google Chrome", version: of }, { brand: "Not A(Brand", version: "24" }];
+  return {
+    userAgent: userAgent.replace("HeadlessChrome", "Chrome"),
+    userAgentMetadata: {
+      brands: brands(major), fullVersionList: brands(version), platform: "Linux", platformVersion: "", architecture: "x86", model: "", mobile: false,
+    },
+  };
 }
 
 function on(cdp, sessionId, method, act) {
