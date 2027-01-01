@@ -7,6 +7,15 @@ namespace Darkraise.Tests.Inference.Vulkan;
 public sealed class VulkanInstanceTests
 {
     [Fact]
+    public void TheCardsOfThisMachine_AreThereHoweverOftenTheyAreAskedFor()
+    {
+        int cards = GpuDevices.List().Count;
+
+        for (int i = 0; i < 100; i++)
+            Assert.Equal(cards, GpuDevices.List().Count);
+    }
+
+    [Fact]
     public void WithoutALibrary_TheListIsEmpty_AndOpeningSaysWhy()
     {
         VulkanLoader loader = new(_ => 0);

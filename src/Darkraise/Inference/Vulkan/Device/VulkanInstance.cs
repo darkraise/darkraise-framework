@@ -5,10 +5,14 @@ namespace Darkraise.Inference.Vulkan.Device;
 /// <summary>The connection of this program to the installed graphics drivers, and the devices that they have.</summary>
 internal sealed unsafe class VulkanInstance : IDisposable
 {
+    private static VulkanInstance? _kept;
+
+    private readonly VulkanLoader _loader;
     private bool _isDisposed;
 
-    private VulkanInstance(nint handle, VulkanInstanceFunctions functions)
+    private VulkanInstance(VulkanLoader loader, nint handle, VulkanInstanceFunctions functions)
     {
+        _loader = loader;
         Handle = handle;
         Functions = functions;
 
@@ -80,6 +84,9 @@ internal sealed unsafe class VulkanInstance : IDisposable
         if (_isDisposed)
             return;
         _isDisposed = true;
+        // The library unloads the drivers with the last instance, and NVIDIA's can be loaded only a few dozen times in a process.
+        if (_loader == VulkanLoader.Installed && Interlocked.CompareExchange(ref _kept, this, null) is null)
+            return;
         Functions.vkDestroyInstance(Handle, null);
     }
 
@@ -104,7 +111,7 @@ internal sealed unsafe class VulkanInstance : IDisposable
         nint handle = created;
         try
         {
-            return new VulkanInstance(handle, new VulkanInstanceFunctions(name => loader.Find(handle, name)));
+            return new VulkanInstance(loader, handle, new VulkanInstanceFunctions(name => loader.Find(handle, name)));
         }
         catch
         {
