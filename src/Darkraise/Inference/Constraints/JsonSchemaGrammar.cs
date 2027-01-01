@@ -1,0 +1,382 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Darkraise.Inference.Constraints;
+
+/// <summary>Writes a JSON Schema as a grammar. A keyword that it does not know is an error, because an ignored rule would look kept.</summary>
+internal sealed class JsonSchemaGrammar
+{
+    // The keyword that says all about a value, when there is one.
+    private static readonly string[] Deciding = ["$ref", "anyOf", "oneOf", "const", "enum"];
+
+    private static readonly string[] Notes = ["$defs", "description", "title"];
+
+    private static readonly Dictionary<string, string> TypesOfKeywords = new(StringComparer.Ordinal)
+    {
+        ["properties"] = "object",
+        ["required"] = "object",
+        ["additionalProperties"] = "object",
+        ["items"] = "array",
+        ["minItems"] = "array",
+        ["maxItems"] = "array",
+        ["minLength"] = "string",
+        ["maxLength"] = "string",
+        ["format"] = "string",
+        ["minimum"] = "integer",
+        ["maximum"] = "integer",
+    };
+
+    private readonly JsonElement _root;
+    private readonly JsonRules _rules = new();
+    private readonly Dictionary<string, int> _known = new(StringComparer.Ordinal);
+    private readonly Queue<(int Rule, JsonElement Schema, string Place)> _open = new();
+
+    private JsonSchemaGrammar(JsonElement root) => _root = root;
+
+    /// <exception cref="ArgumentException">The schema is not supported, too large, or nothing fits it.</exception>
+    internal static Grammar Create(JsonObject schema)
+    {
+        JsonElement root;
+        try
+        {
+            root = JsonElement.Parse(schema.ToJsonString());
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException($"The JSON Schema cannot be read: {exception.Message}", exception);
+        }
+
+        return new JsonSchemaGrammar(root).Write();
+    }
+
+    /// <summary>The grammar of any object or list.</summary>
+    internal static Grammar CreateForAnything()
+    {
+        JsonRules rules = new();
+        return Finish(rules, rules.Container);
+    }
+
+    private Grammar Write()
+    {
+        int root = RuleOf(_root, "#");
+        // A reference can lead back to a schema that is being written, so each waits for its turn.
+        while (_open.TryDequeue(out (int Rule, JsonElement Schema, string Place) next))
+        {
+            _rules.Place = next.Place;
+            Write(next.Rule, next.Schema, next.Place);
+        }
+
+        Grammar grammar = Finish(_rules, root);
+        return grammar.HasText
+            ? grammar
+            : throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"No JSON of at most {Grammar.MaxLevels} levels fits the schema: it needs itself again and again."
+                )
+            );
+    }
+
+    private static Grammar Finish(JsonRules rules, int value)
+    {
+        int root = rules.AddRule();
+        rules.Add(root, JsonRules.Of(rules.Space), JsonRules.Of(value));
+        return rules.Build(root);
+    }
+
+    private int RuleOf(JsonElement schema, string place)
+    {
+        if (schema.ValueKind == JsonValueKind.True)
+            return _rules.Anything;
+        if (schema.ValueKind != JsonValueKind.Object)
+            throw Refuse(place, schema.ValueKind == JsonValueKind.False ? "allows nothing" : "is no schema");
+        if (_known.TryGetValue(place, out int rule))
+            return rule;
+        rule = _rules.AddRule();
+        _known.Add(place, rule);
+        _open.Enqueue((rule, schema, place));
+        return rule;
+    }
+
+    private void Write(int rule, JsonElement schema, string place)
+    {
+        string? deciding = Array.Find(Deciding, keyword => schema.TryGetProperty(keyword, out _));
+        foreach (JsonProperty member in schema.EnumerateObject())
+        {
+            string name = member.Name;
+            if (!Deciding.Contains(name) && !Notes.Contains(name) && name != "type" && !TypesOfKeywords.ContainsKey(name))
+                throw Refuse(Below(place, name), "is a keyword that is not supported");
+            bool isBeside = name == deciding || Notes.Contains(name) || (name == "type" && deciding is "const" or "enum");
+            if (deciding is not null && !isBeside)
+                throw Refuse(Below(place, name), $"is not supported beside '{deciding}'");
+        }
+
+        switch (deciding)
+        {
+            case "$ref":
+                Add(rule, Referred(schema, place));
+                break;
+            case "anyOf" or "oneOf":
+                int index = 0;
+                foreach (JsonElement branch in ListOf(schema, deciding, place))
+                    Add(rule, RuleOf(branch, Below(Below(place, deciding), index++.ToString(CultureInfo.InvariantCulture))));
+                break;
+            case "const":
+                WriteValues(rule, [schema.GetProperty("const")], schema, place, deciding);
+                break;
+            case "enum":
+                WriteValues(rule, ListOf(schema, deciding, place), schema, place, deciding);
+                break;
+            default:
+                WriteTypes(rule, schema, place);
+                break;
+        }
+    }
+
+    private void WriteValues(int rule, JsonElement[] values, JsonElement schema, string place, string keyword)
+    {
+        string[] types = schema.TryGetProperty("type", out _) ? TypesOf(schema, place) : [];
+        JsonElement[] fitting = [.. values.Where(value => types.Length == 0 || Array.Exists(types, type => IsOf(value, type)))];
+        if (fitting.Length == 0)
+            throw Refuse(Below(place, keyword), "has no value of the type");
+        foreach (JsonElement value in fitting)
+            Add(rule, ValueRule(value));
+    }
+
+    private void WriteTypes(int rule, JsonElement schema, string place)
+    {
+        // A keyword for one type says nothing about the others. Without a type, the answer is held to those with a keyword.
+        string[] types = schema.TryGetProperty("type", out _)
+            ? TypesOf(schema, place)
+            :
+            [
+                .. schema
+                    .EnumerateObject()
+                    .Select(member => TypesOfKeywords.GetValueOrDefault(member.Name))
+                    .OfType<string>()
+                    .Distinct(),
+            ];
+        if (types.Length == 0)
+            Add(rule, _rules.Anything);
+        foreach (string type in types)
+        {
+            switch (type)
+            {
+                case "object":
+                    Add(rule, ObjectRule(schema, place));
+                    break;
+                case "array":
+                    (int min, int? max) = Counts(schema, place, "minItems", "maxItems");
+                    int item = schema.TryGetProperty("items", out JsonElement items)
+                        ? RuleOf(items, Below(place, "items"))
+                        : _rules.Anything;
+                    Add(rule, _rules.List(item, min, max));
+                    break;
+                case "string":
+                    Add(rule, TextRule(schema, place));
+                    break;
+                case "integer":
+                    Add(rule, WholeNumberRule(schema, place));
+                    break;
+                case "number":
+                    foreach (string keyword in new[] { "minimum", "maximum" })
+                    {
+                        if (schema.TryGetProperty(keyword, out _))
+                            throw Refuse(Below(place, keyword), "is supported for the type 'integer' alone");
+                    }
+
+                    Add(rule, _rules.Number);
+                    break;
+                default:
+                    foreach (string literal in type == "null" ? ["null"] : new[] { "true", "false" })
+                        _rules.Add(rule, JsonRules.Literal(literal));
+                    break;
+            }
+        }
+    }
+
+    private int ObjectRule(JsonElement schema, string place)
+    {
+        List<JsonMember> members = [];
+        HashSet<string> required = new(StringComparer.Ordinal);
+        bool hasMembers = schema.TryGetProperty("properties", out JsonElement properties);
+        if (hasMembers && properties.ValueKind != JsonValueKind.Object)
+            throw Refuse(Below(place, "properties"), "is no object");
+        if (schema.TryGetProperty("required", out JsonElement names))
+        {
+            string below = Below(place, "required");
+            if (names.ValueKind != JsonValueKind.Array)
+                throw Refuse(below, "is no list");
+            foreach (JsonElement name in names.EnumerateArray())
+            {
+                if (name.ValueKind != JsonValueKind.String || !hasMembers || !properties.TryGetProperty(name.GetString()!, out _))
+                    throw Refuse(below, $"holds {name.GetRawText()}, which is not in 'properties'");
+                required.Add(name.GetString()!);
+            }
+        }
+
+        if (hasMembers)
+        {
+            string below = Below(place, "properties");
+            foreach (JsonProperty member in properties.EnumerateObject())
+                members.Add(new(member.Name, RuleOf(member.Value, Below(below, member.Name)), required.Contains(member.Name)));
+        }
+
+        int? others = null;
+        if (!schema.TryGetProperty("additionalProperties", out JsonElement additional))
+            others = hasMembers ? null : _rules.Anything;
+        else if (additional.ValueKind != JsonValueKind.False)
+            others = RuleOf(additional, Below(place, "additionalProperties"));
+        return _rules.Object(members, others);
+    }
+
+    private int TextRule(JsonElement schema, string place)
+    {
+        (int min, int? max) = Counts(schema, place, "minLength", "maxLength");
+        if (!schema.TryGetProperty("format", out JsonElement format))
+            return _rules.Text(min, max);
+        string below = Below(place, "format");
+        if (min > 0 || max is not null)
+            throw Refuse(below, "is not supported beside 'minLength' or 'maxLength'");
+        return format.ValueKind == JsonValueKind.String && _rules.Format(format.GetString()!) is { } rule
+            ? rule
+            : throw Refuse(below, $"is {format.GetRawText()}; date-time, date, time and uuid are supported");
+    }
+
+    private int WholeNumberRule(JsonElement schema, string place)
+    {
+        long min = (long)Math.Ceiling(Bound("minimum", -JsonRules.LargestWhole));
+        long max = (long)Math.Floor(Bound("maximum", JsonRules.LargestWhole));
+        return min <= max ? _rules.WholeNumber(min, max) : throw Refuse(place, "allows no whole number of at most 18 digits");
+
+        decimal Bound(string keyword, long otherwise)
+        {
+            // One beyond what an answer can have is as good as any other there.
+            const decimal beyond = JsonRules.LargestWhole + 1m;
+            if (!schema.TryGetProperty(keyword, out JsonElement bound))
+                return otherwise;
+            if (bound.ValueKind != JsonValueKind.Number)
+                throw Refuse(Below(place, keyword), "is no number");
+            if (!bound.TryGetDecimal(out decimal number))
+                number = bound.GetDouble() < 0 ? -beyond : beyond;
+            return keyword == "minimum"
+                ? Math.Clamp(number, -JsonRules.LargestWhole, beyond)
+                : Math.Clamp(number, -beyond, JsonRules.LargestWhole);
+        }
+    }
+
+    private static (int Min, int? Max) Counts(JsonElement schema, string place, string minimum, string maximum)
+    {
+        int min = Count(minimum) ?? 0;
+        int? max = Count(maximum);
+        return max is null || min <= max ? (min, max) : throw Refuse(Below(place, maximum), $"is less than '{minimum}'");
+
+        int? Count(string keyword)
+        {
+            if (!schema.TryGetProperty(keyword, out JsonElement count))
+                return null;
+            return
+                count.ValueKind == JsonValueKind.Number
+                && count.TryGetDecimal(out decimal number)
+                && number >= 0
+                && number == decimal.Truncate(number)
+                ? (int)Math.Min(number, int.MaxValue)
+                : throw Refuse(Below(place, keyword), "is no count");
+        }
+    }
+
+    /// <summary>The rule of the schema that a reference names.</summary>
+    private int Referred(JsonElement schema, string place)
+    {
+        string below = Below(place, "$ref");
+        JsonElement reference = schema.GetProperty("$ref");
+        string? path = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
+        if (path is null || !(path == "#" || path.StartsWith("#/", StringComparison.Ordinal)))
+            throw Refuse(below, $"is {reference.GetRawText()}; only a path within the schema such as #/$defs/name is supported");
+        JsonElement target = _root;
+        string targetPlace = "#";
+        foreach (string step in Uri.UnescapeDataString(path).Split('/').Skip(1))
+        {
+            string name = step.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+            bool isThere =
+                target.ValueKind == JsonValueKind.Object
+                    ? target.TryGetProperty(name, out target)
+                    : target.ValueKind == JsonValueKind.Array
+                        && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+                        && index < target.GetArrayLength()
+                        && (target = target[index]).ValueKind != JsonValueKind.Undefined;
+            if (!isThere)
+                throw Refuse(below, $"is {reference.GetRawText()}, which is not in the schema");
+            targetPlace = Below(targetPlace, name);
+        }
+
+        return RuleOf(target, targetPlace);
+    }
+
+    /// <summary>The rule of one value, with any white space between its signs.</summary>
+    private int ValueRule(JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                JsonMember[] members =
+                [
+                    .. value.EnumerateObject().Select(member => new JsonMember(member.Name, ValueRule(member.Value), true)),
+                ];
+                return _rules.Object(members, null);
+            case JsonValueKind.Array:
+                return _rules.List([.. value.EnumerateArray().Select(ValueRule)]);
+            default:
+                int rule = _rules.AddRule();
+                _rules.Add(
+                    rule,
+                    value.ValueKind == JsonValueKind.String
+                        ? JsonRules.Quote(value.GetString()!)
+                        : JsonRules.Literal(value.GetRawText())
+                );
+                return rule;
+        }
+    }
+
+    private static string[] TypesOf(JsonElement schema, string place)
+    {
+        JsonElement[] names =
+            schema.GetProperty("type").ValueKind == JsonValueKind.String
+                ? [schema.GetProperty("type")]
+                : ListOf(schema, "type", place);
+        foreach (JsonElement name in names)
+        {
+            if (
+                name.ValueKind != JsonValueKind.String
+                || name.GetString() is not ("object" or "array" or "string" or "integer" or "number" or "boolean" or "null")
+            )
+                throw Refuse(Below(place, "type"), $"holds {name.GetRawText()}, which is no type");
+        }
+
+        return [.. names.Select(name => name.GetString()!).Distinct()];
+    }
+
+    private static JsonElement[] ListOf(JsonElement schema, string keyword, string place) =>
+        schema.GetProperty(keyword) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() > 0
+            ? [.. list.EnumerateArray()]
+            : throw Refuse(Below(place, keyword), "is no list with entries");
+
+    private static bool IsOf(JsonElement value, string type) =>
+        type switch
+        {
+            "integer" => value.ValueKind == JsonValueKind.Number
+                && value.TryGetDecimal(out decimal number)
+                && number == decimal.Truncate(number),
+            "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            _ => value.ValueKind.ToString().Equals(type, StringComparison.OrdinalIgnoreCase),
+        };
+
+    private void Add(int rule, int other) => _rules.Add(rule, JsonRules.Of(other));
+
+    private static string Below(string place, string step) =>
+        $"{place}/{step.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)}";
+
+    private static ArgumentException Refuse(string place, string reason) =>
+        new($"The JSON Schema cannot be kept: {place} {reason}.");
+}
