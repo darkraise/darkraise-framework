@@ -66,6 +66,9 @@ internal readonly record struct PageGlyph(
                 : Kind == GlyphKind.Hyphen || Value is not (0x2 or 0x3 or 0x93 or 0x94 or 0x96 or 0x97 or 0x98 or None)
         );
 
+    /// <summary>Whether it is in a run that the page marks as one from right to left.</summary>
+    internal bool IsReversed => Text?.Mark?.Reversed is not null;
+
     /// <summary>The box that the font's height and the glyph's advance make, with the glyph's own.</summary>
     internal ContentBox GetFullBox()
     {
@@ -273,25 +276,62 @@ internal sealed class PageTextReader
         {
             if (objects[i] is FormObject form)
                 Add(form.Objects, form.Matrix * matrix);
+            else if (objects[i] is TextObject { Mark.Reversed: not null })
+                i = AddRun(objects, i, matrix);
             else if (objects[i] is TextObject text)
                 Add(text, matrix, objects, i);
         }
     }
 
+    // Takes the texts of a run that the page marks as one from right to left, until one is on another line, and returns the index of
+    // the last. Their places do not say which mark belongs to which letter, so they stay together.
+    private int AddRun(IReadOnlyList<ContentObject> objects, int first, in Matrix3x2 matrix)
+    {
+        var texts = new List<TextObject> { (TextObject)objects[first] };
+        ContentMark run = texts[0].Mark!.Reversed!;
+        int last = first;
+        for (int i = first + 1; i < objects.Count && objects[i].Mark?.Reversed == run; i++)
+        {
+            if (objects[i] is not TextObject text)
+                break;
+            Vector2 apart = Vector2.TransformNormal(text.Position - texts[0].Position, matrix * _display);
+            if (!(Math.Abs(apart.Y) <= Math.Abs(texts[0].Size) * PdfMatrix.GetScale(texts[0].Matrix * matrix)))
+                break;
+            texts.Add(text);
+            last = i;
+        }
+
+        // The place of the run is that of its first letter on the line.
+        TextObject widest = GetWidest(texts);
+        TextObject place = texts.First(text =>
+            Math.Abs(text.Box.Width) >= SmallSize && Math.Abs(text.Position.Y - widest.Position.Y) < SmallSize || text == widest
+        );
+        Add(place, matrix, objects, last, texts);
+        return last;
+    }
+
+    private static TextObject GetWidest(IEnumerable<TextObject> texts) => texts.MaxBy(text => Math.Abs(text.Box.Width))!;
+
     // Keeps the texts near one line together, sorted along it, until one is elsewhere.
-    private void Add(TextObject text, in Matrix3x2 matrix, IReadOnlyList<ContentObject> objects, int index)
+    private void Add(
+        TextObject text,
+        in Matrix3x2 matrix,
+        IReadOnlyList<ContentObject> objects,
+        int index,
+        List<TextObject>? run = null
+    )
     {
         if (!(Math.Abs(text.Box.Width) >= SmallSize))
             return;
         _cancellationToken.ThrowIfCancellationRequested();
-        var placed = new PlacedText(text, matrix, Vector2.Transform(Vector2.Transform(text.Position, matrix), _display));
+        var placed = new PlacedText(text, matrix, Vector2.Transform(Vector2.Transform(text.Position, matrix), _display), run);
         if (_near.Count == 0)
         {
             _near.Add(placed);
             return;
         }
 
-        if (IsRepeated(text, objects, index))
+        if (run is null && IsRepeated(text, objects, index))
             return;
         PlacedText previous = _near[^1];
         float previousWidth =
@@ -362,7 +402,8 @@ internal sealed class PageTextReader
         foreach (PlacedText placed in _near)
         {
             TextObject text = placed.Text;
-            ReplacementState replacement = GetReplacementState(text);
+            ReplacementState replacement = placed.Run is null ? GetReplacementState(text) : ReplacementState.None;
+            ContentMark? replaced = _previous?.Mark?.Replacing;
             if (replacement == ReplacementState.IsDone)
             {
                 (_previous, _previousMatrix) = (text, placed.Matrix);
@@ -379,6 +420,13 @@ internal sealed class PageTextReader
                 _lineBox = between == Between.LineBreak ? text.Box : _lineBox.Union(text.Box);
                 if (!Add(between, text, placed.Matrix))
                     continue;
+            }
+
+            if (placed.Run is { } run)
+            {
+                AddRun(run, replaced, placed.Matrix);
+                (_previous, _previousMatrix) = (text, placed.Matrix);
+                continue;
             }
 
             int first = _lineGlyphs.Count;
@@ -398,6 +446,32 @@ internal sealed class PageTextReader
         _near.Clear();
     }
 
+    // Adds the letters of a run from right to left as they are seen, from the left, so that the whole of it can be turned round.
+    private void AddRun(List<TextObject> run, ContentMark? replaced, in Matrix3x2 formMatrix)
+    {
+        for (int i = 0, next; i < run.Count; i = next)
+        {
+            next = i + 1;
+            if (run[i].Mark!.Replacing is not { ActualText.Length: > 0 } mark)
+            {
+                AddGlyphs(run[i], run[i].Matrix * formMatrix, formMatrix);
+                continue;
+            }
+
+            ContentBox box = run[i].Box;
+            for (; next < run.Count && run[next].Mark!.Replacing == mark; next++)
+                box = box.Union(run[next].Box);
+            if (!mark.ReplacesWithText || mark == replaced)
+                continue;
+            int first = _lineGlyphs.Count;
+            TextObject text = GetWidest(run.Skip(i).Take(next - i));
+            AddReplacement(text, box, text.Matrix * formMatrix, isReversed: true);
+            _lineGlyphs.Reverse(first, _lineGlyphs.Count - first);
+            _lineText.Reverse(first, _lineText.Count - first);
+            replaced = mark;
+        }
+    }
+
     private ReplacementState GetReplacementState(TextObject text)
     {
         if (text.Mark?.Replacing is not { } mark)
@@ -414,17 +488,17 @@ internal sealed class PageTextReader
         string replacement = text.Mark!.Replacing!.ActualText!;
         bool isReversed =
             RunsToLeft(text)
+            || IsLigature(text, replacement)
             || (_previous is not null && RunsToLeft(_previous) && new BidiSegments(ToCodePoints(replacement)).RunsToLeft);
-        float step = text.Box.Width / replacement.Length;
-        ContentBox first = isReversed
-            ? text.Box with
-            {
-                Left = text.Box.Right - step,
-            }
-            : text.Box with
-            {
-                Right = text.Box.Left + step,
-            };
+        AddReplacement(text, text.Box, matrix, isReversed);
+        return isReversed;
+    }
+
+    private void AddReplacement(TextObject text, in ContentBox box, in Matrix3x2 matrix, bool isReversed)
+    {
+        string replacement = text.Mark!.Replacing!.ActualText!;
+        float step = box.Width / replacement.Length;
+        ContentBox first = isReversed ? box with { Left = box.Right - step } : box with { Right = box.Left + step };
         if (isReversed)
             step = -step;
         _work.Charge((long)replacement.Length * BytesPerGlyph);
@@ -436,13 +510,18 @@ internal sealed class PageTextReader
             int value = rune.Value is < 0x20 or 0x7F or 0x80 ? ' ' : rune.Value;
             if (value is >= 0xFFFD and <= 0xFFFF)
                 continue;
-            ContentBox box = first with { Left = first.Left + moved, Right = first.Right + moved };
+            ContentBox place = first with { Left = first.Left + moved, Right = first.Right + moved };
             _lineText.Add(value);
-            _lineGlyphs.Add(new PageGlyph(GlyphKind.Replacement, PageGlyph.NoCode, value, text.Position, box, matrix, text));
+            _lineGlyphs.Add(new PageGlyph(GlyphKind.Replacement, PageGlyph.NoCode, value, text.Position, place, matrix, text));
         }
-
-        return isReversed;
     }
+
+    // PDFium takes the letters of a glyph as if each were shown, from the left. One that stands alone is nearly always a lam with an
+    // alef, which is a word.
+    private static bool IsLigature(TextObject text, string letters) =>
+        text.Codes.Length == 1
+        && letters.Length > 1
+        && letters.EnumerateRunes().All(letter => UnicodeProperties.GetBidiClass(letter.Value) is BidiClass.R or BidiClass.AL);
 
     private static bool RunsToLeft(TextObject text)
     {
@@ -755,8 +834,14 @@ internal sealed class PageTextReader
         }
 
         _work.Charge((long)(characters.Length - 1) * BytesPerGlyph);
+        int first = _lineGlyphs.Count;
         foreach (Rune rune in characters.EnumerateRunes())
             AddValue(shown, rune.Value);
+        if (shown.IsReversed || (matrix.GetDeterminant() > 0 && IsLigature(text, characters)))
+        {
+            _lineGlyphs.Reverse(first, _lineGlyphs.Count - first);
+            _lineText.Reverse(first, _lineText.Count - first);
+        }
     }
 
     private void AddValue(in PageGlyph glyph, int value)
@@ -800,31 +885,22 @@ internal sealed class PageTextReader
         if (_lineGlyphs.Count == 0)
             return;
         RemoveDoubleBlanks();
-        var segments = new BidiSegments(_lineText);
-        bool runsToLeft = _runsToLeft || segments.RunsToLeft;
-        if (runsToLeft)
-            segments.Items.Reverse();
-        foreach ((int start, int count, BidiSide side) in segments.Items)
+        var segments = new BidiSegments(_lineText, _lineGlyphs);
+        foreach ((int start, int count, bool runsToLeft) in segments.GetReadingOrder(_runsToLeft || segments.RunsToLeft))
         {
-            if (side == BidiSide.Right || (side == BidiSide.Neutral && runsToLeft))
-            {
-                runsToLeft = true;
-                bool isInOrder = _lineGlyphs[start].Kind == GlyphKind.Replacement;
-                for (int i = 0; i < count; i++)
-                    Add(isInOrder ? start + i : start + count - 1 - i, runsToLeft: true);
-            }
-            else
-            {
-                if (side != BidiSide.LeftWeak)
-                    runsToLeft = false;
-                for (int i = 0; i < count; i++)
-                    Add(start + i, runsToLeft: false);
-            }
+            bool isBackwards = runsToLeft && !IsInOrder(_lineGlyphs[start]);
+            for (int i = 0; i < count; i++)
+                Add(isBackwards ? start + count - 1 - i : start + i, runsToLeft);
         }
 
         _lineGlyphs.Clear();
         _lineText.Clear();
     }
+
+    // PDFium leaves a run as it is that begins with what the file says in place of glyphs.
+    private static bool IsInOrder(in PageGlyph first) =>
+        first is { Kind: GlyphKind.Replacement, IsReversed: false, Text: { } text }
+        && !IsLigature(text, text.Mark!.Replacing!.ActualText!);
 
     private void RemoveDoubleBlanks()
     {
@@ -851,7 +927,7 @@ internal sealed class PageTextReader
         }
 
         int value = _lineText[index];
-        if (runsToLeft && BidiParagraph.TryGetMirror(value, out int mirror))
+        if (runsToLeft && !glyph.IsReversed && BidiParagraph.TryGetMirror(value, out int mirror))
             value = mirror;
         if (PresentationForms.Find(value, runsToLeft) is { } letters)
         {
@@ -872,7 +948,8 @@ internal sealed class PageTextReader
     /// <param name="Text">The text.</param>
     /// <param name="Matrix">From the space of its content to the page's.</param>
     /// <param name="Position">Where it begins when the page is shown, down from the top.</param>
-    private readonly record struct PlacedText(TextObject Text, Matrix3x2 Matrix, Vector2 Position);
+    /// <param name="Run">All the texts of a run that is marked as one from right to left, or null.</param>
+    private readonly record struct PlacedText(TextObject Text, Matrix3x2 Matrix, Vector2 Position, List<TextObject>? Run);
 }
 
 internal enum BidiSide
@@ -886,12 +963,19 @@ internal enum BidiSide
 /// <summary>The runs of a line whose characters are of one side.</summary>
 internal sealed class BidiSegments
 {
-    internal BidiSegments(List<int> text)
+    private readonly List<int> _text;
+
+    /// <param name="text">The characters of a line.</param>
+    /// <param name="glyphs">What they come from, which may say their side, or null.</param>
+    internal BidiSegments(List<int> text, List<PageGlyph>? glyphs = null)
     {
+        _text = text;
         int right = 0;
         for (int i = 0; i < text.Count; i++)
         {
             BidiSide side = GetSide(text[i]);
+            if (side == BidiSide.LeftWeak && glyphs?[i].IsReversed == true)
+                side = BidiSide.Right;
             if (Items.Count > 0 && Items[^1].Side == side)
             {
                 Items[^1] = Items[^1] with { Count = Items[^1].Count + 1 };
@@ -908,10 +992,64 @@ internal sealed class BidiSegments
         RunsToLeft = right > 0;
     }
 
-    internal List<(int Start, int Count, BidiSide Side)> Items { get; } = [];
+    private List<(int Start, int Count, BidiSide Side)> Items { get; } = [];
 
     /// <summary>Whether more runs go to the left than to the right.</summary>
     internal bool RunsToLeft { get; }
+
+    /// <summary>The runs in the order they are read, and whether each is read from the right.</summary>
+    /// <param name="isRight">Whether the line is.</param>
+    /// <remarks>
+    /// PDFium reads the runs one after the other from the line's start. Here those of the other side stay together with what is
+    /// between them, as the bidirectional algorithm shows them (UAX #9, N1 and N2): the words of a phrase keep their order.
+    /// </remarks>
+    internal IEnumerable<(int Start, int Count, bool RunsToLeft)> GetReadingOrder(bool isRight)
+    {
+        BidiSide line = isRight ? BidiSide.Right : BidiSide.Left,
+            other = isRight ? BidiSide.Left : BidiSide.Right;
+        var phrases = new List<(int First, int Last, bool IsOther)>();
+        for (int i = 0; i < Items.Count; i++)
+        {
+            // Marks are seen with their letter: on its left from right to left, and on its right otherwise.
+            int last = other == BidiSide.Right && IsMarks(i) && i + 1 < Items.Count ? i + 1 : i;
+            bool isOther = Items[last].Side == other;
+            if (isOther)
+            {
+                for (int next = last + 1; next < Items.Count && Items[next].Side != line; next++)
+                {
+                    if (Items[next].Side == other)
+                        last = next;
+                }
+
+                if (other == BidiSide.Left && last + 1 < Items.Count && IsMarks(last + 1))
+                    last++;
+            }
+            else
+            {
+                last = i;
+            }
+
+            phrases.Add((i, last, isOther));
+            i = last;
+        }
+
+        if (isRight)
+            phrases.Reverse();
+        foreach ((int first, int last, bool isOther) in phrases)
+        {
+            // PDFium takes what ends a line after a run from the right as a part of that run.
+            bool isEnd = !isRight && first == Items.Count - 1 && first > 0 && Items[first - 1].Side == BidiSide.Right,
+                isBackwards = isOther ? !isRight : isRight || isEnd;
+            for (int i = first; i <= last; i++)
+            {
+                (int start, int count, BidiSide side) = Items[isOther && !isRight ? first + last - i : i];
+                yield return (start, count, isBackwards && side is (BidiSide.Right or BidiSide.Neutral));
+            }
+        }
+
+        bool IsMarks(int item) =>
+            Items[item].Side == BidiSide.LeftWeak && UnicodeProperties.GetBidiClass(_text[Items[item].Start]) == BidiClass.NSM;
+    }
 
     private static BidiSide GetSide(int value) =>
         value is >= 0 and <= 0x10FFFF
