@@ -55,6 +55,20 @@ internal enum BindingKind
     Object,
 }
 
+/// <summary>Where compiled code keeps a binding.</summary>
+internal enum LocationKind : byte
+{
+    None,
+    Register,
+    Environment,
+    Global,
+
+    // Another module's binding, by its place among the module's imports.
+    Import,
+}
+
+internal readonly record struct Location(LocationKind Kind, int Index, int Environment);
+
 internal sealed class Binding(string name, BindingKind kind, Scope scope)
 {
     public string Name { get; } = name;
@@ -92,6 +106,16 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
 
     // Of an import: its place among the module's imports.
     public int ImportIndex { get; set; }
+
+    // What the compiler notes. Where it is kept:
+    public Location Location { get; set; }
+
+    // Whether the declaration of a lexical one ran before the code being compiled: that is emitted in the order it runs, but
+    // for a switch, which jumps over declarations, and a function declared further down, compiled where its scope starts.
+    public bool IsDeclared { get; set; }
+
+    // Whether some code may find it in its dead zone.
+    public bool IsChecked { get; set; }
 
     public override string ToString() => $"{Kind} {Name}";
 }

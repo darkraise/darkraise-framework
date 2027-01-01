@@ -65,18 +65,24 @@ internal sealed class FunctionTemplate
 
     public required JsValue[] Constants { get; init; }
 
-    public required PropertyKey[] Keys
-    {
-        get;
-        init
-        {
-            field = value;
-            KeySites = new KeySite[value.Length];
-        }
-    }
+    public required PropertyKey[] Keys { get; init; }
 
-    // What the last use of each key found, for the next one.
-    public KeySite[] KeySites { get; private init; } = [];
+    // What the last use of each key found, for the next one: of a function that runs.
+    public KeySite[] KeySites => _keySites ??= new KeySite[Keys.Length];
+
+    private KeySite[]? _keySites;
+
+    // Parts of the source that messages quote, which instructions name by FirstSourceText less the place here: below the values
+    // that stand for no text.
+    public required (int Start, int End)[] SourceTexts { get; init; }
+
+    public const int FirstSourceText = PatternText.Nested - 1;
+
+    public string SourceTextAt(int text)
+    {
+        (int start, int end) = SourceTexts[FirstSourceText - text];
+        return Source.Text[start..end];
+    }
 
     public required FunctionTemplate[] Functions { get; init; }
 
@@ -103,7 +109,7 @@ internal sealed class FunctionTemplate
                 + (long)sizeof(int) * (Code.Length + PositionPcs.Length + PositionOffsets.Length)
                 + (long)Heap.ValueBytes * Constants.Length
                 + (long)(IntPtr.Size + KeySite.Bytes) * Keys.Length
-                + (long)IntPtr.Size * Functions.Length
+                + (long)IntPtr.Size * (Functions.Length + SourceTexts.Length)
                 + (long)EvalSiteBytes * EvalSites.Length;
             foreach (JsValue constant in Constants)
                 bytes += constant.Ref switch

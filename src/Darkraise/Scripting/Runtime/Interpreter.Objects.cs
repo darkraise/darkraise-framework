@@ -7,9 +7,11 @@ namespace Darkraise.Scripting.Runtime;
 // What the instructions for calls, classes, patterns, spreads and templates do.
 internal sealed partial class Interpreter
 {
-    // A constant the compiler left out is -1.
-    private static string? TextAt(FunctionTemplate t, int constant) =>
-        constant < 0 ? null : t.Constants[constant].AsStringUnchecked;
+    // Null for one the compiler left out.
+    private static string? TextAt(FunctionTemplate t, int text) =>
+        text >= 0 ? t.Constants[text].AsStringUnchecked
+        : text <= FunctionTemplate.FirstSourceText ? t.SourceTextAt(text)
+        : null;
 
     // Calls.
 

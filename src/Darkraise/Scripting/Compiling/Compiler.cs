@@ -33,52 +33,44 @@ internal sealed partial class Compiler
         public readonly List<JsValue> Initial = [];
     }
 
-    private enum LocationKind
-    {
-        Register,
-        Environment,
-        Global,
-
-        // Another module's binding, by its place among the module's imports.
-        Import,
-    }
-
-    private readonly record struct Location(LocationKind Kind, int Index, int Environment);
-
     // About what a function's builder and its template take besides their instructions.
     private const int FunctionBytes = 1024;
 
-    // The lexical bindings whose declaration ran before the code being compiled: that is emitted in the order it runs, but
-    // for a switch, which jumps over declarations, and a function declared further down, compiled where its scope starts.
-    private readonly HashSet<Binding> _declared = [];
-
-    private sealed class FunctionBuilder(FunctionNode? node, FunctionBuilder? parent, bool strict)
+    private sealed class FunctionBuilder
     {
-        public readonly FunctionNode? Node = node;
-        public readonly FunctionBuilder? Parent = parent;
-        public readonly bool Strict = strict;
+        // A larger one is let go of rather than kept for other functions.
+        private const int MostKept = 4096;
+
         public readonly Emitter Code = new();
         public readonly List<JsValue> Constants = [];
         public readonly Dictionary<string, int> StringConstants = new(StringComparer.Ordinal);
         public readonly Dictionary<long, int> NumberConstants = [];
         public readonly List<PropertyKey> Keys = [];
         public readonly Dictionary<string, int> KeyIndex = new(StringComparer.Ordinal);
+        public readonly List<(int Start, int End)> SourceTexts = [];
         public readonly List<FunctionTemplate> Functions = [];
         public readonly List<TemplateSite> TemplateSites = [];
         public readonly List<EvalSite> EvalSites = [];
         public readonly List<JsValue[]> Environments = [];
-        public readonly Dictionary<Binding, Location> Locations = [];
         public readonly List<Control> Controls = [];
+
+        // Where lexical bindings in registers enter their dead zone.
+        public readonly List<(Binding Binding, int Pc)> DeadZones = [];
+
+        private readonly Stack<int> _freeRegisters = new();
+
+        public FunctionNode? Node { get; private set; }
+
+        public FunctionBuilder? Parent { get; private set; }
+
+        public bool Strict { get; private set; }
+
         public int RegisterCount;
-        public int CompletionRegister = -1;
+        public int CompletionRegister;
         public bool NeedsArguments;
 
         // The parameters that have no value yet at the point being compiled, when a default may read them.
         public HashSet<Binding>? Unbound;
-
-        // Where lexical bindings in registers enter their dead zone, and those that some code may find there.
-        public readonly List<(Binding Binding, int Pc)> DeadZones = [];
-        public readonly HashSet<Binding> Checked = [];
 
         // Where this function keeps `this`, new.target and, for super(), itself for the arrow functions inside it that
         // capture them.
@@ -91,8 +83,6 @@ internal sealed partial class Compiler
 
         // For a class's constructor, where its class keeps the function that sets up an instance.
         public Binding? Initializer;
-
-        private readonly Stack<int> _freeRegisters = new();
 
         // An optional chain being compiled: where a short-circuit lands, and the depth there.
         public Emitter.Label? ChainEnd;
@@ -108,6 +98,53 @@ internal sealed partial class Compiler
         public int TakeRegister() => _freeRegisters.TryPop(out int register) ? register : NewRegister();
 
         public void ReleaseRegister(int register) => _freeRegisters.Push(register);
+
+        public void Begin(FunctionNode? node, FunctionBuilder? parent, bool strict)
+        {
+            (Node, Parent, Strict) = (node, parent, strict);
+            RegisterCount = 0;
+            CompletionRegister = -1;
+            NeedsArguments = false;
+            Unbound = null;
+            ThisLocation = NewTargetLocation = CalleeLocation = null;
+            ClassName = "";
+            Initializer = null;
+            ChainEnd = null;
+            ChainDepth = 0;
+        }
+
+        // Readies one whose function is finished for another; false when it is better let go of.
+        public bool TryClear()
+        {
+            if (Code.Pc > MostKept || Constants.Count > MostKept || Keys.Count > MostKept)
+                return false;
+            Code.Clear();
+            Constants.Clear();
+            StringConstants.Clear();
+            NumberConstants.Clear();
+            Keys.Clear();
+            KeyIndex.Clear();
+            SourceTexts.Clear();
+            Functions.Clear();
+            TemplateSites.Clear();
+            EvalSites.Clear();
+            Environments.Clear();
+            Controls.Clear();
+            DeadZones.Clear();
+            _freeRegisters.Clear();
+            return true;
+        }
+    }
+
+    // Those of finished functions: a script has thousands, a few at a time.
+    private readonly Stack<FunctionBuilder> _idle = new();
+
+    private FunctionBuilder NewBuilder(FunctionNode? node, FunctionBuilder? parent, bool strict)
+    {
+        if (!_idle.TryPop(out FunctionBuilder? builder))
+            builder = new FunctionBuilder();
+        builder.Begin(node, parent, strict);
+        return builder;
     }
 
     private abstract class Control(int environmentDepth)
@@ -154,7 +191,7 @@ internal sealed partial class Compiler
 
     private ProgramCode CompileProgram(ScriptProgram program, bool hasValue)
     {
-        _f = new FunctionBuilder(null, null, program.Strict);
+        _f = NewBuilder(null, null, program.Strict);
         if (hasValue)
             _f.CompletionRegister = _f.NewRegister();
         var blockNames = new List<string>();
@@ -202,8 +239,6 @@ internal sealed partial class Compiler
     }
 
     // The module's function has one environment, for all the bindings that outlive its frame.
-    private Dictionary<Binding, Location>? _moduleLocations;
-
     private ModuleCode CompileModuleBody(ScriptProgram program)
     {
         FunctionNode node = ((FunctionExpression)((ExpressionStatement)program.Body[0]).Expression).Function;
@@ -212,7 +247,7 @@ internal sealed partial class Compiler
         {
             Body = body,
             Syntax = program.Module!,
-            ExportSlots = [.. program.Module!.LocalExports.Select(export => _moduleLocations![export.Local].Index)],
+            ExportSlots = [.. program.Module!.LocalExports.Select(export => export.Local.Location.Index)],
         };
     }
 
@@ -230,7 +265,7 @@ internal sealed partial class Compiler
     {
         foreach ((Binding binding, int pc) in f.DeadZones)
         {
-            if (!f.Checked.Contains(binding))
+            if (!binding.IsChecked)
                 f.Code.Skip(pc, OpCode.PushEmpty, OpCode.StoreLocal);
         }
         var template = new FunctionTemplate
@@ -256,6 +291,7 @@ internal sealed partial class Compiler
             Code = f.Code.ToCode(),
             Constants = [.. f.Constants],
             Keys = [.. f.Keys],
+            SourceTexts = [.. f.SourceTexts],
             Functions = [.. f.Functions],
             TemplateSites = [.. f.TemplateSites],
             EvalSites = [.. f.EvalSites],
@@ -264,6 +300,8 @@ internal sealed partial class Compiler
             PositionOffsets = f.Code.PositionOffsets,
         };
         _source.Kept.Bytes += template.KeptBytes;
+        if (f.TryClear())
+            _idle.Push(f);
         return template;
     }
 
@@ -275,11 +313,9 @@ internal sealed partial class Compiler
         Heap.Allocate(FunctionBytes);
         FunctionBuilder outer = _f;
         int environmentBase = _environments.Count;
-        var f = new FunctionBuilder(node, outer, node.Strict)
-        {
-            ClassName = @class is null ? "" : name,
-            Initializer = @class?.InitializerBinding,
-        };
+        FunctionBuilder f = NewBuilder(node, outer, node.Strict);
+        f.ClassName = @class is null ? "" : name;
+        f.Initializer = @class?.InitializerBinding;
         _f = f;
 
         int parameterCount = node.Parameters.Count;
@@ -296,7 +332,7 @@ internal sealed partial class Compiler
         foreach (Binding binding in node.Scope.Bindings)
         {
             if (binding.Kind == BindingKind.Import)
-                f.Locations[binding] = new Location(LocationKind.Import, binding.ImportIndex, 0);
+                binding.Location = new Location(LocationKind.Import, binding.ImportIndex, 0);
             else if (binding.Captured)
                 captured.Add(binding);
         }
@@ -309,7 +345,7 @@ internal sealed partial class Compiler
             EnvironmentInfo environment = PushEnvironment();
             int index = _environments.Count - 1;
             foreach (Binding binding in captured)
-                f.Locations[binding] = new Location(LocationKind.Environment, Allocate(environment, binding), index);
+                binding.Location = new Location(LocationKind.Environment, Allocate(environment, binding), index);
             if (captureThis)
             {
                 Location Place() => new(LocationKind.Environment, Allocate(environment, JsValue.Undefined), index);
@@ -351,26 +387,26 @@ internal sealed partial class Compiler
                 (node.Parameters[i] is AssignmentPattern { Target: Identifier } assigned ? assigned.Target : node.Parameters[i])
                 is Identifier { Binding: { Captured: false } parameterBinding }
             )
-                f.Locations[parameterBinding] = new Location(LocationKind.Register, i, 0);
+                parameterBinding.Location = new Location(LocationKind.Register, i, 0);
         }
         foreach (Binding binding in node.Scope.Bindings)
         {
-            if (!f.Locations.ContainsKey(binding))
-                f.Locations[binding] = new Location(LocationKind.Register, f.NewRegister(), 0);
+            if (binding.Location.Kind == LocationKind.None)
+                binding.Location = new Location(LocationKind.Register, f.NewRegister(), 0);
         }
         if (selfBinding is not null)
         {
             if (!selfBinding.Captured)
-                f.Locations[selfBinding] = new Location(LocationKind.Register, f.NewRegister(), 0);
+                selfBinding.Location = new Location(LocationKind.Register, f.NewRegister(), 0);
             Code.Emit(OpCode.LoadCallee, 1);
-            EmitStore(f.Locations[selfBinding]);
+            EmitStore(selfBinding.Location);
         }
 
         if (node.ArgumentsBinding is { } arguments)
         {
             f.NeedsArguments = true;
             Code.Emit(OpCode.CreateArguments, 1);
-            EmitStore(f.Locations[arguments]);
+            EmitStore(arguments.Location);
         }
 
         // Parameters arrive in registers 0 to n - 1; each moves to its binding's place, with its default.
@@ -387,7 +423,7 @@ internal sealed partial class Compiler
             }
             var identifier = parameter as Identifier;
             // A register parameter is read where it arrives; an earlier duplicate name (sloppy code) is shadowed.
-            if (identifier is not null && defaultValue is null && f.Locations[identifier.Binding!].Kind == LocationKind.Register)
+            if (identifier is not null && defaultValue is null && identifier.Binding!.Location.Kind == LocationKind.Register)
             {
                 f.Unbound?.Remove(identifier.Binding!);
                 continue;
@@ -416,15 +452,13 @@ internal sealed partial class Compiler
             {
                 if (binding.Kind == BindingKind.Var && node.Scope.Find(binding.Name) is { } parameter)
                 {
-                    EmitLoad(f.Locations[parameter], parameter, parameter.Name);
-                    EmitStore(f.Locations[binding]);
+                    EmitLoad(parameter.Location, parameter, parameter.Name);
+                    EmitStore(binding.Location);
                 }
             }
         }
 
         // A generator's call ends here, its parameters bound, and a module's, its functions made.
-        if (node.IsModule)
-            _moduleLocations = f.Locations;
         if (node.IsGenerator || node.IsModule)
             Code.Emit(OpCode.InitialYield, 0);
         if (node.ExpressionBody is not null)
@@ -471,10 +505,10 @@ internal sealed partial class Compiler
         {
             if (node.Parameters[i] is not Identifier { Binding: { } parameter } || !seen.Add(parameter))
                 continue;
-            Location place = _f.Locations[parameter];
+            Location place = parameter.Location;
             if (place.Kind != LocationKind.Environment || ReferenceEquals(parameter, arguments))
                 continue;
-            EmitLoad(_f.Locations[arguments], arguments, arguments.Name);
+            EmitLoad(arguments.Location, arguments, arguments.Name);
             Code.Emit(OpCode.MapArgument, -1, i, _environments.Count - 1 - place.Environment, place.Index);
         }
     }
@@ -549,10 +583,10 @@ internal sealed partial class Compiler
         EnvironmentInfo? environment = null;
         foreach (Binding binding in scope.Bindings)
         {
-            _declared.Remove(binding);
+            binding.IsDeclared = false;
             if (!binding.Captured)
             {
-                _f.Locations[binding] = new Location(LocationKind.Register, _f.NewRegister(), 0);
+                binding.Location = new Location(LocationKind.Register, _f.NewRegister(), 0);
                 continue;
             }
             if (environment is null)
@@ -560,11 +594,7 @@ internal sealed partial class Compiler
                 environment = PushEnvironment();
                 pushed = true;
             }
-            _f.Locations[binding] = new Location(
-                LocationKind.Environment,
-                Allocate(environment, binding),
-                _environments.Count - 1
-            );
+            binding.Location = new Location(LocationKind.Environment, Allocate(environment, binding), _environments.Count - 1);
         }
         if (environment is not null)
             EmitPushEnvironment(environment);
@@ -585,11 +615,11 @@ internal sealed partial class Compiler
     {
         foreach (Binding binding in scope.Bindings)
         {
-            if (binding.IsLexical && _f.Locations[binding].Kind == LocationKind.Register)
+            if (binding.IsLexical && binding.Location.Kind == LocationKind.Register)
             {
                 _f.DeadZones.Add((binding, Code.Pc));
                 Code.Emit(OpCode.PushEmpty, 1);
-                Code.Emit(OpCode.StoreLocal, -1, _f.Locations[binding].Index);
+                Code.Emit(OpCode.StoreLocal, -1, binding.Location.Index);
             }
         }
         if (scope.Function is { EvalVariables: not null } && scope.Function.Scope == scope)
@@ -608,15 +638,8 @@ internal sealed partial class Compiler
             return LocationAt(place);
         if (binding is null || binding.Scope.Kind == ScopeKind.Program)
             return new Location(LocationKind.Global, KeyIndex(name), 0);
-        for (FunctionBuilder? f = _f; f is not null; f = f.Parent)
-        {
-            if (f.Locations.TryGetValue(binding, out Location location))
-            {
-                if (location.Kind == LocationKind.Register && f != _f)
-                    throw new InvalidOperationException($"'{name}' is captured but kept in a register.");
-                return location;
-            }
-        }
+        if (binding.Location.Kind != LocationKind.None)
+            return binding.Location;
         throw new InvalidOperationException($"No place for the binding '{name}'.");
     }
 
@@ -657,9 +680,9 @@ internal sealed partial class Compiler
             return false;
         if (!binding.IsLexical)
             return binding.StartsUnbound && (location.Kind == LocationKind.Environment || _f.Unbound?.Contains(binding) == true);
-        if (_declared.Contains(binding))
+        if (binding.IsDeclared)
             return false;
-        _f.Checked.Add(binding);
+        binding.IsChecked = true;
         return true;
     }
 
@@ -704,7 +727,7 @@ internal sealed partial class Compiler
         {
             _f.Unbound?.Remove(binding);
             if (binding.IsLexical && !binding.Scope.IsSwitch)
-                _declared.Add(binding);
+                binding.IsDeclared = true;
         }
         switch (location.Kind)
         {
@@ -785,6 +808,11 @@ internal sealed partial class Compiler
     // calls without the calls' arguments, and what the chain starts from as the source shows it. Of a longer one, the end.
     private int SourceText(Expression expression)
     {
+        if (IsAsWritten(expression))
+        {
+            _f.SourceTexts.Add((expression.Start, expression.End));
+            return FunctionTemplate.FirstSourceText - (_f.SourceTexts.Count - 1);
+        }
         // From the last member back.
         List<string> parts = [];
         int length = 0;
@@ -827,6 +855,25 @@ internal sealed partial class Compiler
             text = "…" + text[(cut < 0 ? text.Length - MaxSourceText : cut)..];
         }
         return StringConstant(text);
+    }
+
+    // Whether the text is what the source has there, as for `a.b.c`: nothing is between the names, and no escape is in them.
+    private static bool IsAsWritten(Expression expression)
+    {
+        int length = 0;
+        Expression at = expression;
+        while (at is MemberExpression { Name: { } name, PrivateName: null } member)
+        {
+            length += name.Length + (member.Optional ? 2 : 1);
+            at = member.Object;
+        }
+        length += at switch
+        {
+            Identifier identifier => identifier.Name.Length,
+            ThisExpression => "this".Length,
+            _ => MaxSourceText,
+        };
+        return length < MaxSourceText && length == expression.End - expression.Start;
     }
 
     private string OwnText(Expression expression)

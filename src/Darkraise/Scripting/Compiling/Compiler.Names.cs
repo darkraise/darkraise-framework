@@ -190,7 +190,7 @@ internal sealed partial class Compiler
             _environments.Add(Outside);
         // It stands for the function around the eval, for `this` and what goes with it.
         FunctionKind kind = site?.This?.IsDerived == true ? FunctionKind.DerivedConstructor : FunctionKind.Normal;
-        _f = new FunctionBuilder(site?.This is null ? null : new FunctionNode(null, kind, isAsync: false), null, strict: false);
+        _f = NewBuilder(site?.This is null ? null : new FunctionNode(null, kind, isAsync: false), null, strict: false);
         if (site?.This is { } own)
         {
             _f.ThisLocation = LocationAt(own.This);
