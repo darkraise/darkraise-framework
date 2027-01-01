@@ -28,8 +28,11 @@ internal sealed class MarkerProtection
     /// <param name="tags">Finds the tags.</param>
     /// <param name="formulas">Finds the formulas, which are values for a model without markers for them.</param>
     /// <param name="markers">The markers of the model with their tokens.</param>
+    /// <exception cref="ArgumentException">A pattern reads from right to left.</exception>
     internal MarkerProtection(Regex? values, Regex? tags, Regex? formulas, IReadOnlyDictionary<string, int> markers)
     {
+        if (Array.Exists([values, tags, formulas], pattern => pattern is { RightToLeft: true }))
+            throw new ArgumentException("A pattern for the parts of a text that stay cannot read from right to left.");
         _values = values;
         _tags = tags;
         _formulas = formulas;
@@ -50,38 +53,55 @@ internal sealed class MarkerProtection
     /// <summary>The most tokens of a kind that a passage can have.</summary>
     internal int MostOf(TokenKind kind) => _markers[(int)kind].Length;
 
-    /// <summary>Finds the tokens of a text. Of tokens that overlap, the one that begins first counts, and then the longest.</summary>
+    /// <summary>
+    /// Finds the tokens of a text. Of tokens that overlap, the one that begins first counts, and then the longest; what the other
+    /// pattern finds behind it counts again.
+    /// </summary>
     /// <exception cref="RegexMatchTimeoutException">A pattern has a timeout, which ran out.</exception>
     internal KeptToken[] Find(string text)
     {
+        (Regex? Pattern, TokenKind Kind)[] patterns =
+        [
+            (_tags, TokenKind.Tag),
+            (_formulas, MostOf(TokenKind.Formula) > 0 ? TokenKind.Formula : TokenKind.Value),
+            (_values, TokenKind.Value),
+        ];
+        KeptToken?[] next = [Next(0, 0), Next(1, 0), Next(2, 0)];
         List<KeptToken> tokens = [];
-        Add(_tags, TokenKind.Tag);
-        Add(_formulas, MostOf(TokenKind.Formula) > 0 ? TokenKind.Formula : TokenKind.Value);
-        Add(_values, TokenKind.Value);
-        tokens.Sort(
-            static (a, b) =>
-                a.Start != b.Start ? a.Start.CompareTo(b.Start)
-                : a.Length != b.Length ? b.Length.CompareTo(a.Length)
-                : a.Kind.CompareTo(b.Kind)
-        );
-        List<KeptToken> outer = new(tokens.Count);
-        foreach (KeptToken token in tokens)
+        while (true)
         {
-            if (outer.Count == 0 || token.Start >= outer[^1].End)
-                outer.Add(token);
+            KeptToken? first = null;
+            foreach (KeptToken? token in next)
+            {
+                if (
+                    first is null
+                    || token?.Start < first?.Start
+                    || (token?.Start == first?.Start && token?.Length > first?.Length)
+                )
+                    first = token;
+            }
+
+            if (first is not { } found)
+                return [.. tokens];
+            tokens.Add(found);
+            for (int i = 0; i < next.Length; i++)
+            {
+                if (next[i]?.Start < found.End)
+                    next[i] = Next(i, found.End);
+            }
         }
 
-        return [.. outer];
-
-        void Add(Regex? pattern, TokenKind kind)
+        KeptToken? Next(int pattern, int start)
         {
-            if (pattern is null)
-                return;
-            foreach (ValueMatch match in pattern.EnumerateMatches(text))
+            if (patterns[pattern].Pattern is not { } regex)
+                return null;
+            foreach (ValueMatch match in regex.EnumerateMatches(text, start))
             {
                 if (match.Length > 0)
-                    tokens.Add(new KeptToken(match.Index, match.Length, kind));
+                    return new KeptToken(match.Index, match.Length, patterns[pattern].Kind);
             }
+
+            return null;
         }
     }
 

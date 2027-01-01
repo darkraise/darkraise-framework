@@ -43,7 +43,8 @@ public sealed class MarianTranslator : ITranslator, IDisposable
     /// <exception cref="IOException">There is no such folder, or a file is missing.</exception>
     /// <exception cref="ComputeDeviceException">The caller requires a graphics card that is missing or too small.</exception>
     /// <exception cref="ArgumentException">
-    /// An option cannot be, a term of the glossary is empty, or the model does not know the category.
+    /// An option cannot be, a pattern reads from right to left, a term of the glossary is empty, or the model does not know the
+    /// category.
     /// </exception>
     public static MarianTranslator Load(string path, Action<MarianTranslatorOptions>? configure = null) =>
         Load(path, configure, CancellationToken.None);

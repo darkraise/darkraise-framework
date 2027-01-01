@@ -32,7 +32,9 @@ internal sealed class TextPipeline
     /// <param name="sizes">How long texts and translations can be.</param>
     /// <param name="search">Searches translations; gives a task for each.</param>
     /// <param name="options">What the caller wants. They are read once.</param>
-    /// <exception cref="ArgumentException">A term is empty, or the model does not know the category.</exception>
+    /// <exception cref="ArgumentException">
+    /// A term is empty, a pattern reads from right to left, or the model does not know the category.
+    /// </exception>
     internal TextPipeline(
         MarianTokenizer tokenizer,
         SearchSizes sizes,

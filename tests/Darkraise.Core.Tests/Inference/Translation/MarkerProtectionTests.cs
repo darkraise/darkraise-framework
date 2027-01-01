@@ -63,6 +63,19 @@ public sealed class MarkerProtectionTests
         Assert.True(protection.AreKept("axxb", "bxxa"));
     }
 
+    [Theory]
+    [InlineData("<s={><>s}", "<s={> <>")]
+    [InlineData("{<a}><Player>", "{<a} <Player>")]
+    [InlineData("<a={><b={>c}[p1]", "<a={> <b={> [p1]")]
+    public void A_token_that_another_overlaps_hides_none_behind_it(string text, string tokens) =>
+        Assert.Equal(tokens, string.Join(' ', Protection.Find(text).Select(token => text.Substring(token.Start, token.Length))));
+
+    [Fact]
+    public void A_pattern_that_reads_from_right_to_left_is_refused() =>
+        Assert.Throws<ArgumentException>(() =>
+            new MarkerProtection(new Regex("x", RegexOptions.RightToLeft), null, null, Markers)
+        );
+
     // The source, what the model writes, and the translation.
     [Theory]
     [InlineData("Привет, <Player>!", "Hello, {0}!", "Hello, <Player>!")]
