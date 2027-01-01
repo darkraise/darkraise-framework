@@ -605,6 +605,7 @@ public sealed partial class LayoutReuseTests
                 style.ParentNode!.RemoveChild(style);
             DocumentLayout layout = page.Again();
             Assert.Null(Difference(layout, page.Whole()));
+    [InlineData("#x::first-letter { font-size: 30px }", 3)]
             Assert.InRange(layout.Context!.BoxLayouts, laidOut, laidOut + 3);
         }
     }

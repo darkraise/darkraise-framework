@@ -522,11 +522,13 @@ public sealed partial class StyleEngine : IDisposable
         return kept ??= MatchesContent(element, pseudo, data.Style);
     }
 
+    private bool AsksForFirstLetters => _rules!.HasFirstLetter || _treeRules.Any(rules => rules.HasFirstLetter);
+
     // Whether a rule gives the element's first letter a style of its own.
     internal bool HasFirstLetter(HtmlElement element)
     {
         Update();
-        if (!_rules!.HasFirstLetter && !_treeRules.Any(rules => rules.HasFirstLetter))
+        if (!AsksForFirstLetters)
             return false;
         return _styles.TryGetValue(element, out ElementStyle? data)
             && (data.HasFirstLetter ??= MatchesContent(element, CssPseudoElement.FirstLetter, data.Style));
@@ -1001,8 +1003,9 @@ public sealed partial class StyleEngine : IDisposable
     }
 
     private bool ChangesFirstLetter(HtmlElement element, ElementStyle old, ElementStyle now) =>
-        old.HasFirstLetter is { } had
-        && had != (now.HasFirstLetter ??= MatchesContent(element, CssPseudoElement.FirstLetter, now.Style));
+        // No layout asks for it while no rule does.
+        (old.HasFirstLetter ?? false)
+        != (now.HasFirstLetter ??= AsksForFirstLetters && MatchesContent(element, CssPseudoElement.FirstLetter, now.Style));
 
     // Elements that share a style before and after a restyle share the difference.
     private StyleImpact ImpactOf(ComputedStyle before, ComputedStyle after)
