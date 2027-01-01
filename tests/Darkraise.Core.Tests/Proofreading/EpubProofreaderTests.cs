@@ -218,19 +218,29 @@ public sealed class EpubProofreaderTests : IDisposable
         Assert.All(report.Issues, issue => Assert.Contains(issue.Text, passages));
         int found = PlantedBook.Errors.Count(error => report.Issues.Any(issue => Covers(issue, error)));
         int other = report.Issues.Count(issue => !PlantedBook.Errors.Any(error => Covers(issue, error)));
-        // It finds 23, and nothing where there is no error.
-        Assert.InRange(found, 20, 50);
-        Assert.InRange(other, 0, 2);
+        // The script published with the model makes the same 23 corrections in these sentences, and no other.
+        Assert.Equal((23, 0), (found, other));
+        Assert.Equal(23, report.Issues.Count);
+        Assert.All(report.Issues, issue =>
+            Assert.Contains(PlantedBook.Errors, error =>
+                Covers(issue, error)
+                && Replace(issue.Text, issue.Issue.Start, issue.Issue.Length, issue.Issue.Replacement!)
+                    == Replace(issue.Text, error.Start, error.Wrong.Length, error.Right)
+            )
+        );
 
         Assert.True((await EpubProofreader.ApplyAsync(book, _target, report.Issues, Token)).Success);
         AssertValid(_target);
         string correct = Save(PlantedBook.Create(hasErrors: false));
-        Assert.InRange((await proofreader.CheckAsync(correct, cancellationToken: Token)).Issues.Count, 0, 2);
+        Assert.Empty((await proofreader.CheckAsync(correct, cancellationToken: Token)).Issues);
 
         static bool Covers(EpubIssue issue, PlantedError error) =>
             (issue.Document, issue.Passage) == (error.Document, error.Passage)
             && issue.Issue.Start <= error.Start + error.Wrong.Length
             && error.Start <= issue.Issue.Start + issue.Issue.Length;
+
+        static string Replace(string text, int start, int length, string right) =>
+            string.Concat(text.AsSpan(0, start), right, text.AsSpan(start + length));
     }
 
     private static EpubProofreader Proofreader(IProofreadingCheck check) => new(new Proofreader([check]));
