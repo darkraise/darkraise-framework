@@ -45,7 +45,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
 
     private readonly List<Face> _faces;
     private readonly ILookup<string, Face> _families;
-    private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font)> _fonts = [];
+    private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font, FontHandle Cut)> _fonts = [];
     private readonly List<(string Family, FontQuery Asked)> _names = [];
     private readonly Dictionary<FontQuery, FontHandle> _handles = [];
 
@@ -104,7 +104,11 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         {
             Face face = Candidates(query.Families).Select(faces => Best(faces, query)).First(found => found is not null)!;
             FontFileTextMeasurer measurer = face.Measurer!;
-            _fonts.Add((measurer, measurer.ResolveFont(query)));
+            // FreeType, which Chrome measures with on Linux, cuts a size to 1/64 px.
+            FontHandle cut = measurer.ResolveFont(
+                new FontQuery(query.Families, MathF.Floor(query.Size * 64) / 64, query.Weight, query.Slant)
+            );
+            _fonts.Add((measurer, measurer.ResolveFont(query), cut));
             _names.Add((face.Family, query));
             _handles[query] = handle = new FontHandle(_fonts.Count - 1);
         }
@@ -116,14 +120,15 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
 
     public FontLineMetrics GetMetrics(FontHandle font)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
+        (FontFileTextMeasurer measurer, FontHandle own, _) = _fonts[font.Value];
         return measurer.GetMetrics(own);
     }
 
     public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
-        measurer.MeasureRun(own, text, caretOffsets, out metrics);
+        (FontFileTextMeasurer measurer, FontHandle own, FontHandle cut) = _fonts[font.Value];
+        measurer.MeasureRun(cut, text, caretOffsets, out _);
+        metrics = measurer.GetMetrics(own);
         float size = _names[font.Value].Asked.Size;
         float more = 0;
         for (int i = 0; i < text.Length; i++)
@@ -143,7 +148,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
 
     public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
+        (FontFileTextMeasurer measurer, FontHandle own, _) = _fonts[font.Value];
         return measurer.TryWriteOutline(own, text, advances, sink);
     }
 
