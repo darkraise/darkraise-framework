@@ -34,13 +34,17 @@ internal readonly record struct ProductShape(bool IsTile, uint Group, uint Rows,
         if (rows > FewRows && ((long)rows + 15) / 16 * blocks >= EnoughTiles)
             return new(IsTile: true, Group: 32, Rows: 16, Outputs: 64, BlockRows: 8, BlockOutputs: 4);
         uint atOnce = RowOutputsFor(outputs);
-        return rows switch
+        ProductShape shape = rows switch
         {
             1 => new(IsTile: false, Group: 64, Rows: 1, Outputs: atOnce, 0, 0),
             2 => new(IsTile: false, Group: 64, Rows: 2, Outputs: atOnce, 0, 0),
             <= 4 => new(IsTile: false, Group: 32, Rows: 4, Outputs: atOnce, 0, 0),
             _ => new(IsTile: false, Group: 32, Rows: 8, Outputs: atOnce, 0, 0),
         };
+        // Each invocation may leave a sum for every row and output.
+        while ((long)shape.Group * shape.Rows * shape.Outputs * sizeof(float) > PlanCompiler.LeastGroupMemory)
+            shape = shape.Rows > 1 ? shape with { Rows = shape.Rows / 2 } : shape with { Group = shape.Group / 2 };
+        return shape;
     }
 
     /// <summary>For rows and weights of 8 bits, of which a card with an instruction for them multiplies four at once.</summary>

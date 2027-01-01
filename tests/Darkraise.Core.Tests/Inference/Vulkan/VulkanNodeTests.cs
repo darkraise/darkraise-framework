@@ -233,6 +233,35 @@ public sealed class VulkanNodeTests
         Assert.Equal(outputsPerGroup, ProductShape.ForBlocks(TensorType.Q8_0, 1, 1152, outputs).Outputs);
     }
 
+    [Theory]
+    [InlineData(1_048_560)]
+    [InlineData(1_048_564)]
+    [InlineData(2_097_152)]
+    [InlineData(16_777_216)]
+    public void ProductShape_OfAVeryLargeVocabulary_FitsIntoTheMemoryOfAGroup(int outputs)
+    {
+        foreach (int rows in new[] { 1, 2, 4, 8 })
+        foreach (ProductShape shape in new[] { ProductShape.For(rows, outputs), ProductShape.ForIntegers(rows, outputs) })
+        {
+            Assert.False(shape.IsTile);
+            Assert.InRange(shape.Group * shape.Rows * shape.Outputs * sizeof(float), 1u, 16u << 10);
+        }
+    }
+
+    [Fact]
+    public void Product_WithTwoMillionOutputs_EqualsPlainLoops()
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 8);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 3);
+        foreach (TensorType type in new[] { TensorType.F16, TensorType.I8Row })
+            model.Builder.Output(model.Builder.Product($"{type}", x, model.Weight($"{type}", type, 2_097_152, 3)));
+        model.Compile();
+        model.Set(x, model.Numbers(7 * 3));
+
+        model.RunBoth(new AxisCount(axis, 7));
+    }
+
     // The invocations of a tile have as many blocks as there are.
     private static void RequireWhole(ProductShape shape)
     {

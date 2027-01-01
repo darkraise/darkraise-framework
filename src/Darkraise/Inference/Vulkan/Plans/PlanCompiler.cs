@@ -30,7 +30,7 @@ internal sealed class PlanCompiler
     private const int SharedOwnRows = 4;
 
     // What the groups of a shader may share on every card.
-    private const int LeastGroupMemory = 16 << 10;
+    internal const int LeastGroupMemory = 16 << 10;
 
     // A group that makes the norm of a narrow head alone.
     private const int HeadGroup = 32;
