@@ -131,6 +131,13 @@ internal sealed class DomRule(JsObject prototype, DomStyleSheet? sheet, DomRule?
         return Dom.ListOf(this).TryGetOwnProperty(key, out descriptor);
     }
 
+    // The declarations that a group begins with become a rule in it for good: the one that a script may hold already.
+    public void Open()
+    {
+        if (Rule is CssAtRule { Declarations.Count: > 0 })
+            Replace(ScriptedRules.WithChildren(Rule, Dom.ListOf(this).Items), 0);
+    }
+
     // What the rule itself says is another; the rules in it are the same.
     public void Change(CssRule next)
     {
@@ -173,6 +180,11 @@ internal sealed class DomRule(JsObject prototype, DomStyleSheet? sheet, DomRule?
             CssRule old = Rule;
             IReadOnlyList<CssRule> children = Dom.ListOf(parent).Items;
             Heap.Step(1 + children.Count / 8);
+            if (!children.Any(child => ReferenceEquals(child, old)))
+            {
+                (Rule, Sheet, Parent) = (next, null, null);
+                return;
+            }
             CssRule around = ScriptedRules.WithChildren(
                 parent.Rule,
                 [.. children.Select(child => ReferenceEquals(child, old) ? next : child)]

@@ -665,6 +665,7 @@ internal sealed partial class DomBindings
             {
                 if (rule.Kind != CssRuleKind.Media)
                     return;
+                rule.Open();
                 var old = (CssAtRule)rule.Rule;
                 rule.Change(new CssAtRule(old.Name, ReadCss(text), old.HasBlock, old.Declarations, old.Rules, old.Position));
             }

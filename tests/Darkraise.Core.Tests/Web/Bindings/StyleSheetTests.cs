@@ -344,4 +344,33 @@ public class StyleSheetTests
         page.Do("while (sheet.cssRules.length > 9) sheet.deleteRule(0); 0");
         Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -1_000, 1_000);
     }
+
+    private const string OpenGroup =
+        "sheet.insertRule('p { @media all { color: rgb(1, 1, 1) } }', rules.length); var group = rules[rules.length - 1].cssRules[0], first = group.cssRules[0];";
+
+    [Theory]
+    [InlineData("group.cssRules[0] === first", "true")]
+    [InlineData("(first.style.color = 'rgb(2, 2, 2)', colour())", "rgb(2, 2, 2)")]
+    [InlineData("(group.deleteRule(0), first.parentRule)", "null")]
+    public void The_declarations_a_group_begins_with_stay_one_rule(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do($"{OpenGroup} group.media.mediaText = 'screen'; group.media.mediaText = 'all'; 0");
+        Assert.Equal(expected, page.Do(source));
+    }
+
+    [Fact]
+    public void Rules_kept_from_before_a_change_take_nothing_off_the_memory()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do(
+            "sheet.insertRule('a { @media all { --a: ' + 'x'.repeat(100000) + ' } }', 0); var held = sheet.cssRules[0].cssRules[0], old = new Set(); 0"
+        );
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do(
+            "for (let i = 0; i < 20; i++) { old.add(held.cssRules[0]); held.media.mediaText = i % 2 ? 'all' : 'print'; } for (const rule of old) rule.style.cssText = ''; 0"
+        );
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -450_000, 100_000);
+        Assert.Equal("1", page.Do("old.size"));
+    }
 }
