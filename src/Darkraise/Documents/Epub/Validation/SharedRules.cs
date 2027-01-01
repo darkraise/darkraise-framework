@@ -37,6 +37,20 @@ internal static partial class Languages
 
     internal static bool IsValid(string tag) => TagPattern().IsMatch(tag);
 
+    /// <summary>Whether text in the language is written from right to left: as its script says, or else as is usual for it.</summary>
+    internal static bool IsRightToLeft(string? tag)
+    {
+        string[] parts = tag?.ToLowerInvariant().Split('-') ?? [];
+        string? script = parts
+            .Skip(1)
+            .TakeWhile(part => part.Length > 1)
+            .FirstOrDefault(part => part.Length == 4 && char.IsAsciiLetter(part[0]));
+        return script is null
+            ? parts
+                is ["ar" or "ckb" or "dv" or "fa" or "he" or "iw" or "ji" or "ps" or "sd" or "syr" or "ug" or "ur" or "yi", ..]
+            : script is "arab" or "aran" or "hebr" or "syrc" or "thaa" or "nkoo";
+    }
+
     [GeneratedRegex(
         @"^(?:(?:[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*(?:-[a-wyz0-9](?:-[a-z0-9]{2,8})+)*(?:-x(?:-[a-z0-9]{1,8})+)?|x(?:-[a-z0-9]{1,8})+|i-[a-z]{3,8}|en-GB-oed|sgn-(?:BE-FR|BE-NL|CH-DE)|zh-min(?:-nan)?|art-lojban|cel-gaulish|no-(?:bok|nyn))$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
