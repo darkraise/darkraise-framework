@@ -9,8 +9,12 @@ columns and rows, are in units of 1/64 device pixel.
 ## Text
 
 Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body. They
-are worked out (`BoxFlows`) only once a style runs from right to left. So far only `float` and `clear` go by them, with
-`inline-start` and `inline-end`; everything else is laid out from left to right.
+are worked out (`BoxFlows`) only once a style runs from right to left. `float` and `clear` go by them, with
+`inline-start` and `inline-end`, and so do lines. The boxes of blocks, flex, grid and tables are laid out from left to right.
+
+`InlineLevels.AreNeeded` decides whether a paragraph gets embedding levels (UAX #9). Without them a line is placed as it is read.
+With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
+pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
 
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
@@ -320,6 +324,8 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- Ligatures across the border of an inline box, and, in paragraphs with embedding levels, where a line ends at a width that is
+  almost exactly that of its words.
 - `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
   Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.
