@@ -69,22 +69,11 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomStyleSheet sheet = SheetThis(self);
-                return (
-                    sheet.Media ??= new DomMedia(
-                        Of(realm)._sheetMediaPrototype,
-                        sheet,
-                        () => sheet.Sheet.MediaText ?? OwnerOf(sheet)?.GetAttributeValue("media") ?? "",
-                        text =>
-                        {
-                            sheet.Sheet.MediaText = text;
-                            sheet.Dom.Page.Styles.SheetChanged(sheet.Sheet);
-                        }
-                    )
-                ).AsValue();
+                return MediaOf(sheet).AsValue();
             },
             static (realm, self, arguments) =>
             {
-                ((DomMedia)self.AsObject.Get("media").AsObject).Text = TextOrEmpty(realm, Argument(arguments, 0));
+                MediaOf(SheetThis(self)).Text = TextOrEmpty(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
@@ -351,7 +340,10 @@ internal sealed partial class DomBindings
         ChargeCss(text);
         Heap.Allocate(RuleTextFactor * text.Length);
         IReadOnlyList<CssRule> read = StyleSheet.Parse(text).Rules;
-        return read.Count == 1 && ScriptedRules.Kept(read, null, parent, AroundOf(parent)) is [var rule] ? rule : null;
+        if (read.Count != 1 || ScriptedRules.Kept(read, null, parent, AroundOf(parent)) is not [var rule])
+            return null;
+        ScriptedRules.Count(rule);
+        return rule;
     }
 
     private static CssSelector? AroundOf(CssRule? parent) => parent is CssStyleRule ? CssSelector.Parse("*") : null;
@@ -369,7 +361,7 @@ internal sealed partial class DomBindings
         if (!MayStand(rules, (int)index, rule))
             throw Error("HierarchyRequestError", method, "CSSStyleSheet", "Failed to insert the rule.");
         Heap.Step(1 + (rules.Count - (int)index) / 16);
-        sheet.Sheet.Insert((int)index, rule, RuleTextFactor * text.Length);
+        sheet.Sheet.Insert((int)index, rule);
         if (index == rules.Count - 1)
             Page.Styles.RuleAppended(sheet.Sheet, rule);
         else
@@ -441,12 +433,42 @@ internal sealed partial class DomBindings
         );
     }
 
+    private static DomMedia MediaOf(DomStyleSheet sheet) =>
+        sheet.Media ??= new DomMedia(
+            sheet.Dom._sheetMediaPrototype,
+            sheet,
+            () => sheet.Sheet.MediaText ?? OwnerOf(sheet)?.GetAttributeValue("media") ?? "",
+            text =>
+            {
+                sheet.Sheet.MediaText = text;
+                sheet.Dom.Page.Styles.SheetChanged(sheet.Sheet);
+            }
+        );
+
     private static DomMedia MediaOf(JsValue self) =>
         self.ObjectOrNull as DomMedia ?? throw JsException.Type("Illegal invocation");
 
     // Rules.
 
     private static DomRule RuleThis(JsValue self) => self.ObjectOrNull as DomRule ?? throw JsException.Type("Illegal invocation");
+
+    private static CssAtRule AtRuleThis(JsValue self) =>
+        RuleThis(self).Rule as CssAtRule ?? throw JsException.Type("Illegal invocation");
+
+    private static CssStyleRule StyleRuleThis(JsValue self) =>
+        RuleThis(self).Rule as CssStyleRule ?? throw JsException.Type("Illegal invocation");
+
+    // A rule with others in it, and @page, which is one by its type; @keyframes has members of its own.
+    private static DomRule GroupThis(JsValue self)
+    {
+        DomRule rule = RuleThis(self);
+        return rule.Kind is CssRuleKind.Page || ScriptedRules.IsGroup(rule.Kind) && rule.Kind != CssRuleKind.Keyframes
+            ? rule
+            : throw JsException.Type("Illegal invocation");
+    }
+
+    private static DomRule KeyframesThis(JsValue self) =>
+        RuleThis(self) is { Kind: CssRuleKind.Keyframes } rule ? rule : throw JsException.Type("Illegal invocation");
 
     private void AddRules()
     {
@@ -483,29 +505,21 @@ internal sealed partial class DomBindings
         JsObject group = Kind("CSSGroupingRule", p, null);
         AddGroup(group, "CSSGroupingRule");
         JsObject condition = Kind("CSSConditionRule", group, null);
-        Getter(
-            condition,
-            "conditionText",
-            static (_, self, _) => RuleText.PreludeOf((CssAtRule)RuleThis(self).Rule, RuleThis(self).Kind)
-        );
+        Getter(condition, "conditionText", static (_, self, _) => RuleText.PreludeOf(AtRuleThis(self), RuleThis(self).Kind));
         JsObject style = Kind("CSSStyleRule", p, CssRuleKind.Style);
         AddGroup(style, "CSSStyleRule");
         Declared(style);
         Getter(
             style,
             "selectorText",
-            static (_, self, _) => RuleText.SelectorOf((CssStyleRule)RuleThis(self).Rule, RuleThis(self).Parent?.Rule),
+            static (_, self, _) => RuleText.SelectorOf(StyleRuleThis(self), RuleThis(self).Parent?.Rule),
             static (realm, self, arguments) =>
             {
                 DomRule rule = RuleThis(self);
-                string text = Text(realm, Argument(arguments, 0));
-                List<CssComponentValue> prelude = ReadCss(text);
-                var old = (CssStyleRule)rule.Rule;
+                List<CssComponentValue> prelude = ReadCss(Text(realm, Argument(arguments, 0)));
+                CssStyleRule old = StyleRuleThis(self);
                 if (CssSelector.ParseRule(prelude, AroundOf(rule.Parent?.Rule)) is not null)
-                    rule.Change(
-                        new CssStyleRule(prelude, old.Declarations, old.Rules, old.Position),
-                        RuleTextFactor * (text.Length - CssComponentWriter.Write(old.Prelude).Length)
-                    );
+                    rule.Change(new CssStyleRule(prelude, old.Declarations, old.Rules, old.Position));
                 return JsValue.Undefined;
             }
         );
@@ -524,7 +538,7 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
                 new JsArray(
                     realm.ArrayPrototype,
-                    [.. RuleText.NamesOf((CssAtRule)RuleThis(self).Rule).Select(static name => (JsValue)name)]
+                    [.. RuleText.NamesOf(AtRuleThis(self)).Select(static name => (JsValue)name)]
                 ).AsValue()
         );
         JsObject scope = Kind("CSSScopeRule", group, CssRuleKind.Scope);
@@ -541,14 +555,14 @@ internal sealed partial class DomBindings
         AddKeyframes(Kind("CSSKeyframesRule", p, CssRuleKind.Keyframes));
         JsObject keyframe = Kind("CSSKeyframeRule", p, CssRuleKind.Keyframe);
         Declared(keyframe);
-        Getter(keyframe, "keyText", static (_, self, _) => RuleText.KeyOf((CssStyleRule)RuleThis(self).Rule));
+        Getter(keyframe, "keyText", static (_, self, _) => RuleText.KeyOf(StyleRuleThis(self)));
         JsObject space = Kind("CSSNamespaceRule", p, CssRuleKind.Namespace);
-        Getter(space, "namespaceURI", static (_, self, _) => RuleText.AddressOf((CssAtRule)RuleThis(self).Rule).Address);
+        Getter(space, "namespaceURI", static (_, self, _) => RuleText.AddressOf(AtRuleThis(self)).Address);
         Getter(
             space,
             "prefix",
             static (_, self, _) =>
-                ((CssAtRule)RuleThis(self).Rule)
+                AtRuleThis(self)
                     .Prelude.OfType<CssToken>()
                     .FirstOrDefault(static token => token.Kind == CssTokenKind.Ident)
                     ?.Value
@@ -573,22 +587,22 @@ internal sealed partial class DomBindings
             return made;
         }
 
-        static string PreludeText(JsValue self) => CssComponentWriter.Write(((CssAtRule)RuleThis(self).Rule).Prelude).Trim();
+        static string PreludeText(JsValue self) => CssComponentWriter.Write(AtRuleThis(self).Prelude).Trim();
 
         static string? Descriptor(JsValue self, string name) =>
-            ((CssAtRule)RuleThis(self).Rule).Declarations.LastOrDefault(item => item.Name == name) is { } found
+            AtRuleThis(self).Declarations.LastOrDefault(item => item.Name == name) is { } found
                 ? CssComponentWriter.Write(found.Value)
                 : null;
 
         static (string Name, string Query) ContainerOf(JsValue self)
         {
-            string text = MediaText.Write(((CssAtRule)RuleThis(self).Rule).Prelude);
+            string text = MediaText.Write(AtRuleThis(self).Prelude);
             int query = text.IndexOf('(');
             return query <= 0 || text[query - 1] != ' ' ? ("", text) : (text[..query].Trim(), text[query..]);
         }
 
         static JsValue ScopeOf(JsValue self, int at) =>
-            ((CssAtRule)RuleThis(self).Rule).Prelude.OfType<CssSimpleBlock>().ElementAtOrDefault(at) is { } block
+            AtRuleThis(self).Prelude.OfType<CssSimpleBlock>().ElementAtOrDefault(at) is { } block
                 ? CssComponentWriter.Write(block.Contents).Trim()
                 : JsValue.Null;
     }
@@ -613,63 +627,49 @@ internal sealed partial class DomBindings
         Getter(
             p,
             "style",
-            static (_, self, _) =>
-            {
-                DomRule rule = RuleThis(self);
-                return (
-                    rule.Style ??=
-                        rule.Rule is CssAtRule
-                            ? new DomDescriptors(rule.Dom._stylePrototype, rule.Dom, rule)
-                            : new DomStyle(rule.Dom._stylePrototype, rule.Dom, new RuleHome(rule))
-                ).AsValue();
-            },
+            static (_, self, _) => StyleOf(RuleThis(self)).AsValue(),
             static (realm, self, arguments) =>
             {
-                ((DomStyleObject)RuleThis(self).AsValue().AsObject.Get("style").AsObject).CssText = Text(
-                    realm,
-                    Argument(arguments, 0)
-                );
+                StyleOf(RuleThis(self)).CssText = Text(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
+
+    private static DomStyleObject StyleOf(DomRule rule) =>
+        rule.Style ??=
+            rule.Rule is CssAtRule
+                ? new DomDescriptors(rule.Dom._stylePrototype, rule.Dom, rule)
+                : new DomStyle(rule.Dom._stylePrototype, rule.Dom, new RuleHome(rule));
 
     private void MediaMember(JsObject p) =>
         Getter(
             p,
             "media",
-            static (_, self, _) =>
-            {
-                DomRule rule = RuleThis(self);
-                return (
-                    rule.Media ??= new DomMedia(
-                        rule.Dom._sheetMediaPrototype,
-                        rule,
-                        () =>
-                            rule.Kind == CssRuleKind.Import
-                                ? ImportMedia(rule)
-                                : RuleText.PreludeOf((CssAtRule)rule.Rule, rule.Kind),
-                        text =>
-                        {
-                            if (rule.Kind != CssRuleKind.Media)
-                                return;
-                            var old = (CssAtRule)rule.Rule;
-                            rule.Change(
-                                new CssAtRule(old.Name, ReadCss(text), old.HasBlock, old.Declarations, old.Rules, old.Position),
-                                RuleTextFactor * (text.Length - CssComponentWriter.Write(old.Prelude).Length)
-                            );
-                        }
-                    )
-                ).AsValue();
-            },
+            static (_, self, _) => MediaOf(RuleThis(self)).AsValue(),
             static (realm, self, arguments) =>
             {
-                ((DomMedia)RuleThis(self).AsValue().AsObject.Get("media").AsObject).Text = TextOrEmpty(
-                    realm,
-                    Argument(arguments, 0)
-                );
+                MediaOf(RuleThis(self)).Text = TextOrEmpty(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
+
+    private static DomMedia MediaOf(DomRule rule)
+    {
+        if (rule.Kind is not (CssRuleKind.Media or CssRuleKind.Import))
+            throw JsException.Type("Illegal invocation");
+        return rule.Media ??= new DomMedia(
+            rule.Dom._sheetMediaPrototype,
+            rule,
+            () => rule.Kind == CssRuleKind.Import ? ImportMedia(rule) : RuleText.PreludeOf((CssAtRule)rule.Rule, rule.Kind),
+            text =>
+            {
+                if (rule.Kind != CssRuleKind.Media)
+                    return;
+                var old = (CssAtRule)rule.Rule;
+                rule.Change(new CssAtRule(old.Name, ReadCss(text), old.HasBlock, old.Declarations, old.Rules, old.Position));
+            }
+        );
+    }
 
     // What an import says of its media, behind the layer and the support it asks for.
     private static string ImportMedia(DomRule rule)
@@ -687,7 +687,7 @@ internal sealed partial class DomBindings
 
     private void AddImportRule(JsObject p)
     {
-        Getter(p, "href", static (_, self, _) => RuleText.AddressOf((CssAtRule)RuleThis(self).Rule).Address);
+        Getter(p, "href", static (_, self, _) => RuleText.AddressOf(AtRuleThis(self)).Address);
         MediaMember(p);
         Getter(p, "styleSheet", static (_, _, _) => JsValue.Null);
         Getter(
@@ -695,7 +695,7 @@ internal sealed partial class DomBindings
             "layerName",
             static (_, self, _) =>
                 RuleText
-                    .AddressOf((CssAtRule)RuleThis(self).Rule)
+                    .AddressOf(AtRuleThis(self))
                     .Behind.Select(static value =>
                         value is CssFunction { Name: "layer" } named ? CssComponentWriter.Write(named.Arguments)
                         : value is CssToken { Kind: CssTokenKind.Ident, Value: "layer" } ? ""
@@ -710,9 +710,9 @@ internal sealed partial class DomBindings
 
     private void AddKeyframes(JsObject p)
     {
-        Getter(p, "name", static (_, self, _) => CssComponentWriter.Write(((CssAtRule)RuleThis(self).Rule).Prelude).Trim());
-        Getter(p, "cssRules", static (realm, self, _) => Of(realm).ListOf(RuleThis(self)).AsValue());
-        Getter(p, "length", static (realm, self, _) => Of(realm).ListOf(RuleThis(self)).Count);
+        Getter(p, "name", static (_, self, _) => CssComponentWriter.Write(AtRuleThis(self).Prelude).Trim());
+        Getter(p, "cssRules", static (realm, self, _) => Of(realm).ListOf(KeyframesThis(self)).AsValue());
+        Getter(p, "length", static (realm, self, _) => Of(realm).ListOf(KeyframesThis(self)).Count);
         Method(
             p,
             "appendRule",
@@ -720,13 +720,9 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 RequireArguments(arguments, 1, "appendRule", "CSSKeyframesRule");
-                DomRule rule = RuleThis(self);
-                string text = Text(realm, arguments[0]);
-                if (ReadKeyframe(text) is not { } added)
-                    return JsValue.Undefined;
-                IReadOnlyList<CssRule> children = ScriptedRules.ChildrenOf(rule.Rule);
-                Heap.Step(1 + children.Count / 8);
-                rule.Change(ScriptedRules.WithChildren(rule.Rule, [.. children, added]), RuleTextFactor * text.Length);
+                DomRule rule = KeyframesThis(self);
+                if (ReadKeyframe(Text(realm, arguments[0])) is { } added)
+                    rule.Insert(Of(realm).ListOf(rule).Count, added, "appendRule", "CSSKeyframesRule");
                 return JsValue.Undefined;
             }
         );
@@ -737,7 +733,7 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 RequireArguments(arguments, 1, "findRule", "CSSKeyframesRule");
-                DomRule rule = RuleThis(self);
+                DomRule rule = KeyframesThis(self);
                 return rule.Sheet is { } sheet && Find(rule, Text(realm, arguments[0])) is { } found
                     ? sheet.Wrap(found, rule).AsValue()
                     : JsValue.Null;
@@ -750,16 +746,9 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 RequireArguments(arguments, 1, "deleteRule", "CSSKeyframesRule");
-                DomRule rule = RuleThis(self);
-                if (Find(rule, Text(realm, arguments[0])) is not { } found)
-                    return JsValue.Undefined;
-                rule.Sheet?.Forget(found);
-                rule.Change(
-                    ScriptedRules.WithChildren(
-                        rule.Rule,
-                        [.. ScriptedRules.ChildrenOf(rule.Rule).Where(child => !ReferenceEquals(child, found))]
-                    )
-                );
+                DomRule rule = KeyframesThis(self);
+                if (Find(rule, Text(realm, arguments[0])) is { } found)
+                    rule.Delete(found);
                 return JsValue.Undefined;
             }
         );
@@ -768,15 +757,18 @@ internal sealed partial class DomBindings
         {
             ChargeCss(text);
             Heap.Allocate(RuleTextFactor * text.Length);
-            return StyleSheet.Parse(text).Rules is [CssStyleRule only] ? only : null;
+            if (StyleSheet.Parse(text).Rules is not [CssStyleRule only])
+                return null;
+            ScriptedRules.Count(only);
+            return only;
         }
 
         static CssStyleRule? Find(DomRule keyframes, string key)
         {
             string wanted = RuleText.KeyOf(new CssStyleRule(ReadCss(key), [], [], default));
-            return ScriptedRules
-                .ChildrenOf(keyframes.Rule)
-                .OfType<CssStyleRule>()
+            return keyframes
+                .Dom.ListOf(keyframes)
+                .Items.OfType<CssStyleRule>()
                 .LastOrDefault(rule => RuleText.KeyOf(rule) == wanted);
         }
     }
@@ -786,7 +778,7 @@ internal sealed partial class DomBindings
     // cssRules, insertRule and deleteRule of a rule that has others in it.
     private void AddGroup(JsObject p, string type)
     {
-        Getter(p, "cssRules", static (realm, self, _) => Of(realm).ListOf(RuleThis(self)).AsValue());
+        Getter(p, "cssRules", static (realm, self, _) => Of(realm).ListOf(GroupThis(self)).AsValue());
         Method(
             p,
             "insertRule",
@@ -795,25 +787,15 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "insertRule", type);
                 DomBindings dom = Of(realm);
-                DomRule rule = RuleThis(self);
+                DomRule rule = GroupThis(self);
                 string text = Text(realm, arguments[0]);
                 uint index = Index(realm, Argument(arguments, 1));
-                IReadOnlyList<CssRule> children = ScriptedRules.ChildrenOf(rule.Rule);
+                IReadOnlyList<CssRule> children = Of(realm).ListOf(rule).Items;
                 if (index > children.Count)
                     throw dom.BadIndex("insertRule", type, index, children.Count);
                 if (ReadRule(text, rule.Rule) is not { } added)
                     throw dom.Error("SyntaxError", "insertRule", type, $"Failed to parse the rule '{RuntimeIssues.Cut(text)}'.");
-                // Whatever walks the rules goes down with them, on a stack that holds what the parser lets through.
-                int depth = ScriptedRules.DepthOf(added);
-                for (DomRule? at = rule; at is not null; at = at.Parent)
-                    depth++;
-                if (depth > CssLimits.Default.MaxNesting)
-                    throw dom.Error("HierarchyRequestError", "insertRule", type, "Failed to insert the rule.");
-                Heap.Step(1 + children.Count / 8);
-                rule.Change(
-                    ScriptedRules.WithChildren(rule.Rule, [.. children.Take((int)index), added, .. children.Skip((int)index)]),
-                    RuleTextFactor * text.Length
-                );
+                rule.Insert((int)index, added, "insertRule", type);
                 return index;
             }
         );
@@ -824,16 +806,12 @@ internal sealed partial class DomBindings
             (realm, self, arguments) =>
             {
                 RequireArguments(arguments, 1, "deleteRule", type);
-                DomRule rule = RuleThis(self);
+                DomRule rule = GroupThis(self);
                 uint index = Index(realm, arguments[0]);
-                IReadOnlyList<CssRule> children = ScriptedRules.ChildrenOf(rule.Rule);
+                IReadOnlyList<CssRule> children = Of(realm).ListOf(rule).Items;
                 if (index >= children.Count)
                     throw Of(realm).BadIndex("deleteRule", type, index, children.Count - 1);
-                Heap.Step(1 + children.Count / 8);
-                rule.Sheet?.Forget(children[(int)index]);
-                rule.Change(
-                    ScriptedRules.WithChildren(rule.Rule, [.. children.Take((int)index), .. children.Skip((int)index + 1)])
-                );
+                rule.Delete(children[(int)index]);
                 return JsValue.Undefined;
             }
         );

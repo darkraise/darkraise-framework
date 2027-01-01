@@ -1,3 +1,4 @@
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 
 namespace Darkraise.Css;
@@ -93,12 +94,64 @@ internal static class ScriptedRules
         return 1 + inside;
     }
 
-    internal static CssRule WithChildren(CssRule rule, IReadOnlyList<CssRule> children) =>
-        rule switch
+    internal static CssRule WithChildren(CssRule rule, IReadOnlyList<CssRule> children)
+    {
+        CssRule next = rule switch
         {
             CssStyleRule style => new CssStyleRule(style.Prelude, style.Declarations, children, style.Position),
             CssAtRule at => new CssAtRule(at.Name, at.Prelude, at.HasBlock, [], children, at.Position),
             _ => rule,
+        };
+        next.Added = rule.Added;
+        return next;
+    }
+
+    // The rules of a tree nest no deeper than CssLimits.MaxNesting, which bounds the recursion of these.
+
+    /// <summary>The bytes a rule takes, about, with what is read from it again; of it alone, or with the rules in it.</summary>
+    internal static long BytesOf(CssRule rule, bool isWhole)
+    {
+        (IReadOnlyList<CssComponentValue> prelude, IReadOnlyList<CssDeclaration> declarations, IReadOnlyList<CssRule> rules) =
+            rule switch
+            {
+                CssStyleRule style => (style.Prelude, style.Declarations, style.Rules),
+                CssAtRule at => (at.Prelude, at.Declarations, at.Rules),
+                CssNestedDeclarations nested => ([], nested.Declarations, []),
+                _ => (Array.Empty<CssComponentValue>(), Array.Empty<CssDeclaration>(), Array.Empty<CssRule>()),
+            };
+        long bytes = 4 * CssMemory.Object + CssMemory.Of(prelude);
+        foreach (CssDeclaration declaration in declarations)
+            bytes += CssMemory.Object + CssMemory.Of(declaration.Name) + CssMemory.Of(declaration.Value);
+        bytes *= 2;
+        if (isWhole)
+            foreach (CssRule child in rules)
+                bytes += BytesOf(child, isWhole: true);
+        return bytes;
+    }
+
+    /// <summary>Counts what a script wrote: the rule and those in it.</summary>
+    internal static void Count(CssRule rule)
+    {
+        rule.Added = BytesOf(rule, isWhole: false);
+        foreach (CssRule child in RulesIn(rule))
+            Count(child);
+    }
+
+    /// <summary>What a script wrote of a rule and of those in it, in bytes.</summary>
+    internal static long AddedIn(CssRule rule)
+    {
+        long bytes = rule.Added;
+        foreach (CssRule child in RulesIn(rule))
+            bytes += AddedIn(child);
+        return bytes;
+    }
+
+    private static IReadOnlyList<CssRule> RulesIn(CssRule rule) =>
+        rule switch
+        {
+            CssStyleRule style => style.Rules,
+            CssAtRule at => at.Rules,
+            _ => [],
         };
 
     /// <summary>

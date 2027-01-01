@@ -14,8 +14,7 @@ namespace Darkraise.Web.Bindings;
 internal sealed class DomStyleSheet(JsObject prototype, DomBindings dom, ScriptedSheet sheet, bool isConstructed)
     : JsObject(prototype)
 {
-    // The wrappers of rules a script asked for, the same object each time while the rule is there.
-    private readonly Dictionary<CssRule, DomRule> _rules = new(ReferenceEqualityComparer.Instance);
+    private readonly DomRules _rules = new();
 
     public DomBindings Dom => dom;
 
@@ -29,43 +28,27 @@ internal sealed class DomStyleSheet(JsObject prototype, DomBindings dom, Scripte
 
     public DomRule Wrap(CssRule rule, DomRule? parent)
     {
-        if (_rules.TryGetValue(rule, out DomRule? known))
+        DomRules rules = parent?.Rules ?? _rules;
+        if (rules.TryGetValue(rule, out DomRule? known))
             return known;
         Heap.Allocate(2 * Heap.ObjectBytes);
         var made = new DomRule(dom.RulePrototype(ScriptedRules.KindOf(rule, parent?.Rule)), this, parent, rule);
-        _rules.Add(rule, made);
+        rules.Add(rule, made);
         return made;
     }
 
-    // Another rule takes the place of one, in its sheet or in the rule it is in.
+    // Another rule takes the place of one of the sheet's own.
     public void Replace(DomRule wrapper, CssRule next, long more)
     {
         CssRule old = wrapper.Rule;
-        _rules.Remove(old);
-        wrapper.Rule = next;
-        _rules[next] = wrapper;
-        if (wrapper.Parent is { } parent)
-        {
-            IReadOnlyList<CssRule> children = ScriptedRules.ChildrenOf(parent.Rule);
-            Heap.Step(1 + children.Count / 8);
-            Replace(
-                parent,
-                ScriptedRules.WithChildren(parent.Rule, [.. children.Select(c => ReferenceEquals(c, old) ? next : c)]),
-                more
-            );
-            return;
-        }
+        _rules.Move(wrapper, next);
         Heap.Step(1 + sheet.Rules.Count / 8);
         sheet.Replace(old, next, more);
         dom.Page.Styles.SheetChanged(sheet);
     }
 
     // A rule left: it keeps what it says and belongs to nothing.
-    public void Forget(CssRule rule)
-    {
-        if (_rules.Remove(rule, out DomRule? wrapper))
-            (wrapper.Sheet, wrapper.Parent) = (null, null);
-    }
+    public void Forget(CssRule rule) => _rules.Forget(rule);
 
     public void Clear()
     {
@@ -77,15 +60,38 @@ internal sealed class DomStyleSheet(JsObject prototype, DomBindings dom, Scripte
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        // Those of an element count with the page's styles.
-        if (isConstructed)
+        // That of an element counts with the page's styles while it is the element's.
+        if (!dom.Page.Styles.Holds(sheet))
             tracer.Add(sheet.Bytes);
+        tracer.Add(DomBindings.RuleTextFactor * (sheet.MediaText?.Length ?? 0));
         tracer.Visit(List);
         tracer.Visit(Media);
-        foreach (DomRule rule in _rules.Values)
-            tracer.Visit(rule);
+        _rules.Trace(tracer);
         if (sheet.Owner is { } owner)
             DomBindings.TraceTree(tracer, owner);
+    }
+}
+
+/// <summary>The wrappers of a sheet's or a rule's own rules a script asked for, the same object each time while the rule is there.</summary>
+internal sealed class DomRules() : Dictionary<CssRule, DomRule>(ReferenceEqualityComparer.Instance)
+{
+    public void Move(DomRule wrapper, CssRule next)
+    {
+        Remove(wrapper.Rule);
+        wrapper.Rule = next;
+        this[next] = wrapper;
+    }
+
+    public void Forget(CssRule rule)
+    {
+        if (Remove(rule, out DomRule? wrapper))
+            (wrapper.Sheet, wrapper.Parent) = (null, null);
+    }
+
+    public void Trace(HeapTracer tracer)
+    {
+        foreach (DomRule rule in Values)
+            tracer.Visit(rule);
     }
 }
 
@@ -98,6 +104,12 @@ internal sealed class DomRule(JsObject prototype, DomStyleSheet? sheet, DomRule?
     public DomStyleSheet? Sheet { get; set; } = sheet;
 
     public DomRule? Parent { get; set; } = parent;
+
+    public DomRules Rules => _rules ??= new DomRules();
+
+    private DomRules? _rules;
+    private CssRule? _measured;
+    private long _bytes;
 
     public CssRuleKind Kind { get; } = ScriptedRules.KindOf(rule, parent?.Rule);
 
@@ -119,9 +131,56 @@ internal sealed class DomRule(JsObject prototype, DomStyleSheet? sheet, DomRule?
         return Dom.ListOf(this).TryGetOwnProperty(key, out descriptor);
     }
 
-    public void Change(CssRule next, long more = 0)
+    // What the rule itself says is another; the rules in it are the same.
+    public void Change(CssRule next)
     {
-        if (Sheet is { } sheet)
+        next.Added = ScriptedRules.BytesOf(next, isWhole: false);
+        Heap.Allocate(next.Added);
+        Replace(next, next.Added - Rule.Added);
+    }
+
+    public void Insert(int index, CssRule child, string method, string type)
+    {
+        // Whatever walks the rules goes down with them, on a stack that holds what the parser lets through.
+        int depth = ScriptedRules.DepthOf(child);
+        for (DomRule? at = this; at is not null; at = at.Parent)
+            depth++;
+        if (depth > CssLimits.Default.MaxNesting || !ScriptedRules.IsGroup(Kind))
+            throw Dom.Error("HierarchyRequestError", method, type, "Failed to insert the rule.");
+        IReadOnlyList<CssRule> children = Dom.ListOf(this).Items;
+        Heap.Step(1 + children.Count / 8);
+        Replace(
+            ScriptedRules.WithChildren(Rule, [.. children.Take(index), child, .. children.Skip(index)]),
+            ScriptedRules.AddedIn(child)
+        );
+    }
+
+    public void Delete(CssRule child)
+    {
+        IReadOnlyList<CssRule> children = Dom.ListOf(this).Items;
+        Heap.Step(1 + children.Count / 8);
+        _rules?.Forget(child);
+        Replace(
+            ScriptedRules.WithChildren(Rule, [.. children.Where(other => !ReferenceEquals(other, child))]),
+            -ScriptedRules.AddedIn(child)
+        );
+    }
+
+    private void Replace(CssRule next, long more)
+    {
+        if (Parent is { } parent)
+        {
+            CssRule old = Rule;
+            IReadOnlyList<CssRule> children = Dom.ListOf(parent).Items;
+            Heap.Step(1 + children.Count / 8);
+            CssRule around = ScriptedRules.WithChildren(
+                parent.Rule,
+                [.. children.Select(child => ReferenceEquals(child, old) ? next : child)]
+            );
+            parent.Rules.Move(this, next);
+            parent.Replace(around, more);
+        }
+        else if (Sheet is { } sheet)
             sheet.Replace(this, next, more);
         else
             Rule = next;
@@ -130,6 +189,14 @@ internal sealed class DomRule(JsObject prototype, DomStyleSheet? sheet, DomRule?
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        // One that left its sheet counts with nothing else.
+        if (Sheet is null)
+        {
+            if (!ReferenceEquals(_measured, Rule))
+                (_measured, _bytes) = (Rule, ScriptedRules.BytesOf(Rule, isWhole: true));
+            tracer.Add(_bytes);
+        }
+        _rules?.Trace(tracer);
         tracer.Visit(Sheet);
         tracer.Visit(Parent);
         tracer.Visit(List);
@@ -256,7 +323,7 @@ internal sealed class DomMedia(JsObject prototype, JsObject owner, Func<string> 
 
     public string Text
     {
-        get => string.Join(", ", Queries);
+        get => Queries is [var only] ? only : string.Join(", ", Queries);
         set => write(string.Join(", ", MediaText.Queries(DomBindings.ReadCss(value))));
     }
 
@@ -268,6 +335,9 @@ internal sealed class DomMedia(JsObject prototype, JsObject owner, Func<string> 
     {
         base.Trace(tracer);
         tracer.VisitReference(_read);
+        tracer.Add((long)_queries.Count * IntPtr.Size);
+        foreach (string query in _queries)
+            tracer.VisitReference(query);
         tracer.Visit(owner);
     }
 }
@@ -585,9 +655,8 @@ internal sealed class RuleHome(DomRule rule) : StyleHome
         CssRule next = rule.Rule is CssStyleRule style
             ? new CssStyleRule(style.Prelude, declarations, style.Rules, style.Position)
             : new CssNestedDeclarations(declarations, rule.Rule.Position);
-        long more = DomBindings.RuleTextFactor * (text.Length - Text.Length);
         (_text, _of) = (text, next);
-        rule.Change(next, more);
+        rule.Change(next);
     }
 
     public override void Trace(HeapTracer tracer)
