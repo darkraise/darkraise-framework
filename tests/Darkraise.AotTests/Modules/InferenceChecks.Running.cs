@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
+using Darkraise.Inference.Constraints;
 using Darkraise.Inference.Cpu;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Tokenization;
@@ -16,6 +18,7 @@ internal static partial class InferenceChecks
         );
         checks.Add(new("Inference/Architectures", "a GGUF language model gives the tokens of transformers", ReadOn));
         checks.Add(new("Inference/Running", "a translation has its markers, and is the same alone and in a batch", Translate));
+        checks.Add(new("Inference/Running", "a language model gives the same answers alone, together and again", Answer));
     }
 
     private static void FindScore(CheckContext context)
@@ -49,18 +52,7 @@ internal static partial class InferenceChecks
 
     private static void ReadOn(CheckContext context)
     {
-        const string name = "llama3.gguf";
-        using Stream stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("decoders." + name)
-            ?? throw new CheckFailedException($"{name} is not built in");
-        byte[] file = new byte[stream.Length];
-        stream.ReadExactly(file);
-        string directory = context.CreateTempDirectory();
-        context.WriteFile(directory, name, file);
-        using StoredModel stored = StoredModel.Open(
-            Path.Combine(directory, name),
-            InferenceLimits.Default,
-            CancellationToken.None
-        );
+        using StoredModel stored = StoredModel.Open(WriteLanguageModel(context), InferenceLimits.Default, CancellationToken.None);
 
         // The tokens, the likeliest next ones and the largest logit of the last row are from the corpus.
         int[] tokens = [67, 89, 73, 93, 23, 82, 8, 66, 68, 15, 91, 87, 28, 48, 12, 67, 32],
@@ -99,6 +91,120 @@ internal static partial class InferenceChecks
             next.SequenceEqual(expected) && Math.Abs(largest - 6.701205f) < 1e-3f,
             $"the next tokens are {string.Join(' ', next)}, the last with the logit {largest}"
         );
+    }
+
+    private static void Answer(CheckContext context)
+    {
+        string path = WriteLanguageModel(context);
+        GenerationPrompt[] prompts =
+        [
+            .. Enumerable
+                .Range(0, 5)
+                .Select(i => new GenerationPrompt([.. Enumerable.Range(0, 20 + i).Select(k => 3 + k * 7 % 90)])),
+        ];
+        GenerationOptions[] options =
+        [
+            new() { MaxTokens = 20 },
+            new() { MaxTokens = 20, StopTexts = ["ab", "!"] },
+            new()
+            {
+                MaxTokens = 20,
+                Temperature = 1,
+                Seed = 1,
+            },
+            new()
+            {
+                MaxTokens = 20,
+                Temperature = 2,
+                TopK = 40,
+                TopP = 0.9f,
+                MinP = 0.01f,
+                RepetitionPenalty = 1.1f,
+                Seed = 2,
+            },
+            new() { Constraint = OutputConstraint.FromJsonSchema(new() { ["enum"] = new JsonArray("yes", 17) }) },
+        ];
+        GenerationResult[] alone = [.. prompts.Select((prompt, i) => Load(1).Answer(prompt, options[i], disposes: true))];
+        using GenerationRunner runner = Load(3);
+        for (int round = 0; round < 2; round++)
+        {
+            GenerationResult[] together = Task.WhenAll(
+                    prompts.Select((prompt, i) => Task.Run(() => runner.Answer(prompt, options[i], disposes: false)))
+                )
+                .GetAwaiter()
+                .GetResult();
+            for (int i = 0; i < prompts.Length; i++)
+                context.Require(
+                    alone[i].IsSuccess && together[i] with { CachedTokens = 0 } == alone[i],
+                    $"the answer {i} of the round {round} is {together[i]}, and alone it was {alone[i]}"
+                );
+            context.Require(
+                round == 0 || together.Any(result => result.CachedTokens >= 16),
+                "no beginning of a prompt was used again"
+            );
+        }
+
+        context.Require(
+            alone[4].Text is "\"yes\"" or "17" && alone[4].End == GenerationEnd.Complete,
+            $"the answer under a constraint is {alone[4]}"
+        );
+
+        GenerationRunner Load(int sequences) =>
+            GenerationRunner.Load(
+                path,
+                _ => CreateLetters(),
+                sequences,
+                contextLength: 64,
+                generationThreads: 1,
+                new ModelLoadOptions { Threads = 2 },
+                CancellationToken.None
+            );
+    }
+
+    private static GenerationResult Answer(
+        this GenerationRunner runner,
+        GenerationPrompt prompt,
+        GenerationOptions options,
+        bool disposes
+    )
+    {
+        try
+        {
+            return runner.StreamAsync(prompt, options, CancellationToken.None).ToBlockingEnumerable().Last().Result!;
+        }
+        finally
+        {
+            if (disposes)
+                runner.Dispose();
+        }
+    }
+
+    // A letter for each token of the tiny model, which has no tokenizer.
+    private static TextTokenizer CreateLetters() =>
+        new(
+            new TokenizerParts
+            {
+                Special = [new SpecialToken("</s>", 0, IsControl: true), new SpecialToken("<s>", 1, IsControl: true)],
+                Model = new NoTokenModel(),
+                Texts =
+                [
+                    "</s>"u8.ToArray(),
+                    "<s>"u8.ToArray(),
+                    .. Enumerable.Range(0, 94).Select(i => new[] { (byte)('!' + i) }),
+                ],
+            }
+        );
+
+    private static string WriteLanguageModel(CheckContext context)
+    {
+        const string name = "llama3.gguf";
+        using Stream stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("decoders." + name)
+            ?? throw new CheckFailedException($"{name} is not built in");
+        byte[] file = new byte[stream.Length];
+        stream.ReadExactly(file);
+        string directory = context.CreateTempDirectory();
+        context.WriteFile(directory, name, file);
+        return Path.Combine(directory, name);
     }
 
     private static void Translate(CheckContext context)
@@ -176,4 +282,10 @@ internal static partial class InferenceChecks
             new MarianPart("⦃V0⦄", tokenizer.Markers["⦃V0⦄"]),
             new MarianPart("строят дом из песка."),
         ]);
+
+    private sealed class NoTokenModel : TokenModel
+    {
+        internal override void Encode(ReadOnlySpan<byte> word, List<TokenPiece> pieces, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
 }
