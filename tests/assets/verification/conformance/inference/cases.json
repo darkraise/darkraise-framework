@@ -1,6 +1,123 @@
 {
   "schemaVersion": 1,
   "families": {
+    "encoders": {
+      "packages": {
+        "numpy": "2.6.0",
+        "onnx": "1.24.0",
+        "onnxruntime": "1.32.0",
+        "safetensors": "0.8.0",
+        "sentencepiece": "0.2.3",
+        "tokenizers": "0.23.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/encoders/expected.json",
+      "floats": "cases/encoders/expected.f32",
+      "files": [
+        {
+          "path": "cases/encoders/bert-texts/config.json",
+          "bytes": 820,
+          "sha256": "baae469c8b0996e9acfbe660c76a506614a37f823ace9239e60fa2e32e62e50a"
+        },
+        {
+          "path": "cases/encoders/bert-texts/model.safetensors",
+          "bytes": 72030,
+          "sha256": "109dbcb727473f2d6ce915a270e5b9068d63bee21f1377f1d6717afea5acf758"
+        },
+        {
+          "path": "cases/encoders/bert-texts/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/bert-words/config.json",
+          "bytes": 881,
+          "sha256": "222a713ea1b65b653bbe4e3ec6b102a0c728d1e490c6672300c65c207b26cd90"
+        },
+        {
+          "path": "cases/encoders/bert-words/model.safetensors",
+          "bytes": 135644,
+          "sha256": "7aaf61b42e5b8b1714b1734c0bc75098bfbd5856d0bd1bae83c9b46fcc5b1b00"
+        },
+        {
+          "path": "cases/encoders/bert-words/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/expected.f32",
+          "bytes": 17700,
+          "sha256": "b2d93db57200cde34c29332a0b0c2e9f77ccea68484e83c4fe41eebbcf4bc7d9"
+        },
+        {
+          "path": "cases/encoders/expected.json",
+          "bytes": 12074,
+          "sha256": "018bca3df0d3018bdec25c109e756154f15d31ef435209e0dd0bedc3a20584e5"
+        },
+        {
+          "path": "cases/encoders/gector/config.json",
+          "bytes": 418,
+          "sha256": "c2b288e379202b29148569e7e0252aa58f4e957d18ca1ab8c3204f6d1198df06"
+        },
+        {
+          "path": "cases/encoders/gector/gector-meta.json",
+          "bytes": 62,
+          "sha256": "5c3290421d0bb0d052878fc4477ad43d3bc33e59df3445304927ee14dfa97c65"
+        },
+        {
+          "path": "cases/encoders/gector/language-rules.json",
+          "bytes": 62,
+          "sha256": "01d90e1c517cc08d948d1c6fc8bae333996aecd37ef7905c552ca0e45a8d5f8f"
+        },
+        {
+          "path": "cases/encoders/gector/model.onnx",
+          "bytes": 191835,
+          "sha256": "b3ab280ca78e24e9640d47e3c0086cf8877eccf793aa83b5669c8f0e51ce6a88"
+        },
+        {
+          "path": "cases/encoders/gector/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/gector/verb-form-vocab.txt",
+          "bytes": 32,
+          "sha256": "36760373b76b2089b809a0a78feb436db6e203e847b799862ca9601ee3ef8e88"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/config.json",
+          "bytes": 827,
+          "sha256": "4ad77f7e569b948beae54b2cd18961d253e0f9c3b6ca88a2c2875f3376fb31d8"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/model.safetensors",
+          "bytes": 127476,
+          "sha256": "29ce17850bd265c919b22acee468768f861adfcad34acc38fdddafbffe24da01"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/config.json",
+          "bytes": 888,
+          "sha256": "4fef828e0e47166aa7def76c26f55bb050265612eb5f341d2631796d1392dc39"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/model.safetensors",
+          "bytes": 123316,
+          "sha256": "7fd8889bf88bc66bec3e539a249c2220045e7dbc65d5e88b7eae2aa74fb9bdea"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        }
+      ]
+    },
     "marian": {
       "packages": {
         "ctranslate2": "4.9.5",

@@ -1510,7 +1510,20 @@ Logits agree within `1e-4 * max|b|` of a row, ids exactly. A case is stored only
 reference gives the same ids, and logits and scores within 2e-5, in four instruction sets and in eight copies of the
 model whose floats differ in the last bits. In int8 this leaves out half of the cases or more.
 
+**encoders** holds models of two layers and 32 columns that only read, each a folder as published models are:
+
+- `bert-words`, `bert-texts` (F16), `xlm-roberta-words` and `xlm-roberta-texts` have random weights and a head of
+  transformers for words or texts. Their tokenizers are made of `neutral.json`; that of XLM-RoBERTa has no table of
+  characters.
+- `gector` is a `model.onnx` in the form of the published GECToR models, trained to correct the first 40 Russian lines.
+
+Each has `cases` with the tokens and the logits of every token, or of the text. transformers computes the first four,
+and 64-bit numbers give the same within 2e-5; onnxruntime computes `gector`, and PyTorch gives the same. A case of a
+model for words has under `words` the start, the length, the number of the label and its probability for each word; a
+word takes the label of its first token. `controls` are the logits of the first case with one term of the network
+changed. `corrections` of `gector` are texts with an error, which the model makes what they were.
+
 To write it again, install the packages of `PACKAGES` in a virtual environment (torch from
-`https://download.pytorch.org/whl/cpu`) and run `golden.py [family...]` on a processor with AVX-512, about two minutes;
+`https://download.pytorch.org/whl/cpu`) and run `golden.py [family...]` (`marian` on a processor with AVX-512), about two minutes;
 `--check` compares with the committed files instead. Two runs on one machine give the same bytes; on another processor
 the training may end in other weights, which gives a corpus that is as good but not equal.

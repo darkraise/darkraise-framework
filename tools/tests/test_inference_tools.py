@@ -193,8 +193,29 @@ class GoldenTests(unittest.TestCase):
         for control in expected["models"][1]["forms"][0]["padNotBanned"]:
             self.assertIn(expected["models"][1]["pad"], control["ids"])
 
+    def test_encoders_cover_every_network_and_label(self):
+        self.require_fetched()
+        neutral = load("neutral.json")
+        family = self.families["encoders"]
+        models = {model["id"]: model for model in load(family["expected"])["models"]}
+        self.assertEqual({"bert-words", "bert-texts", "xlm-roberta-words", "xlm-roberta-texts", "gector"}, set(models))
+        corrector = models.pop("gector")
+        for name, model in models.items():
+            self.assertEqual(4, len({control["term"] for control in model["controls"]}))
+            for case in model["cases"]:
+                self.assertIn(case["text"], [*neutral["russian"], *neutral["english"], "Я."])
+                rows = 1 if name.endswith("texts") else len(case["tokens"])
+                place = case["logits"]
+                self.assertEqual((rows, len(model["labels"])), (place["rows"], place["columns"]))
+
+        # One case for each label that changes a word, and one without an error.
+        self.assertEqual(len(corrector["labels"]) - 1, len(corrector["cases"]))
+        for case in corrector["corrections"]:
+            self.assertIn(case["corrected"], neutral["russian"])
+        self.assertTrue(any(case["text"] == case["corrected"] for case in corrector["corrections"]))
+
     def test_other_package_versions_are_refused(self):
-        with mock.patch.dict(golden.PACKAGES, {"ctranslate2": "0.0.0"}, clear=True):
+        with mock.patch.dict(golden.PACKAGES, {"marian": {"ctranslate2": "0.0.0"}}):
             with self.assertRaisesRegex(SystemExit, "ctranslate2==0.0.0"):
                 golden.main(["marian"])
 

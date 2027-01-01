@@ -4,8 +4,8 @@
 golden.py [--out <folder>] [--check] [family...]
 
 --check writes into a temporary folder and compares every byte with the committed files. The packages are pinned by
-PACKAGES; torch comes from https://download.pytorch.org/whl/cpu. The reference runs in each of the instruction sets of
-ISAS, so the processor needs AVX-512. Two runs on one machine give equal files.
+PACKAGES; torch comes from https://download.pytorch.org/whl/cpu. The reference of the translators runs in each of the
+instruction sets of ISAS, so the processor needs AVX-512. Two runs on one machine give equal files.
 
 The models are trained here for some seconds, from random numbers, and the only text they and the cases have is
 neutral.json, which was written for this corpus.
@@ -29,7 +29,19 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CORPUS = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "inference")
-PACKAGES = {"ctranslate2": "4.9.5", "numpy": "2.6.0", "sentencepiece": "0.2.3", "torch": "2.16.0+cpu", "transformers": "5.27.1"}
+PACKAGES = {
+    "marian": {"ctranslate2": "4.9.5", "numpy": "2.6.0", "sentencepiece": "0.2.3", "torch": "2.16.0+cpu", "transformers": "5.27.1"},
+    "encoders": {
+        "numpy": "2.6.0",
+        "onnx": "1.24.0",
+        "onnxruntime": "1.32.0",
+        "safetensors": "0.8.0",
+        "sentencepiece": "0.2.3",
+        "tokenizers": "0.23.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1",
+    },
+}
 REFERENCE_ISA = "AVX2"
 ISAS = [REFERENCE_ISA, "AVX512", "AVX", "GENERIC"]
 NOISE_COPIES = 8
@@ -767,9 +779,399 @@ def marian_pad_control(reference, sources, tokenizer, positions):
     ]
 
 
+# ---- models that label words and texts, and one that corrects
+
+ENCODER_SHAPE = {
+    "hidden_size": 32,
+    "num_hidden_layers": 2,
+    "num_attention_heads": 4,
+    "intermediate_size": 64,
+    "hidden_dropout_prob": 0.0,
+    "attention_probs_dropout_prob": 0.0,
+}
+ENCODER_WORDS = re.compile(r"\w+(?:'\w+)?|[^\w\s]")
+WORD_LABELS = ["O", "B-PER", "I-PER", "B-LOC", "I-LOC"]
+TEXT_LABELS = ["calm", "angry", "glad"]
+EDIT_LABELS = [
+    "$KEEP",
+    "$DELETE",
+    "@@UNKNOWN@@",
+    "$MERGE_SPACE",
+    "$APPEND_,",
+    "$TRANSFORM_CASE_CAPITAL",
+    "$TRANSFORM_VERB_sg_pl",
+    "$TRANSFORM_SUF_ый_ой",
+    "$TRANSFORM_SWAP_1_тся_ться",
+]
+EDIT_TRAINING_STEPS = 300
+EDIT_CASES_OF_A_LABEL = 2
+
+
+def wordpiece_tokenizer(lines, size):
+    """A tokenizer.json as that of a cased BERT, with every character of the lines and their most frequent words."""
+    import collections
+
+    import tokenizers
+
+    characters = sorted({c for line in lines for c in line if not c.isspace()})
+    words = collections.Counter(w for line in lines for w in re.findall(r"\w+", line) if len(w) > 1)
+    vocabulary = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", *characters, *("##" + c for c in characters if c.isalnum())]
+    vocabulary += [word for word, _ in sorted(words.items(), key=lambda entry: (-entry[1], entry[0]))][: size - len(vocabulary)]
+    ids = {piece: i for i, piece in enumerate(vocabulary)}
+    tokenizer = tokenizers.Tokenizer(tokenizers.models.WordPiece(ids, unk_token="[UNK]"))
+    tokenizer.normalizer = tokenizers.normalizers.BertNormalizer(lowercase=False)
+    tokenizer.pre_tokenizer = tokenizers.pre_tokenizers.BertPreTokenizer()
+    tokenizer.post_processor = tokenizers.processors.TemplateProcessing(
+        single="[CLS] $A [SEP]", special_tokens=[("[CLS]", ids["[CLS]"]), ("[SEP]", ids["[SEP]"])]
+    )
+    tokenizer.decoder = tokenizers.decoders.WordPiece()
+    tokenizer.add_special_tokens(vocabulary[:5])
+    return tokenizer
+
+
+def unigram_tokenizer(lines, size):
+    """A tokenizer.json as that of XLM-RoBERTa, but without its table of characters, which has 300 KB."""
+    import tokenizers
+    from sentencepiece import sentencepiece_model_pb2
+
+    trained = sentencepiece_model_pb2.ModelProto.FromString(train_sentencepiece(lines, size))
+    pieces = [("<s>", 0.0), ("<pad>", 0.0), ("</s>", 0.0), ("<unk>", 0.0)]
+    pieces += [(piece.piece, number(piece.score)) for piece in trained.pieces[3:]] + [("<mask>", 0.0)]
+    tokenizer = tokenizers.Tokenizer(tokenizers.models.Unigram(pieces, unk_id=3, byte_fallback=False))
+    tokenizer.pre_tokenizer = tokenizers.pre_tokenizers.Sequence(
+        [tokenizers.pre_tokenizers.WhitespaceSplit(), tokenizers.pre_tokenizers.Metaspace()]
+    )
+    tokenizer.post_processor = tokenizers.processors.TemplateProcessing(
+        single="<s> $A </s>", special_tokens=[("<s>", 0), ("</s>", 2)]
+    )
+    tokenizer.decoder = tokenizers.decoders.Metaspace()
+    tokenizer.add_special_tokens([pieces[i][0] for i in (0, 1, 2, 3, -1)])
+    return tokenizer
+
+
+def start_torch(seed):
+    import torch
+
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    torch.manual_seed(seed)
+    return torch
+
+
+def scatter(model):
+    """Random weights as they are made leave every term of the network too small to be seen in the logits."""
+    import torch
+
+    with torch.no_grad():
+        for name, parameter in model.named_parameters():
+            if "LayerNorm.weight" in name:
+                parameter.uniform_(0.6, 1.4)
+            elif name.endswith("bias"):
+                parameter.normal_(0.0, 0.3)
+            else:
+                parameter.normal_(0.0, 0.5 if "embeddings" in name else 0.35)
+    return model.eval()
+
+
+def encoder_logits(model, ids):
+    """The logits of a text, which 64-bit numbers have to give as well."""
+    import copy
+
+    import torch
+
+    with torch.no_grad():
+        exact = copy.deepcopy(model).double()(torch.tensor([ids])).logits[0].float()
+        logits = model(torch.tensor([ids])).logits[0]
+    logits, exact = (rows.reshape(-1, rows.shape[-1]).numpy() for rows in (logits, exact))
+    if distance(logits, exact) > STABLE:
+        raise SystemExit("the logits of an encoder hang on rounding")
+    return logits
+
+
+def encoder_controls(model, offset):
+    """Copies of a model with one term of the network changed."""
+    import copy
+
+    import torch
+
+    def changed(term, change):
+        other = copy.deepcopy(model)
+        with torch.no_grad():
+            change(other.base_model)
+        return term, other
+
+    def swish(network):
+        for layer in network.encoder.layer:
+            layer.intermediate.intermediate_act_fn = torch.nn.SiLU()
+
+    def move(network):
+        rows = network.embeddings.position_embeddings.weight
+        rows.copy_(torch.roll(rows, offset or 1, 0))
+
+    yield changed("the activation", swish)
+    yield changed("the first row of the positions", move)
+    yield changed("the row of the first type", lambda n: n.embeddings.token_type_embeddings.weight.zero_())
+    yield changed("the norm of the embedding", lambda n: setattr(n.embeddings, "LayerNorm", torch.nn.Identity()))
+
+
+def label_words(tokenizer, text, logits):
+    """What a word gets: the label of the first token that has a part of it."""
+    import numpy as np
+
+    offsets = tokenizer.encode(text).offsets
+    words = []
+    for word in ENCODER_WORDS.finditer(text):
+        token = next(i for i, (start, end) in enumerate(offsets) if start < word.end() and end > word.start())
+        row = np.exp(logits[token] - logits[token].max())
+        label = int(row.argmax())
+        words.append([word.start(), word.end() - word.start(), label, number(row[label] / row.sum())])
+    return words
+
+
+def write_random_encoder(folder, tokenizer, kind, network, labels, texts, seed, floats):
+    """A model with random weights, which is as good as a trained one for holding the arithmetic of an engine."""
+    import numpy as np
+    import transformers
+
+    start_torch(seed)
+    offset = 2 if kind == "XLMRoberta" else 0
+    config = getattr(transformers, kind + "Config")(
+        **ENCODER_SHAPE,
+        vocab_size=tokenizer.get_vocab_size(),
+        max_position_embeddings=64 + offset,
+        pad_token_id=offset // 2,
+        type_vocab_size=1 if offset else 2,
+        layer_norm_eps=1e-5 if offset else 1e-12,
+        id2label=dict(enumerate(labels)),
+        label2id={label: i for i, label in enumerate(labels)},
+        attn_implementation="eager",
+    )
+    model = scatter(getattr(transformers, f"{kind}For{network}Classification")(config))
+    # One of the models is stored in 16 bits, and computed in 32 as an engine does it.
+    if kind == "Bert" and network == "Sequence":
+        model.half().save_pretrained(folder)
+        model.float()
+    else:
+        model.save_pretrained(folder)
+
+    cases = []
+    for text in texts:
+        ids = tokenizer.encode(text).ids
+        logits = encoder_logits(model, ids)
+        case = {"text": text, "tokens": ids, "logits": floats.add(logits)}
+        if network == "Token":
+            case["words"] = label_words(tokenizer, text, logits)
+        cases.append(case)
+    controls = []
+    for term, other in encoder_controls(model, offset):
+        logits = encoder_logits(other, cases[0]["tokens"])
+        moved = distance(logits, np.frombuffer(floats.data, "<f4")[cases[0]["logits"]["offset"] // 4 :][: logits.size].reshape(logits.shape))
+        print(f"  {term} moves the logits by {moved:.4f}", flush=True)
+        if moved < VISIBLE:
+            raise SystemExit("the changed term is not visible")
+        controls.append({"term": term, "logits": floats.add(logits)})
+    return {"id": os.path.basename(folder), "labels": labels, "cases": cases, "controls": controls}
+
+
+def damaged_sentences(lines):
+    """Sentences with an error, the label of each of their words and what is right. The first label is that of the start."""
+    for line in lines:
+        words = ENCODER_WORDS.findall(line)
+        keep = ["$KEEP"] * (len(words) + 1)
+        yield words, keep, line, None
+
+        def one(i, replacement, label):
+            damaged = words[:i] + replacement + words[i + 1 :]
+            labels = ["$KEEP"] * (len(damaged) + 1)
+            labels[i + 1] = label
+            return damaged, labels, line, label
+
+        for i, word in enumerate(words):
+            if word == "," and i > 1:
+                damaged = words[:i] + words[i + 1 :]
+                yield damaged, ["$KEEP"] * i + ["$APPEND_,"] + ["$KEEP"] * (len(damaged) - i), line, "$APPEND_,"
+            elif word.endswith("ться"):
+                yield one(i, [word[:-4] + "тся"], "$TRANSFORM_SWAP_1_тся_ться")
+            elif word.endswith("ой") and len(word) > 4:
+                yield one(i, [word[:-2] + "ый"], "$TRANSFORM_SUF_ый_ой")
+            elif word.endswith("ят") and len(word) > 4:
+                yield one(i, [word[:-2] + "ит"], "$TRANSFORM_VERB_sg_pl")
+            elif i == 0:
+                yield one(i, [word.lower()], "$TRANSFORM_CASE_CAPITAL")
+            elif len(word) == 8:
+                yield one(i, [word[:4], word[4:]], "$MERGE_SPACE")
+            elif len(word) == 2 and word.isalpha():
+                damaged = words[: i + 1] + words[i:]
+                yield damaged, ["$KEEP"] * (i + 2) + ["$DELETE"] + ["$KEEP"] * (len(damaged) - i - 2), line, "$DELETE"
+
+
+def spaced(words):
+    return re.sub(r" ([.,;:!?])", r"\1", " ".join(words))
+
+
+def write_corrector(folder, tokenizer, lines, seed, floats):
+    """A model in the form of the published GECToR ones, trained for some seconds to correct these lines."""
+    import numpy as np
+    import onnxruntime
+    import transformers
+
+    torch = start_torch(seed)
+    lines = [line for line in lines if all(len(w) < 15 for w in ENCODER_WORDS.findall(line)) and "-" not in line]
+    sentences = list(damaged_sentences(lines))
+    encoded = [tokenizer.encode(words, is_pretokenized=True) for words, _, _, _ in sentences]
+    places = []
+    for encoding in encoded:
+        seen = {}
+        for token, word in enumerate(encoding.word_ids):
+            seen.setdefault(-1 if token == 0 else word, token)
+        places.append([token for word, token in sorted((w, t) for w, t in seen.items() if w is not None)])
+
+    config = transformers.BertConfig(**ENCODER_SHAPE, vocab_size=tokenizer.get_vocab_size(), max_position_embeddings=64)
+
+    class Tagger(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.encoder = transformers.BertModel(config, add_pooling_layer=False)
+            self.labels_head = torch.nn.Linear(config.hidden_size, len(EDIT_LABELS))
+            self.detect_head = torch.nn.Linear(config.hidden_size, 2)
+
+        def forward(self, input_ids, attention_mask):
+            rows = self.encoder(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
+            return self.labels_head(rows), self.detect_head(rows)
+
+    class Exported(torch.nn.Module):
+        def __init__(self, m):
+            super().__init__()
+            self.m = m
+
+        def forward(self, input_ids, attention_mask):
+            return self.m(input_ids, attention_mask)
+
+    tagger = Tagger()
+    width = max(len(encoding.ids) for encoding in encoded)
+    ids = torch.tensor([encoding.ids + [0] * (width - len(encoding.ids)) for encoding in encoded])
+    wanted = torch.full(ids.shape, -100)
+    for row, (_, labels, _, _) in enumerate(sentences):
+        for token, label in zip(places[row], labels, strict=True):
+            wanted[row, token] = EDIT_LABELS.index(label)
+    weights = torch.ones(len(EDIT_LABELS))
+    weights[0] = 0.3
+    optimizer = torch.optim.Adam(tagger.parameters())
+    mask = (ids != 0).long()
+    for step in range(EDIT_TRAINING_STEPS):
+        for group in optimizer.param_groups:
+            group["lr"] = 8e-3 * min(1.0, (step + 1) / 30) * (1 - step / EDIT_TRAINING_STEPS)
+        labels, detection = tagger(ids, mask)
+        loss = torch.nn.functional.cross_entropy(labels.transpose(1, 2), wanted, weight=weights)
+        is_wrong = torch.where(wanted > 0, 1, wanted)
+        loss = loss + torch.nn.functional.cross_entropy(detection.transpose(1, 2), is_wrong)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    print(f"  trained {len(sentences)} sentences to a loss of {loss.item():.3f}", flush=True)
+    tagger.eval()
+
+    os.makedirs(folder)
+    example = (ids[:2], mask[:2])
+    names = ["input_ids", "attention_mask"], ["logits_labels", "logits_d"]
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        torch.onnx.export(
+            Exported(tagger),
+            example,
+            os.path.join(folder, "model.onnx"),
+            input_names=names[0],
+            output_names=names[1],
+            dynamic_axes={name: {0: "batch", 1: "tokens"} for name in sum(names, [])},
+            opset_version=17,
+            dynamo=False,
+        )
+    write_json(
+        os.path.join(folder, "config.json"),
+        {
+            "language": "ru",
+            "tokenizer": "wordpiece",
+            "id2label": {str(i): label for i, label in enumerate(EDIT_LABELS)},
+            "d_id2label": {"0": "$CORRECT", "1": "$INCORRECT"},
+            "keep_label": "$KEEP",
+            "incorrect_label": "$INCORRECT",
+            "start_token": "$START",
+        },
+    )
+    write_json(os.path.join(folder, "gector-meta.json"), {"defaults": {"keep_confidence": 0.0, "min_error_prob": 0.6}})
+    write_json(os.path.join(folder, "language-rules.json"), {"stripTrailingTerminator": False, "virtualTerminator": True})
+    verbs = sorted({word for line in lines for word in ENCODER_WORDS.findall(line) if word.endswith("ят")})
+    write_bytes(
+        os.path.join(folder, "verb-form-vocab.txt"),
+        "".join(f"{word[:-2]}ит_{word}:sg_pl\n" for word in verbs).encode(),
+    )
+    tokenizer.save(os.path.join(folder, "tokenizer.json"))
+
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 1
+    session = onnxruntime.InferenceSession(
+        os.path.join(folder, "model.onnx"), options, providers=["CPUExecutionProvider"]
+    )
+
+    def read(row):
+        tokens = np.array([encoded[row].ids])
+        return [rows[0] for rows in session.run(names[1], {"input_ids": tokens, "attention_mask": np.ones_like(tokens)})]
+
+    def is_learned(row):
+        rows = torch.tensor(read(row)[0][places[row]]).softmax(1)
+        best = rows.max(1)
+        return bool((best.values > 0.9).all()) and [EDIT_LABELS[i] for i in best.indices] == sentences[row][1]
+
+    clean = {line: row for row, (_, _, line, label) in enumerate(sentences) if label is None}
+    cases, corrections, seen = [], [], dict.fromkeys([None, *EDIT_LABELS], 0)
+    for row, (words, _, line, label) in enumerate(sentences):
+        if seen[label] == EDIT_CASES_OF_A_LABEL or not is_learned(row) or not is_learned(clean[line]):
+            continue
+        seen[label] += 1
+        corrections.append({"text": spaced(words), "corrected": line})
+        if seen[label] == 1:
+            labels, detection = read(row)
+            with torch.no_grad():
+                exact = [rows[0].numpy() for rows in tagger(ids[row : row + 1, : len(labels)], mask[row : row + 1, : len(labels)])]
+            if max(distance(labels, exact[0]), distance(detection, exact[1])) > STABLE:
+                raise SystemExit("torch and onnxruntime disagree")
+            cases.append(
+                {"tokens": encoded[row].ids, "logits": floats.add(labels), "detection": floats.add(detection)}
+            )
+    missing = [label for label in (None, *EDIT_LABELS[1:2], *EDIT_LABELS[3:]) if not seen[label]]
+    if missing:
+        raise SystemExit(f"the model did not learn {missing}")
+    return {"id": os.path.basename(folder), "labels": EDIT_LABELS, "cases": cases, "corrections": corrections}
+
+
+def write_encoders(folder, neutral):
+    lines = neutral["russian"] + neutral["english"]
+    texts = [neutral["russian"][4], neutral["russian"][21], neutral["english"][3], "Я."]
+    wordpiece, unigram = wordpiece_tokenizer(lines, 420), unigram_tokenizer(lines, 320)
+    floats = Floats()
+    models = []
+    for seed, (name, kind, network) in enumerate(
+        [
+            ("bert-words", "Bert", "Token"),
+            ("bert-texts", "Bert", "Sequence"),
+            ("xlm-roberta-words", "XLMRoberta", "Token"),
+            ("xlm-roberta-texts", "XLMRoberta", "Sequence"),
+        ]
+    ):
+        print(name, flush=True)
+        tokenizer = wordpiece if kind == "Bert" else unigram
+        labels = WORD_LABELS if network == "Token" else TEXT_LABELS
+        target = os.path.join(folder, name)
+        models.append(write_random_encoder(target, tokenizer, kind, network, labels, texts, 40 + seed, floats))
+        tokenizer.save(os.path.join(target, "tokenizer.json"))
+    print("gector", flush=True)
+    models.append(write_corrector(os.path.join(folder, "gector"), wordpiece, neutral["russian"][:40], 50, floats))
+    write_json(os.path.join(folder, "expected.json"), {"models": models})
+    write_bytes(os.path.join(folder, "expected.f32"), floats.data)
+
+
 # ---- the corpus
 
-FAMILIES = {"marian": write_marian}
+FAMILIES = {"encoders": write_encoders, "marian": write_marian}
 
 
 def write_family(name, out):
@@ -797,7 +1199,7 @@ def write_family(name, out):
         with open(path, encoding="utf-8") as file:
             index = json.load(file)
     index["families"][name] = {
-        "packages": PACKAGES,
+        "packages": PACKAGES[name],
         "logitsTolerance": LOGITS_TOLERANCE,
         "expected": f"cases/{name}/expected.json",
         "floats": f"cases/{name}/expected.f32",
@@ -825,8 +1227,8 @@ def compare(name, out):
     return changed
 
 
-def require_packages():
-    for package, version in PACKAGES.items():
+def require_packages(families):
+    for package, version in sorted({pin for name in families for pin in PACKAGES[name].items()}):
         try:
             installed = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
@@ -844,11 +1246,11 @@ def main(argv):
     for name in args.families:
         if name not in FAMILIES:
             parser.error(f"unknown family {name}")
-    require_packages()
+    families = args.families or list(FAMILIES)
+    require_packages(families)
     # Nothing here may look for a model on the network.
     os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_PROGRESS_BARS="1", TRANSFORMERS_VERBOSITY="error")
 
-    families = args.families or list(FAMILIES)
     if not args.check:
         for name in families:
             write_family(name, args.out)
