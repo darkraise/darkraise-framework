@@ -96,6 +96,10 @@ public sealed class IndexedDbTests
         "DataError: Failed to execute 'put' on 'IDBObjectStore': Evaluating the object store's key path did not yield a value."
     )]
     [InlineData(
+        "s.put({ id: undefined })",
+        "DataError: Failed to execute 'put' on 'IDBObjectStore': Evaluating the object store's key path yielded a value that is not a valid key."
+    )]
+    [InlineData(
         "s.put({ id: 1 }, 1)",
         "DataError: Failed to execute 'put' on 'IDBObjectStore': The object store uses in-line keys and the key parameter was provided."
     )]
@@ -411,6 +415,37 @@ public sealed class IndexedDbTests
         );
     }
 
+    [Theory]
+    [InlineData("put({}, Infinity)", "put({})", "ConstraintError: Maximum key generator value reached.")]
+    [InlineData("put({}, 2 ** 53 - 1)", "put({})", "9007199254740992")]
+    [InlineData("put({}, 2 ** 53)", "put({})", "ConstraintError: Maximum key generator value reached.")]
+    [InlineData("put({ u: 0 })", "put({ u: 2 })", "1")]
+    [InlineData("put({ u: 0 }, 9)", "put({ u: 2 })", "1")]
+    [InlineData("put({}, 2.7)", "put({})", "3")]
+    public void A_made_key_follows_the_numbers_that_were_stored(string first, string then, string expected)
+    {
+        using Scripted.Page page = Scripted.Open("");
+        page.Do(
+            $$"""
+            let end;
+            const o = indexedDB.open('made');
+            o.onupgradeneeded = () => {
+                const s = o.result.createObjectStore('s', { autoIncrement: true });
+                s.createIndex('u', 'u', { unique: true });
+                s.put({ u: 0 }, 'a');
+                s.{{first}}.onerror = e => e.preventDefault();
+                const r = s.{{then}};
+                r.onsuccess = () => end = String(r.result);
+                r.onerror = () => end = `${r.error.name}: ${r.error.message}`;
+            }
+            """
+        );
+        for (int i = 0; i < 20 && page.Eval("end") == "undefined"; i++)
+            page.Advance(1);
+
+        Assert.Equal(expected, page.Eval("end"));
+    }
+
     // Each step has the time of a task, and taking all of it back takes longer.
     [Fact]
     public void Changes_that_take_long_to_take_back_are_taken_back_whole()
@@ -436,8 +471,11 @@ public sealed class IndexedDbTests
         page.Do("go = true");
         page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(40);
         for (int i = 0; i < 200 && page.Eval("end") == "undefined"; i++)
+        {
             page.Advance(1);
-        page.Host.AdvancePerCheck = TimeSpan.Zero;
+            if (page.ScriptIssues.Any())
+                page.Host.AdvancePerCheck = TimeSpan.Zero;
+        }
 
         Assert.Equal(
             """["abort null",45,40003]""",

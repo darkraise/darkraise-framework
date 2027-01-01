@@ -955,7 +955,7 @@ internal sealed partial class DomBindings
             else
                 return null;
         }
-        return value.IsUndefined ? default(JsValue?) : value;
+        return value;
     }
 
     private JsValue? Evaluate(JsValue value, string[] paths, bool isList)
@@ -1069,14 +1069,11 @@ internal sealed partial class DomBindings
         if (key is null)
         {
             if (data.Next > MaxMadeKey)
-                throw Realm.DomException("ConstraintError", "The maximum key generator value has been reached.");
+                throw Realm.DomException("ConstraintError", "Maximum key generator value reached.");
             key = DbKey.Of(data.Next);
-            SetNext(store, data.Next + 1);
             if (data.Paths is { } paths)
                 copy = WithKey(copy, paths[0], key);
         }
-        else if (data.Generates && key.Number is { } number && number >= data.Next)
-            SetNext(store, Math.Min(Math.Floor(number), MaxMadeKey) + 1);
         DbRecord? old = data.Records.Find(key);
         if (old is not null && !replaces)
             throw Realm.DomException("ConstraintError", "Key already exists in the object store.");
@@ -1099,6 +1096,8 @@ internal sealed partial class DomBindings
         data.Records.Add(record);
         foreach ((DbIndex index, DbKey entry) in entries)
             index.Records.Add(new DbRecord(entry, key, null));
+        if (data.Generates && key.Number is { } number && number >= data.Next)
+            SetNext(store, number >= MaxMadeKey ? double.PositiveInfinity : Math.Floor(number) + 1);
         return key.ToValue(Realm);
     }
 
