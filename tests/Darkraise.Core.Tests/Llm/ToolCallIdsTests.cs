@@ -1,7 +1,6 @@
 using Darkraise.Llm;
-using Darkraise.Llm.Http;
 
-namespace Darkraise.Tests.Llm.Http;
+namespace Darkraise.Tests.Llm;
 
 public sealed class ToolCallIdsTests
 {
@@ -64,6 +63,14 @@ public sealed class ToolCallIdsTests
 
         Assert.Equal(["D681PevKs", "000000001", "000000002", "000000003"], ids[0]);
         Assert.Equal(ids[0], ids[1]);
+    }
+
+    [Fact]
+    public void The_calls_of_an_answer_get_ids_that_are_free()
+    {
+        var ids = ToolCallIds.ForAnswer([ChatMessage.User("?"), Calls("call_2", "x"), Results("call_2", "x")]);
+
+        Assert.Equal(["call_1", "call_3", "call_4"], ids.Take(3));
     }
 
     private static ChatMessage Calls(params string[] ids) =>

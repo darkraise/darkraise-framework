@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Darkraise.Llm.Http;
+namespace Darkraise.Llm;
 
 /// <summary>
 /// Gives the tool calls of a conversation ids that every provider takes. A conversation can come from another provider, whose ids
@@ -54,7 +54,7 @@ internal static class ToolCallIds
             string made;
             do made = exactLength is { } length
                 ? (++number).ToString($"D{length}", CultureInfo.InvariantCulture)
-                : string.Create(CultureInfo.InvariantCulture, $"call_{++number}");
+                : Usual(++number);
             while (!taken.Add(made));
             return made;
         }
@@ -62,4 +62,19 @@ internal static class ToolCallIds
         bool HasForm(string id) =>
             exactLength is { } length ? id.Length == length && id.All(char.IsAsciiLetterOrDigit) : ChatRequests.IsIdentifier(id);
     }
+
+    /// <summary>Gives the calls of an answer ids that no call before has.</summary>
+    /// <param name="messages">The conversation that is answered.</param>
+    /// <returns>An id for each call, without an end.</returns>
+    internal static IEnumerable<string> ForAnswer(IReadOnlyList<ChatMessage> messages)
+    {
+        var taken = messages.SelectMany(message => message.Parts.OfType<ToolCallPart>()).Select(call => call.Id).ToHashSet();
+        for (var number = 1; ; number++)
+        {
+            if (!taken.Contains(Usual(number)))
+                yield return Usual(number);
+        }
+    }
+
+    private static string Usual(int number) => string.Create(CultureInfo.InvariantCulture, $"call_{number}");
 }
