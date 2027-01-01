@@ -1852,8 +1852,10 @@ public sealed partial class WebPage
 
     private bool Point(WebPointerEvent pointer)
     {
-        if (_current is not { } page || _frame is not { } frame)
+        if (_current is not { } page || _frame is not { } shown)
             return false;
+        if (FrameAt(page, shown, pointer.X, pointer.Y) is not { } frame)
+            return true;
         if (PointInFrame(page, frame, pointer) is { } used)
             return used;
         Activated(pointer);

@@ -24,6 +24,9 @@ public sealed partial class WebPage
     // The frame a script looked for elements in while the one shown is out of date, and what it was painted from.
     private (DocumentLayout Layout, StyleVersions Styles, float X, float Y, DisplayList Frame)? _sought;
 
+    // The page painted whole, for a pointer that a host puts far from the window, and the frame it goes with.
+    private (DisplayList Of, DisplayList Whole)? _whole;
+
     /// <summary>
     /// Raised when the page's script asks to print it (<c>window.print</c>), at most once for each click or key press. The
     /// host decides what to do; without a listener nothing happens, and the report says so.
@@ -37,6 +40,7 @@ public sealed partial class WebPage
         _printAsked = false;
         _selectionTold = false;
         _sought = null;
+        _whole = null;
     }
 
     private static void Refuse(Load page, string message) => page.Runtime.Add(PageIssueKind.Script, message, page.FileName);
@@ -164,6 +168,27 @@ public sealed partial class WebPage
         if (Bounded(page, _host.Now, () => frame = layout.Paint(whole: false)) && frame is not null)
             _sought = (layout, _laidOutStyles, x, y, frame);
         return frame;
+    }
+
+    // What to look for elements in at a point: a frame leaves out what is far from the window. Null when that took too long,
+    // which stops the page.
+    private DisplayList? FrameAt(Load page, DisplayList frame, float x, float y)
+    {
+        if (
+            PaintsWhole
+            || _layoutStopped is not null
+            || _layout is not { } layout
+            || DisplayListBuilder.NearWindow(layout).Contains(x, y)
+        )
+            return frame;
+        if (!_paintDirty && _whole is { } last && ReferenceEquals(last.Of, frame))
+            return last.Whole;
+        _whole = null;
+        DisplayList? whole = null;
+        if (!Bounded(page, _host.Now, () => whole = layout.Paint()) || whole is null)
+            return null;
+        _whole = (frame, whole);
+        return whole;
     }
 
     private sealed partial class PageScripting

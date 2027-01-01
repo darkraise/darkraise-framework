@@ -80,18 +80,21 @@ internal sealed partial class DisplayListBuilder
     private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room, bool whole)
     {
         _room = room;
-        // A window more on each side holds what letters and lines reach past their boxes, and a pointer dragged out of the window.
         if (!whole)
-            _seen = new DisplayRect(0, 0, layout.ViewportWidth, layout.ViewportHeight).Inflate(
-                layout.ViewportHeight,
-                layout.ViewportWidth,
-                layout.ViewportHeight,
-                layout.ViewportWidth
-            );
+            _seen = NearWindow(layout);
         _layout = layout;
         _context = context;
         _pageFonts = context.Measurer is IPageTextMeasurer { HasPageFonts: true } fonts ? fonts : null;
     }
+
+    // A window more on each side holds what letters and lines reach past their boxes, and a pointer dragged out of the window.
+    internal static DisplayRect NearWindow(DocumentLayout layout) =>
+        new DisplayRect(0, 0, layout.ViewportWidth, layout.ViewportHeight).Inflate(
+            layout.ViewportHeight,
+            layout.ViewportWidth,
+            layout.ViewportHeight,
+            layout.ViewportWidth
+        );
 
     // Not whole, it leaves out the text and the boxes that are far from the window, but for their pictures.
     internal static DisplayList Build(DocumentLayout layout, long most, bool whole)

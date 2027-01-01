@@ -366,6 +366,7 @@ public sealed partial class WebPage : IDisposable
                         SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
                         frame = find.Paint(frame);
                     }
+                    _whole = null;
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
                     // As a layout that ended late: this frame is shown, and it is the last one.
                     if (
@@ -421,7 +422,7 @@ public sealed partial class WebPage : IDisposable
     public HtmlElement? HitTest(float x, float y)
     {
         CheckAccess();
-        return _frame?.HitTest(x, y);
+        return _current is { } page && _frame is { } frame ? FrameAt(page, frame, x, y)?.HitTest(x, y) : null;
     }
 
     /// <summary>

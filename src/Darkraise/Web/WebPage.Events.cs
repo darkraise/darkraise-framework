@@ -298,9 +298,9 @@ public sealed partial class WebPage
 
     // The page moved or changed under a pointer that stands still: what is there now is hovered, before the frame is shown.
     // Whether the layout is out of date by it.
-    private bool FollowPointer(Load page, DisplayList frame)
+    private bool FollowPointer(Load page, DisplayList shown)
     {
-        if (_pointer is not { } at || _capture is not null)
+        if (_pointer is not { } at || _capture is not null || FrameAt(page, shown, at.X, at.Y) is not { } frame)
             return false;
         HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
         if (ReferenceEquals(hit, _over) && !_overIsGone)
