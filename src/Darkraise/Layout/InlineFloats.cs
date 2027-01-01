@@ -269,6 +269,7 @@ internal static partial class InlineLayout
             {
                 _below.Clear();
                 _beside.Clear();
+                _floatsInOrder.Clear();
                 _floatsUpTo = upTo;
                 (float from, float to) = space.Band(_lineTop, _lineReach, left, right);
                 int end = FindEnd(first, Math.Min(to - from, _balanced ?? width) - indent, indent);
@@ -316,13 +317,25 @@ internal static partial class InlineLayout
                 }
                 _onLine = null;
                 space.Edge = _lineTop + line.Height;
-                foreach (LayoutBox box in _below)
-                    space.Place(box, level, space.Edge);
+                PlaceBelow(space, level);
                 _floatsUpTo = Math.Max(_floatsUpTo, end);
                 if (forced && BreakAtEnd(line) is { } lineBreak)
                     space.Edge = Math.Max(space.Edge, space.Bottom(lineBreak.Box.ClearedSides));
                 return line;
             }
+        }
+
+        // Places the floats that the line had no room for: as in Chrome in the order they are seen in, from the left.
+        private void PlaceBelow(FloatSpace space, FloatSpace.Level level)
+        {
+            if (_below.Count > 1 && _floatsInOrder.Count > 0)
+            {
+                var below = new HashSet<LayoutBox>(_below);
+                _below.Clear();
+                _below.AddRange(_floatsInOrder.Where(below.Contains));
+            }
+            foreach (LayoutBox box in _below)
+                space.Place(box, level, space.Edge);
         }
 
         // The last event before the first thing a line shows.

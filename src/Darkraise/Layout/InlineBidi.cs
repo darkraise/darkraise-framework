@@ -49,6 +49,9 @@ internal static partial class InlineLayout
 
         // The static position of an out-of-flow box.
         OutOfFlow,
+
+        // A float, which takes no room in its line but parts what is before and behind it.
+        Float,
     }
 
     /// <summary>What keeps together when a line is put in order.</summary>
@@ -97,6 +100,9 @@ internal static partial class InlineLayout
 
         private readonly List<Piece> _pieces = [];
         private readonly List<BoxOnLine> _boxes = [];
+
+        // The floats of the line placed last, from the left.
+        private readonly List<LayoutBox> _floatsInOrder = [];
 
         // Where the content of a line starts at its left in the room it has; what is too long sticks out at the line's end.
         private static float LeftOf(ComputedStyle style, bool isRightToLeft, bool isJustified, float free, float indent)
@@ -256,6 +262,7 @@ internal static partial class InlineLayout
             _boxes.Clear();
             _entries.Clear();
             _openEntries.Clear();
+            _floatsInOrder.Clear();
             _entries.Add(
                 new Entry
                 {
@@ -292,6 +299,14 @@ internal static partial class InlineLayout
                 switch (item.Kind)
                 {
                     case InlineItemKind.Float:
+                        Add(
+                            new Piece
+                            {
+                                Kind = PieceKind.Float,
+                                Level = isSplit ? content.ItemLevels[index] : lineLevel,
+                                Item = index,
+                            }
+                        );
                         break;
                     case InlineItemKind.OutOfFlow:
                         // As in Chrome, its right edge stands at a place among text from right to left.
@@ -505,6 +520,8 @@ internal static partial class InlineLayout
                         around[^1] = around[^1] with { Pieces = around[^1].Pieces + 1 };
                     piece.X = x;
                     x += piece.Width;
+                    if (piece.Kind == PieceKind.Float)
+                        _floatsInOrder.Add(content.Items[piece.Item].Box);
                 }
             Leave(0, boxes);
             return fragments;

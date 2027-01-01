@@ -10,10 +10,9 @@ namespace Darkraise.Tests.Layout.Flow;
 /// </summary>
 internal static partial class MirroredPage
 {
-    // Sides of the user agent's sheet that would not turn round, or not yet; the page's own styles still go over them.
+    // Sides of the user agent's sheet that do not turn round; the page's own styles still go over them.
     private const string Physical =
-        "<style>:where(ul, ol, menu, dir) { padding-left: 40px; padding-right: 0 }"
-        + ":where(dd) { margin-left: 40px; margin-right: 0 } :where(input[type=checkbox]) { margin: 3px 3px 3px 4px }"
+        "<style>:where(input[type=checkbox]) { margin: 3px 3px 3px 4px }"
         + ":where(input[type=radio]) { margin: 3px 3px 0 5px }</style>";
 
     internal static List<string> Differences(string html, float width = 1280, float height = 800, string? directory = null)
@@ -21,7 +20,7 @@ internal static partial class MirroredPage
         LayoutBox page = WebUnitLayout.Load(Physical + html, width, height, directory).Layout.Root!;
         LayoutBox mirrored = WebUnitLayout.Load(MirrorOf(Physical + html), width, height, directory).Layout.Root!;
         var comparison = new Comparison(width);
-        comparison.Compare(page, mirrored, default, default, default, "", isInLine: false);
+        comparison.Compare(page, mirrored, default, default, "");
         return comparison.Differences;
     }
 
@@ -29,13 +28,10 @@ internal static partial class MirroredPage
 
     private sealed class Comparison(float width)
     {
-        // How far each box's line had moved it and what it holds from the mirrored place.
-        private readonly Dictionary<LayoutBox, Offset> _moved = new(ReferenceEqualityComparer.Instance);
-
         internal List<string> Differences { get; } = [];
 
         // At and otherAt: where the boxes' coordinates start.
-        internal void Compare(LayoutBox box, LayoutBox other, Offset at, Offset otherAt, Offset moved, string path, bool isInLine)
+        internal void Compare(LayoutBox box, LayoutBox other, Offset at, Offset otherAt, string path, float wider = 0)
         {
             at = new Offset(at.X + box.X, at.Y + box.Y);
             otherAt = new Offset(otherAt.X + other.X, otherAt.Y + other.Y);
@@ -44,9 +40,7 @@ internal static partial class MirroredPage
             if (box.Kind != BoxKind.Inline)
             {
                 var expected = new LayoutRect(width - at.X - box.Width, at.Y, box.Width, box.Height);
-                if (isInLine)
-                    moved = new Offset(otherAt.X - expected.X, otherAt.Y - expected.Y);
-                var actual = new LayoutRect(otherAt.X - moved.X, otherAt.Y - moved.Y, other.Width, other.Height);
+                var actual = new LayoutRect(otherAt.X, otherAt.Y, other.Width - wider, other.Height);
                 if (!IsNear(expected, actual))
                     Differences.Add($"{path}: {Show(actual)}, not {Show(expected)}");
             }
@@ -63,20 +57,14 @@ internal static partial class MirroredPage
                 Differences.Add($"{path}: {other.Children.Count} children, not {box.Children.Count}");
                 return;
             }
-            _moved[box] = moved;
             if (box.Marker is { } marker)
-                Compare(marker, other.Marker!, at, otherAt, moved, path + "::marker", isInLine: false);
+                Compare(marker, other.Marker!, at, otherAt, path + "::marker", WiderIn(other.Marker!));
             for (int i = 0; i < box.Children.Count; i++)
             {
                 LayoutBox child = box.Children[i];
                 if (child.Kind is BoxKind.Text or BoxKind.LineBreak)
                     continue;
-                bool liesInLines = LiesInLines(box, child);
-                Offset with =
-                    !child.IsOutOfFlow || liesInLines || !IsPlaced(child) ? moved
-                    : child.ContainingBlock is { } block ? _moved[block]
-                    : default;
-                Compare(child, other.Children[i], at, otherAt, with, path + $"[{i}]", liesInLines);
+                Compare(child, other.Children[i], at, otherAt, path + $"[{i}]");
             }
         }
     }
@@ -93,20 +81,10 @@ internal static partial class MirroredPage
         : element.Id is { Length: > 0 } id ? $"{element.LocalName}#{id}"
         : element.LocalName;
 
-    // A box whose place comes from a line: one in it, or one out of flow that has no inset or lies in an inline box.
-    private static bool LiesInLines(LayoutBox container, LayoutBox child)
-    {
-        if (child.IsFloat)
-            return false;
-        bool holdsLines = container.ChildrenInline || container.Kind == BoxKind.Inline;
-        if (!child.IsOutOfFlow)
-            return holdsLines;
-        if (child.ContainingBlock is { Kind: BoxKind.Inline })
-            return true;
-        return !IsPlaced(child) && (holdsLines || child.Style.OriginallyInline);
-    }
-
-    private static bool IsPlaced(LayoutBox box) => box.Style.Inset(1, 0) is not null || box.Style.Inset(3, 0) is not null;
+    // The space that ends a number has the level of the marker itself, so the number and it are two parts of the text, which
+    // are each 1/64 px wider.
+    private static float WiderIn(LayoutBox marker) =>
+        marker.Children is [{ Text: [.., ' '] }] && marker.Flow.IsRightToLeft ? 2 / 64f : 0;
 
     private static string Show(LayoutRect rect) => FormattableString.Invariant($"{rect.X},{rect.Y} {rect.Width}x{rect.Height}");
 

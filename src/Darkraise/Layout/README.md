@@ -326,8 +326,10 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
-- Ligatures across the border of an inline box, and, in paragraphs with embedding levels, where a line ends at a width that is
-  almost exactly that of its words.
+- Ligatures across the border of an inline box.
+- Among the pages of the kind `direction`, in about one in a hundred that does not differ from left to right too: where a line
+  ends at a width that is that of its words to 1/64 px for each part of one level; the place of an out-of-flow block in the
+  middle of a line that wraps; a float wider than its container in front of a block inside an inline.
 - A wrapped line of a text area is ordered as if its paragraph held nothing else: a sign or a number at its edge can stand on the
   other side.
 - `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and

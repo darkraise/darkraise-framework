@@ -139,6 +139,21 @@ internal sealed class InlineContent
         return (own[low].Level & 1) != 0;
     }
 
+    // Whether what a line may show of the text is at more than one level.
+    internal bool HasLevelsApart(byte[] levels)
+    {
+        int first = -1;
+        for (int c = 0; c < levels.Length; c++)
+        {
+            if (first >= 0 && levels[c] == levels[first] || IsGone(c))
+                continue;
+            if (first >= 0)
+                return true;
+            first = c;
+        }
+        return false;
+    }
+
     // A collapsible space that takes no room on any line: at the content's end, or in front of a forced break or a block.
     internal bool IsGone(int c)
     {

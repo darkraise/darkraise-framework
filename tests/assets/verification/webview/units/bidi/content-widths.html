@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes as wide as words of both directions</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  div { margin-bottom: 4px; }
+  span { display: inline-block; word-spacing: 1px; background: #ccd; }
+  .m { width: min-content; }
+  .p { display: inline; padding: 0 6px 0 11px; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><span class="m">abc אב cdef 12</span> <span class="x">abc אב cdef 12</span> <span class="x"><b>abc</b> <b>אב</b> <b>cdef</b> <b>12</b></span></div>
+  <div dir="ltr"><span class="m">אבגד ab הו</span> <span class="x">אבגד ab הו</span> <span class="x"><b>אבגד</b> <b>ab</b> <b>הו</b></span></div>
+  <div dir="ltr"><span class="m">(אב) cde</span> <span class="x">(אב) cde</span> <span class="x"><b>(אב)</b> <b>cde</b></span></div>
+  <div dir="ltr"><span class="m">12345 אב</span> <span class="x">12345 אב</span> <span class="x"><b>12345</b> <b>אב</b></span></div>
+  <div dir="ltr"><span class="m">אב 12 גדהוז</span> <span class="x">אב 12 גדהוז</span> <span class="x"><b>אב</b> <b>12</b> <b>גדהוז</b></span></div>
+  <div dir="ltr"><span class="m">ab­cd אב­גד</span> <span class="x">ab­cd אב­גד</span> <span class="x"><b>ab­cd</b> <b>אב­גד</b></span></div>
+  <div dir="ltr"><span class="m">ab אב­cd</span> <span class="x">ab אב­cd</span> <span class="x"><b>ab</b> <b>אב­cd</b></span></div>
+  <div dir="ltr"><span class="m">٢ וא مم لاما</span> <span class="x">٢ וא مم لاما</span> <span class="x"><b>٢</b> <b>וא</b> <b>مم</b> <b>لاما</b></span></div>
+  <div dir="ltr"><span class="m">ab <span class="p">אב cd</span> 12</span> <span class="x">ab <span class="p">אב cd</span> 12</span> <span class="x"><b>ab <span class="p">אב cd</span> 12</b></span></div>
+  <div dir="ltr"><span class="m"><span class="p">אבג</span>ab <span class="p">cd</span></span> <span class="x"><span class="p">אבג</span>ab <span class="p">cd</span></span> <span class="x"><b><span class="p">אבג</span>ab <span class="p">cd</span></b></span></div>
+  <div dir="rtl"><span class="m">abc אב cdef 12</span> <span class="x">abc אב cdef 12</span> <span class="x"><b>abc</b> <b>אב</b> <b>cdef</b> <b>12</b></span></div>
+  <div dir="rtl"><span class="m">אבגד ab הו</span> <span class="x">אבגד ab הו</span> <span class="x"><b>אבגד</b> <b>ab</b> <b>הו</b></span></div>
+  <div dir="rtl"><span class="m">(אב) cde</span> <span class="x">(אב) cde</span> <span class="x"><b>(אב)</b> <b>cde</b></span></div>
+  <div dir="rtl"><span class="m">12345 אב</span> <span class="x">12345 אב</span> <span class="x"><b>12345</b> <b>אב</b></span></div>
+  <div dir="rtl"><span class="m">אב 12 גדהוז</span> <span class="x">אב 12 גדהוז</span> <span class="x"><b>אב</b> <b>12</b> <b>גדהוז</b></span></div>
+  <div dir="rtl"><span class="m">ab­cd אב­גד</span> <span class="x">ab­cd אב­גד</span> <span class="x"><b>ab­cd</b> <b>אב­גד</b></span></div>
+  <div dir="rtl"><span class="m">ab אב­cd</span> <span class="x">ab אב­cd</span> <span class="x"><b>ab</b> <b>אב­cd</b></span></div>
+  <div dir="rtl"><span class="m">٢ וא مم لاما</span> <span class="x">٢ וא مم لاما</span> <span class="x"><b>٢</b> <b>וא</b> <b>مم</b> <b>لاما</b></span></div>
+  <div dir="rtl"><span class="m">ab <span class="p">אב cd</span> 12</span> <span class="x">ab <span class="p">אב cd</span> 12</span> <span class="x"><b>ab <span class="p">אב cd</span> 12</b></span></div>
+  <div dir="rtl"><span class="m"><span class="p">אבג</span>ab <span class="p">cd</span></span> <span class="x"><span class="p">אבג</span>ab <span class="p">cd</span></span> <span class="x"><b><span class="p">אבג</span>ab <span class="p">cd</span></b></span></div>
+</body>
+</html>

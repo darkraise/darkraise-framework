@@ -24,6 +24,11 @@ public sealed class InlineBidiTests
     [InlineData("beside-floats")]
     [InlineData("out-of-flow-inline")]
     [InlineData("empty-boxes")]
+    [InlineData("floats-mixed")]
+    [InlineData("content-widths")]
+    [InlineData("nested-blocks")]
+    [InlineData("lists-text")]
+    [InlineData("tables-text")]
     public void Unit_page_matches_Chrome(string page)
     {
         List<string> differences = WebUnitLayout.Compare($"units/bidi/{page}", "light-1280");

@@ -7,8 +7,8 @@ namespace Darkraise.Layout;
 
 /// <summary>
 /// Resolves the embedding level of each character of a block container's inline content (CSS Writing Modes 4 §2.4, UAX #9): each
-/// stretch between forced breaks and blocks inside inlines is a paragraph, and the inline boxes with a <c>unicode-bidi</c> of
-/// their own stand in it as the control characters that mean the same.
+/// stretch between forced breaks is a paragraph, and the inline boxes with a <c>unicode-bidi</c> of their own stand in it as the
+/// control characters that mean the same.
 /// </summary>
 /// <remarks>
 /// The control characters are in a buffer of this class alone, never in the content's text, whose places everything else goes by.
@@ -42,8 +42,8 @@ internal sealed class InlineLevels
 
     private readonly byte[] _itemLevels;
 
-    // The paragraph being read: its characters among the control characters, and the place of each in the text; -1 for a control,
-    // and below it for an item without a character.
+    // The paragraph being read: its characters among the control characters, and the place of each in the text; -1 for a control
+    // or a block, and below it for an item without a character.
     private readonly List<char> _scratch = [];
     private readonly List<int> _places = [];
 
@@ -125,11 +125,16 @@ internal sealed class InlineLevels
                 case InlineItemKind.Close:
                     Close(i);
                     break;
-                case InlineItemKind.BlockInInline:
+                // It has a line to itself, but the text goes on behind it, as in Chrome, unless each line asks its own first letters.
+                case InlineItemKind.BlockInInline when _isPlaintext:
                     End(item.Start);
                     _levels[item.Start] = _base;
-                    Own?.Add((item.End, _base));
+                    Own!.Add((item.End, _base));
                     (_paragraph, _firstItem) = (item.End, i + 1);
+                    break;
+                case InlineItemKind.BlockInInline:
+                    Append('\uFFFC', -1);
+                    _levels[item.Start] = _base;
                     break;
                 default:
                     for (int c = item.Start; c < item.End; c++)

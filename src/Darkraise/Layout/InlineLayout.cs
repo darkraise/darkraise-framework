@@ -99,6 +99,13 @@ internal static partial class InlineLayout
         var floats = new FloatWidths();
         byte[]? levels = content.Levels;
         int textLevel = 0;
+        // Where levels differ, Chrome's widths count each part of a text, the first one and the hyphen too, but not one that is cut
+        // off on its left: that is a difference of two places in the run, and no sum from its edge. The rounding is the one before
+        // the hanging white space; the other two say where the piece's last character stands, and whether its first part is cut so.
+        bool isMixed = levels is not null && content.HasLevelsApart(levels);
+        float solidRounding = 0;
+        int solidEnd = -1;
+        bool isCut = false;
         for (int ev = 0; ev < events.Length; ev++)
         {
             (int itemIndex, int c) = events[ev];
@@ -128,10 +135,11 @@ internal static partial class InlineLayout
                 {
                     closed = true;
                     edges = EdgesBehind(content, ev, content.LineEnd(ev, spills: true));
-                    Raise(ref min, piece + pieceRounding - pieceTrailing + edges);
+                    Raise(ref min, piece + pieceRounding - pieceTrailing + PartsOf() + edges);
                     piece = indentWithin - edges;
                     pieceTrailing = pieceRounding = widest = 0;
                     pieceText = false;
+                    solidEnd = -1;
                     pieceStart = true;
                     isTextFirst = piece == 0;
                 }
@@ -158,6 +166,8 @@ internal static partial class InlineLayout
                     lineRounding += lineText ? TextRounding : 0;
                     pieceRounding += pieceText ? TextRounding : 0;
                     lineText = pieceText = true;
+                    widest = textEdges = 0;
+                    isTextFirst = piece == 0;
                 }
             }
             if (item.Kind == InlineItemKind.Text && itemIndex != textItem)
@@ -192,10 +202,11 @@ internal static partial class InlineLayout
                 // one.
                 if (item.Kind == InlineItemKind.BlockInInline)
                 {
-                    Raise(ref max, line + lineRounding + floats.Take());
-                    Raise(ref min, piece + pieceRounding - pieceTrailing);
+                    Raise(ref max, line + lineRounding + FirstOf(lineText) + floats.Take());
+                    Raise(ref min, piece + pieceRounding - pieceTrailing + PartsOf());
                     line = piece = isFirst ? indentWithin : indentAfterBreak;
                     lineRounding = pieceRounding = pieceTrailing = 0;
+                    solidEnd = -1;
                 }
             }
             else if (flags == CharFlags.Tab)
@@ -211,23 +222,35 @@ internal static partial class InlineLayout
             // Preserved white space counts at the end of a line that nothing but a forced break ends.
             if (flags != CharFlags.ForcedBreak)
                 pieceTrailing = hangs ? pieceTrailing + minAdvance : 0;
+            bool isVisibleBefore = !lineStart;
             lineStart = pieceStart = false;
             // A text that goes on behind a break is a fragment of the new piece as well.
             if (item.Kind == InlineItemKind.Text)
+            {
                 lineText = pieceText = true;
+                if (isMixed && !hangs && minAdvance > 0)
+                {
+                    if (solidEnd < 0)
+                        isCut = isVisibleBefore && c > item.Start && (levels![c] & 1) == 0 && levels[c - 1] == levels[c];
+                    (solidEnd, solidRounding) = (c, pieceRounding);
+                }
+            }
             // The edges a break leaves on its line are taken off the next one, which gets them as their events come.
             if (kind == LineBreakKind.Mandatory)
             {
                 // That of a block is as wide without them.
                 edges = item.Kind == InlineItemKind.BlockInInline ? 0 : EdgesBehind(content, ev, content.ForcedEnd(ev));
-                Raise(ref max, line + lineRounding + edges + floats.Take());
-                Raise(ref min, Math.Max(piece + pieceRounding - pieceTrailing, widest > 0 ? widest + textEdges : 0) + edges);
+                Raise(ref max, line + lineRounding + FirstOf(lineText) + edges + floats.Take());
+                Raise(
+                    ref min,
+                    Math.Max(piece + pieceRounding - pieceTrailing + PartsOf(), widest > 0 ? widest + textEdges : 0) + edges
+                );
                 line = piece = indentAfterBreak - edges;
                 pieceTrailing = lineRounding = pieceRounding = widest = 0;
                 lineStart = pieceStart = true;
                 isFirst = false;
                 lineText = pieceText = false;
-                textItem = -1;
+                textItem = solidEnd = -1;
                 continue;
             }
             bool breaks = kind == LineBreakKind.Allowed;
@@ -235,8 +258,9 @@ internal static partial class InlineLayout
                 anywhere || item.Kind == InlineItemKind.Text && c + 1 == item.End && BreaksAnywhere(content.StyleBehind(c));
             if (!breaks && !(within && !hangs && MayBreakWithin(content, c)) && !(content.IsLast(c) && Wraps(item.Style)))
                 continue;
-            float word = piece + pieceRounding - pieceTrailing;
-            if (breaks && flags == CharFlags.SoftHyphen)
+            bool isHyphenated = breaks && flags == CharFlags.SoftHyphen;
+            float word = piece + pieceRounding - pieceTrailing + PartsOf(isHyphenated);
+            if (isHyphenated)
                 word += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
             edges = 0;
             if (c + 1 < item.End && !content.IsGone(c + 1))
@@ -255,12 +279,33 @@ internal static partial class InlineLayout
             piece = indentWithin - edges;
             pieceTrailing = pieceRounding = 0;
             pieceText = false;
+            solidEnd = -1;
             pieceStart = true;
             isTextFirst = piece == 0;
         }
-        Raise(ref max, line + lineRounding + floats.Sum);
-        Raise(ref min, piece + pieceRounding - pieceTrailing);
+        Raise(ref max, line + lineRounding + FirstOf(lineText) + floats.Sum);
+        Raise(ref min, piece + pieceRounding - pieceTrailing + PartsOf());
         return (min, Math.Max(min, max));
+
+        float FirstOf(bool hasText) => isMixed && hasText ? TextRounding : 0;
+
+        // What the parts of the piece add beyond its rounding.
+        float PartsOf(bool isHyphenated = false)
+        {
+            if (!isMixed || solidEnd < 0)
+                return 0;
+            float parts = solidRounding - pieceRounding;
+            if (isHyphenated)
+                return parts + 2 * TextRounding;
+            bool isCutAtEnd =
+                (levels![solidEnd] & 1) != 0
+                && solidEnd + 1 < content.Items[content.ItemOf[solidEnd]].End
+                && !content.IsGone(solidEnd + 1)
+                && levels[solidEnd + 1] == levels[solidEnd];
+            parts += TextRounding;
+            parts -= isCut ? TextRounding : 0;
+            return isCutAtEnd ? parts - TextRounding : parts;
+        }
     }
 
     // Whether overflow-wrap: anywhere may end a line behind a character: not where the space behind it does.
@@ -1023,7 +1068,16 @@ internal static partial class InlineLayout
                     End = end,
                     IsRightToLeft = isRightToLeft,
                     Indent = indent,
-                    Left = LeftOf(container.Style, isRightToLeft, expansion > 0, free, indent),
+                    Left = LeftOf(
+                        container.Style,
+                        isRightToLeft,
+                        expansion > 0,
+                        // Where floats leave a line no room, it ends at the right one's edge or the left one's, if that is farther.
+                        isRightToLeft && LineWidth < 0
+                            ? -contentRight
+                            : free,
+                        indent
+                    ),
                     Width = contentRight - indent + expansion * opportunities,
                     Hanging = hung ? x + (hyphenate ? Hyphen(lastChar) : 0) - contentRight : 0,
                     Expansion = expansion,

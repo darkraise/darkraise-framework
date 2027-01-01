@@ -201,7 +201,11 @@ internal static class FloatLayout
             Room room = RoomOf(child, width, left, right, from, to);
             if (!isWhole)
             {
+                BoxEdges margin = child.Margin;
                 float taken = BlockLayout.WidthIn(child, width, height, room.Width, context);
+                // Its left margin is what this room leaves it, which is not that of the layout it may keep.
+                if (child.OuterFlow.IsRightToLeft)
+                    child.Margin = margin;
                 bool isPushed = child.OuterFlow.IsRightToLeft ? to < right : from > left;
                 if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || isPushed) && space.NextBottom(y) is { } next)
                 {
