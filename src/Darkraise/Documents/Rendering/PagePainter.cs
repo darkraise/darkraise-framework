@@ -129,7 +129,10 @@ internal sealed partial class PagePainter
                     if (SkipHidden(clip.Bounds))
                         continue;
                     Open(Group.State);
-                    _surface.Clip(BoxOf(clip.Bounds, clip.Radii));
+                    if (clip.Shape is { } shape)
+                        _surface.Clip(PathOf(shape), shape.IsEvenOdd ? FillRule.EvenOdd : FillRule.NonZero);
+                    else
+                        _surface.Clip(BoxOf(clip.Bounds, clip.Radii));
                     break;
                 case PushScrollItem scroll:
                     if (SkipHidden(scroll.Viewport))

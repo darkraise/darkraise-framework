@@ -705,7 +705,9 @@ internal sealed partial class DomBindings
     }
 
     private static LayoutRect? PathClip(DocumentLayout layout, HtmlElement element, LayoutBox box) =>
-        box.Style.ClipPathOf(new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height)) is not var (bounds, _) ? null
+        box.Style.ClipPathOf(element, new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height))
+            is not { Bounds: var bounds }
+            ? null
         // An empty path shows nothing, not even an edge.
         : bounds.Width <= 0 || bounds.Height <= 0 ? new LayoutRect(float.MaxValue, float.MaxValue, 0, 0)
         : layout.Placed(element, new LayoutRect(bounds.X, bounds.Y, bounds.Width, bounds.Height));

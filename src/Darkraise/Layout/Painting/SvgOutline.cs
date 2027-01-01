@@ -397,6 +397,8 @@ internal sealed class SvgOutline(int maxPoints)
         return length;
     }
 
+    internal ReadOnlySpan<Vector2> LineOf(int line) => Line(line, Mark);
+
     private ReadOnlySpan<Vector2> Line(int line, (int Line, int Point) to)
     {
         int end = line + 1 < to.Line ? _lines[line + 1].Start : to.Point;

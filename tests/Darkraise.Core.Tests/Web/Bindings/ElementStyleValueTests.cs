@@ -14,7 +14,8 @@ public sealed class ElementStyleValueTests
         """;
 
     private const string Names =
-        "for (const el of document.querySelectorAll('[id]')) window[el.id] = el; var c = getComputedStyle;";
+        "for (const el of document.querySelectorAll('[id]')) window[el.id] = el; var c = getComputedStyle;"
+        + "function clip(...v) { return v.map(t => { x.style.clipPath = ''; x.style.clipPath = t; return c(x).clipPath; }).join('|'); }";
 
     [Theory]
     [InlineData("s.border = '1px solid red'; s.borderColor = 'blue'", "border: 1px solid blue;")]
@@ -125,6 +126,27 @@ public sealed class ElementStyleValueTests
     [InlineData("(x.style.fontVariantNumeric = 'normal', c(x).font)", "italic 700 12px / 24px Arial")]
     [InlineData("(x.style.borderTopColor = 'blue', c(x).border + '|' + c(x).borderTop)", "|1px solid rgb(0, 0, 255)")]
     [InlineData("[c(x).gridArea, c(x).gridColumn].join('|')", "auto|auto")]
+    [InlineData("clip('circle()', 'circle(10px)')", "circle()|circle(10px)")]
+    [InlineData(
+        "clip('circle(closest-side at 10px 20%)', 'circle(farthest-side at left)')",
+        "circle(at 10px 20%)|circle(farthest-side at 0% 50%)"
+    )]
+    [InlineData(
+        "clip('ellipse(10px 20%)', 'ellipse(closest-side 20% at right 10px bottom 20px)')",
+        "ellipse(10px 20%)|ellipse(closest-side 20% at calc(100% - 10px) calc(100% - 20px))"
+    )]
+    [InlineData(
+        "clip('polygon(nonzero,0 0,100% 0,50% calc(100% - 10px))', 'polygon(evenodd,0 0,1em 0) content-box')",
+        "polygon(0px 0px, 100% 0px, 50% calc(100% - 10px))|polygon(evenodd, 0px 0px, 12px 0px) content-box"
+    )]
+    [InlineData(
+        "clip('rect(1px 2px auto 4px round 3px)', 'xywh(1px 2px 30px 4px)', 'border-box circle(1px)')",
+        "inset(1px calc(100% - 2px) 0% 4px round 3px)|inset(2px calc(100% - 31px) calc(100% - 6px) 1px)|circle(1px)"
+    )]
+    [InlineData(
+        "clip('circle(-1px)', 'ellipse(10px)', 'polygon()', 'polygon(0 0,)', 'path(\"\")', 'path(\"L10 10\")')",
+        "none|none|none|none|none|none"
+    )]
     [InlineData("[c(a).top, c(a).right, c(a).bottom, c(a).left].join()", "5px,160px,65px,20px")]
     [InlineData("[c(a).inset, c(a).width].join()", "5px 160px 65px 20px,20px")]
     [InlineData("[c(r).top, c(r).right, c(r).bottom, c(r).left].join()", "0px,-10px,0px,10px")]

@@ -202,7 +202,10 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                 break;
             case PushClipItem clip:
                 groups.Push(new Group(context.SaveState(), null, false, _cull, _culling, _transform));
-                ClipTo(context, Snap(clip.Bounds), clip.Radii);
+                if (clip.Shape is { } shape)
+                    ClipTo(context, shape);
+                else
+                    ClipTo(context, Snap(clip.Bounds), clip.Radii);
                 Narrow(clip.Bounds);
                 break;
             case PushTextClipItem text:
@@ -456,6 +459,23 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             AddBox(path, rect, radii);
             context.SetClipPath(path);
         }
+    }
+
+    private static void ClipTo(IDrawingContext context, DisplayShape shape)
+    {
+        using IPathBuilder path = context.CreatePath();
+        if (!shape.IsEvenOdd)
+            path.FillByWinding();
+        foreach (IReadOnlyList<Vector2> outline in shape.Outlines)
+        {
+            for (int i = 0; i < outline.Count; i++)
+                if (i == 0)
+                    path.MoveTo(outline[i].X, outline[i].Y);
+                else
+                    path.LineTo(outline[i].X, outline[i].Y);
+            path.Close();
+        }
+        context.SetClipPath(path);
     }
 
     // The radii as the context's circular corners, or null when a corner is elliptical.

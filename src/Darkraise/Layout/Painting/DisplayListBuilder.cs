@@ -57,6 +57,7 @@ internal sealed class DisplayListBuilder
 
     // What a gradient's stop, a text's shadow and a character with its advance and offset take.
     private const int BytesPerStop = 32;
+    private const int BytesPerPoint = 16;
     private const int BytesPerShadow = 32;
     private const int BytesPerCharacter = 12;
 
@@ -445,9 +446,10 @@ internal sealed class DisplayListBuilder
         }
         if (PushClipRect(box))
             count++;
-        if (style.ClipPathOf(border) is var (bounds, radii))
+        if (style.HasClipPath() && style.ClipPathOf(element, ClipPathBox(box, border)) is { } clip)
         {
-            OpenClip(new PushClipItem(element, bounds, radii));
+            Take((clip.Shape?.PointCount ?? 0) * (long)BytesPerPoint);
+            OpenClip(clip);
             count++;
         }
         float opacity = style.OpacityOf();
@@ -531,6 +533,24 @@ internal sealed class DisplayListBuilder
             layers[i] = new MaskLayer(image, PaintStyles.CompositeOf(Pick(composites, i)));
         }
         return layers;
+    }
+
+    private static DisplayRect ClipPathBox(LayoutBox box, DisplayRect border)
+    {
+        (BoxEdges line, BoxEdges pad) = (box.Border, box.Padding);
+        return box.Style.ClipPathBox() switch
+        {
+            _ when box.Kind == BoxKind.Inline => border,
+            "padding-box" => border.Inflate(-line.Top, -line.Right, -line.Bottom, -line.Left),
+            "content-box" or "fill-box" => border.Inflate(
+                -line.Top - pad.Top,
+                -line.Right - pad.Right,
+                -line.Bottom - pad.Bottom,
+                -line.Left - pad.Left
+            ),
+            "margin-box" => border.Inflate(box.Margin.Top, box.Margin.Right, box.Margin.Bottom, box.Margin.Left),
+            _ => border,
+        };
     }
 
     // The border box a clip-path is measured against: an inline box's is the union of its fragments.

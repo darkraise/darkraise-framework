@@ -5,7 +5,7 @@ namespace Darkraise.Tests.Css.Values;
 [Trait("Category", "Webview")]
 public sealed class CssGrammarTests
 {
-    // Values Chrome accepts that D3 leaves out: 3D transforms, clip-path shapes but inset(), subgrid,
+    // Values Chrome accepts that D3 leaves out: 3D transforms, subgrid,
     // gradient interpolation spaces and the system fonts. Each one fails here, so the page report
     // names it.
     private static readonly HashSet<string> OutsideTheSubset =
@@ -15,7 +15,6 @@ public sealed class CssGrammarTests
         "transform: rotateX(10deg)",
         "transform: perspective(100px)",
         "rotate: x 90deg",
-        "clip-path: circle(50%)",
         "font: menu",
     ];
 

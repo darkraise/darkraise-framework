@@ -409,6 +409,8 @@ A text field, drop-down select or button whose border, background and `appearanc
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.
 The frame looks the same under the pointer, where Chrome darkens it.
+A `PushClipItem` clips to a rounded rectangle, which the circles and ellipses of `clip-path` are too, or to the `DisplayShape`
+of a polygon or path: closed outlines of straight lines, at most 100,000 points, filled by `IsEvenOdd`.
 A `background-clip: text` layer stands in a `PushTextClipItem`, whose `Shapes` are the runs and lines of the box's own
 content; as in Chrome, those of descendants painted apart (positioned, transformed or translucent ones) let nothing
 through. `DisplayList.HitTest` answers the
