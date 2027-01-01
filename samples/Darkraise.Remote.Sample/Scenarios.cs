@@ -318,15 +318,20 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         await forward.StartAsync(cancellationToken);
         using (var client = new TcpClient())
         {
-            await client.ConnectAsync(IPAddress.Loopback, forward.BoundTo!.Port, cancellationToken);
             byte[] greeting = new byte["SSH-2.0-".Length];
             try
             {
+                await client.ConnectAsync(IPAddress.Loopback, forward.BoundTo!.Port, cancellationToken);
                 await client.GetStream().ReadExactlyAsync(greeting, cancellationToken);
             }
-            catch (IOException error) when (error is not EndOfStreamException)
+            catch (Exception error)
+                when (error
+                        is IOException
+                            and not EndOfStreamException
+                            or SocketException { SocketErrorCode: SocketError.ConnectionReset }
+                )
             {
-                // The program's connection is reset when the forward's has failed.
+                // The program's connection is reset when the forward's has failed, maybe before it is known to be made.
                 string why = await refusal.Task.WaitAsync(cancellationToken);
                 throw new ScenarioFailure("connection through the port", "an SSH server", why);
             }
