@@ -223,10 +223,15 @@ internal static class TemplateFunctions
             return number;
         if (value is UndefinedValue)
             throw new TemplateFailure($"it makes a number of {TemplateValues.Describe(value)}");
-        if (value is not MarkedText text)
+        string? digits = value switch
+        {
+            MarkedText text => text.Text,
+            NumberValue given => given.Text,
+            _ => null,
+        };
+        if (digits is null)
             return null;
-        context.Budget.SpendText(text.Text.Length);
-        string digits = text.Text;
+        context.Budget.SpendText(digits.Length);
         if (digits.Contains('_', StringComparison.Ordinal))
         {
             for (int i = digits.IndexOf('_', StringComparison.Ordinal); i >= 0; i = digits.IndexOf('_', i + 1))

@@ -1,8 +1,12 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace Darkraise.Inference.Templates;
 
 // A value of a template is null (none), a bool, a long, a MarkedText, or one of these. A tuple is a list.
+
+/// <summary>A number of the caller's JSON, which keeps its spelling.</summary>
+internal sealed record NumberValue(string Text);
 
 /// <summary>What a name, an attribute or an item stands for that is not there. It is false and prints nothing.</summary>
 internal sealed record UndefinedValue(string Name);
@@ -97,6 +101,7 @@ internal static class TemplateValues
             null or UndefinedValue => false,
             bool flag => flag,
             long number => number != 0,
+            NumberValue => !TryGetReal(value, out double real) || real != 0,
             MarkedText text => text.Text.Length > 0,
             ListValue list => list.Items.Count > 0,
             MapValue map => map.Entries.Count > 0,
@@ -110,7 +115,7 @@ internal static class TemplateValues
             null => "none",
             UndefinedValue undefined => $"{TemplateLexer.Quote(undefined.Name)}, which is undefined",
             bool => "true or false",
-            long => "a number",
+            long or NumberValue => "a number",
             MarkedText => "a text",
             ListValue => "a list",
             MapValue => "a mapping",
@@ -127,12 +132,15 @@ internal static class TemplateValues
             null => MarkedText.FromTemplate("None"),
             bool flag => MarkedText.FromTemplate(flag ? "True" : "False"),
             long number => MarkedText.FromTemplate(number.ToString(CultureInfo.InvariantCulture)),
+            NumberValue number => MarkedText.FromMessage(number.Text),
             _ => throw new TemplateFailure($"it writes {Describe(value)} as a text"),
         };
 
-    /// <summary>A number, as which Python also takes true and false.</summary>
+    /// <summary>A whole number, as which Python also takes true and false.</summary>
     internal static bool TryGetNumber(object? value, out long number)
     {
+        if (value is NumberValue given)
+            return long.TryParse(given.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number);
         number = value switch
         {
             long whole => whole,
@@ -142,11 +150,45 @@ internal static class TemplateValues
         return value is long or bool;
     }
 
+    private static bool TryGetReal(object? value, out double number)
+    {
+        if (value is NumberValue given)
+            return double.TryParse(given.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+        bool isNumber = TryGetNumber(value, out long whole);
+        number = whole;
+        return isNumber;
+    }
+
+    /// <summary>The value of JSON. Its texts, names and numbers are the caller's.</summary>
+    internal static object? FromJson(JsonElement json)
+    {
+        switch (json.ValueKind)
+        {
+            case JsonValueKind.Object:
+                MapValue map = new();
+                foreach (JsonProperty member in json.EnumerateObject())
+                    map.Set(MarkedText.FromMessage(member.Name), FromJson(member.Value));
+                return map;
+            case JsonValueKind.Array:
+                return new ListValue([.. json.EnumerateArray().Select(FromJson)]);
+            case JsonValueKind.String:
+                return MarkedText.FromMessage(json.GetString()!);
+            case JsonValueKind.Number:
+                return new NumberValue(json.GetRawText());
+            case JsonValueKind.True or JsonValueKind.False:
+                return json.ValueKind == JsonValueKind.True;
+            default:
+                return null;
+        }
+    }
+
     internal static bool AreEqual(object? a, object? b, TemplateBudget budget)
     {
         budget.Spend();
         if (TryGetNumber(a, out long x) && TryGetNumber(b, out long y))
             return x == y;
+        if (TryGetReal(a, out double r) && TryGetReal(b, out double q))
+            return r == q;
         switch (a, b)
         {
             case (null, null):
@@ -186,6 +228,8 @@ internal static class TemplateValues
     {
         if (TryGetNumber(a, out long x) && TryGetNumber(b, out long y))
             return x.CompareTo(y);
+        if (TryGetReal(a, out double r) && TryGetReal(b, out double q))
+            return r.CompareTo(q);
         if (a is MarkedText s && b is MarkedText t)
             return CompareText(s.Text, t.Text, budget);
         throw new TemplateFailure($"it compares the order of {Describe(a)} and {Describe(b)}");

@@ -58,6 +58,10 @@ internal sealed class TemplateJson
         return MarkedText.From(json._text.Build().Text, json._hasMessageText);
     }
 
+    /// <summary>Writes a value as <c>tojson</c> does without an argument.</summary>
+    internal static string Write(TemplateContext context, object? value) =>
+        Write(context, value, isAscii: false, indent: null, separators: null, isSorted: false).Text;
+
     private void WriteValue(object? value)
     {
         _budget.Spend();
@@ -71,6 +75,10 @@ internal sealed class TemplateJson
                 break;
             case long number:
                 _text.Append(number.ToString(CultureInfo.InvariantCulture));
+                break;
+            case NumberValue number:
+                _hasMessageText = true;
+                _text.Append(number.Text);
                 break;
             case MarkedText text:
                 WriteText(text);
