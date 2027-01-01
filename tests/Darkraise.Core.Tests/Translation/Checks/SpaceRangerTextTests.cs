@@ -15,6 +15,12 @@ public sealed class SpaceRangerTextTests
     [InlineData("<color=0,128,255>")]
     [InlineData("<Color=red>")]
     [InlineData("</color>")]
+    [InlineData("<fix>")]
+    [InlineData("</fix>")]
+    [InlineData("<format=left,3>")]
+    [InlineData("<td=120>")]
+    [InlineData("<font size=3>")]
+    [InlineData("</b>")]
     public void A_tag_of_the_form_is_only_a_format_tag(string tag)
     {
         var text = $"Before {tag}after";
@@ -33,8 +39,8 @@ public sealed class SpaceRangerTextTests
     [InlineData("<First Name>")]
     [InlineData("<colors>")]
     [InlineData("<break>")]
-    [InlineData("</b>")]
-    [InlineData("<font size=3>")]
+    [InlineData("[sum2]")]
+    [InlineData("[2..9]")]
     [InlineData("[p1]")]
     [InlineData("[p24]")]
     [InlineData("[d3]")]
@@ -64,6 +70,7 @@ public sealed class SpaceRangerTextTests
     [InlineData("<unclosed")]
     [InlineData("<Далее>")]
     [InlineData("[1]")]
+    [InlineData("[1..]")]
     [InlineData("[p]")]
     [InlineData("[P1]")]
     [InlineData("[p1:2]")]
