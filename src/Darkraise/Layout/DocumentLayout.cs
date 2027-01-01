@@ -193,7 +193,39 @@ internal sealed class DocumentLayout
                 styles.Touch(image);
         }
         styles.Update();
+        if (Context.Measurer is IPageTextMeasurer fonts)
+            TouchFonts(fonts, styles);
         return styles.TakeTouched() is { } touched ? new LayoutReuse(Root, touched) : null;
+    }
+
+    // What is set in a font that came, or went, since is measured again.
+    private void TouchFonts(IPageTextMeasurer fonts, StyleEngine styles)
+    {
+        if (!fonts.HasMoved)
+            return;
+        var known = new Dictionary<(CssValue, CssValue, CssValue, CssValue), bool>();
+        var boxes = new Stack<(LayoutBox Box, HtmlElement? Element)>();
+        foreach (LayoutBox box in TopLayer)
+            boxes.Push((box, null));
+        boxes.Push((Root!, null));
+        while (boxes.TryPop(out (LayoutBox Box, HtmlElement? Element) at))
+        {
+            styles.Meter?.Step(1);
+            HtmlElement? element = at.Box.Element ?? at.Element;
+            ComputedStyle style = at.Box.Style;
+            var key = (
+                style.Get(BoxStyles.FontFamily),
+                style.Get(BoxStyles.FontWeight),
+                style.Get(BoxStyles.FontStyle),
+                style.Get(BoxStyles.FontStretch)
+            );
+            if (!known.TryGetValue(key, out bool isMoved))
+                known[key] = isMoved = fonts.IsMoved(LayoutContext.QueryOf(style));
+            if (isMoved)
+                styles.Touch(element);
+            foreach (LayoutBox child in at.Box.Children)
+                boxes.Push((child, element));
+        }
     }
 
     private static DocumentLayout RunOnce(
@@ -215,7 +247,14 @@ internal sealed class DocumentLayout
         Func<HtmlElement, bool>? isBroken
     )
     {
-        if (last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting) is { } reuse)
+        LayoutReuse? boxes = last?.TakeBoxes(document, styles, viewportWidth, viewportHeight, topLayer, scripting);
+        if (measurer is IPageTextMeasurer pageFonts)
+        {
+            // Its rules may name fonts.
+            styles.Update();
+            pageFonts.Settle();
+        }
+        if (last is not null && boxes is { } reuse)
         {
             last.IsTaken = true;
             LayoutContext after = LayoutContext.After(last.Context!, budget);

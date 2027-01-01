@@ -22,6 +22,7 @@ internal sealed partial class DisplayListBuilder
 {
     private readonly DocumentLayout _layout;
     private readonly LayoutContext _context;
+    private readonly IPageTextMeasurer? _pageFonts;
     private readonly List<DisplayItem> _items = [];
     private readonly List<HitRegion> _hits = [];
     private readonly Dictionary<LayoutBox, Layer> _layers = new(ReferenceEqualityComparer.Instance);
@@ -89,6 +90,7 @@ internal sealed partial class DisplayListBuilder
             );
         _layout = layout;
         _context = context;
+        _pageFonts = context.Measurer is IPageTextMeasurer { HasPageFonts: true } fonts ? fonts : null;
     }
 
     // Not whole, it leaves out the text and the boxes that are far from the window, but for their pictures.
@@ -120,7 +122,7 @@ internal sealed partial class DisplayListBuilder
     // What a run's letters may cover: they reach past their line, and slanted ones past their advances.
     private DisplayRect ReachOf(TextRunItem run)
     {
-        FontLineMetrics metrics = _context.Measurer.GetMetrics(run.Font);
+        FontLineMetrics metrics = run.PageFont?.Metrics ?? _context.Measurer.GetMetrics(run.Font);
         float height = Math.Max(1, metrics.Ascent + metrics.Descent);
         return new DisplayRect(run.X - height, run.Baseline - 2 * height, run.Width + 2 * height, 3 * height);
     }
@@ -1632,7 +1634,7 @@ internal sealed partial class DisplayListBuilder
                 continue;
             FontInfo font = _context.FontOf(container.Style);
             float advance = _context.AdvanceOf(font, "\u2026");
-            Add(
+            AddRun(
                 new TextRunItem(
                     container.Element,
                     "\u2026",
@@ -1829,7 +1831,7 @@ internal sealed partial class DisplayListBuilder
             float width = item.Width;
             TextRunItem? skipped = box.Decorations.Count == 0 ? null : SkippedInk(item, run, box.Style);
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, skipped, over: true);
-            Add(item, (long)text.Length * BytesPerCharacter);
+            AddRun(item);
             AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, null, over: false);
         }
     }
@@ -1866,7 +1868,7 @@ internal sealed partial class DisplayListBuilder
                 LineTop = whole.LineTop,
                 LineBottom = whole.LineBottom,
             };
-            Add(item, (long)text.Length * BytesPerCharacter);
+            AddRun(item);
             x += item.Width;
             start = end;
         }
@@ -1992,9 +1994,45 @@ internal sealed partial class DisplayListBuilder
     private TextRunItem? SkippedInk(TextRunItem run, float[] advances, ComputedStyle style)
     {
         TextRunItem? ink = InkOf(run, advances, style);
-        if (ink is not null && !ReferenceEquals(ink, run))
+        if (ink is null)
+            return null;
+        if (!ReferenceEquals(ink, run))
             Take((long)ink.Text.Length * sizeof(char));
-        return ink;
+        return _pageFonts is null ? ink : InFonts(ink, _pageFonts);
+    }
+
+    private void AddRun(TextRunItem run)
+    {
+        if (_pageFonts is null)
+        {
+            Add(run, (long)run.Text.Length * BytesPerCharacter);
+            return;
+        }
+        TextRunItem shown = InFonts(run, _pageFonts);
+        foreach (TextRunItem part in shown.Parts.Count > 0 ? shown.Parts : [shown])
+            if (part.Text.Length > 0)
+                Add(part, (long)part.Text.Length * BytesPerCharacter);
+    }
+
+    // The run as it is painted: in the fonts of the page and of the host, and without the characters that wait for a font.
+    private static TextRunItem InFonts(TextRunItem run, IPageTextMeasurer fonts)
+    {
+        IReadOnlyList<TextPart> parts = fonts.PartsOf(run.Font, run.Text);
+        var made = new List<TextRunItem>(parts.Count);
+        float x = run.X;
+        foreach (TextPart part in parts)
+        {
+            TextRunItem item = run.Part(part.Start, part.End, x).In(part.Host, part.Font);
+            x += parts.Count > 1 ? item.Width : 0;
+            if (!part.IsHidden)
+                made.Add(item);
+        }
+        return made switch
+        {
+            [] => run.Part(0, 0, run.X).In(fonts.HostFontOf(run.Font), null),
+            [var only] => only,
+            _ => run.In(made[0].Font, null, made),
+        };
     }
 
     private static bool IsIdeographOrSymbol(int c) =>
@@ -2108,7 +2146,7 @@ internal sealed partial class DisplayListBuilder
                     {
                         ClipRadii = corners,
                         AltText = element.GetAttributeValue("alt"),
-                        AltFont = altFont.Handle,
+                        AltFont = _pageFonts?.HostFontOf(altFont.Handle) ?? altFont.Handle,
                         AltBaseline = content.Y + altFont.HalfLeading(altFont.LineHeight) + altFont.Ascent,
                         AltColor = DisplayColor.Of(style.Color),
                     }
@@ -2347,7 +2385,7 @@ internal sealed partial class DisplayListBuilder
         };
         TextRunItem? skipped = decorations.Count == 0 ? null : SkippedInk(run, advances, style);
         AddDecorations(element, decorations, shadows, font, x, baseline, width, skipped, over: true);
-        Add(run, (long)text.Length * BytesPerCharacter);
+        AddRun(run);
         AddDecorations(element, decorations, shadows, font, x, baseline, width, null, over: false);
     }
 

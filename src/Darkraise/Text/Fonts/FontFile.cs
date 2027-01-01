@@ -16,7 +16,14 @@ public sealed class FontFile
 {
     private const int FirstReadBytes = 81_920;
 
-    private FontFile(FontFace[] faces) => Faces = Array.AsReadOnly(faces);
+    private FontFile(FontFace[] faces, long bytes)
+    {
+        Faces = Array.AsReadOnly(faces);
+        Bytes = bytes;
+    }
+
+    // What the load took for the file and what it unpacked of it.
+    internal long Bytes { get; }
 
     /// <summary>The faces: one, or a collection's members in order.</summary>
     public IReadOnlyList<FontFace> Faces { get; }
@@ -140,12 +147,12 @@ public sealed class FontFile
         var context = new LoadContext(options.Limits, cancellationToken);
         if (options.Format == FontFormat.Cff)
         {
-            return new FontFile([new FontFace(CffFace.Load(owned, context), [])]);
+            return new FontFile([new FontFace(CffFace.Load(owned, context), [])], owned.Length + context.Unpacked);
         }
 
         if (Type1Data.IsType1(owned.Span))
         {
-            return new FontFile([new FontFace(Type1Face.Load(owned, context), [])]);
+            return new FontFile([new FontFace(Type1Face.Load(owned, context), [])], owned.Length + context.Unpacked);
         }
 
         var bytes = new MemoryFontBytes(owned);
@@ -162,7 +169,7 @@ public sealed class FontFile
             faces[i] = new FontFace(sfnt, warnings.AsReadOnly());
         }
 
-        return new FontFile(faces);
+        return new FontFile(faces, owned.Length + context.Unpacked);
     }
 
     // The first bytes are read apart from the font, so that a font as long as the cap is still read whole.

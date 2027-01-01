@@ -10,7 +10,7 @@ public interface ITextMeasurer
 {
     /// <summary>Resolves a font query to the font the measurer sets text in.</summary>
     /// <param name="query">The families, size, weight and slant asked for.</param>
-    /// <returns>A handle that stays valid as long as the measurer.</returns>
+    /// <returns>A handle that stays valid as long as the measurer, with a value from 0: the others are those of pages' fonts.</returns>
     FontHandle ResolveFont(FontQuery query);
 
     /// <summary>Gets a font's line metrics, in CSS pixels.</summary>
@@ -39,4 +39,19 @@ public interface ITextMeasurer
     /// <param name="sink">Receives the outlines, contour by contour.</param>
     /// <returns>False when the measurer gives no outlines, the default: such text is not drawn.</returns>
     bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) => false;
+
+    /// <summary>
+    /// Whether a family is installed and shows a character. A page that names a font of its own after the family sets the
+    /// characters in that one which the family does not show.
+    /// </summary>
+    /// <param name="family">The family as the page names it, a generic one never.</param>
+    /// <param name="codePoint">The character.</param>
+    /// <returns>False also when the measurer cannot tell, the default.</returns>
+    bool HasCharacter(string family, int codePoint) => false;
+
+    /// <summary>Resolves one installed font by its own name, as <c>local()</c> of a page's font names it.</summary>
+    /// <param name="name">The full name or the PostScript name, such as <c>Open Sans Bold</c>.</param>
+    /// <param name="size">The size in CSS pixels.</param>
+    /// <returns>The font, or null when it is not installed or the measurer cannot tell, the default.</returns>
+    FontHandle? ResolveInstalled(string name, float size) => null;
 }

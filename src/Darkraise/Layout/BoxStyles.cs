@@ -29,6 +29,7 @@ internal static class BoxStyles
     internal static readonly CssProperty FontFamily = P("font-family");
     internal static readonly CssProperty FontWeight = P("font-weight");
     internal static readonly CssProperty FontStyle = P("font-style");
+    internal static readonly CssProperty FontStretch = P("font-stretch");
     internal static readonly CssProperty LineHeight = P("line-height");
     internal static readonly CssProperty WhiteSpaceCollapse = P("white-space-collapse");
     internal static readonly CssProperty TextWrapMode = P("text-wrap-mode");

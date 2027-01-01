@@ -227,7 +227,10 @@ internal sealed class LayoutContext
 
     // The font a style asks for, before a measurer resolves it.
     internal static FontQuery QueryOf(ComputedStyle style) =>
-        new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style));
+        new(Families(style.Get(BoxStyles.FontFamily)), (float)style.FontSize, Weight(style), Slant(style))
+        {
+            Traits = FontTraits.Of(style),
+        };
 
     // The boxes have other styles now, of the same fonts.
     internal void ForgetStyles()
