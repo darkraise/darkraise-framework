@@ -864,7 +864,7 @@ internal sealed class BrowserView : LPC.DockPanel
             : _shown == History ? History.Search
             : _shown == Downloads ? Downloads.Search
             : _shown == Settings ? Settings.Search
-            : _shown == Error ? Error.Buttons.FirstOrDefault()
+            : _shown == Error ? (Error.Buttons is [var first, ..] ? first : null)
             : _shown == Start
                 ? IsForTyping(page) ? Start.Search
                     : null
