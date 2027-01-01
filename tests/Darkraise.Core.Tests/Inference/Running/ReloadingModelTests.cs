@@ -74,6 +74,12 @@ public sealed class ReloadingModelTests
             model.Use(_ => throw new NotFiniteNumberException(), CancellationToken.None)
         );
 
+        // Too little memory is no loss, however often.
+        for (int i = 0; i < 2; i++)
+            Assert.Throws<ComputeDeviceException>(() =>
+                model.Use(_ => throw new ComputeDeviceException("There is no memory.") { IsOutOfMemory = true }, default)
+            );
+
         Assert.Equal(_loaded[0], Use(model));
         Assert.Single(_loaded);
     }

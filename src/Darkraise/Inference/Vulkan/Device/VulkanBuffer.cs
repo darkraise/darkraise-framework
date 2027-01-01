@@ -35,7 +35,10 @@ internal sealed unsafe class VulkanBuffer
         if (bytes > card.MaxBufferBytes)
             throw new ComputeDeviceException(
                 $"{card.Name} gives at most {card.MaxBufferBytes} bytes in one piece, but {purpose} needs {bytes}."
-            );
+            )
+            {
+                IsOutOfMemory = true,
+            };
         Bytes = (long)bytes;
         AllocationHook.Report(Bytes);
 
@@ -68,7 +71,10 @@ internal sealed unsafe class VulkanBuffer
             ulong memory;
             VkResult allocated = functions.vkAllocateMemory(device.Handle, &allocate, null, &memory);
             if (allocated is VkResult.VK_ERROR_OUT_OF_DEVICE_MEMORY or VkResult.VK_ERROR_OUT_OF_HOST_MEMORY)
-                throw new ComputeDeviceException($"{card.Name} has no memory for {purpose}, which needs {bytes} bytes.");
+                throw new ComputeDeviceException($"{card.Name} has no memory for {purpose}, which needs {bytes} bytes.")
+                {
+                    IsOutOfMemory = true,
+                };
             device.Check(allocated, "vkAllocateMemory");
             _memory = memory;
             device.Check(functions.vkBindBufferMemory(device.Handle, handle, memory, 0), "vkBindBufferMemory");

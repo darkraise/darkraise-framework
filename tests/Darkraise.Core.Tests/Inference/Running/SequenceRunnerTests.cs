@@ -147,6 +147,25 @@ public sealed class SequenceRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_card_without_memory_fails_the_texts_and_keeps_the_model()
+    {
+        MarianCorpus.CopyWhole("base", "int8", _folder);
+        using FakeDriver driver = new(new FakeCard("card"));
+        using SequenceRunner runner = Load(
+            false,
+            new ModelLoadOptions { Device = DevicePreference.RequireGpu, Vulkan = driver.Loader }
+        );
+        SearchRequest request = new([5, 6, 0], 8);
+        driver.Results["vkAllocateMemory"] = VkResult.VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        for (int i = 0; i < 3; i++)
+            Assert.Matches("^The model failed: card has no memory for .* bytes\\.$", (await runner.Search([request])[0]).Error!);
+        Assert.Equal(1, driver.LiveDevices);
+
+        driver.Results.Clear();
+        Assert.Null((await runner.Search([request])[0]).Error);
+    }
+
+    [Fact]
     public async Task A_model_whose_card_is_gone_goes_on_with_the_processor()
     {
         MarianCorpus.CopyWhole("base", "int8", _folder);

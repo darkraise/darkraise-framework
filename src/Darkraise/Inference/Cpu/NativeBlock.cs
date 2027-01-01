@@ -39,11 +39,11 @@ internal sealed unsafe class NativeBlock : SafeHandle
             }
             catch (OutOfMemoryException e)
             {
-                throw new ComputeDeviceException(Message(), e);
+                throw new ComputeDeviceException(Message(), e) { IsOutOfMemory = true };
             }
         }
 
-        throw new ComputeDeviceException(Message());
+        throw new ComputeDeviceException(Message()) { IsOutOfMemory = true };
 
         string Message() => $"There is no memory for {purpose}, which needs {bytes} bytes.";
     }

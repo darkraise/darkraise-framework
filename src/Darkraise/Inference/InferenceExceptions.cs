@@ -12,4 +12,8 @@ public sealed class InferenceLimitExceededException(string message) : FileFormat
 /// </summary>
 /// <param name="message">What is wrong, for the user.</param>
 /// <param name="inner">What caused it, if anything did.</param>
-public sealed class ComputeDeviceException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class ComputeDeviceException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Whether only memory was missing, so that the device still works.</summary>
+    internal bool IsOutOfMemory { get; init; }
+}
