@@ -69,14 +69,19 @@ internal static class ContentCoding
         {
             if (_inflated is null)
             {
-                byte[] first = new byte[1];
-                if (await body.ReadAsync(first, cancellationToken).ConfigureAwait(false) == 0)
+                byte[] head = new byte[2];
+                if (await body.ReadAsync(head.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) == 0)
                     return 0;
-                var whole = new Returned(body, first[0]);
-                _inflated =
-                    (first[0] & 0x0f) == 8
-                        ? new ZLibStream(whole, CompressionMode.Decompress)
-                        : new DeflateStream(whole, CompressionMode.Decompress);
+                if ((head[0] & 0x0f) == 8)
+                {
+                    int count = 1 + await body.ReadAsync(head.AsMemory(1), cancellationToken).ConfigureAwait(false);
+                    // .NET has an error of the transport's kind for it.
+                    if ((head[1] & 0x20) != 0)
+                        throw new InvalidDataException("The body asks for a dictionary.");
+                    _inflated = new ZLibStream(new Returned(body, head.AsMemory(0, count)), CompressionMode.Decompress);
+                }
+                else
+                    _inflated = new DeflateStream(new Returned(body, head.AsMemory(0, 1)), CompressionMode.Decompress);
             }
             return await _inflated.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
         }
@@ -106,10 +111,10 @@ internal static class ContentCoding
         }
     }
 
-    // A body with the byte that was read from it in front again.
-    private sealed class Returned(Stream body, byte first) : Stream
+    // A body with the bytes that were read from it in front again.
+    private sealed class Returned(Stream body, ReadOnlyMemory<byte> head) : Stream
     {
-        private bool _isGiven;
+        private ReadOnlyMemory<byte> _head = head;
 
         public override bool CanRead => true;
 
@@ -127,11 +132,12 @@ internal static class ContentCoding
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (_isGiven || buffer.IsEmpty)
+            if (_head.IsEmpty || buffer.IsEmpty)
                 return body.ReadAsync(buffer, cancellationToken);
-            _isGiven = true;
-            buffer.Span[0] = first;
-            return ValueTask.FromResult(1);
+            int count = Math.Min(_head.Length, buffer.Length);
+            _head[..count].CopyTo(buffer);
+            _head = _head[count..];
+            return ValueTask.FromResult(count);
         }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>

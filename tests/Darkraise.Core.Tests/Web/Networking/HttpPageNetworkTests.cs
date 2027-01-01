@@ -108,12 +108,14 @@ public sealed class HttpPageNetworkTests
     }
 
     [Theory]
-    [InlineData("gzip")]
-    [InlineData("deflate")]
-    [InlineData("br")]
-    public async Task Broken_compression_is_a_bad_answer(string encoding)
+    [InlineData("gzip", "\u0001no compressed text")]
+    [InlineData("deflate", "\u0001no compressed text")]
+    // The head of zlib data that asks for a dictionary.
+    [InlineData("deflate", "\u0078\u003f\u0001\u0002\u0003\u0004\u0005\u0006\u0007")]
+    [InlineData("br", "\u0001no compressed text")]
+    public async Task Broken_compression_is_a_bad_answer(string encoding, string text)
     {
-        byte[] body = "\u0001no compressed text"u8.ToArray();
+        byte[] body = Encoding.ASCII.GetBytes(text);
         await using var sites = new PageSites();
         sites.Serve("wiki.example", _ => PageSites.Reply(200, body, $"Content-Encoding: {encoding}"));
 
