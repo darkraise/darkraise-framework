@@ -364,6 +364,16 @@ public sealed class TokenizerReaderTests
         Assert.Equal([0, 0], Open(files).Encode("Й й"));
     }
 
+    [Fact]
+    public void StripAccents_DropsEveryKindOfMark()
+    {
+        JsonObject json = Unigram();
+        json["normalizer"] = Sequence("normalizers", Part("NFD"), Part("StripAccents"));
+
+        Assert.Equal(Open(Unigram()).Encode("ab a"), Open(json).Encode("a\u093Eb a\u20DD\u0301"));
+        Assert.Empty(Open(json).Encode("\u093E"));
+    }
+
     private static byte[][] Change(Dictionary<string, byte[]> notes, string key, byte[]? note)
     {
         notes.Remove(key);

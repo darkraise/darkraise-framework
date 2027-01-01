@@ -66,6 +66,8 @@ public sealed class TextNormalizerTests
     public void TheOthers_KeepThePlaces()
     {
         Check(new MarkRemover(), "\u0301e\u0301\u0302x", "e:1-4 x:4-5");
+        Check(new MarkRemover(), "\u0939\u093F\u094D", "\u0939:0-1 \u093F:1-3");
+        Check(new MarkRemover(removesAll: true), "\u0939\u093F\u094De\u20DD", "\u0939:0-3 e:3-5");
         Check(new PrefixNormalizer("▁"), "ab", "▁:0-0 a:0-1 b:1-2");
         Check(new PrefixNormalizer("▁"), "", "");
         Check(new ReplacingNormalizer("ab", "👍c"), "aabb", "a:0-1 👍:1-3 c:1-3 b:3-4");

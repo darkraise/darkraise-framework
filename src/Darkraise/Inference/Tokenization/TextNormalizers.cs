@@ -81,8 +81,9 @@ internal sealed class LowercaseNormalizer : TextNormalizer
     }
 }
 
-/// <summary>Drops the marks without a width of their own. The character before one takes its place in.</summary>
-internal sealed class MarkRemover : TextNormalizer
+/// <summary>Drops marks. The character before one takes its place in.</summary>
+/// <param name="removesAll">Whether every mark is dropped, and not only those without a width of their own.</param>
+internal sealed class MarkRemover(bool removesAll = false) : TextNormalizer
 {
     internal override List<PlacedCharacter> Apply(List<PlacedCharacter> text, CancellationToken cancellationToken)
     {
@@ -91,7 +92,11 @@ internal sealed class MarkRemover : TextNormalizer
         {
             Check(i, cancellationToken);
             PlacedCharacter character = text[i];
-            if (UnicodeProperties.GetGeneralCategory(character.CodePoint) != GeneralCategory.Mn)
+            GeneralCategory category = UnicodeProperties.GetGeneralCategory(character.CodePoint);
+            bool isRemoved = removesAll
+                ? category is >= GeneralCategory.Mc and <= GeneralCategory.Mn
+                : category == GeneralCategory.Mn;
+            if (!isRemoved)
                 text[write++] = character;
             else if (write > 0)
                 text[write - 1] = text[write - 1].Join(character, text[write - 1].CodePoint);

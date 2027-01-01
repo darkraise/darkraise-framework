@@ -195,7 +195,7 @@ internal sealed class TokenizerJson
                 _normalizers.Add(new LowercaseNormalizer());
                 break;
             case "StripAccents":
-                _normalizers.Add(new MarkRemover());
+                _normalizers.Add(new MarkRemover(removesAll: true));
                 break;
             case "Prepend":
                 _normalizers.Add(new PrefixNormalizer(Short(Text(normalizer, "prepend"))));
