@@ -10,6 +10,10 @@ internal sealed partial class DomBindings
     // A key that is a number made by a store cannot be past it.
     private const double MaxMadeKey = 9007199254740992;
 
+    private const int MaxStepsAtOnce = 256;
+
+    private static readonly TimeSpan DatabaseTurn = TimeSpan.FromMilliseconds(8);
+
     private readonly Dictionary<string, DbDatabase> _databases = new(StringComparer.Ordinal);
     private readonly LinkedList<DomTransaction> _transactions = new();
     private readonly LinkedList<DbOpening> _openings = new();
@@ -1311,24 +1315,32 @@ internal sealed partial class DomBindings
         QueueTask(RunDatabases);
     }
 
-    // One step: what an opening waits for, or the next request of the first transaction.
+    // Some tasks at once: a page that asks for a database a hundred times does not wait a hundred turns.
     private void RunDatabases()
     {
+        TimeSpan until = Page.Now + DatabaseTurn;
+        bool works = true;
+        for (int i = 0; works && i < MaxStepsAtOnce && Engine.StoppedBy is null && (i == 0 || Page.Now < until); i++)
+            works = RunStep();
         _isPumping = false;
+        if (works)
+            Pump();
+    }
+
+    // One step: what an opening waits for, or the next request of the first transaction. False when there is none.
+    private bool RunStep()
+    {
         foreach (DomTransaction transaction in _fresh)
             transaction.IsActive = false;
         _fresh.Clear();
         var names = new HashSet<string>(StringComparer.Ordinal);
-        bool works = false;
-        for (LinkedListNode<DbOpening>? node = _openings.First; node is not null && !works; node = node.Next)
-            works = names.Add(node.Value.Name) && Open(node);
-        if (!works && _transactions.First is { } first)
-        {
-            Run(first);
-            works = true;
-        }
-        if (works)
-            Pump();
+        for (LinkedListNode<DbOpening>? node = _openings.First; node is not null; node = node.Next)
+            if (names.Add(node.Value.Name) && Open(node))
+                return true;
+        if (_transactions.First is not { } first)
+            return false;
+        Run(first);
+        return true;
     }
 
     private void Tell(

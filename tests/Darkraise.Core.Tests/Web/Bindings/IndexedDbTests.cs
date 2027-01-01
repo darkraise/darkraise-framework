@@ -335,6 +335,18 @@ public sealed class IndexedDbTests
     }
 
     [Fact]
+    public void Many_openings_do_not_wait_a_turn_each()
+    {
+        using Scripted.Page page = Open();
+        page.Do("let n = 0; for (let i = 0; i < 100; i++) indexedDB.open('b').onsuccess = () => n++");
+
+        for (int i = 0; i < 4; i++)
+            page.Advance(1);
+
+        Assert.Equal("100", page.Eval("n"));
+    }
+
+    [Fact]
     public void Records_count_on_the_heap()
     {
         using Scripted.Page page = Open(

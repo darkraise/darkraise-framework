@@ -608,7 +608,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 
 `indexedDB` (`DomBindings.IndexedDb.cs`, `DomIndexedDb.cs`, `IndexedRecords.cs`) keeps its databases in memory for as long as
 the page is there, as a browser does for a profile that it forgets. Each document has its own: a frame does not see those of
-its page. One request is one task, and the transactions run one after another, also those that could run beside each other.
+its page. One request is one task, of which some run in one turn, and the transactions run one after another, also those that could run beside each other.
 What is stored is a copy and counts on the page's heap. An error that a listener throws does not end its transaction, a name
 cannot be changed, and `getAllRecords` is left out.
 
