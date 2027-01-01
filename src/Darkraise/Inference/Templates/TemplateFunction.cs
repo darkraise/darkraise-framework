@@ -43,11 +43,19 @@ internal static class TemplateFunctions
                     return key.ToLowerInvariant();
                 }))
         ),
+        new TemplateFunction("first", [], (context, value, _) =>
+            TemplateValues.GetElements(value, context.Budget) is [var first, ..]
+                ? first
+                : new UndefinedValue("the first of nothing")
+        ),
         new TemplateFunction("int", [Optional("default", 0L)], (context, value, given) => ToNumber(context, value) ?? given[0]),
         new TemplateFunction("items", [], (context, value, _) =>
             value is UndefinedValue ? new ListValue([]) : Pairs(context, GetMap(value, "items").Entries)
         ),
         new TemplateFunction("join", [Optional("d", MarkedText.Empty)], Join),
+        new TemplateFunction("last", [], (context, value, _) =>
+            TemplateValues.GetElements(value, context.Budget) is [.., var last] ? last : new UndefinedValue("the last of nothing")
+        ),
         new TemplateFunction("length", [], (context, value, _) =>
             value switch
             {

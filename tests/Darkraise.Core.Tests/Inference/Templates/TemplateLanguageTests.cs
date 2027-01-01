@@ -78,6 +78,10 @@ public sealed class TemplateLanguageTests
         "{{ ['a', 'b']|map('upper')|list|join('+') }} {{ 'abc'|list|join('.') }} {{ foo|join('x') }}{{ foo|length }}",
         "A+B a.b.c 0"
     )]
+    [InlineData(
+        "{{ ('a,b,c'.split(',')|last).strip() }}{{ 'abc'|first }}{{ {'x': 1, 'y': 2}|last }}{{ []|first }}{{ foo|last is defined }}",
+        "cayFalse"
+    )]
     [InlineData("{% for k, v in {'B': 1, 'a': 2, 'C': 3}|dictsort %}{{ k }}{{ v }}{% endfor %}", "a2B1C3")]
     [InlineData(
         "{% for k, v in {'x': 1, 'y': '2'}|items %}{{ k }}={{ v }}{% if not loop.last %};{% endif %}{% endfor %}",
