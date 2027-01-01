@@ -546,6 +546,32 @@ public sealed class InlineLayoutTests
         Assert.InRange(layout.BorderBox(document.GetElementById("d")!)!.Value.Width, expected, expected + 1f / 64);
     }
 
+    // Where the text starts, how wide it is and its lines, as in Chrome 150.
+    [Theory]
+    [InlineData("width:100px", "変わる英語の\u3000学校", 0, 112, 2)]
+    [InlineData("width:100px", "変わる英語の\u2003学校", 0, 80, 2)]
+    [InlineData("width:100px", "変わる英語の\u3000\u3000学校", 0, 128, 2)]
+    [InlineData("width:100px;white-space:pre-wrap", "変わる英語の\u3000学校", 0, 112, 2)]
+    [InlineData("width:100px;white-space:break-spaces", "変わる英語の\u3000学校", 0, 80, 2)]
+    [InlineData("width:100px;word-break:break-all", "変わる英語の\u3000学校", 0, 112, 2)]
+    [InlineData("width:100px;text-align:right", "変わる英語の\u3000学校", 4, 112, 2)]
+    [InlineData("width:100px;text-align:center", "変わる英語の\u3000学校", 2, 112, 2)]
+    [InlineData("width:200px;text-align:right", "変わる英語の\u3000", 104, 112, 1)]
+    [InlineData("width:114px", "変わる英語の\u3000\u3000学校", 0, 128, 2)]
+    [InlineData("width:max-content", "変わる英語の\u3000学校", 0, 144, 1)]
+    [InlineData("width:min-content", "変わる英語の\u3000学校", 0, 48, 4)]
+    public void An_ideographic_space_hangs_at_the_end_of_a_line(string style, string text, float x, float width, int lines)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<!doctype html><body style='margin:0'><div id=d style='line-height:20px;{style}'><b id=b>{text}</b></div>",
+            800,
+            600
+        );
+        LayoutRect box = layout.BorderBox(document.GetElementById("b")!)!.Value;
+        Assert.Equal((x, width), (box.X, box.Width));
+        Assert.Equal(20 * lines, layout.BorderBox(document.GetElementById("d")!)!.Value.Height);
+    }
+
     // Heights from Chrome 150: each text takes the next whole 1/64 px, a whole one too, and a line 1/64 px more than its room.
     [Theory]
     [InlineData("font-size:12.8px;word-break:break-all;width:256.24px", 20, 13)]

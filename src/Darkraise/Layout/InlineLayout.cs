@@ -191,7 +191,7 @@ internal static partial class InlineLayout
             }
             else
                 minAdvance = maxAdvance = isGone ? 0 : content.Advance[c];
-            bool hangs = Hangs(flags, item.Style);
+            bool hangs = flags != CharFlags.IdeographicSpace && Hangs(flags, item.Style);
             line += maxAdvance;
             piece += minAdvance;
             // Preserved white space counts at the end of a line that nothing but a forced break ends.
@@ -260,7 +260,7 @@ internal static partial class InlineLayout
         most = Math.Max(most, (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64));
 
     private static bool Hangs(CharFlags flags, ComputedStyle style) =>
-        flags == CharFlags.CollapsibleSpace
+        flags is CharFlags.CollapsibleSpace or CharFlags.IdeographicSpace
         || flags is CharFlags.PreservedSpace or CharFlags.Tab
             && style.WrapsText()
             && style.Keyword(BoxStyles.WhiteSpaceCollapse) == "preserve";
@@ -972,6 +972,7 @@ internal static partial class InlineLayout
             float contentRight = x;
             int opportunities = 0;
             bool hung = false;
+            bool hungPreserved = false;
             for (int ev = start; ev <= end; ev++)
             {
                 (int itemIndex, int c) = events[ev];
@@ -989,7 +990,10 @@ internal static partial class InlineLayout
                     continue;
                 x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
                 if (Hanging(c))
+                {
                     hung = true;
+                    hungPreserved |= content.Flags[c] != CharFlags.IdeographicSpace;
+                }
                 else if (content.Flags[c] != CharFlags.ForcedBreak)
                     contentRight = x;
                 if (c > firstSolid && c < lastContent && Expands(content.Text[c]))
@@ -998,8 +1002,8 @@ internal static partial class InlineLayout
             if (hyphenate)
                 contentRight += Hyphen(lastChar);
             contentRight += clonedRight;
-            // Where no wrap ends the line, white space hangs only as far as the line has no room for it.
-            if (hung && (isLast || forced))
+            // Where no wrap ends the line, preserved white space hangs only as far as the line has no room for it.
+            if (hungPreserved && (isLast || forced))
                 contentRight = Math.Max(contentRight, Math.Min(x, LineWidth));
 
             float free = LineWidth - contentRight;

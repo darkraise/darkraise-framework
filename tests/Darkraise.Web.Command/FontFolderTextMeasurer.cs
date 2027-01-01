@@ -11,6 +11,7 @@ namespace Darkraise.Web.Command;
 internal sealed class FontFolderTextMeasurer : ITextMeasurer
 {
     private const int MaxFiles = 4096;
+    private const int UnitsOfAsianFonts = 1000;
     private const StringComparison IgnoreCase = StringComparison.OrdinalIgnoreCase;
 
     private static readonly string[] SystemFolders =
@@ -129,13 +130,15 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         (FontFileTextMeasurer measurer, FontHandle own, FontHandle cut) = _fonts[font.Value];
         measurer.MeasureRun(cut, text, caretOffsets, out _);
         metrics = measurer.GetMetrics(own);
-        float size = _names[font.Value].Asked.Size;
+        float size = MathF.Floor(_names[font.Value].Asked.Size * 64);
         float before = 0;
         double x = 0;
         for (int i = 0; i < text.Length; i++)
         {
             (float advance, before) = (caretOffsets[i + 1] - before, caretOffsets[i + 1]);
-            x += IsFullWidth(text[i]) ? size : AsFreeType(advance, MathF.Floor(size * 64), measurer.UnitsPerEm);
+            x += IsFullWidth(text[i])
+                ? AsFreeType(size / 64, size, UnitsOfAsianFonts)
+                : AsFreeType(advance, size, measurer.UnitsPerEm);
             caretOffsets[i + 1] = (float)x;
         }
     }

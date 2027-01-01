@@ -44,7 +44,8 @@ break opportunities; `InlineLayout` breaks lines, places inline boxes, inline bl
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
 round to whole device pixels and a normal line height is their sum; the width of a text fragment goes up to the next
-1/64 px, a whole one too, and a line takes 1/64 px more than its room, so two fragments of whole pixels that fill it do not fit; a break after a space follows the space's own `white-space`, and one behind
+1/64 px, a whole one too, and a line takes 1/64 px more than its room, so two fragments of whole pixels that fill it do not fit; an ideographic space at
+the end of a line hangs; a break after a space follows the space's own `white-space`, and one behind
 the last word of an inline box that does not wrap that of the box around it; a break fits when the closing edges of the
 boxes that end behind it do, and a line keeps the boxes without content behind its break; a break that does not fit is
 taken only where there is no other, and `overflow-wrap` breaks a word before that; the collapsible space at the end of the
