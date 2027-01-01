@@ -480,7 +480,7 @@ internal sealed partial class Realm
     {
         var result = new JsObject(realm.ObjectPrototype);
         IteratorRecord
-            .From(realm, Argument(arguments, 0), null, IterableUse.Argument)
+            .From(realm, Argument(arguments, 0), default, IterableUse.Argument)
             .ForEach(entry =>
             {
                 if (entry.ObjectOrNull is not { } pair)
@@ -501,7 +501,7 @@ internal sealed partial class Realm
         var groups = new JsObject(null);
         long index = 0;
         IteratorRecord
-            .From(realm, items, null, IterableUse.Argument)
+            .From(realm, items, default, IterableUse.Argument)
             .ForEach(item =>
             {
                 PropertyKey key = Operations.ToPropertyKey(realm, callback.Call(JsValue.Undefined, [item, index++]));

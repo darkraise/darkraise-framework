@@ -481,7 +481,7 @@ internal sealed partial class Realm
             JsValue resolve = constructor.Get("resolve");
             if (resolve.ObjectOrNull is not JsFunction promiseResolve)
                 throw JsException.Type("Promise resolve or reject function is not callable");
-            iterator = IteratorRecord.From(this, iterable, null, IterableUse.Argument);
+            iterator = IteratorRecord.From(this, iterable, default, IterableUse.Argument);
             CombineEach(capability, constructor, promiseResolve, iterator, combinator);
         }
         catch (JsException e)

@@ -174,14 +174,14 @@ internal sealed partial class Realm
         JsFunction? map = Argument(arguments, 1).IsUndefined ? null : Callback(arguments, 1);
         JsValue mapThis = Argument(arguments, 2);
         if (items.IsNullish)
-            throw IteratorRecord.NotIterable(items, null, IterableUse.Argument);
+            throw IteratorRecord.NotIterable(items, default, IterableUse.Argument);
         JsValue method = Operations.GetValue(realm, items, realm.SymbolIterator);
         JsObject result;
         long index = 0;
         if (!method.IsNullish)
         {
             if (method.ObjectOrNull is not JsFunction iterate)
-                throw IteratorRecord.NotIterable(items, null, IterableUse.Argument);
+                throw IteratorRecord.NotIterable(items, default, IterableUse.Argument);
             result = ConstructedBy(realm, self, null);
             IteratorRecord
                 .From(realm, items, iterate)

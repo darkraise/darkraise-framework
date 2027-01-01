@@ -277,3 +277,14 @@ internal sealed class ProgramCode
     // let, const and class names go into the shared global lexical environment.
     public required List<(string Name, bool IsConst)> LexicalNames { get; init; }
 }
+
+/// <summary>What a message quotes: a text of a function's constants or of its source, which only a message makes.</summary>
+internal readonly record struct SourceQuote(FunctionTemplate? Template, int Place)
+{
+    // Null for one the compiler left out.
+    public string? Text =>
+        Template is null ? null
+        : Place >= 0 ? Template.Constants[Place].AsStringUnchecked
+        : Place <= FunctionTemplate.FirstSourceText ? Template.SourceTextAt(Place)
+        : null;
+}

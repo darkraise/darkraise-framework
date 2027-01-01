@@ -1544,7 +1544,7 @@ internal sealed partial class Interpreter(Realm realm)
                 break;
             case OpCode.GetIterator:
             {
-                var iterator = IteratorRecord.From(_realm, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1]);
+                var iterator = IteratorRecord.From(_realm, s[sp - 1], new(t, code[pc]), (IterableUse)code[pc + 1]);
                 JsValue.Write(out s[sp - 1], JsTag.Internal, iterator);
                 pc += 2;
                 break;
@@ -1785,7 +1785,7 @@ internal sealed partial class Interpreter(Realm realm)
                 break;
             }
             case OpCode.ArraySpread:
-                Spread((JsArray)s[sp - 2].AsObject, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1]);
+                Spread((JsArray)s[sp - 2].AsObject, s[sp - 1], new(t, code[pc]), (IterableUse)code[pc + 1]);
                 pc += 2;
                 sp--;
                 break;
@@ -1995,7 +1995,7 @@ internal sealed partial class Interpreter(Realm realm)
 
             // Async iteration.
             case OpCode.GetAsyncIterator:
-                s[sp - 1] = JsValue.Internal(IteratorRecord.FromAsync(realm, s[sp - 1], TextAt(t, code[pc++])));
+                s[sp - 1] = JsValue.Internal(IteratorRecord.FromAsync(realm, s[sp - 1], new(t, code[pc++])));
                 break;
             case OpCode.AsyncIteratorValue:
                 if (ReadResult(ref s[sp - 1], readValue: false))
