@@ -37,7 +37,7 @@ public sealed class RunPlacesTests
         foreach (int unit in (int[])[0, 1, 3, 4])
         {
             float x = places.StartOf(run.Advances, 0, unit);
-            Assert.Equal(unit, TextSelection.UnitAt(run, places.Across(x)));
+            Assert.Equal(unit, TextSelection.UnitAt(run, x));
             Assert.Equal(x, places.Across(places.Across(x)));
         }
     }

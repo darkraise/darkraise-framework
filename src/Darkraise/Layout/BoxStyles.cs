@@ -160,8 +160,10 @@ internal static class BoxStyles
         style.Keyword(TextAlign) switch
         {
             "center" or "-webkit-center" => 0.5f,
-            "right" or "end" or "-webkit-right" => 1,
-            _ => 0,
+            "right" or "-webkit-right" => 1,
+            "left" or "-webkit-left" => 0,
+            "end" => style.Flow.IsRightToLeft ? 0 : 1,
+            _ => style.Flow.IsRightToLeft ? 1 : 0,
         };
 
     // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.

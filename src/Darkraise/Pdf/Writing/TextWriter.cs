@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Text.Shaping;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -30,7 +32,7 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
                 ids.Add(glyphs[next].GlyphId);
             int from = glyphs[i].Cluster,
                 to = clusters[Array.BinarySearch(clusters, from) + 1];
-            string said = text[from..to];
+            string said = SeenAs(text[from..to]);
             bool says = font.Says(CollectionsMarshal.AsSpan(ids), said);
             if (!says)
             {
@@ -54,6 +56,16 @@ internal sealed class TextWriter(FontWriter font, GlyphRun run, string text, dou
         EndLine();
         return origin;
     }
+
+    // A reader finds out by itself which parts of a line run from right to left, and turns their brackets round: it wants the one
+    // that is seen, which is not the one of the text.
+    private string SeenAs(string cluster) =>
+        run.Direction == ShapingDirection.RightToLeft
+        && Rune.TryGetRuneAt(cluster, 0, out Rune only)
+        && only.Utf16SequenceLength == cluster.Length
+        && BidiParagraph.TryGetMirror(only.Value, out int mirror)
+            ? char.ConvertFromUtf32(mirror)
+            : cluster;
 
     // Where the clusters begin in the text, and where the last one ends.
     private int[] GetClusters(ReadOnlySpan<ShapedGlyph> glyphs)
