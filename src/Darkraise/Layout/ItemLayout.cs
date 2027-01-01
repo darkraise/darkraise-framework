@@ -2,7 +2,7 @@ namespace Darkraise.Layout;
 
 /// <summary>
 /// Lays flex and grid items out. An item is measured, then laid out at its used size, and so are the items inside it
-/// each time: each box remembers its last measure and the sizes its content is laid out at, so that repeating either
+/// each time: each box remembers its last measures and the sizes its content is laid out at, so that repeating either
 /// costs nothing and the work does not double with each nested container.
 /// </summary>
 internal static class ItemLayout
@@ -61,8 +61,13 @@ internal static class ItemLayout
     /// <summary>An item's remembered layouts.</summary>
     internal sealed class Memory
     {
+        // An item in nested containers is measured at some sizes again and again, a few for each level around it.
+        private const int MaxMeasures = 16;
+
         private readonly Result _content = new();
-        private readonly Result _measure = new();
+        private readonly List<Result> _measures = [];
+        private int _next;
+        private Result? _measure;
 
         // The box holds a remembered measure while its content is laid out at other sizes: it has to be laid out again
         // before it is placed.
@@ -70,16 +75,28 @@ internal static class ItemLayout
 
         internal bool IsCurrent(LayoutContext context) => _content.IsCurrent(context);
 
-        internal float? MeasuredBaseline => _measure.Baseline;
+        internal float? MeasuredBaseline => _measure?.Baseline;
 
         internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
             bool held = _content.Is(sizes, context) && _content.IsCurrent(context);
-            if (!held && !(measure && _measure.Is(sizes, context)))
+            if (measure && Find(sizes, context) is { } known)
+                _measure = known;
+            else if (!held)
                 return false;
-            (held ? _content : _measure).Restore(box);
+            (held ? _content : _measure!).Restore(box);
             IsStale = !held;
             return true;
+        }
+
+        private Result? Find(in Sizes sizes, LayoutContext context)
+        {
+            foreach (Result measure in _measures)
+            {
+                if (measure.Is(sizes, context))
+                    return measure;
+            }
+            return null;
         }
 
         internal void Remember(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
@@ -88,6 +105,10 @@ internal static class ItemLayout
             _content.Save(box, sizes, context);
             if (!measure)
                 return;
+            if (_measures.Count < MaxMeasures)
+                _measures.Add(new Result());
+            _measure = _measures[_next % _measures.Count];
+            _next = (_next + 1) % MaxMeasures;
             _measure.Save(box, sizes, context);
             _measure.Baseline = BlockLayout.FirstBaseline(box, context);
         }
