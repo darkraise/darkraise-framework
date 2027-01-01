@@ -62,6 +62,18 @@
       Include="../assets/verification/conformance/inference/cases/marian/tokenizer/*;../assets/verification/conformance/inference/cases/marian/markers/added_tokens.json;../assets/verification/conformance/inference/cases/marian/markers/int8/model.bin"
       LogicalName="marian.%(Filename)%(Extension)"
     />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/bert-texts/*"
+      LogicalName="bert-texts.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/xlm-roberta-words/*"
+      LogicalName="xlm-roberta-words.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/gector/*"
+      LogicalName="gector.%(Filename)%(Extension)"
+    />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
