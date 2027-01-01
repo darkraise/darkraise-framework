@@ -143,6 +143,7 @@ public sealed class EncoderModelTests : IDisposable
     [InlineData("id2label", "{\"0\":\"score\"}", "one number and no labels")]
     [InlineData("id2label", "{\"0\":\"a\",\"2\":\"b\"}", "2 entries in id2label, but none for 1")]
     [InlineData("id2label", "[\"a\",\"b\"]", "id2label that is no map")]
+    [InlineData("id2label", "{\"0\":\"a\",\"1\":null}", "id2label that is no map")]
     [InlineData("id2label", "{\"0\":\"a\",\"1\":\"b\"}", "'classifier.weight' of the model is [5, 32]")]
     [InlineData("num_attention_heads", "5", "which 5 heads cannot share")]
     [InlineData("num_attention_heads", null, "has no num_attention_heads")]
@@ -164,6 +165,15 @@ public sealed class EncoderModelTests : IDisposable
         using EncoderModel model = EncoderCorpus.Load(_folder);
 
         Assert.Equal(["LABEL_0", "LABEL_1", "LABEL_2", "LABEL_3", "LABEL_4"], model.Head.Labels);
+    }
+
+    [Fact]
+    public void Labels_that_are_numbers_are_written_as_in_the_file()
+    {
+        EncoderCorpus.CopyWith("bert-texts", _folder, ("id2label", "{\"0\":1,\"1\":\"two\",\"2\":2.50}"));
+        using EncoderModel model = EncoderCorpus.Load(_folder);
+
+        Assert.Equal(["1", "two", "2.50"], model.Head.Labels);
     }
 
     private static EncoderRequest ToRequest(EncoderModel model, int[] tokens) =>

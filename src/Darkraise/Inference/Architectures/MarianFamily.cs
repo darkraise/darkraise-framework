@@ -12,8 +12,13 @@ internal static class MarianFamily
     // More positions than this are never used, however many a file declares.
     private const int MostPositions = 4096;
 
-    /// <summary>The names of the weights by who wrote the file.</summary>
-    internal static NameMap Names(WeightNaming naming) => naming == WeightNaming.CTranslate2 ? Ct2Names : TransformersNames;
+    private const string SharedTable = "model.shared";
+
+    /// <summary>The names of the weights.</summary>
+    internal static NameMap Names(ModelConfig config) =>
+        config.Naming == WeightNaming.CTranslate2 ? Ct2Names
+        : config.Flag(ModelConfig.TiesOutput, true) ? MakeTransformersNames(SharedTable)
+        : MakeTransformersNames(ModelConfig.OutputMatrix);
 
     /// <exception cref="FileFormatException">A setting is missing, over a limit, or asks for what is not supported.</exception>
     internal static TransformerSpec Read(ModelConfig config, InferenceLimits limits)
@@ -72,8 +77,6 @@ internal static class MarianFamily
 
     private static NameMap Ct2Names { get; } = MakeCt2Names();
 
-    private static NameMap TransformersNames { get; } = MakeTransformersNames();
-
     private static NameMap MakeCt2Names()
     {
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal)
@@ -117,15 +120,15 @@ internal static class MarianFamily
         }
     }
 
-    private static NameMap MakeTransformersNames()
+    private static NameMap MakeTransformersNames(string output)
     {
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal)
         {
-            ["enc.token_embd.weight"] = ["model.shared.weight"],
-            ["dec.token_embd.weight"] = ["model.shared.weight"],
+            ["enc.token_embd.weight"] = [SharedTable + ".weight"],
+            ["dec.token_embd.weight"] = [SharedTable + ".weight"],
             ["enc.position_embd.weight"] = ["model.encoder.embed_positions.weight"],
             ["dec.position_embd.weight"] = ["model.decoder.embed_positions.weight"],
-            ["output.weight"] = ["model.shared.weight"],
+            ["output.weight"] = [output + ".weight"],
             ["output.bias"] = ["final_logits_bias"],
         };
         foreach ((string side, string stack) in new[] { ("enc", "encoder"), ("dec", "decoder") })

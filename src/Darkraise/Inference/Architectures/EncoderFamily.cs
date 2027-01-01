@@ -104,7 +104,7 @@ internal static class EncoderFamily
     {
         HeadKind kind = KindOf(config);
         // Labels that nobody named are written as transformers writes them.
-        IReadOnlyList<string> labels = config.Labels("id2label")
+        IReadOnlyList<string> labels = config.Labels(ModelConfig.LabelNames)
             ??
             [
                 .. Enumerable

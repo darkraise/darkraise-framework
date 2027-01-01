@@ -24,7 +24,7 @@ internal sealed class StoredModel : IDisposable
         [EncoderFamily.Bert] = Encoders,
         [EncoderFamily.Roberta] = Encoders,
         [EncoderFamily.XlmRoberta] = Encoders,
-        [MarianFamily.Name] = new(MarianFamily.Read, (config, _) => MarianFamily.Names(config.Naming)),
+        [MarianFamily.Name] = new(MarianFamily.Read, (config, _) => MarianFamily.Names(config)),
     };
 
     private readonly ModelFolder _folder;

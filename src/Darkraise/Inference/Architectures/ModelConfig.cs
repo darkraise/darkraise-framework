@@ -31,6 +31,15 @@ internal sealed partial class ModelConfig
     /// <summary>The labels of the GECToR models for whether a word is wrong.</summary>
     internal const string DetectionLabels = "d_id2label";
 
+    /// <summary>The labels of a text or a word.</summary>
+    internal const string LabelNames = "id2label";
+
+    /// <summary>Whether the output's product uses the token table.</summary>
+    internal const string TiesOutput = "tie_word_embeddings";
+
+    /// <summary>The output's own matrix in the files of transformers.</summary>
+    internal const string OutputMatrix = "lm_head";
+
     /// <summary>
     /// What the settings of rotary positions begin with here. A <c>config.json</c> has them in an object of their own, older ones
     /// in <c>rope_scaling</c> and newer ones in <c>rope_parameters</c>.
@@ -84,9 +93,12 @@ internal sealed partial class ModelConfig
             throw new FileNotFoundException($"The model has no {FileName}.", FileName);
         if (folder.Weights is OnnxContainer graph && !file.ContainsKey("model_type") && file.ContainsKey(DetectionLabels))
             return FromGector(graph, file, limits);
-        return file.GetValueOrDefault("model_type") is string architecture
-            ? new ModelConfig(architecture, WeightNaming.Transformers, file, limits)
-            : throw Wrong("has no model_type");
+        if (file.GetValueOrDefault("model_type") is not string architecture)
+            throw Wrong("has no model_type");
+        // Some translators say that their output is not tied and have no matrix for it, because it was the same.
+        if (architecture == MarianFamily.Name && !folder.Weights.Weights.ContainsKey(OutputMatrix + ".weight"))
+            file[TiesOutput] = true;
+        return new ModelConfig(architecture, WeightNaming.Transformers, file, limits);
     }
 
     internal bool Has(string name) => _settings.ContainsKey(name);
@@ -211,7 +223,9 @@ internal sealed partial class ModelConfig
                 .EnumerateArray()
                 .Select(text => text.GetString()!)
                 .ToArray(),
-            JsonValueKind.Object when value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(property),
+            JsonValueKind.Object
+                when property.Name is LabelNames or DetectionLabels
+                    || value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(property),
             _ => null,
         };
 
@@ -236,7 +250,13 @@ internal sealed partial class ModelConfig
         Dictionary<string, string> map = new(StringComparer.Ordinal);
         foreach (JsonProperty entry in property.Value.EnumerateObject())
         {
-            if (!map.TryAdd(entry.Name, entry.Value.GetString()!))
+            string text = entry.Value.ValueKind switch
+            {
+                JsonValueKind.String => entry.Value.GetString()!,
+                JsonValueKind.Number => entry.Value.GetRawText(),
+                _ => throw Wrong($"has a {property.Name} that is no map of texts"),
+            };
+            if (!map.TryAdd(entry.Name, text))
                 throw Wrong($"has the entry {FileCursor.Quote(entry.Name)} of {FileCursor.Quote(property.Name)} twice");
         }
 
@@ -307,10 +327,13 @@ internal sealed partial class ModelConfig
         };
         settings["normalize_before"] = Same("pre_norm") != 0;
         settings["start_from_zero_embedding"] = Attribute("decoder/start_from_zero_embedding") != 0;
-        // Older converters wrote a flag for the root of the width, newer ones the number.
+        // Older converters wrote a flag for the root of the width, newer ones the number, which is 1 for no scale.
         double factor = Same("scale_embeddings");
+        bool isFlag = container.Flags.Contains("encoder/scale_embeddings");
+        if (factor != 0 && isFlag != container.Flags.Contains("decoder/scale_embeddings"))
+            throw Differs("scale_embeddings");
         settings["scale_embedding"] = factor != 0;
-        if (factor is not (0 or 1))
+        if (factor != 0 && !isFlag)
             settings[EmbeddingFactor] = factor;
         IReadOnlyList<int> tokens = Shape("decoder/embeddings/weight");
         settings["vocab_size"] = (double)tokens[0];
@@ -344,12 +367,11 @@ internal sealed partial class ModelConfig
         {
             double encoder = Attribute("encoder/" + name),
                 decoder = Attribute("decoder/" + name);
-            return encoder == decoder
-                ? encoder
-                : throw new UnsupportedFormatException(
-                    $"The encoder and the decoder of the CTranslate2 model differ in '{name}', which is not supported."
-                );
+            return encoder == decoder ? encoder : throw Differs(name);
         }
+
+        static UnsupportedFormatException Differs(string name) =>
+            new($"The encoder and the decoder of the CTranslate2 model differ in '{name}', which is not supported.");
 
         IReadOnlyList<int> Shape(string name) =>
             !container.Weights.TryGetValue(name, out WeightEntry? entry)

@@ -68,7 +68,7 @@ internal sealed partial class ModelConfig
         settings["attention_bias"] =
             Has("blk.0.attn_output.bias") || (architecture != DecoderFamily.Qwen2 && Has("blk.0.attn_q.bias"));
         settings["mlp_bias"] = Has("blk.0.ffn_down.bias");
-        settings["tie_word_embeddings"] = !Has("output.weight");
+        settings[TiesOutput] = !Has("output.weight");
         if (gguf.Weights.GetValueOrDefault("token_embd.weight")?.Shape is [var tokens, _])
             settings["vocab_size"] = (double)tokens;
         return new ModelConfig(architecture, WeightNaming.Gguf, settings, limits) { RotaryDivisors = ReadDivisors(gguf, limits) };

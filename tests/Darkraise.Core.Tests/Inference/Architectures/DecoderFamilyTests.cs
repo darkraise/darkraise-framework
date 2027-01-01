@@ -207,6 +207,7 @@ public sealed class DecoderFamilyTests : IDisposable
     [InlineData("rope_theta", "\"large\"", "rope_theta that is not a number")]
     [InlineData("partial_rotary_factor", "0.5", "heads that are turned in part")]
     [InlineData("rope_scaling", "{\"type\":\"linear\",\"factor\":2}", "rotary positions of the type 'linear'")]
+    [InlineData("rope_scaling", "{\"factor\":4}", "rotary positions with a factor of no type")]
     [InlineData("rope_scaling", "{\"rope_type\":\"yarn\",\"factor\":4}", "rotary positions of the type 'yarn'")]
     [InlineData("rope_scaling", "{\"rope_type\":\"dynamic\",\"alpha\":2}", "rotary positions of the type 'dynamic'")]
     [InlineData("rope_scaling", "{\"rope_type\":\"llama3\",\"factor\":8}", "the type 'llama3' without a low_freq_factor")]

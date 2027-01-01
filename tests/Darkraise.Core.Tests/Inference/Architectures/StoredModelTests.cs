@@ -4,6 +4,8 @@ using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
+using Darkraise.Inference.Files;
+using Darkraise.Tests.Inference.Files;
 
 namespace Darkraise.Tests.Inference.Architectures;
 
@@ -212,6 +214,70 @@ public sealed class StoredModelTests : IDisposable
         Assert.Equal((2f, 1e-5f), (model.Spec.EmbeddingScale, model.Spec.Epsilon));
         Assert.Equal(TinyCt2Model.Tokens, model.Spec.TokenRows);
         Assert.NotEmpty(model.Weights(WeightForm.AsStored, null).Sources);
+    }
+
+    [Fact]
+    public void A_scale_of_one_is_a_number_and_a_flag_means_the_root_of_the_width()
+    {
+        Assert.Equal(1, ReadScale((model, name) => model.SetNumber(name, 1)));
+        Assert.Equal(MathF.Sqrt(TinyCt2Model.Width), ReadScale((model, name) => model.SetFlag(name, true)));
+        Assert.Equal(1, ReadScale((model, name) => model.SetFlag(name, false)));
+
+        float ReadScale(Action<TinyCt2Model, string> set)
+        {
+            TinyCt2Model model = new();
+            set(model, "encoder/scale_embeddings");
+            set(model, "decoder/scale_embeddings");
+            model.Write(_folder);
+            using StoredModel stored = MarianCorpus.Open(_folder);
+            return stored.Spec.EmbeddingScale;
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    public void A_matrix_for_the_output_alone_is_used_when_it_is_not_tied(string? isTied, bool isUsed)
+    {
+        WriteTorch(isTied is null ? null : "tie_word_embeddings", isTied);
+        List<(string, string, int[], byte[])> weights = [];
+        int rows,
+            columns;
+        using (ModelFolder folder = ModelFolder.Open(_folder, InferenceLimits.Default, TestContext.Current.CancellationToken))
+        {
+            foreach ((string name, WeightEntry entry) in folder.Weights.Weights.Where(weight => weight.Value.Length > 0))
+            {
+                Assert.Equal(TensorType.F32, entry.Type);
+                weights.Add((name, "F32", [.. entry.Shape], folder.Weights.Slice(entry, 0, (int)entry.Length).ToArray()));
+            }
+
+            IReadOnlyList<int> table = folder.Weights.Weights["model.shared.weight"].Shape;
+            (rows, columns) = (table[0], table[1]);
+        }
+
+        weights.RemoveAll(weight => weight.Item1 == "lm_head.weight");
+        float[] own = [.. Enumerable.Range(0, rows * columns).Select(i => (float)i)];
+        weights.Add(("lm_head.weight", "F32", [rows, columns], Ct2File.Floats(own)));
+        File.Delete(Path.Combine(_folder, "pytorch_model.bin"));
+        File.WriteAllBytes(Path.Combine(_folder, "model.safetensors"), SafetensorsFile.Write([.. weights]));
+
+        using StoredModel model = MarianCorpus.Open(_folder);
+
+        float[] output = Read(model, "output.weight"),
+            tokens = Read(model, "dec.token_embd.weight");
+        Assert.Equal(isUsed ? own : tokens, output);
+        Assert.NotEqual(own, tokens);
+    }
+
+    [Fact]
+    public void An_output_that_is_not_there_is_the_token_table()
+    {
+        WriteTorch("tie_word_embeddings", "false");
+
+        using StoredModel model = MarianCorpus.Open(_folder);
+
+        Assert.Equal(Read(model, "dec.token_embd.weight"), Read(model, "output.weight"));
     }
 
     [Theory]

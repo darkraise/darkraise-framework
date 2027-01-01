@@ -22,6 +22,7 @@ internal sealed class Ct2Container : MappedContainer
 
     private readonly Dictionary<string, WeightEntry> _weights = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> _attributes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _flags = new(StringComparer.Ordinal);
 
     internal Ct2Container(MappedFile file, InferenceLimits limits, CancellationToken cancellationToken)
         : base(file, limits)
@@ -45,6 +46,9 @@ internal sealed class Ct2Container : MappedContainer
 
     /// <summary>The settings of the network, such as <c>encoder/num_heads</c>.</summary>
     internal IReadOnlyDictionary<string, double> Attributes => _attributes;
+
+    /// <summary>The names of the settings that are stored as 8-bit numbers, as those are that are true or false.</summary>
+    internal IReadOnlySet<string> Flags => _flags;
 
     private static void ReadVersions(FileCursor cursor)
     {
@@ -128,6 +132,8 @@ internal sealed class Ct2Container : MappedContainer
         if (variable.Shape.Length == 0)
         {
             _attributes.Add(name, ReadNumber(file, variable));
+            if (variable.Type == Ct2Type.I8)
+                _flags.Add(name);
             return;
         }
 
@@ -225,7 +231,11 @@ internal sealed class Ct2Container : MappedContainer
             if (_weights.TryGetValue(target, out WeightEntry? weight))
                 _weights.Add(alias, weight);
             else if (_attributes.TryGetValue(target, out double attribute))
+            {
                 _attributes.Add(alias, attribute);
+                if (_flags.Contains(target))
+                    _flags.Add(alias);
+            }
             else if (
                 alias.EndsWith(ScaleSuffix, StringComparison.Ordinal) && target.EndsWith(ScaleSuffix, StringComparison.Ordinal)
             )

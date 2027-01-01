@@ -50,6 +50,9 @@ internal sealed class TinyCt2Model
     internal void SetNumber(string name, float value) =>
         _variables[name] = Ct2File.Variable(name, Ct2File.F32, [], Ct2File.Floats(value));
 
+    internal void SetFlag(string name, bool value) =>
+        _variables[name] = Ct2File.Variable(name, Ct2File.I8, [], Ct2File.Bytes(value ? (sbyte)1 : (sbyte)0));
+
     internal void Remove(string name) => _variables.Remove(name);
 
     internal void Write(string folder) =>

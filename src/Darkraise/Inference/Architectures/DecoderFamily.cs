@@ -93,7 +93,7 @@ internal static class DecoderFamily
     internal static NameMap Names(ModelConfig config, TransformerSpec spec)
     {
         bool isGguf = config.Naming == WeightNaming.Gguf,
-            isTied = config.Flag("tie_word_embeddings", false);
+            isTied = config.Flag(ModelConfig.TiesOutput, false);
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal);
         const string layer = "dec.blk.N.";
         string stored = isGguf ? "blk.{N}." : "model.layers.{N}.",
@@ -104,7 +104,7 @@ internal static class DecoderFamily
             "output",
             isTied ? tokens
                 : isGguf ? "output"
-                : "lm_head"
+                : ModelConfig.OutputMatrix
         );
         bool normsFirst = config.Architecture == Qwen3;
         foreach (
@@ -178,6 +178,12 @@ internal static class DecoderFamily
             config.Has(ModelConfig.Rotary + "rope_type") ? config.Text(ModelConfig.Rotary + "rope_type")
             : config.Has(ModelConfig.Rotary + "type") ? config.Text(ModelConfig.Rotary + "type")
             : "default";
+        Refuse(
+            !config.Has(ModelConfig.Rotary + "rope_type")
+                && !config.Has(ModelConfig.Rotary + "type")
+                && config.Number(ModelConfig.Rotary + "factor", 1) != 1,
+            "rotary positions with a factor of no type"
+        );
         bool isLlama3 = type == "llama3";
         if (type == "dynamic" && config.Architecture == HunYuan && config.Has(ModelConfig.Rotary + "alpha"))
             theta *= Math.Pow(config.Number(ModelConfig.Rotary + "alpha", 1), headWidth / (headWidth - 2.0));
