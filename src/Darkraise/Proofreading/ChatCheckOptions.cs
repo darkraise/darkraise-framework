@@ -10,6 +10,7 @@ public sealed class ChatCheckOptions
 
     /// <summary>
     /// The share of the words that an answer may change. One that changes more is a text of the model's own, and is thrown away.
+    /// Unless the share is 0, one word may always change.
     /// </summary>
     public double MaxChangedShare { get; set; } = 0.3;
 

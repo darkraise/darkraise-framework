@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Llm;
 using Darkraise.Proofreading;
 using Darkraise.Tests.Llm;
@@ -64,6 +65,54 @@ public sealed class ChatCheckTests
             results.Select(result => result.Error)
         );
         Assert.Equal([0, 0, 0, 0, 2], results.Select(result => result.Issues.Count));
+    }
+
+    [Theory]
+    [InlineData("Here is the corrected text:\n\n{0}")]
+    [InlineData("Corrected text\n{0}")]
+    [InlineData("{0} I hope that this helps.")]
+    public async Task An_answer_with_words_about_the_text_is_thrown_away(string answer)
+    {
+        string text = string.Join(' ', Enumerable.Range(0, 5).Select(i => $"Man {i} go home, and he stay here."));
+        using ScriptedChatClient client = new ScriptedChatClient().Answer(
+            string.Format(CultureInfo.InvariantCulture, answer, text.Replace("go", "goes"))
+        );
+
+        CheckedPassage result = Assert.Single(await new ChatCheck(client).CheckAsync([text], cancellationToken: Token));
+
+        Assert.Empty(result.Issues);
+        Assert.Equal("The model added or left out a sentence, so its answer was thrown away.", result.Error);
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_sentence_of_the_text_is_thrown_away()
+    {
+        string text = string.Join(' ', Enumerable.Repeat(Wrong, 4));
+        using ScriptedChatClient client = new ScriptedChatClient().Answer($"{text} She said so.").Answer(text);
+
+        IReadOnlyList<CheckedPassage> results = await new ChatCheck(client, new ChatCheckOptions { MaxParallel = 1 }).CheckAsync(
+            [$"{text} \"No.\" She said so.", $"{text} At 1030 etc"],
+            cancellationToken: Token
+        );
+
+        Assert.Contains("left out a sentence", results[0].Error);
+        Assert.Null(results[1].Error);
+    }
+
+    [Theory]
+    [InlineData("Teh end", "The end", 0.3, 1)]
+    [InlineData("Teh", "The", 0.3, 1)]
+    [InlineData("Teh edn", "The end", 0.3, 0)]
+    [InlineData("Teh end", "The end", 0, 0)]
+    public async Task One_word_of_a_short_passage_may_change(string text, string answer, double share, int issues)
+    {
+        using ScriptedChatClient client = new ScriptedChatClient().Answer(answer);
+        ChatCheck check = new(client, new ChatCheckOptions { MaxChangedShare = share });
+
+        CheckedPassage result = Assert.Single(await check.CheckAsync([text], cancellationToken: Token));
+
+        Assert.Equal(issues, result.Issues.Count);
+        Assert.Equal(issues == 0, result.Error is not null);
     }
 
     [Theory]
