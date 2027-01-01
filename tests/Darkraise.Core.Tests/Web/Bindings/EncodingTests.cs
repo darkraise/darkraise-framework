@@ -10,6 +10,13 @@ public sealed class EncodingTests
     [InlineData("new TextDecoder().decode(new Uint8Array([0xef, 0xbb, 0xbf, 0xc3, 0xa9, 0xff]))", "é\ufffd")]
     [InlineData("new TextDecoder('utf-8', { ignoreBOM: true }).decode(new Uint8Array([0xef, 0xbb, 0xbf])).length", "1")]
     [InlineData("new TextDecoder('latin1').encoding + new TextDecoder(' UTF-16 ').encoding", "windows-1252utf-16le")]
+    [InlineData("new TextDecoder('euc-kr').decode(new Uint8Array([0x41, 0xc9, 0xa1]))", "A\ufffd")]
+    [InlineData("new TextDecoder('euc-kr').decode(new Uint8Array([0x41, 0xc9]))", "A\ufffd")]
+    [InlineData("new TextDecoder('shift_jis').decode(new Uint8Array([0xf0, 0x40]))", "\ue000")]
+    [InlineData(
+        "(() => { try { return new TextDecoder('euc-kr', { fatal: true }).decode(new Uint8Array([0xc9, 0xa1])) } catch (e) { return e.name } })()",
+        "TypeError"
+    )]
     [InlineData("new TextDecoder('windows-1251').decode(new Uint8Array([0xcf, 0xf0]).buffer)", "Пр")]
     [InlineData(
         "(() => { const d = new TextDecoder(); return d.decode(new Uint8Array([0xe2, 0x82]), { stream: true }) + '|' + d.decode(new Uint8Array([0xac])); })()",
