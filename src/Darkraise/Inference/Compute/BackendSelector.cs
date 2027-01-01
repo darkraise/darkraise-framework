@@ -1,4 +1,6 @@
 using Darkraise.Inference.Cpu;
+using Darkraise.Inference.Vulkan;
+using Darkraise.Inference.Vulkan.Native;
 
 namespace Darkraise.Inference.Compute;
 
@@ -17,17 +19,26 @@ internal static class BackendSelector
 {
     /// <summary>Opens what <see cref="ModelLoadOptions.Device"/> asks for.</summary>
     /// <inheritdoc cref="Select"/>
-    internal static BackendChoice Open(ModelLoadOptions options, Func<bool, ModelMemory> memory) =>
+    internal static BackendChoice Open(ModelLoadOptions options, Func<IComputeBackend, bool, ModelMemory> memory) =>
         Select(
             options,
             memory,
             reason => new CpuBackend(options.Threads, fallbackReason: reason),
-            () => OperationResult.Fail<IComputeBackend>("The engine cannot use graphics cards yet.")
+            () =>
+            {
+                OperationResult<VulkanBackend> opened = VulkanBackend.Open(
+                    options.Vulkan ?? VulkanLoader.Installed,
+                    options.GpuName
+                );
+                return opened is { Success: true, Data: { } card }
+                    ? OperationResult.Ok<IComputeBackend>(card)
+                    : OperationResult.Fail<IComputeBackend>(opened.Message!);
+            }
         );
 
     /// <summary>Makes the choice that <see cref="ModelLoadOptions.Device"/> asks for.</summary>
     /// <param name="options">The caller's options.</param>
-    /// <param name="memory">What the model needs, with its weights as 8-bit rows or as they are.</param>
+    /// <param name="memory">What the model needs on a backend, with its weights as 8-bit rows or as they are.</param>
     /// <param name="openCpu">Makes the backend of the processor; it gets the value of <see cref="ComputeDevice.FallbackReason"/>.</param>
     /// <param name="openGpu">Makes the backend of the graphics card, or says why there is none.</param>
     /// <exception cref="ComputeDeviceException">
@@ -35,7 +46,7 @@ internal static class BackendSelector
     /// </exception>
     internal static BackendChoice Select(
         ModelLoadOptions options,
-        Func<bool, ModelMemory> memory,
+        Func<IComputeBackend, bool, ModelMemory> memory,
         Func<string?, IComputeBackend> openCpu,
         Func<OperationResult<IComputeBackend>> openGpu
     )
@@ -48,11 +59,10 @@ internal static class BackendSelector
             case DevicePreference.PreferGpu:
             case DevicePreference.RequireGpu:
                 bool quantize = options.QuantizeWeights ?? false;
-                ModelMemory onGpu = memory(quantize);
                 OperationResult<IComputeBackend> opened = openGpu();
                 if (opened is { Success: true, Data: { } gpu })
                 {
-                    whyNoGpu = WhyTooLarge(gpu, onGpu);
+                    whyNoGpu = WhyTooLarge(gpu, memory, quantize);
                     if (whyNoGpu is null)
                         return new BackendChoice(gpu, quantize);
                 }
@@ -69,20 +79,20 @@ internal static class BackendSelector
         }
 
         bool rows = options.QuantizeWeights ?? true;
-        ModelMemory onCpu = memory(rows);
         IComputeBackend cpu = openCpu(whyNoGpu);
-        return WhyTooLarge(cpu, onCpu) is { } whyNoCpu
+        return WhyTooLarge(cpu, memory, rows) is { } whyNoCpu
             ? throw new ComputeDeviceException(whyNoGpu is null ? whyNoCpu : $"{whyNoGpu} {whyNoCpu}")
             : new BackendChoice(cpu, rows);
     }
 
     // A backend that is not taken is disposed here, also when the question fails.
-    private static string? WhyTooLarge(IComputeBackend backend, ModelMemory memory)
+    private static string? WhyTooLarge(IComputeBackend backend, Func<IComputeBackend, bool, ModelMemory> memory, bool quantize)
     {
         bool fits = false;
         try
         {
-            string? reason = backend.WhyTooLarge(memory.Weights, memory.States);
+            (IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states) = memory(backend, quantize);
+            string? reason = backend.WhyTooLarge(weights, states);
             fits = reason is null;
             return reason;
         }

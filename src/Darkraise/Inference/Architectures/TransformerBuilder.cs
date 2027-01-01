@@ -29,7 +29,7 @@ internal sealed record EncoderGraph(
 /// <param name="Ranges">For each the place in the table where its translation starts, and the number of rows, its own included.</param>
 /// <param name="Table">The cache rows of the translations.</param>
 /// <param name="SourceRanges">For each the first row of the text that is translated, and the number of its rows.</param>
-/// <param name="Logits">The result.</param>
+/// <param name="Logits">The result, or what was selected of it.</param>
 internal sealed record DecoderGraph(
     ComputeGraph Graph,
     GraphAxis Rows,
@@ -199,12 +199,14 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
     /// <param name="history">The most rows of the table.</param>
     /// <param name="cacheRows">The rows of the cache that <see cref="States"/> was asked for.</param>
     /// <param name="sourceRows">The rows of the texts, as there.</param>
+    /// <param name="selection">The numbers that <see cref="SelectLargest"/> takes; null for the logits as they are.</param>
     internal DecoderGraph Decoder(
         IReadOnlyDictionary<string, WeightRequest> weights,
         int capacity,
         int history,
         int cacheRows,
-        int sourceRows
+        int sourceRows,
+        (int Kept, int Count)? selection = null
     )
     {
         var graph = new Building(spec, new GraphBuilder(), weights);
@@ -243,6 +245,8 @@ internal sealed class TransformerBuilder(TransformerSpec spec)
         }
 
         GraphValue logits = graph.Product("output", x);
+        if (selection is var (kept, count))
+            logits = builder.SelectLargest("selection", logits, kept, count);
         builder.Output(logits);
         return new DecoderGraph(builder.Build(), rows, tableRows, ids, positions, targets, ranges, table, sourceRanges, logits);
     }

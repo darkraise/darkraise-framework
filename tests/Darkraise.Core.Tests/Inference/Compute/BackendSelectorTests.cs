@@ -91,7 +91,7 @@ public sealed class BackendSelectorTests
     ) =>
         BackendSelector.Select(
             new ModelLoadOptions { Device = preference, QuantizeWeights = quantize },
-            asRows => new ModelMemory([new("w", asRows ? TensorType.I8Row : TensorType.F32, 8, 8)], []),
+            (_, asRows) => new ModelMemory([new("w", asRows ? TensorType.I8Row : TensorType.F32, 8, 8)], []),
             reason =>
             {
                 _opened.Add("cpu");

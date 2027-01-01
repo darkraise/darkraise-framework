@@ -10,6 +10,13 @@ namespace Darkraise.Tests.Inference.Vulkan;
 /// </summary>
 internal static class RealCard
 {
+    /// <summary>What puts a model on the card.</summary>
+    internal static ModelLoadOptions Options()
+    {
+        using VulkanDevice card = Open();
+        return new ModelLoadOptions { Device = DevicePreference.RequireGpu, GpuName = card.Physical.Name };
+    }
+
     internal static VulkanDevice Open()
     {
         OperationResult<VulkanDevice> opened = VulkanDevice.Open(VulkanLoader.Installed, null);

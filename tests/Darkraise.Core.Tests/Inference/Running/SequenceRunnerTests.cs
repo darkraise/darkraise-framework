@@ -3,7 +3,9 @@ using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Tokenization;
+using Darkraise.Inference.Vulkan.Native;
 using Darkraise.Tests.Inference.Architectures;
+using Darkraise.Tests.Inference.Vulkan;
 
 namespace Darkraise.Tests.Inference.Running;
 
@@ -108,9 +110,83 @@ public sealed class SequenceRunnerTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => Load(true, beams: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Load(true, beams: 65));
         Assert.Throws<ArgumentOutOfRangeException>(() => Load(true, new ModelLoadOptions { Threads = -1 }));
-        Assert.Throws<ComputeDeviceException>(() => Load(true, new ModelLoadOptions { Device = DevicePreference.RequireGpu }));
-        using SequenceRunner runner = Load(true, new ModelLoadOptions { Device = DevicePreference.PreferGpu });
-        Assert.NotNull(runner.Device.FallbackReason);
+    }
+
+    [Fact]
+    public async Task A_lost_card_fails_what_runs_and_the_next_text_loads_the_model_again()
+    {
+        MarianCorpus.CopyWhole("base", "int8", _folder);
+        using FakeDriver driver = new(new FakeCard("card"));
+        ModelLoadOptions options = new() { Device = DevicePreference.RequireGpu, Vulkan = driver.Loader };
+        SequenceRunner runner = Load(false, options);
+        // The model keeps what it was loaded with.
+        options.Device = DevicePreference.Cpu;
+        SearchRequest request = new([5, 6, 0], 8);
+        Assert.Null((await runner.Search([request])[0]).Error);
+
+        driver.Results["vkQueueSubmit2"] = VkResult.VK_ERROR_DEVICE_LOST;
+        SearchResult[] lost = await Task.WhenAll(runner.Search([request, request]));
+        Assert.All(lost, result =>
+            Assert.Equal(
+                ("The model failed: card is lost: vkQueueSubmit2 gave VK_ERROR_DEVICE_LOST.", 0),
+                (result.Error, result.Hypotheses.Count)
+            )
+        );
+        Assert.Equal((0, 0), (driver.LiveDevices, driver.LiveAllocations));
+
+        driver.Results.Clear();
+        Assert.Null((await runner.Search([request])[0]).Error);
+        Assert.Equal(("card", 1), (runner.Device.Name, driver.LiveDevices));
+
+        driver.Results["vkWaitSemaphores"] = VkResult.VK_ERROR_DEVICE_LOST;
+        Assert.Contains("second failure within a minute", (await runner.Search([request])[0]).Error);
+        driver.Results.Clear();
+        Assert.Contains("second failure within a minute", (await runner.Search([request])[0]).Error);
+        Assert.Equal(0, driver.LiveDevices);
+        runner.Dispose();
+    }
+
+    [Fact]
+    public async Task A_model_whose_card_is_gone_goes_on_with_the_processor()
+    {
+        MarianCorpus.CopyWhole("base", "int8", _folder);
+        using FakeDriver driver = new(new FakeCard("card"));
+        using SequenceRunner runner = Load(
+            false,
+            new ModelLoadOptions { Device = DevicePreference.PreferGpu, Vulkan = driver.Loader }
+        );
+        SearchRequest request = new([5, 6, 0], 8);
+        Assert.Equal(("Vulkan", null), (runner.Device.Backend, runner.Device.FallbackReason));
+
+        driver.Results["vkQueueSubmit2"] = VkResult.VK_ERROR_DEVICE_LOST;
+        Assert.NotNull((await runner.Search([request])[0]).Error);
+        driver.Results["vkCreateDevice"] = VkResult.VK_ERROR_INITIALIZATION_FAILED;
+        SearchResult result = await runner.Search([request])[0];
+
+        Assert.Equal("CPU", runner.Device.Backend);
+        Assert.Contains("vkCreateDevice gave VK_ERROR_INITIALIZATION_FAILED", runner.Device.FallbackReason);
+        using SequenceRunner processor = Load(false);
+        Assert.Equal((await processor.Search([request])[0]).Hypotheses[0].Tokens, result.Hypotheses[0].Tokens);
+    }
+
+    [Fact]
+    public async Task Files_that_are_gone_or_changed_are_an_error_of_the_result()
+    {
+        MarianCorpus.CopyWhole("base", "int8", _folder);
+        using FakeDriver driver = new(new FakeCard("card"));
+        using SequenceRunner runner = Load(
+            false,
+            new ModelLoadOptions { Device = DevicePreference.PreferGpu, Vulkan = driver.Loader }
+        );
+        driver.Results["vkQueueSubmit2"] = VkResult.VK_ERROR_DEVICE_LOST;
+        await runner.Search([new([5, 6, 0], 8)])[0];
+        driver.Results.Clear();
+        File.Delete(Path.Combine(_folder, "model.bin"));
+
+        Assert.StartsWith(
+            "The model failed: The model could not be loaded again: ",
+            (await runner.Search([new([5, 6, 0], 8)])[0]).Error
+        );
     }
 
     [Fact]

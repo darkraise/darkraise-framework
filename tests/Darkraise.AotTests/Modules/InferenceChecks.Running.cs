@@ -32,7 +32,8 @@ internal static partial class InferenceChecks
         );
         BeamSearch search = new(model, tokenizer.EndToken, []);
 
-        Hypothesis best = search.Run([new(EncodeWithMarkers(tokenizer), 5)], CancellationToken.None)[0]!.Hypotheses[0];
+        using BatchQueue queue = new(search.Run, model.Sizes);
+        Hypothesis best = queue.Add([new(EncodeWithMarkers(tokenizer), 5)])[0].GetAwaiter().GetResult().Hypotheses[0];
 
         // From expected.json of the corpus, which CTranslate2 wrote.
         context.Require(

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Darkraise.Inference;
 using Darkraise.Inference.Running;
 using Darkraise.Tests.Inference.Architectures;
 
@@ -54,7 +55,15 @@ public sealed class MarianModelTests
     [InlineData("base", "int8")]
     [InlineData("markers", "float32")]
     [InlineData("markers", "int8")]
-    public void Every_search_gives_the_translations_of_CTranslate2(string id, string form)
+    public void Every_search_gives_the_translations_of_CTranslate2(string id, string form) =>
+        RequireEverySearch(id, form, new ModelLoadOptions { Threads = 3, QuantizeWeights = form == "int8" }, together: 100);
+
+    /// <summary>Runs every search of the corpus with the model on a device.</summary>
+    /// <param name="id">The model of the corpus.</param>
+    /// <param name="form">Its form, and that of the expected translations.</param>
+    /// <param name="options">The device.</param>
+    /// <param name="together">How many texts wait at the same time.</param>
+    internal static void RequireEverySearch(string id, string form, ModelLoadOptions options, int together)
     {
         int cases = 0;
         foreach (
@@ -69,13 +78,14 @@ public sealed class MarianModelTests
                 group.Key.Words == "target"
                     ? MarianCorpus.Model(id).Integers("targetVocabulary")
                     : MarianCorpus.WholeVocabulary(id);
-            using SequenceModel model = MarianCorpus.Load(id, form, tokens, group.Key.Beams, quantizes: form == "int8");
+            Assert.Equal(0, tokens[0]);
+            using SequenceModel model = MarianCorpus.Load(id, form, tokens, keptTokens: 1, group.Key.Beams, options);
             BeamSearch search = new(model, 0, []);
-            foreach (JsonElement[] batch in group.Chunk(SequenceModel.MostTexts))
+            foreach (JsonElement[] searches in group.Chunk(together))
             {
-                SearchResult?[] results = search.Run([.. batch.Select(ToRequest)], TestContext.Current.CancellationToken);
-                for (int i = 0; i < batch.Length; i++, cases++)
-                    RequireSame(batch[i], results[i]!);
+                SearchResult?[] results = search.Run([.. searches.Select(ToRequest)], TestContext.Current.CancellationToken);
+                for (int i = 0; i < searches.Length; i++, cases++)
+                    RequireSame(searches[i], results[i]!);
             }
         }
 
@@ -104,14 +114,22 @@ public sealed class MarianModelTests
     [Theory]
     [InlineData("float32")]
     [InlineData("int8")]
-    public void Each_marker_is_written_once_and_tags_in_their_order(string form)
+    public void Each_marker_is_written_once_and_tags_in_their_order(string form) =>
+        RequireMarkers(form, new ModelLoadOptions { Threads = 3 });
+
+    /// <summary>Translates every text with markers on a device, and looks for them in each translation.</summary>
+    internal static void RequireMarkers(string form, ModelLoadOptions options)
     {
         // The first four markers are tags, the next four values.
-        int[] markers = MarianCorpus.Model("markers").Integers("added");
+        int[] markers = MarianCorpus.Model("markers").Integers("added"),
+            ruled = [0, .. markers];
         using SequenceModel model = MarianCorpus.Load(
             "markers",
             form,
-            MarianCorpus.Model("markers").Integers("targetVocabulary")
+            [.. ruled, .. MarianCorpus.Model("markers").Integers("targetVocabulary").Except(ruled)],
+            ruled.Length,
+            beams: 4,
+            options
         );
         BeamSearch search = new(model, 0, markers);
         SearchRequest[] requests =
@@ -130,18 +148,15 @@ public sealed class MarianModelTests
                 }),
         ];
         int finished = 0;
-        foreach (SearchRequest[] batch in requests.Chunk(SequenceModel.MostTexts))
+        SearchResult?[] results = search.Run(requests, TestContext.Current.CancellationToken);
+        foreach ((SearchRequest request, SearchResult? result) in requests.Zip(results))
         {
-            SearchResult?[] results = search.Run(batch, TestContext.Current.CancellationToken);
-            foreach ((SearchRequest request, SearchResult? result) in batch.Zip(results))
+            foreach (Hypothesis hypothesis in result!.Hypotheses.Where(hypothesis => hypothesis.IsComplete))
             {
-                foreach (Hypothesis hypothesis in result!.Hypotheses.Where(hypothesis => hypothesis.IsComplete))
-                {
-                    int[] written = [.. hypothesis.Tokens.Where(markers.Contains)];
-                    Assert.Equal(request.Tags, written.Where(request.Tags.Contains));
-                    Assert.Equal(request.Values.Concat(request.Tags).Order(), written.Order());
-                    finished++;
-                }
+                int[] written = [.. hypothesis.Tokens.Where(markers.Contains)];
+                Assert.Equal(request.Tags, written.Where(request.Tags.Contains));
+                Assert.Equal(request.Values.Concat(request.Tags).Order(), written.Order());
+                finished++;
             }
         }
 
@@ -151,9 +166,14 @@ public sealed class MarianModelTests
     [Theory]
     [InlineData("float32")]
     [InlineData("int8")]
-    public void A_text_gives_the_same_bits_alone_and_among_31_others(string form)
+    public void A_text_gives_the_same_bits_alone_and_among_others(string form) =>
+        RequireSameBits(form, new ModelLoadOptions { Threads = 3 });
+
+    /// <summary>Translates texts on a device, together and one by one.</summary>
+    internal static void RequireSameBits(string form, ModelLoadOptions options)
     {
-        using SequenceModel model = MarianCorpus.Load("base", form, MarianCorpus.WholeVocabulary("base"));
+        int[] tokens = MarianCorpus.WholeVocabulary("base");
+        using SequenceModel model = MarianCorpus.Load("base", form, tokens, keptTokens: 1, beams: 4, options);
         BeamSearch search = new(model, 0, []);
         SearchRequest[] requests =
         [
@@ -163,18 +183,21 @@ public sealed class MarianModelTests
                 .EnumerateArray()
                 .Select(entry => entry.Integers("source"))
                 .DistinctBy(source => string.Join(' ', source))
-                .Take(SequenceModel.MostTexts)
                 .Select((source, i) => new SearchRequest(source, i % 5 == 0 ? 7 : model.Sizes.LimitFor(source.Length))),
         ];
-        Assert.Equal(SequenceModel.MostTexts, requests.Length);
+        WaitingTexts texts = new([.. requests, .. requests]);
 
-        SearchResult?[] together = search.Run(requests, TestContext.Current.CancellationToken);
+        search.Run(texts, TestContext.Current.CancellationToken);
 
-        for (int i = 0; i < requests.Length; i++)
+        // Later texts took the places of those that were done.
+        Assert.Equal(model.Sizes.Texts, texts.Taken[0]);
+        Assert.InRange(texts.Taken.Count, 3, int.MaxValue);
+        for (int i = 0; i < texts.Items.Length; i++)
         {
-            SearchResult alone = search.Run([requests[i]], TestContext.Current.CancellationToken)[0]!;
-            Assert.Equal(alone.Hypotheses.Select(h => h.Score), together[i]!.Hypotheses.Select(h => h.Score));
-            foreach ((Hypothesis expected, Hypothesis actual) in alone.Hypotheses.Zip(together[i]!.Hypotheses))
+            SearchResult alone = search.Run([texts.Items[i].Request], TestContext.Current.CancellationToken)[0]!,
+                together = texts.Items[i].Task.Result;
+            Assert.Equal(alone.Hypotheses.Select(h => h.Score), together.Hypotheses.Select(h => h.Score));
+            foreach ((Hypothesis expected, Hypothesis actual) in alone.Hypotheses.Zip(together.Hypotheses))
                 Assert.Equal(expected.Tokens, actual.Tokens);
         }
     }
@@ -221,7 +244,7 @@ public sealed class MarianModelTests
     // The logits after each token of a translation that is given, a few of its tokens at a time.
     private static float[] Force(SequenceModel model, int[] source, int[] target, int perStep)
     {
-        model.Encode([source], CancellationToken.None);
+        model.Encode([(source, 0)], CancellationToken.None);
         int[] read = [-1, .. target];
         List<float> logits = [];
         for (int start = 0; start < read.Length; start += perStep)

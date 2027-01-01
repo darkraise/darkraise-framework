@@ -68,6 +68,25 @@ internal static class MarianCorpus
         int beams = 4,
         bool? quantizes = null,
         bool expandsRows = false
+    ) =>
+        Load(
+            id,
+            form,
+            outputTokens,
+            keptTokens: 0,
+            beams,
+            new ModelLoadOptions { Threads = 3, QuantizeWeights = quantizes },
+            expandsRows
+        );
+
+    internal static SequenceModel Load(
+        string id,
+        string form,
+        IReadOnlyList<int> outputTokens,
+        int keptTokens,
+        int beams,
+        ModelLoadOptions options,
+        bool expandsRows = false
     )
     {
         using StoredModel stored = Open(Folder(id, form));
@@ -75,8 +94,9 @@ internal static class MarianCorpus
             stored,
             outputTokens,
             beams,
-            new ModelLoadOptions { Threads = 3, QuantizeWeights = quantizes },
+            options,
             TestContext.Current.CancellationToken,
+            keptTokens,
             expandsRows
         );
     }

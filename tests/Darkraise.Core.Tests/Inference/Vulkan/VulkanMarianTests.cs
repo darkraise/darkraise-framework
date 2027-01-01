@@ -2,8 +2,10 @@ using System.Text.Json;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
 using Darkraise.Inference.Cpu;
+using Darkraise.Inference.Running;
 using Darkraise.Inference.Vulkan;
 using Darkraise.Tests.Inference.Architectures;
+using Darkraise.Tests.Inference.Running;
 
 namespace Darkraise.Tests.Inference.Vulkan;
 
@@ -68,6 +70,33 @@ public sealed class VulkanMarianTests
 
             RequireNear(floats.Force(source, target, 4), bytes.Force(source, target, 4), columns, 1e-3f);
         }
+    }
+
+    // One at a time, because the card multiplies larger batches of these weights in 16 bits.
+    [Theory]
+    [InlineData("base")]
+    [InlineData("markers")]
+    public void Every_search_gives_the_translations_of_CTranslate2(string id) =>
+        MarianModelTests.RequireEverySearch(id, "float32", RealCard.Options(), together: 1);
+
+    [Fact]
+    public void A_text_gives_the_same_bits_alone_and_among_others() =>
+        MarianModelTests.RequireSameBits("int8", RealCard.Options());
+
+    [Theory]
+    [InlineData("float32")]
+    [InlineData("int8")]
+    public void Each_marker_is_written_once_and_tags_in_their_order(string form) =>
+        MarianModelTests.RequireMarkers(form, RealCard.Options());
+
+    [Fact]
+    public void A_search_refuses_a_model_that_does_not_keep_what_it_has_rules_for()
+    {
+        int[] tokens = MarianCorpus.Model("base").Integers("targetVocabulary");
+        using SequenceModel model = MarianCorpus.Load("base", "int8", tokens, keptTokens: 1, beams: 4, RealCard.Options());
+
+        Assert.Throws<ArgumentException>(() => new BeamSearch(model, tokens[1], []));
+        Assert.Throws<ArgumentException>(() => new BeamSearch(model, tokens[0], [tokens[1]]));
     }
 
     private static void RequireNear(float[] expected, float[] actual, int columns, float tolerance)

@@ -7,6 +7,8 @@ using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Translation;
+using Darkraise.Inference.Vulkan;
+using Darkraise.Inference.Vulkan.Native;
 using Darkraise.Tests.Inference.Architectures;
 using Darkraise.Translation;
 
@@ -41,6 +43,27 @@ public sealed class MarianTranslatorTests : IDisposable
         Assert.Equal("12", many[1].Text);
         Assert.InRange(many[2].Score, -20, -1e-6);
         Assert.All(many.Where(result => result.Text is not null), result => Assert.Null(result.Error));
+    }
+
+    [Fact]
+    public async Task Without_a_graphics_card_the_processor_translates_and_the_reason_is_given()
+    {
+        MarianCorpus.CopyWhole("markers", "int8", _folder);
+        VulkanLoader none = new(_ => 0);
+        using MarianTranslator translator = MarianTranslator.Load(_folder, Prefer);
+        string text = "Дети строят дом из песка.";
+
+        MarianTranslation translation = (await translator.TranslateManyAsync([text], cancellationToken: Token))[0];
+
+        Assert.Null(translation.Error);
+        Assert.Equal("CPU", translator.Device.Backend);
+        Assert.Equal(VulkanBackend.Open(none, null).Message, translator.Device.FallbackReason);
+        ComputeDeviceException e = Assert.Throws<ComputeDeviceException>(() =>
+            MarianTranslator.Load(_folder, o => (o.Device, o.Vulkan) = (DevicePreference.RequireGpu, none))
+        );
+        Assert.Equal(translator.Device.FallbackReason, e.Message);
+
+        void Prefer(MarianTranslatorOptions options) => (options.Device, options.Vulkan) = (DevicePreference.PreferGpu, none);
     }
 
     [Fact]

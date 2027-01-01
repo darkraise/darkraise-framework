@@ -14,6 +14,7 @@ namespace Darkraise.Tests.Inference.Translation;
 internal sealed class ScriptedModel
 {
     internal static readonly SearchSizes Sizes = new(
+        Texts: 32,
         Beams: 4,
         MostTokens: 128,
         CacheRows: 16_384,

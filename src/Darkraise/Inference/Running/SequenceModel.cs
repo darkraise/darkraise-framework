@@ -33,12 +33,11 @@ internal readonly ref struct DecoderInputs
 /// </summary>
 internal sealed class SequenceModel : IDisposable
 {
-    /// <summary>The most texts that are translated together.</summary>
-    internal const int MostTexts = 32;
-
     /// <summary>The most tokens of a translation, whatever its limit is.</summary>
     internal const int MostTokens = 512;
 
+    // For the processor; a backend of another BatchFactor gets more texts and rows of the cache.
+    private const int MostTexts = 32;
     private const int LeastCacheRows = 16_384;
     private const int LeastSourceRows = 4096;
 
@@ -53,6 +52,7 @@ internal sealed class SequenceModel : IDisposable
     private SequenceModel(
         StoredModel stored,
         IReadOnlyList<int> outputTokens,
+        int keptTokens,
         SearchSizes sizes,
         IComputeBackend backend,
         WeightSet weights,
@@ -65,6 +65,8 @@ internal sealed class SequenceModel : IDisposable
         Info = stored.Info;
         OutputTokens = outputTokens;
         Sizes = sizes;
+        if (backend.SelectsLargest)
+            Selection = Selection.For(outputTokens.Count, keptTokens, sizes.Beams);
         foreach ((WeightRequest request, IWeightSource source) in weights.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -84,12 +86,18 @@ internal sealed class SequenceModel : IDisposable
 
     internal SearchSizes Sizes { get; }
 
+    /// <summary>Which logits <see cref="Decode"/> gives; null for all.</summary>
+    internal Selection? Selection { get; }
+
     /// <summary>Loads a model.</summary>
     /// <param name="stored">Its files, which are not needed afterwards.</param>
     /// <param name="outputTokens">The tokens that a translation may have, each once.</param>
     /// <param name="beams">The translations of a text that are followed at the same time.</param>
     /// <param name="options">What it runs on.</param>
     /// <param name="cancellationToken">Ends the loading between two weights.</param>
+    /// <param name="keptTokens">
+    /// How many of the output tokens, from the first one on, the search has rules for. Their logits are always there.
+    /// </param>
     /// <param name="expandsRows">Computes with F32 where the file has 8-bit rows, for comparisons without their rounding.</param>
     /// <exception cref="FileFormatException">The weights are not those of the network.</exception>
     /// <exception cref="ComputeDeviceException">The device is missing, or its memory is too small.</exception>
@@ -99,6 +107,7 @@ internal sealed class SequenceModel : IDisposable
         int beams,
         ModelLoadOptions options,
         CancellationToken cancellationToken,
+        int keptTokens = 0,
         bool expandsRows = false
     )
     {
@@ -107,18 +116,22 @@ internal sealed class SequenceModel : IDisposable
             throw new MalformedFileException($"The vocabulary has tokens that are not among the {rows} rows of the model.");
         // All rows in their order are the token table itself, which need not be loaded a second time.
         bool hasAll = outputTokens.Count == rows && outputTokens.Select((token, i) => token == i).All(same => same);
-        SearchSizes sizes = SearchSizes.For(beams, stored.Spec.Positions, LeastCacheRows, LeastSourceRows);
 
-        BackendChoice choice = BackendSelector.Open(options, quantize => new ModelMemory(
-            [.. MakeWeights(quantize).Sources.Select(weight => weight.Request)],
-            stored.Graphs.States(sizes.CacheRows, sizes.SourceRows)
-        ));
+        BackendChoice choice = BackendSelector.Open(options, (backend, quantize) =>
+        {
+            SearchSizes sizes = SizesFor(backend);
+            return new ModelMemory(
+                [.. MakeWeights(quantize).Sources.Select(weight => weight.Request)],
+                stored.Graphs.States(sizes.CacheRows, sizes.SourceRows)
+            );
+        });
         try
         {
             return new SequenceModel(
                 stored,
                 outputTokens,
-                sizes,
+                keptTokens,
+                SizesFor(choice.Backend),
                 choice.Backend,
                 MakeWeights(choice.QuantizeWeights),
                 cancellationToken
@@ -130,6 +143,15 @@ internal sealed class SequenceModel : IDisposable
             throw;
         }
 
+        SearchSizes SizesFor(IComputeBackend backend) =>
+            SearchSizes.For(
+                MostTexts * backend.BatchFactor,
+                beams,
+                stored.Spec.Positions,
+                LeastCacheRows * backend.BatchFactor,
+                LeastSourceRows
+            );
+
         WeightSet MakeWeights(bool quantize) =>
             stored.Weights(
                 expandsRows ? WeightForm.Floats
@@ -139,10 +161,14 @@ internal sealed class SequenceModel : IDisposable
             );
     }
 
-    /// <summary>Reads texts, whose rows follow each other from the first one on. What was read before is forgotten.</summary>
-    internal void Encode(IReadOnlyList<int[]> sources, CancellationToken cancellationToken)
+    /// <summary>Reads texts and keeps what the decoder needs of them, until another text gets their rows.</summary>
+    /// <param name="sources">
+    /// The tokens of each text and the first of its rows, which are at most <see cref="SearchSizes.SourceRows"/> together.
+    /// </param>
+    /// <param name="cancellationToken">Ends the run.</param>
+    internal void Encode(IReadOnlyList<(int[] Tokens, int FirstRow)> sources, CancellationToken cancellationToken)
     {
-        int rows = sources.Sum(source => source.Length);
+        int rows = sources.Sum(source => source.Tokens.Length);
         int capacity = CapacityFor(rows, Sizes.SourceRows);
         if (!_encoders.TryGetValue(capacity, out (EncoderGraph Graph, IComputePlan Plan) encoder))
         {
@@ -157,7 +183,7 @@ internal sealed class SequenceModel : IDisposable
             ranges = plan.Integers(inputs.Ranges),
             targets = plan.Integers(inputs.Targets);
         int row = 0;
-        foreach (int[] source in sources)
+        foreach ((int[] source, int firstRow) in sources)
         {
             int first = row;
             for (int i = 0; i < source.Length; i++, row++)
@@ -166,7 +192,7 @@ internal sealed class SequenceModel : IDisposable
                 positions[row] = i;
                 ranges[2 * row] = first;
                 ranges[2 * row + 1] = source.Length;
-                targets[row] = row;
+                targets[row] = firstRow + i;
             }
         }
 
@@ -189,7 +215,10 @@ internal sealed class SequenceModel : IDisposable
         };
     }
 
-    /// <summary>Reads the tokens of <see cref="InputsFor"/> and gives a row of logits for each, valid until the next step.</summary>
+    /// <summary>
+    /// Reads the tokens of <see cref="InputsFor"/> and gives a row of logits for each, or what <see cref="Selection"/> has of
+    /// them. They are valid until the next step.
+    /// </summary>
     /// <param name="rows">As there.</param>
     /// <param name="history">The rows of the table.</param>
     /// <param name="cancellationToken">Ends the step.</param>
@@ -207,7 +236,7 @@ internal sealed class SequenceModel : IDisposable
 
     private (DecoderGraph Graph, IComputePlan Plan) DecoderFor(int rows)
     {
-        int capacity = CapacityFor(rows, MostTexts * Sizes.Beams);
+        int capacity = CapacityFor(rows, Sizes.Texts * Sizes.Beams);
         if (!_decoders.TryGetValue(capacity, out (DecoderGraph Graph, IComputePlan Plan) decoder))
         {
             DecoderGraph graph = _graphs.Decoder(
@@ -215,7 +244,8 @@ internal sealed class SequenceModel : IDisposable
                 capacity,
                 capacity * Sizes.MostTokens,
                 Sizes.CacheRows,
-                Sizes.SourceRows
+                Sizes.SourceRows,
+                Selection is null ? null : (Selection.Kept, Selection.Count)
             );
             decoder = (graph, _backend.Compile(graph.Graph, _weights, _states));
             _decoders.Add(capacity, decoder);
@@ -228,17 +258,25 @@ internal sealed class SequenceModel : IDisposable
 }
 
 /// <summary>How much a model can do at the same time.</summary>
+/// <param name="Texts">The most texts.</param>
 /// <param name="Beams">The translations of a text that are followed.</param>
 /// <param name="MostTokens">The most tokens of a translation.</param>
-/// <param name="CacheRows">The tokens of all translations of a batch together.</param>
-/// <param name="SourceRows">The tokens of all texts of a batch together, and at least the most tokens of one.</param>
+/// <param name="CacheRows">The tokens of all translations together.</param>
+/// <param name="SourceRows">The tokens of all texts together, and at least the most tokens of one.</param>
 /// <param name="Positions">The most tokens of one text.</param>
-internal sealed record SearchSizes(int Beams, int MostTokens, int CacheRows, int SourceRows, int Positions)
+internal sealed record SearchSizes(int Texts, int Beams, int MostTokens, int CacheRows, int SourceRows, int Positions)
 {
-    internal static SearchSizes For(int beams, int positions, int cacheRows, int sourceRows)
+    internal static SearchSizes For(int texts, int beams, int positions, int cacheRows, int sourceRows)
     {
         int tokens = Math.Min(SequenceModel.MostTokens, positions);
-        return new SearchSizes(beams, tokens, Math.Max(cacheRows, beams * tokens), Math.Max(sourceRows, positions), positions);
+        return new SearchSizes(
+            texts,
+            beams,
+            tokens,
+            Math.Max(cacheRows, beams * tokens),
+            Math.Max(sourceRows, positions),
+            positions
+        );
     }
 
     /// <summary>

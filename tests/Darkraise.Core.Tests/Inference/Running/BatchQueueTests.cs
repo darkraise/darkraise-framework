@@ -7,14 +7,23 @@ public sealed class BatchQueueTests : IDisposable
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
-    // At most 32 texts, 400 tokens of texts, and 4000 of 2 translations for each.
-    private static readonly SearchSizes Sizes = new(Beams: 2, MostTokens: 512, CacheRows: 4000, SourceRows: 400, Positions: 400);
+    private static readonly SearchSizes Sizes = new(
+        Texts: 4,
+        Beams: 2,
+        MostTokens: 512,
+        CacheRows: 4000,
+        SourceRows: 400,
+        Positions: 400
+    );
 
+    // The lengths of the texts that each call of Take gave.
     private readonly List<int[]> _batches = [];
     private readonly SemaphoreSlim _started = new(0);
     private readonly SemaphoreSlim _go = new(0);
     private readonly BatchQueue _queue;
     private Exception? _failure;
+    private int _most = int.MaxValue;
+    private bool _startsAtAll = true;
 
     public BatchQueueTests() => _queue = new BatchQueue(Run, Sizes);
 
@@ -27,61 +36,43 @@ public sealed class BatchQueueTests : IDisposable
     }
 
     [Fact]
-    public async Task Calls_that_come_while_a_batch_runs_share_the_next_one()
+    public async Task Texts_that_come_while_others_run_join_them_in_their_order()
     {
         Task<SearchResult> first = Add(5)[0];
         await Started();
-        Task<SearchResult>[][] others = await Task.WhenAll(Enumerable.Range(1, 31).Select(i => Task.Run(() => Add(i))));
+        Task<SearchResult>[] second = Add(1, 9, 4),
+            third = Add(7, 300);
         _go.Release(10);
 
-        SearchResult[] results = await Task.WhenAll(others.SelectMany(call => call).Prepend(first))
-            .WaitAsync(Patience, Cancellation);
+        SearchResult[] results = await Task.WhenAll([first, .. second, .. third]).WaitAsync(Patience, Cancellation);
 
-        Assert.Equal([5, .. Enumerable.Range(1, 31)], results.Select(result => (int)result.Hypotheses[0].Score));
-        // 496 tokens are more than one batch holds. The call that came first decides which of the two is the next.
-        Assert.Equal([5], _batches[0]);
-        Assert.Equal([14, 17], _batches.Skip(1).Select(batch => batch.Length).Order());
-        Assert.Contains(_batches, batch => batch.SequenceEqual(Enumerable.Range(15, 17).Reverse()));
-    }
-
-    [Fact]
-    public async Task A_batch_holds_what_the_sizes_allow()
-    {
-        _go.Release(100);
-
-        await Task.WhenAll(Add([.. Enumerable.Repeat(1, 70)])).WaitAsync(Patience, Cancellation);
-        Assert.Equal([32, 32, 6], _batches.Select(batch => batch.Length));
-
-        _batches.Clear();
-        await Task.WhenAll(Add([400, 200, 200, 1])).WaitAsync(Patience, Cancellation);
+        Assert.Equal([5, 1, 9, 4, 7, 300], results.Select(result => (int)result.Hypotheses[0].Score));
+        // The longest text of a call comes first.
         Assert.Equal(
             [
-                [400],
-                [200, 200],
-                [1],
+                [5],
+                [9, 4, 1, 300, 7],
             ],
             _batches
         );
-
-        _batches.Clear();
-        SearchRequest[] requests = [.. Enumerable.Range(1, 9).Reverse().Select(i => new SearchRequest(new int[i], 500))];
-        await Task.WhenAll(_queue.Add(requests)).WaitAsync(Patience, Cancellation);
-        Assert.Equal([4, 4, 1], _batches.Select(batch => batch.Length));
     }
 
     [Fact]
-    public async Task The_text_that_waits_longest_is_in_the_next_batch()
+    public async Task A_text_that_does_not_fit_waits_and_none_overtakes_it()
     {
-        Task<SearchResult> first = Add(9)[0];
-        await Started();
-        Task<SearchResult> old = Add(1)[0];
-        Task<SearchResult>[] longer = Add([.. Enumerable.Repeat(300, 5)]);
+        _most = 10;
         _go.Release(100);
 
-        await Task.WhenAll([first, old, .. longer]).WaitAsync(Patience, Cancellation);
+        await Task.WhenAll(Add([5, 5, 8, 1, 1, 1, 3])).WaitAsync(Patience, Cancellation);
 
-        Assert.Equal([9], _batches[0]);
-        Assert.Contains(1, _batches[1]);
+        Assert.Equal(
+            [
+                [8],
+                [5, 5],
+                [3, 1, 1, 1],
+            ],
+            _batches
+        );
     }
 
     [Fact]
@@ -125,6 +116,13 @@ public sealed class BatchQueueTests : IDisposable
         _failure = new InvalidOperationException("a mistake");
         await Assert.ThrowsAsync<InvalidOperationException>(() => Add(3)[0].WaitAsync(Patience, Cancellation));
 
+        // Nothing was taken when a model could not be loaded.
+        _startsAtAll = false;
+        _failure = new ComputeDeviceException("There is no card.");
+        SearchResult[] all = await Task.WhenAll(Add(3, 4)).WaitAsync(Patience, Cancellation);
+        Assert.All(all, result => Assert.Equal("The model failed: There is no card.", result.Error));
+
+        _startsAtAll = true;
         _failure = null;
         Assert.Null((await Add(3)[0].WaitAsync(Patience, Cancellation)).Error);
     }
@@ -160,21 +158,27 @@ public sealed class BatchQueueTests : IDisposable
 
     private async Task Started() => Assert.True(await _started.WaitAsync(Patience, Cancellation));
 
-    private SearchResult?[] Run(IReadOnlyList<SearchRequest> batch, CancellationToken cancellationToken)
+    // Takes texts of at most so many tokens together, and ends them before it takes more.
+    private void Run(IWork<SearchRequest, SearchResult> work, CancellationToken cancellationToken)
     {
         Assert.Equal("Darkraise inference", Thread.CurrentThread.Name);
-        _batches.Add([.. batch.Select(request => request.Source.Length)]);
-        _started.Release();
-        _go.Wait(cancellationToken);
-        return _failure is not null
-            ? throw _failure
-            :
-            [
-                .. batch.Select(request =>
-                    request.CancellationToken.IsCancellationRequested
-                        ? null
-                        : new SearchResult([new Hypothesis([], request.Source.Length, IsComplete: true)])
-                ),
-            ];
+        if (!_startsAtAll)
+            throw _failure!;
+        while (true)
+        {
+            int tokens = 0;
+            IReadOnlyList<WorkItem<SearchRequest, SearchResult>> batch = work.Take(request =>
+                (tokens += request.Source.Length) <= _most
+            );
+            if (batch.Count == 0)
+                return;
+            _batches.Add([.. batch.Select(item => item.Request.Source.Length)]);
+            _started.Release();
+            _go.Wait(cancellationToken);
+            if (_failure is not null)
+                throw _failure;
+            foreach (WorkItem<SearchRequest, SearchResult> item in batch)
+                item.Finish(new SearchResult([new Hypothesis([], item.Request.Source.Length, IsComplete: true)]));
+        }
     }
 }

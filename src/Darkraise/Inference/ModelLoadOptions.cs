@@ -1,3 +1,5 @@
+using Darkraise.Inference.Vulkan.Native;
+
 namespace Darkraise.Inference;
 
 /// <summary>How a model is loaded.</summary>
@@ -20,6 +22,21 @@ public class ModelLoadOptions
 
     /// <summary>The sizes that a file may declare.</summary>
     public InferenceLimits Limits { get; set; } = InferenceLimits.Default;
+
+    /// <summary>The library that graphics cards are found with; null for the one of the system.</summary>
+    internal VulkanLoader? Vulkan { get; set; }
+
+    /// <summary>What they say now, for a model that is loaded again after the caller may have changed them.</summary>
+    internal ModelLoadOptions Copy() =>
+        new()
+        {
+            Device = Device,
+            GpuName = GpuName,
+            Threads = Threads,
+            QuantizeWeights = QuantizeWeights,
+            Limits = Limits,
+            Vulkan = Vulkan,
+        };
 }
 
 /// <summary>What a model is to run on.</summary>

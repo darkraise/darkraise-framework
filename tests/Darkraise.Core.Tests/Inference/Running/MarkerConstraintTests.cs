@@ -35,13 +35,13 @@ public sealed class MarkerConstraintTests
     public void Where_a_translation_would_end_only_open_markers_are_left()
     {
         float[] logits = [9, 5, 6, 20, 20, 3, 4, 8, 20];
-        Constraint.Apply(logits, new([7, 6], [5], 0));
+        Apply(logits, new([7, 6], [5], 0));
         Assert.Equal([5, 6, 7], Finite(logits));
         Assert.Equal((3f, 4f, 8f), (logits[5], logits[6], logits[7]));
 
         // A marker that is wanted more than the end is no reason to take the words away.
         logits = [9, 5, 6, 20, 20, 3, 4, 10, 20];
-        Constraint.Apply(logits, new([7, 6], [5], 0));
+        Apply(logits, new([7, 6], [5], 0));
         Assert.Equal([1, 2, 5, 6, 7], Finite(logits));
     }
 
@@ -67,8 +67,14 @@ public sealed class MarkerConstraintTests
     private static int[] Allowed(OpenMarkers open)
     {
         float[] logits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-        Constraint.Apply(logits, open);
+        Apply(logits, open);
         return Finite(logits);
+    }
+
+    private static void Apply(float[] logits, OpenMarkers open)
+    {
+        LogitRow row = new(logits);
+        Constraint.Apply(ref row, open);
     }
 
     private static int[] Finite(float[] logits) => [.. Enumerable.Range(0, logits.Length).Where(i => float.IsFinite(logits[i]))];
@@ -79,7 +85,7 @@ public sealed class MarkerConstraintTests
         foreach (int column in written)
             last = new Written(last, column);
         float[] logits = new float[40];
-        RepetitionBan.Apply(logits, last, written.Length);
+        RepetitionBan.Apply(new LogitRow(logits), last, written.Length);
         return [.. Enumerable.Range(0, logits.Length).Where(i => !float.IsFinite(logits[i]))];
     }
 }

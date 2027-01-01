@@ -358,11 +358,13 @@ public sealed class TextPipelineTests
         using ManualResetEventSlim go = new();
         int batches = 0;
         using BatchQueue queue = new(
-            (requests, stop) =>
+            (work, stop) =>
             {
                 batches++;
+                IReadOnlyList<WorkItem<SearchRequest, SearchResult>> first = work.Take(_ => true);
                 go.Wait(TimeSpan.FromSeconds(60), stop);
-                return [.. requests.Select(model.Answer)];
+                foreach (WorkItem<SearchRequest, SearchResult> item in first.Concat(work.Take(_ => true)))
+                    item.Finish(model.Answer(item.Request));
             },
             ScriptedModel.Sizes
         );
@@ -376,7 +378,7 @@ public sealed class TextPipelineTests
         MarianTranslation[] results = await Task.WhenAll(calls);
 
         Assert.All(results, result => Assert.Equal("The house.", result.Text));
-        Assert.InRange(batches, 1, 2);
+        Assert.Equal(1, batches);
     }
 
     [Fact]

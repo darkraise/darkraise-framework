@@ -30,8 +30,9 @@ internal sealed class MarkerConstraint(int[] markers, int end)
 {
     private const float Banned = float.NegativeInfinity;
 
-    internal void Apply(Span<float> logits, OpenMarkers open)
+    internal void Apply(ref LogitRow row, OpenMarkers open)
     {
+        Span<float> logits = row.Logits;
         int count = open.Values.Length + 1;
         Span<float> kept = count <= 256 ? stackalloc float[count] : new float[count];
         ReadAllowed(logits, open, kept);
@@ -46,6 +47,7 @@ internal sealed class MarkerConstraint(int[] markers, int end)
         if (HostKernels.FindAbove(logits, 0, endLogit) < logits.Length)
             return;
         logits.Fill(Banned);
+        row.Rest = Banned;
         WriteAllowed(logits, open, kept);
     }
 

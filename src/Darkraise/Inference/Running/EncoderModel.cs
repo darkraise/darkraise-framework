@@ -77,10 +77,9 @@ internal sealed class EncoderModel : IDisposable
     internal static EncoderModel Load(StoredModel stored, ModelLoadOptions options, CancellationToken cancellationToken)
     {
         HeadSpec head = stored.Spec.Head ?? throw new ArgumentException("The model has no head for labels.", nameof(stored));
-        BackendChoice choice = BackendSelector.Open(options, quantize => new ModelMemory(
-            [.. MakeWeights(quantize).Sources.Select(weight => weight.Request)],
-            []
-        ));
+        BackendChoice choice = BackendSelector.Open(options, (_, quantize) =>
+            new ModelMemory([.. MakeWeights(quantize).Sources.Select(weight => weight.Request)], [])
+        );
         try
         {
             return new EncoderModel(stored, head, choice.Backend, MakeWeights(choice.QuantizeWeights), cancellationToken);
@@ -180,7 +179,8 @@ internal sealed class EncoderModel : IDisposable
 }
 
 /// <summary>The queue of a model that only reads.</summary>
-internal sealed class EncoderQueue(EncoderModel model) : WorkQueue<EncoderRequest, EncoderResult>(model.Run)
+internal sealed class EncoderQueue(EncoderModel model)
+    : WorkQueue<EncoderRequest, EncoderResult>((work, cancellationToken) => Run(model, work, cancellationToken))
 {
     /// <summary>Adds texts, of which each has at least one token, one chosen token and no more tokens than the model takes.</summary>
     internal Task<EncoderResult>[] Add(IReadOnlyList<EncoderRequest> requests) => Enqueue(requests);
@@ -189,12 +189,18 @@ internal sealed class EncoderQueue(EncoderModel model) : WorkQueue<EncoderReques
 
     protected override CancellationToken TokenOf(EncoderRequest request) => request.CancellationToken;
 
-    protected override int CountBatch(IEnumerable<EncoderRequest> requests)
+    private static void Run(EncoderModel model, IWork<EncoderRequest, EncoderResult> work, CancellationToken cancellationToken)
     {
-        int rows = 0;
-        return requests
-            .Take(EncoderModel.MostTexts)
-            .TakeWhile(request => (rows += request.Tokens.Length) <= model.MostRows)
-            .Count();
+        int texts = 0,
+            rows = 0;
+        IReadOnlyList<WorkItem<EncoderRequest, EncoderResult>> items = work.Take(request =>
+            ++texts <= EncoderModel.MostTexts && (rows += request.Tokens.Length) <= model.MostRows
+        );
+        // Every caller of those that waited may have given up.
+        if (items.Count == 0)
+            return;
+        EncoderResult?[] results = model.Run([.. items.Select(item => item.Request)], cancellationToken);
+        for (int i = 0; i < results.Length; i++)
+            items[i].Finish(results[i]);
     }
 }
