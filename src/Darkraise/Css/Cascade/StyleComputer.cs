@@ -687,6 +687,9 @@ internal static class StyleComputer
                 return new CssNumericClamp(
                     Absolutize(clamp.Minimum, lengths),
                     Absolutize(clamp.Value, lengths),
+            case CssImageSet set:
+                lengths.Meter?.Step(set.Options.Count);
+                return Absolutize(set.Choose(lengths.DevicePixelRatio), lengths, dark);
                     Absolutize(clamp.Maximum, lengths),
                     clamp.Kind
                 );

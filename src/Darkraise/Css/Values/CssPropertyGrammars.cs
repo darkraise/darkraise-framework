@@ -346,7 +346,7 @@ internal static class CssPropertyGrammars
     private static CssValue? CursorValue(CssValueReader reader)
     {
         var items = new List<CssValue>();
-        while (CssGrammar.Url(reader) is { } url)
+        while (CssGrammar.File(reader) is { } url)
         {
             CssValue image = url;
             if (CssGrammar.Number(reader) is { } x)
@@ -376,7 +376,7 @@ internal static class CssPropertyGrammars
         while (
             (
                 ContentText(reader)
-                ?? (CssValue?)CssGrammar.Url(reader)
+                ?? CssGrammar.File(reader)
                 ?? CssGrammar.Keyword(reader, "open-quote", "close-quote", "no-open-quote", "no-close-quote")
             )
                 is { } item

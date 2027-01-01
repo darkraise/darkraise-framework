@@ -48,15 +48,21 @@ internal sealed class CssUrl(string address, string? sheet = null) : CssValue
 
     internal string? Sheet { get; } = sheet;
 
+    // The image-set() of a computed value it was chosen from, and how many of its pixels are one CSS pixel.
+    internal CssImageSet? Set { get; init; }
+
+    internal double Density { get; init; } = 1;
+
     // A value read from a sheet's file, its addresses relative to that file.
     internal static CssValue From(string sheet, CssValue value) =>
         value switch
         {
             CssUrl { Sheet: null } url => new CssUrl(url.Address, sheet),
-            CssValueList list when list.Items.Any(item => item is CssUrl or CssValueList) => new CssValueList(
+            CssValueList list when list.Items.Any(item => item is CssUrl or CssImageSet or CssValueList) => new CssValueList(
                 [.. list.Items.Select(item => From(sheet, item))],
                 list.Separator
             ),
+            CssImageSet set => set.With(image => From(sheet, image)),
             _ => value,
         };
 

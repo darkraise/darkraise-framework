@@ -424,6 +424,11 @@ A `PushClipItem` clips to a rounded rectangle, which the circles and ellipses of
 of a polygon or path: closed outlines of straight lines, at most 100,000 points, filled by `IsEvenOdd`.
 A `background-clip: text` layer stands in a `PushTextClipItem`, whose `Shapes` are the runs and lines of the box's own
 content; as in Chrome, those of descendants painted apart (positioned, transformed or translucent ones) let nothing
+A `border-image` takes the place of the `BorderItem` once its picture's size is known, whatever the border's style: each of its
+nine parts, and each repetition of one, is the whole picture as an `ImageItem` or a `GradientItem` in a clip and a transform, so
+a host needs nothing for it. A repetition starts and ends on whole device pixels, and past 2,048 pictures a part is stretched.
+It has no effect on a collapsed table's borders and on a field that keeps Chrome's frame.
+
 through. `DisplayList.HitTest` answers the
 element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
 and `pointer-events: none`.

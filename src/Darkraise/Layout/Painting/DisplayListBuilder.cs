@@ -17,7 +17,7 @@ namespace Darkraise.Layout.Painting;
 /// the overflow clips of the ancestors between it and its stacking context that contain it; outlines come last in
 /// their stacking context.
 /// </summary>
-internal sealed class DisplayListBuilder
+internal sealed partial class DisplayListBuilder
 {
     private readonly DocumentLayout _layout;
     private readonly LayoutContext _context;
@@ -1080,7 +1080,7 @@ internal sealed class DisplayListBuilder
             if (shadows[i] is CssShadow { Inset: true } shadow)
                 AddShadow(element, style, shadow, paddingBox, paddingRadii, false);
         // A collapsed table paints its borders and its cells' (PaintLine).
-        if (isControl || box?.CollapsedBorder is not null)
+        if (isControl || box?.CollapsedBorder is not null || PaintBorderImage(element, style, rect, border))
             return;
         BorderSide top = style.Side(0, border.Top);
         BorderSide right = style.Side(1, border.Right);
@@ -1371,7 +1371,7 @@ internal sealed class DisplayListBuilder
         if (
             area.IsEmpty
             || _context.BackgroundSizes?.Invoke(url, element ?? _layout.Root?.Element) is not { Width: > 0, Height: > 0 } natural
-            || Tiles(style, layer, natural) is not { } tiles
+            || Tiles(style, layer, natural.Of(url)) is not { } tiles
         )
             return null;
         return new ImageItem(element, url.Address, tiles.First, area, style.Interpolation())
