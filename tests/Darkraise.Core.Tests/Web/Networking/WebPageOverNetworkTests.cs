@@ -181,6 +181,35 @@ public sealed class WebPageOverNetworkTests
     }
 
     [Fact]
+    public async Task A_script_that_another_server_sent_back_to_the_page_s_own_tells_nothing_of_its_errors()
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/own.js" => PageSites.Reply(302, "", "Location: /b.js"),
+                    "/other.js" => PageSites.Reply(302, "", "Location: https://other.example/"),
+                    "/b.js" => PageSites.Reply(200, "throw new Error('told')", "Content-Type: text/javascript"),
+                    _ => PageSites.Reply(
+                        200,
+                        "<script>const log = []; onerror = message => { log.push(message) }</script>"
+                            + "<script src=/own.js></script><script src=/other.js></script>",
+                        Html
+                    ),
+                },
+            tls: true
+        );
+        sites.Serve("other.example", _ => PageSites.Reply(302, "", "Location: https://www.shop.example/b.js"), tls: true);
+        using var page = new OpenedPage(sites);
+        page.Load("https://www.shop.example/");
+        page.RunUntil(() => page.View.IsComplete);
+
+        Assert.Equal("Uncaught Error: told,Script error.", page.Eval("log.join()"));
+    }
+
+    [Fact]
     public async Task A_sheet_that_another_server_sent_back_to_the_page_s_own_is_not_read_by_its_scripts()
     {
         await using var sites = new PageSites();

@@ -89,6 +89,9 @@ public sealed partial class WebPage
         // Its server lets the page read it.
         public bool IsReadable { get; set; }
 
+        // Another origin had a part in the answer, be it only in the way to it.
+        public bool IsOpaque { get; set; }
+
         // A script of the web runs as soon as it is read: one with async, and an inserted one before those that a script put
         // there earlier.
         public bool IsAsync { get; init; }
@@ -229,7 +232,7 @@ public sealed partial class WebPage
                 script.Text = read.Text;
                 script.IsRead = true;
                 script.Arrived = load.NextArrival();
-                script.Answered = read.File.Location;
+                (script.Answered, script.IsOpaque) = (read.File.Location, read.File.IsOpaque);
                 if (script.Text is { } text)
                     Compile(load, script, text);
                 done(read.File);
@@ -413,7 +416,7 @@ public sealed partial class WebPage
             bool isMuted =
                 file.Kind == WebReferenceKind.Web
                 && !script.IsReadable
-                && !(load.Identity.IsOwn(file.Location) && load.Identity.IsOwn(address));
+                && (script.IsOpaque || !load.Identity.IsOwn(file.Location) || !load.Identity.IsOwn(address));
             return new ScriptOrigin(load.Shown(file.Location), 1, 1)
             {
                 IsMuted = isMuted,
