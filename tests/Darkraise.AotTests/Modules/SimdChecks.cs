@@ -229,6 +229,14 @@ internal static partial class SimdChecks
             ],
             ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly", "LaneBlocks.Transpose", "LaneBlocks.Turn"],
             ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256"],
+            ["simd JpegIdct.Islow4x4"] =
+            [
+                "JpegIdct.Clamp",
+                "JpegIdct.Dequantize",
+                "JpegIdct.Fits",
+                "JpegIdct.Reduce",
+                "JpegIdct.TryIslow4x4V128",
+            ],
             ["simd JpegIdct.Islow8x8"] =
             [
                 "JpegIdct.Butterfly",

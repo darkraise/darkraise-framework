@@ -17,11 +17,17 @@ internal sealed class TargetSurface : Surface
         ChannelOrder.Rgb
     );
 
+    private const uint White = 0xFFFFFFFF;
+
     private readonly PixelBuffer _target;
     private readonly int _pixelBytes;
     private readonly Vector4[] _row;
     private readonly bool _isBytes;
     private readonly bool _isBgr;
+
+    // What an opaque ink makes of a white pixel for each coverage; 0 where that is not known yet.
+    private readonly uint[] _onWhite = new uint[256];
+    private Vector4 _inkOnWhite;
 
     internal TargetSurface(PixelBuffer target, PointI origin)
         : base(new RectI(origin.X, origin.Y, target.Width, target.Height))
@@ -63,6 +69,12 @@ internal sealed class TargetSurface : Surface
             Vector4 upper = colors[i];
             if (upper == Vector4.Zero)
                 continue;
+            if (upper.W == 1 && blend == PaintBlend.Normal)
+            {
+                pixels[i] = ToPixel(upper);
+                continue;
+            }
+
             Vector4 lower = FromPixel(pixels[i]);
             pixels[i] = ToPixel(
                 blend == PaintBlend.Normal ? upper + (lower * (1 - upper.W)) : Blending.Over(lower, upper, blend)
@@ -110,6 +122,60 @@ internal sealed class TargetSurface : Surface
         for (int done = _pixelBytes; done < pixels.Length; done *= 2)
             pixels[..Math.Min(done, pixels.Length - done)].CopyTo(pixels[done..]);
         return true;
+    }
+
+    internal override bool TryCopy(int x, int y, ReadOnlySpan<uint> pixels)
+    {
+        if (!_isBytes)
+            return false;
+        Span<uint> row = MemoryMarshal.Cast<byte, uint>(Row(x, y, pixels.Length));
+        if (!_isBgr)
+        {
+            pixels.CopyTo(row);
+            return true;
+        }
+
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            uint pixel = pixels[i];
+            row[i] = (pixel & 0xFF00FF00) | ((pixel >> 16) & 0xFF) | ((pixel & 0xFF) << 16);
+        }
+
+        return true;
+    }
+
+    internal override bool TryCover(int x, int y, ReadOnlySpan<byte> coverage, Vector4 color)
+    {
+        if (!_isBytes)
+            return false;
+        if (color != _inkOnWhite)
+        {
+            _inkOnWhite = color;
+            Array.Clear(_onWhite);
+        }
+
+        Span<uint> row = MemoryMarshal.Cast<byte, uint>(Row(x, y, coverage.Length));
+        for (int i = 0; i < coverage.Length; i++)
+        {
+            byte covered = coverage[i];
+            if (covered == 0)
+                continue;
+            uint under = row[i];
+            if (under != White)
+                row[i] = Cover(under, covered, color);
+            else if (_onWhite[covered] is not 0 and var known)
+                row[i] = known;
+            else
+                row[i] = _onWhite[covered] = Cover(White, covered, color);
+        }
+
+        return true;
+    }
+
+    private uint Cover(uint under, byte covered, Vector4 color)
+    {
+        Vector4 upper = color * (covered / 255f);
+        return ToPixel(upper + (FromPixel(under) * (1 - upper.W)));
     }
 
     internal override void ReadBackdrop(int x, int y, Span<Vector4> colors) =>

@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs.Dct;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Pdf.Rendering;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -12,6 +13,9 @@ internal static partial class SimdChecks
     private static void RegisterPrimitives(List<Check> checks)
     {
         checks.Add(new("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8", IdctIslow8x8));
+        checks.Add(new("Imaging/Codecs/Dct", "simd JpegIdct.Islow4x4", IdctIslow4x4));
+        checks.Add(new("Pdf", "simd StretchSimd.AddRow", StretchAddRow));
+        checks.Add(new("Pdf", "simd StretchSimd.StoreRow", StretchStoreRow));
         checks.Add(new("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8", c => FdctAndQuantize(c, quantize: false)));
         checks.Add(new("Imaging/Codecs/Dct", "simd JpegFdct.Quantize", c => FdctAndQuantize(c, quantize: true)));
         checks.Add(new("Imaging/Kernels", "simd InvertKernel.ProcessRow", InvertRow));
@@ -75,6 +79,74 @@ internal static partial class SimdChecks
                     }
                 }
             }
+        }
+    }
+
+    private static void IdctIslow4x4(CheckContext context)
+    {
+        const string label = "JpegIdct.Islow4x4";
+        Random random = context.Random(2611);
+        short[] coefficients = new short[64],
+            multipliers = new short[64];
+        for (int trial = 0; trial < 4_000; trial++)
+        {
+            FillCoefficients(random, coefficients, multipliers, trial % 4);
+            Guarded<byte> scalar = Guarded<byte>.Zeroed(4 * 4),
+                vectors = Guarded<byte>.Zeroed(4 * 4),
+                detected = Guarded<byte>.Zeroed(4 * 4);
+            JpegIdct.Islow4x4Scalar(coefficients, multipliers, scalar.Body, 4);
+            JpegIdct.Islow4x4(coefficients, multipliers, detected.Body, 4);
+            // A block of numbers no encoder makes is left to the scalar code.
+            if (!JpegIdct.TryIslow4x4V128(coefficients, multipliers, vectors.Body, 4))
+                scalar.Body.CopyTo(vectors.Body);
+            SimdHarness.Intact(context, label, SimdWidth.V128, vectors);
+            SimdHarness.Intact(context, label, SimdSupport.Detected, detected);
+            AgreeAll<byte>(
+                context,
+                label,
+                [scalar.Body.ToArray(), vectors.Body.ToArray(), vectors.Body.ToArray(), detected.Body.ToArray()]
+            );
+        }
+    }
+
+    private static void StretchAddRow(CheckContext context)
+    {
+        Random random = context.Random(2612);
+        for (int length = 0; length < 70; length++)
+        {
+            byte[] row = new byte[length];
+            random.NextBytes(row);
+            int weight = random.Next(-65_536, 65_537);
+            int[] before = Array.ConvertAll(new int[length], _ => random.Next(-(1 << 24), 1 << 24));
+            int[][] results = new int[4][];
+            for (int path = 0; path < 4; path++)
+            {
+                results[path] = (int[])before.Clone();
+                StretchSimd.AddRow(row, weight, results[path], PathWidth(path));
+            }
+
+            AgreeAll<int>(context, "StretchSimd.AddRow", results);
+        }
+    }
+
+    // Sums of a little less than 0 and a little more than 255 too, and of any size.
+    private static void StretchStoreRow(CheckContext context)
+    {
+        Random random = context.Random(2613);
+        for (int length = 0; length < 70; length++)
+        {
+            int[] sums = Array.ConvertAll(
+                new int[length],
+                _ => random.Next(4) == 0 ? random.Next(int.MinValue, int.MaxValue) : random.Next(-(10 << 16), 270 << 16)
+            );
+            byte[][] results = new byte[4][];
+            for (int path = 0; path < 4; path++)
+            {
+                results[path] = new byte[length];
+                StretchSimd.StoreRow(sums, results[path], PathWidth(path));
+            }
+
+            AgreeAll<byte>(context, "StretchSimd.StoreRow", results);
         }
     }
 

@@ -35,6 +35,9 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
     private PointD _start;
     private RectI _clip;
 
+    // Whether an edge was left out because it lies to the right of the clip.
+    internal bool LeavesRight { get; private set; }
+
     internal ReadOnlySpan<Edge> Edges => _edges.AsSpan(0, _count);
 
     public void Dispose()
@@ -273,10 +276,14 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
         _y = y;
     }
 
-    private bool IsOutside(long left, long top, long bottom) =>
-        (top >> PixelBits) >= _clip.Y + _clip.Height
-        || (bottom >> PixelBits) < _clip.Y
-        || (left >> PixelBits) >= _clip.X + _clip.Width;
+    private bool IsOutside(long left, long top, long bottom)
+    {
+        if ((top >> PixelBits) >= _clip.Y + _clip.Height || (bottom >> PixelBits) < _clip.Y)
+            return true;
+        bool isRight = (left >> PixelBits) >= _clip.X + _clip.Width;
+        LeavesRight |= isRight;
+        return isRight;
+    }
 
     private void FixedQuadratic(long x1, long y1, long x2, long y2)
     {
