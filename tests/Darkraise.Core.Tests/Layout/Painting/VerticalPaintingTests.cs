@@ -123,6 +123,35 @@ public sealed class VerticalPaintingTests
         }
     }
 
+    // Screenshots of Chrome 150: on a vertical line the size of the text counts, on a horizontal one that of the element.
+    [Theory]
+    [InlineData("rl", "underline", "2 5")]
+    [InlineData("rl side", "underline", "2 5")]
+    [InlineData("lr", "line-through", "2 5")]
+    [InlineData("rl", "overline 10%", "2 5")]
+    [InlineData("rl", "underline 3px", "3 3")]
+    [InlineData("", "underline", "2 2")]
+    public void A_line_is_as_thick_as_its_letters_ask(string mode, string line, string expected)
+    {
+        (_, _, DisplayList list) = Load(
+            $"<p id=p class='{mode}' style='text-decoration: {line}'>aa<span style='font-size: 50px'>a</span></p>"
+        );
+
+        Assert.Equal(expected, string.Join(' ', list.Items.OfType<DecorationItem>().Select(item => $"{item.Bounds.Height:0}")));
+    }
+
+    [Fact]
+    public void An_offset_in_percent_is_of_the_size_of_the_letters()
+    {
+        (_, _, DisplayList list) = Load(
+            "<p id=p class='rl side' style='text-decoration: underline 1px; text-underline-offset: 20%'>aa"
+                + "<span style='font-size: 50px'>a</span></p>"
+        );
+
+        float baseline = list.Items.OfType<TextRunItem>().First().Baseline;
+        Assert.Equal([4, 10], list.Items.OfType<DecorationItem>().Select(item => MathF.Round(item.Bounds.Y - baseline)));
+    }
+
     [Fact]
     public void A_shadow_falls_on_the_page_as_it_is_written()
     {

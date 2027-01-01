@@ -74,13 +74,13 @@ internal static class TurnedText
     }
 
     /// <summary>
-    /// The side that the text of a style has its underline on: null where it lies under the baseline, as that of sideways text
-    /// does; else it lies outside the letters, in Japanese and Korean over them, and an overline then on the other side.
+    /// The side that the text of a style has its underline on: outside the letters, in Japanese and Korean over them, and an
+    /// overline then on the other side. That of sideways text is where it is on a horizontal line.
     /// </summary>
-    internal static LineSide? SideOf(ComputedStyle style, HtmlElement? element, LayoutContext context)
+    internal static LineSide SideOf(ComputedStyle style, HtmlElement? element, LayoutContext context)
     {
         if (style.Keyword(FlowProperties.TextOrientation) == "sideways")
-            return null;
+            return LineSide.Foot;
         for (HtmlElement? e = element; e is not null; e = e.ParentElement)
         {
             context.Step(1);
@@ -127,4 +127,7 @@ internal enum LineSide : byte
 {
     Under,
     Over,
+
+    // At the baseline, under the feet of the letters.
+    Foot,
 }
