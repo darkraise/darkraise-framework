@@ -15,6 +15,30 @@ internal static class RepositoryFiles
     public static string Path(string relative) =>
         System.IO.Path.Combine([Root, .. relative.Split('/', StringSplitOptions.RemoveEmptyEntries)]);
 
+    /// <summary>
+    /// The pieces of a file between a line that is <paramref name="begin"/> and the next one that is <paramref name="end"/>,
+    /// without indentation, so that a sample of a README equals the same lines of a test.
+    /// </summary>
+    public static List<string> Blocks(string relative, string begin, string end)
+    {
+        var blocks = new List<string>();
+        List<string>? block = null;
+        foreach (string line in File.ReadAllLines(Path(relative)).Select(line => line.Trim()))
+        {
+            if (line == begin)
+                block = [];
+            else if (line == end && block is not null)
+            {
+                blocks.Add(string.Join('\n', block).Trim());
+                block = null;
+            }
+            else
+                block?.Add(line);
+        }
+
+        return blocks;
+    }
+
     private static string FindRoot()
     {
         foreach (string start in new[] { AppContext.BaseDirectory, StartDirectory.Path ?? Directory.GetCurrentDirectory() })

@@ -25,10 +25,10 @@ public sealed partial class LlmDocumentationTests : IDisposable
     [Fact]
     public void Every_sample_of_the_README_is_code_of_this_file()
     {
-        var samples = Blocks("src/Darkraise/Llm/README.md", "```csharp", "```");
+        var samples = RepositoryFiles.Blocks("src/Darkraise/Llm/README.md", "```csharp", "```");
 
         Assert.Equal(
-            Blocks("tests/Darkraise.Core.Tests/Llm/LlmDocumentationTests.cs", "// README:begin", "// README:end"),
+            RepositoryFiles.Blocks("tests/Darkraise.Core.Tests/Llm/LlmDocumentationTests.cs", "// README:begin", "// README:end"),
             samples
         );
         Assert.NotEmpty(samples);
@@ -249,25 +249,5 @@ public sealed partial class LlmDocumentationTests : IDisposable
 
         Assert.Equal(("anthropic", "ollama"), (hosted.Provider, local.Provider));
         Assert.IsType<ChatTranslator>(container.GetRequiredService<ITranslator>());
-    }
-
-    // Without the indentation, which is deeper here than there.
-    private static List<string> Blocks(string path, string begin, string end)
-    {
-        var blocks = new List<string>();
-        List<string>? block = null;
-        foreach (var line in File.ReadAllLines(RepositoryFiles.Path(path)).Select(line => line.Trim()))
-        {
-            if (line == begin)
-                block = [];
-            else if (line == end && block is not null)
-            {
-                blocks.Add(string.Join('\n', block).Trim());
-                block = null;
-            }
-            else
-                block?.Add(line);
-        }
-        return blocks;
     }
 }
