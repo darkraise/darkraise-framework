@@ -71,8 +71,8 @@ internal sealed partial class DomBindings
         Reflect(p, "title");
         Reflect(p, "lang");
         ReflectNumber(p, "tabIndex", "tabindex", static e => DefaultTabIndex(e));
-        // innerText is textContent's (the DOM surface): what the page renders of it is not looked at.
-        Getter(p, "innerText", static (_, self, _) => TextContent(ElementThis(self)), SetInnerText);
+        Getter(p, "innerText", static (realm, self, _) => RenderedText.Of(Of(realm).Page, ElementThis(self)), SetInnerText);
+        Getter(p, "outerText", static (realm, self, _) => RenderedText.Of(Of(realm).Page, ElementThis(self)), SetOuterText);
         Method(
             p,
             "focus",
@@ -587,6 +587,8 @@ internal sealed partial class DomBindings
             {
                 DomTokens list = TokensThis(self);
                 RequireArguments(arguments, 1, "supports", "DOMTokenList");
+                if (list.Attribute == "sandbox")
+                    return Sandbox.Of(Text(realm, arguments[0])) != SandboxAllows.None;
                 if (list.Attribute != "rel")
                     throw JsException.Type(
                         "Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens."

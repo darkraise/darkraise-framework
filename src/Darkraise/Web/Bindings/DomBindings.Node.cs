@@ -574,16 +574,41 @@ internal sealed partial class DomBindings
         HtmlElement element = ElementThis(self);
         string text = TextOrEmpty(realm, Argument(arguments, 0));
         DomBindings dom = Of(realm);
-        dom.ReplaceAll(
-            element,
-            text.AsSpan().IndexOfAny('\r', '\n') < 0
-                ? text.Length == 0
-                    ? null
-                    : dom.NewText(text)
-                : dom.Lines(text)
-        );
+        dom.ReplaceAll(element, text.Length == 0 ? null : dom.LinesOrText(text));
         return JsValue.Undefined;
     }
+
+    private static JsValue SetOuterText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
+    {
+        HtmlElement element = ElementThis(self);
+        string text = TextOrEmpty(realm, Argument(arguments, 0));
+        if (element.ParentNode is not { } parent)
+            throw realm.DomException(
+                "NoModificationAllowedError",
+                "Failed to set the 'outerText' property on 'HTMLElement': The element has no parent."
+            );
+        DomBindings dom = Of(realm);
+        HtmlNode? previous = element.PreviousSibling;
+        HtmlNode? next = element.NextSibling;
+        dom.Replace(parent, element, dom.LinesOrText(text), "replaceChild");
+        if (next?.PreviousSibling is HtmlTextNode last)
+            JoinNext(last);
+        if (previous is HtmlTextNode first)
+            JoinNext(first);
+        return JsValue.Undefined;
+    }
+
+    // A text takes the characters of the one right behind it.
+    private static void JoinNext(HtmlTextNode text)
+    {
+        if (text.NextSibling is not HtmlTextNode next)
+            return;
+        Heap.Allocate(Heap.StringBytes(text.Text.Length + next.Text.Length));
+        text.Text += next.Text;
+        next.ParentNode?.RemoveChild(next);
+    }
+
+    private HtmlNode LinesOrText(string text) => text.AsSpan().IndexOfAny('\r', '\n') < 0 ? NewText(text) : Lines(text);
 
     // HTML's rendered text fragment (§3.2.7): each line break is a br.
     private HtmlDocumentFragment Lines(string text)

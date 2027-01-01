@@ -118,6 +118,16 @@ internal sealed partial class DomBindings
             Interface(name, p, shape, null);
             _shapePrototypes[tag] = p;
         }
+        Method(
+            _shapePrototypes["svg"],
+            "createSVGRect",
+            0,
+            static (realm, self, _) =>
+            {
+                ElementThis(self);
+                return Of(realm).Rect(default);
+            }
+        );
     }
 
     // What SVG's and MathML's elements have as HTML's do (HTML's HTMLOrSVGElement, CSSOM's ElementCSSInlineStyle, the handlers).

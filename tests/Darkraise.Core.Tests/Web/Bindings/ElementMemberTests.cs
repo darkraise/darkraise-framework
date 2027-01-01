@@ -135,6 +135,14 @@ public sealed partial class ElementMemberTests
         "icon x|true|true|auto|no-referrer|"
     )]
     [InlineData(
+        "(f => ['allow-scripts', 'ALLOW-SAME-ORIGIN', 'allow-x'].map(t => f.sandbox.supports(t)))(document.createElement('iframe'))",
+        "true,true,false"
+    )]
+    [InlineData(
+        "(r => [r.x, r.y, r.width, r.height])(document.createElementNS('http://www.w3.org/2000/svg', 'svg').createSVGRect())",
+        "0,0,0,0"
+    )]
+    [InlineData(
         "(a => (a.relList = 'noopener', a.rel + a.relList.supports('noopener') + a.relList.supports('icon')))(document.createElement('a'))",
         "noopenertruefalse"
     )]
