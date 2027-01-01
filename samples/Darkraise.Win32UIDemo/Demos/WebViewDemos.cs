@@ -107,7 +107,7 @@ internal static partial class WebViewDemos
         }
     }
 
-    // The page's seven sections; the first view is the one tools/capture.sh --state drives most.
+    // The page's eight sections; the first view is the one tools/capture.sh --state drives most.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
     {
         private readonly WebView _file;
@@ -117,6 +117,7 @@ internal static partial class WebViewDemos
         private readonly WebView _find;
         private readonly WebView _effects;
         private readonly WebView _saving;
+        private readonly WebView _fonts;
         private readonly CheckBox _animate;
         private readonly Slider _zoom;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
@@ -155,6 +156,9 @@ internal static partial class WebViewDemos
             _saving = View.WebView().Height(260).Build();
             _saving.LoadHtml(SavingPage, Pages);
 
+            _fonts = View.WebView().Height(430).Build();
+            _fonts.LoadHtml(FontsPage, Environment.GetFolderPath(Environment.SpecialFolder.Fonts));
+
             Add(Section("Page from a file", FileCode, _file));
             Add(Section("Page from a string", StringCode, _string, _status));
             Add(Section("Zoom", ZoomCode, Row(_zoom, reset), _zoomed));
@@ -162,6 +166,7 @@ internal static partial class WebViewDemos
             Add(Section("Find in page", FindCode, find, _find));
             Add(Section("Effects and animations", EffectsCode, _animate, _effects));
             Add(Section("Saving a file", SavingCode, _saving));
+            Add(Section("Fonts of the page", FontsCode, _fonts));
         }
 
         public IReadOnlyList<string> States { get; } =
@@ -184,6 +189,8 @@ internal static partial class WebViewDemos
             "effects",
             "effects-zoomed",
             "saving",
+            "fonts",
+            "fonts-zoomed",
         ];
 
         public async Task EnterAsync(string state)
@@ -261,6 +268,13 @@ internal static partial class WebViewDemos
                     _saving.HoverElement("#csv");
                     shown = _saving;
                     break;
+                case "fonts":
+                    shown = _fonts;
+                    break;
+                case "fonts-zoomed":
+                    _fonts.Zoom = 1.5;
+                    shown = _fonts;
+                    break;
                 case "details-open":
                     Reveal(_form, "#guidelines");
                     _form.ClickElement("#guidelines > summary");
@@ -291,6 +305,7 @@ internal static partial class WebViewDemos
             _effects.RunsAnimations = _animate.IsChecked;
             _effects.Zoom = 1;
             _effects.ScrollBy(0, -1_000_000);
+            _fonts.Zoom = 1;
             if (_holding is { } holding)
             {
                 _holding = null;
