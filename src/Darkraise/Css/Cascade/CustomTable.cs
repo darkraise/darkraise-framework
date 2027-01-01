@@ -53,18 +53,13 @@ internal sealed class CustomTable : IReadOnlyDictionary<string, CustomValue>
         return new CustomTable(shared, own);
     }
 
-    // The names two tables may have different values for, when both are a few changes of the same one; else null.
-    internal static IEnumerable<string>? Differing(
-        IReadOnlyDictionary<string, CustomValue> first,
-        IReadOnlyDictionary<string, CustomValue> second
-    )
-    {
-        var one = first as CustomTable;
-        var other = second as CustomTable;
-        return ReferenceEquals(one?._shared ?? first, other?._shared ?? second)
-            ? Enumerable.Concat<string>(one is null ? [] : one._own.Keys, other is null ? [] : other._own.Keys)
-            : null;
-    }
+    // The table that this one is a few changes of: itself when it has none.
+    internal static IReadOnlyDictionary<string, CustomValue> Shared(IReadOnlyDictionary<string, CustomValue> table) =>
+        (table as CustomTable)?._shared ?? table;
+
+    // The names that it may have another value for than the shared one.
+    internal static IReadOnlyCollection<string> Changed(IReadOnlyDictionary<string, CustomValue> table) =>
+        table is CustomTable changed ? changed._own.Keys : [];
 
     public bool TryGetValue(string key, [MaybeNullWhen(false)] out CustomValue value)
     {

@@ -310,6 +310,7 @@ public sealed partial class StyleEngine : IDisposable
     internal void Interrupted()
     {
         Context.Siblings!.Clear();
+        _differing.Clear();
         _around = null;
         // What the styles it did replace were is gone: whether they passed on something new is not known any more.
         _forced.UnionWith(_dirty);
@@ -773,6 +774,7 @@ public sealed partial class StyleEngine : IDisposable
         _moved.Clear();
         _allDirty = false;
         _compared.Clear();
+        _differing.Clear();
     }
 
     // Raises what is pending by the difference between an element's old and new style, and those of its pseudo-elements that

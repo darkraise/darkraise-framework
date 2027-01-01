@@ -100,6 +100,30 @@ public sealed class CssCascadeEngineTests
         public void Allocate(long bytes) { }
     }
 
+    // Each element has a few changes of the root's table, which is another one after the change.
+    [Fact]
+    public void Elements_compare_the_custom_properties_of_the_root_once()
+    {
+        string root = string.Concat(Enumerable.Range(0, 400).Select(i => $"--v{i}: {i}px;"));
+        string elements = string.Concat(Enumerable.Range(0, 300).Select(i => $"<i id=i{i} style='--own: {i}; --v1: {i}px'></i>"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>:root {{ {root} }} .x {{ --v399: 7px }} .y {{ --new: 1 }} i {{ margin: var(--v1) var(--v399) var(--own) }}"
+                + $" i {{ top: var(--v1); left: var(--v399); right: var(--new, 5px) }} #i5 {{ --v399: 3px }}</style>{elements}"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        string Shown(string id) =>
+            string.Join(' ', from name in new[] { "top", "left", "--own", "--v3" } select Value(engine, document, id, name));
+        Assert.Equal(("9px 399px 9 3px", "5px 3px 5 3px"), (Shown("i9"), Shown("i5")));
+        long first = counter.Steps;
+        document.DocumentElement!.SetAttribute("class", "x");
+        Assert.Equal(("9px 7px 9 3px", "5px 3px 5 3px"), (Shown("i9"), Shown("i5")));
+        Assert.InRange(counter.Steps - first, 1, 300 * 200);
+        document.DocumentElement!.SetAttribute("class", "y");
+        Assert.Equal(("9px 399px 9 3px", "5px 3px 5 3px"), (Shown("i9"), Shown("i5")));
+        Assert.Equal("1", Value(engine, document, "i5", "--new"));
+    }
+
     // The rules of ::before are found by the element's id, class or type, and what they answer is kept with its style.
     [Fact]
     public void Rules_of_pseudo_elements_cost_the_elements_they_may_match()
