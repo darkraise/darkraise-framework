@@ -26,6 +26,23 @@ public sealed class SvgSizeTests
         Assert.Equal(height, rect.Height, 0.02f);
     }
 
+    // The grid is measured at no width first, and its row is as high as its height set from outside then.
+    [Theory]
+    [InlineData("display:flex;min-height:40px")]
+    [InlineData("display:grid")]
+    [InlineData("display:block")]
+    public void An_svg_follows_a_row_of_a_grid_in_boxes_that_measure_it(string around)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0;width:800px'><div style='display:grid'><div style='{around}'>"
+                + "<div style='display:grid;place-items:center;height:26px'>"
+                + "<svg id=x viewBox='0 0 104 27' style='display:block;width:auto;height:100%'></svg></div></div></div>"
+        );
+        LayoutRect rect = layout.BorderBox(document.GetElementById("x")!)!.Value;
+        Assert.Equal(100.1f, rect.Width, 0.1f);
+        Assert.Equal(26, rect.Height, 0.1f);
+    }
+
     // A row that its content sizes is no higher for an svg that is a share of it.
     [Theory]
     [InlineData("height:26px", "height:100%", 100.1f, 26)]

@@ -441,7 +441,12 @@ internal static partial class GridLayout
             )
                 return Total(columns);
             AlignTracks(columns, Total(columns), "start");
+            // Measuring the items leaves them other than they were placed, for good or by this pass.
+            bool isLaidOut = box.LaidOutPass == context.Pass;
+            context.IsUnsettled |= box.IsSettled || isLaidOut;
             MeasureAll();
+            if (isLaidOut)
+                context.Overwrites++;
             float? height = box.StyledHeight;
             rows.Gap = GapOf(Rows, height);
             SizeTracks(rows, Rows, height, height is null ? Mode.Indefinite : Mode.Definite);
