@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Numerics;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // VP8ModeScore. YAcLevels is [16][16] and UvLevels [8][16], flattened; Derr is [u/v][block 1..3].
@@ -421,13 +423,10 @@ internal static class Vp8EncQuant
         int score = 0;
         while (numBlocks-- > 0)
         {
-            for (int i = 1; i < 16; ++i)
+            score += BitOperations.PopCount(Vp8EncDsp.NonZero(levels) & 0xFFFE);
+            if (score > thresh)
             {
-                score += levels[i] != 0 ? 1 : 0;
-                if (score > thresh)
-                {
-                    return false;
-                }
+                return false;
             }
             levels = levels[16..];
         }
@@ -1339,15 +1338,7 @@ internal static class Vp8EncQuant
     // VP8SetResidualCoeffs (SetResidualCoeffs_C).
     public static void SetResidualCoeffs(ReadOnlySpan<short> coeffs, ref Vp8Residual res)
     {
-        res.Last = -1;
-        for (int n = 15; n >= 0; --n)
-        {
-            if (coeffs[n] != 0)
-            {
-                res.Last = n;
-                break;
-            }
-        }
+        res.Last = 31 - BitOperations.LeadingZeroCount(Vp8EncDsp.NonZero(coeffs));
         res.Coeffs = coeffs;
     }
 
@@ -1369,15 +1360,20 @@ internal static class Vp8EncQuant
         {
             return BitCost(0, p0);
         }
+        // No branch on a level or its sign, which cannot be predicted.
+        ReadOnlySpan<short> coeffs = res.Coeffs[..16];
+        ReadOnlySpan<ushort> fixedCosts = LevelFixedCostsTable;
+        int next = Vp8EncProba.RemappedIndex(type, n + 1, 0);
         for (; n < res.Last; ++n)
         {
-            int v = Math.Abs((int)res.Coeffs[n]);
-            int ctx = v >= 2 ? 2 : v;
-            cost += LevelCost(levelCost, t, v);
-            t = costs[Vp8EncProba.RemappedIndex(type, n + 1, ctx)];
+            int sign = coeffs[n] >> 31;
+            int v = (coeffs[n] ^ sign) - sign;
+            cost += fixedCosts[v] + levelCost[t + Math.Min(v, Vp8EncProba.MaxVariableLevel)];
+            t = costs[next + Math.Min(v, 2)];
+            next += Vp8EncProba.NumCtx;
         }
         {
-            int v = Math.Abs((int)res.Coeffs[n]);
+            int v = Math.Abs((int)coeffs[n]);
             cost += LevelCost(levelCost, t, v);
             if (n < 15)
             {

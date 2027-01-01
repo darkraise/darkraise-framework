@@ -342,6 +342,7 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8EncAnalysis.cs", LibWebP + "enc/analysis_enc.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8EncQuant.cs", LibWebP + "enc/quant_enc.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8EncDsp.cs", LibWebP + "dsp/enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncDsp.Vector.cs", LibWebP + "dsp/enc.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8EncFrame.cs", LibWebP + "enc/frame_enc.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8EncTokens.cs", LibWebP + "enc/token_enc.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8EncFilter.cs", LibWebP + "enc/filter_enc.c", "libwebp 1.6.0"),

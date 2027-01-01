@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -17,6 +18,12 @@ internal static partial class SimdChecks
         checks.Add(new(WebPModule, "simd Vp8Dsp.SimpleVFilter16", Vp8SimpleFilter));
         checks.Add(new(WebPModule, "simd Vp8Dsp.FilterLoop26", c => Vp8ComplexFilter(c, six: true)));
         checks.Add(new(WebPModule, "simd Vp8Dsp.FilterLoop24", c => Vp8ComplexFilter(c, six: false)));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.ITransform", Vp8EncInverse));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.FTransform", Vp8EncForward));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.TDisto4x4", Vp8EncTexture));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.GetSSE", Vp8EncSquaredError));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.NonZero", Vp8EncNonZero));
+        checks.Add(new(WebPModule, "simd Vp8EncDsp.QuantizeBlock", Vp8EncQuantize));
         checks.Add(new(WebPModule, "simd Vp8Upsampler.UpsampleLinePair", Vp8Upsample));
     }
 
@@ -119,8 +126,204 @@ internal static partial class SimdChecks
         }
     }
 
+    private static void Vp8FilterRows(CheckContext context, bool six)
+    {
+        var random = new Random(six ? 1405 : 1410);
+        for (int trial = 0; trial < 256; trial++)
+        {
+            int size = trial % 2 == 0 ? 8 : 16;
+            byte[] start = new byte[((size - 1) * WebPStride) + 8];
+            for (int i = 0; i < start.Length; i++)
+                start[i] = (byte)(trial % 8 == 7 ? random.Next(256) : 120 + random.Next(1 + (trial % 40)));
+            int thresh = random.Next(0, 130);
+            int ithresh = random.Next(0, 64);
+            int hevThresh = trial % 3;
+            WebPPaths(
+                context,
+                "Vp8Dsp.FilterRows",
+                start,
+                (path, buffer) =>
+                {
+                    if (path == 1)
+                        Vp8Dsp.FilterRowsV128(buffer, 4, WebPStride, size, thresh, ithresh, hevThresh, six);
+                    else if (path == 0 && six)
+                        Vp8Dsp.FilterLoop26Scalar(buffer, 4, 1, WebPStride, size, thresh, ithresh, hevThresh);
+                    else if (path == 0)
+                        Vp8Dsp.FilterLoop24Scalar(buffer, 4, 1, WebPStride, size, thresh, ithresh, hevThresh);
+                    else if (six)
+                        Vp8Dsp.FilterLoop26(buffer, 4, 1, WebPStride, size, thresh, ithresh, hevThresh);
+                    else
+                        Vp8Dsp.FilterLoop24(buffer, 4, 1, WebPStride, size, thresh, ithresh, hevThresh);
+                }
+            );
+        }
+    }
+
+    private static short[] Vp8Coefficients(Random random, int trial)
+    {
+        short[] input = new short[16];
+        for (int i = 0; i < 16; i++)
+            input[i] = (trial % 4) switch
+            {
+                0 => (short)random.Next(short.MinValue, short.MaxValue + 1),
+                1 => (short)(random.Next(3) == 0 ? random.Next(-60, 61) : 0),
+                2 => random.Next(2) == 0 ? short.MinValue : short.MaxValue,
+                _ => (short)random.Next(-2048, 2048),
+            };
+        return input;
+    }
+
+    private static byte[] Vp8Block(Random random, int trial)
+    {
+        byte[] block = new byte[(3 * Vp8EncDsp.Bps) + 4];
+        for (int i = 0; i < block.Length; i++)
+            block[i] = (byte)(trial % 3 == 0 ? random.Next(2) * 255 : random.Next(256));
+        return block;
+    }
+
+    private static void Vp8EncInverse(CheckContext context)
+    {
+        var random = new Random(1406);
+        for (int trial = 0; trial < 2_000; trial++)
+        {
+            short[] input = Vp8Coefficients(random, trial);
+            byte[] reference = Vp8Block(random, trial);
+            WebPPaths(
+                context,
+                "Vp8EncDsp.ITransform",
+                new byte[reference.Length],
+                (path, buffer) =>
+                {
+                    if (path == 0)
+                        Vp8EncDsp.ITransformOneScalar(reference, input, buffer);
+                    else if (path == 1)
+                        Vp8EncDsp.ITransformOneV128(reference, input, buffer);
+                    else
+                        Vp8EncDsp.ITransform(reference, input, buffer, doTwo: false);
+                }
+            );
+        }
+    }
+
+    private static void Vp8EncForward(CheckContext context)
+    {
+        var random = new Random(1407);
+        for (int trial = 0; trial < 2_000; trial++)
+        {
+            byte[] source = Vp8Block(random, trial);
+            byte[] reference = Vp8Block(random, trial);
+            WebPPaths(
+                context,
+                "Vp8EncDsp.FTransform",
+                new byte[32],
+                (path, buffer) =>
+                {
+                    Span<short> output = MemoryMarshal.Cast<byte, short>(buffer);
+                    if (path == 0)
+                        Vp8EncDsp.FTransformScalar(source, reference, output);
+                    else if (path == 1)
+                        Vp8EncDsp.FTransformV128(source, reference, output);
+                    else
+                        Vp8EncDsp.FTransform(source, reference, output);
+                }
+            );
+        }
+    }
+
+    private static void Vp8EncTexture(CheckContext context)
+    {
+        var random = new Random(1408);
+        ushort[] weights = [38, 32, 20, 9, 32, 28, 17, 7, 20, 17, 10, 4, 9, 7, 4, 2];
+        for (int trial = 0; trial < 2_000; trial++)
+        {
+            byte[] a = Vp8Block(random, trial);
+            byte[] b = Vp8Block(random, trial + 1);
+            int expected = Vp8EncDsp.TDisto4x4Scalar(a, b, weights);
+            context.Require(
+                Vp8EncDsp.TDisto4x4V128(a, b, weights) == expected && Vp8EncDsp.TDisto4x4(a, b, weights) == expected,
+                "Vp8EncDsp.TDisto4x4 differs from Scalar"
+            );
+        }
+    }
+
+    private static void Vp8EncSquaredError(CheckContext context)
+    {
+        var random = new Random(1411);
+        byte[] a = new byte[16 * Vp8EncDsp.Bps];
+        byte[] b = new byte[a.Length];
+        for (int trial = 0; trial < 500; trial++)
+        {
+            random.NextBytes(a);
+            random.NextBytes(b);
+            if (trial == 0)
+            {
+                Array.Clear(a);
+                Array.Fill(b, (byte)255);
+            }
+            foreach ((int w, int h) in new[] { (16, 16), (16, 8), (8, 8), (4, 4) })
+            {
+                int expected = Vp8EncDsp.GetSSEScalar(a, b, w, h);
+                context.Require(
+                    Vp8EncDsp.GetSSEV128(a, b, w, h) == expected && Vp8EncDsp.GetSSE(a, b, w, h) == expected,
+                    $"Vp8EncDsp.GetSSE differs from Scalar at {w}x{h}"
+                );
+            }
+        }
+    }
+
+    private static void Vp8EncNonZero(CheckContext context)
+    {
+        var random = new Random(1412);
+        for (int trial = 0; trial < 2_000; trial++)
+        {
+            short[] levels = Vp8Coefficients(random, trial);
+            uint expected = 0;
+            for (int i = 0; i < 16; i++)
+                expected |= levels[i] != 0 ? 1u << i : 0;
+            context.Require(Vp8EncDsp.NonZero(levels) == expected, "Vp8EncDsp.NonZero differs from plain code");
+        }
+    }
+
+    private static void Vp8EncQuantize(CheckContext context)
+    {
+        var random = new Random(1409);
+        for (int trial = 0; trial < 4_000; trial++)
+        {
+            var matrix = new Vp8Matrix();
+            for (int i = 0; i < 16; i++)
+            {
+                int q = random.Next(4, trial % 2 == 0 ? 158 : 40);
+                matrix.Q[i] = (ushort)q;
+                matrix.IQ[i] = (ushort)((1 << Vp8EncDsp.QFix) / q);
+                matrix.Bias[i] = (uint)random.Next(96, 128) << (Vp8EncDsp.QFix - 8);
+                matrix.ZThresh[i] = ((1u << Vp8EncDsp.QFix) - 1 - matrix.Bias[i]) / matrix.IQ[i];
+                matrix.Sharpen[i] = (ushort)random.Next(0, 30);
+            }
+            short[] input = Vp8Coefficients(random, trial);
+            byte[] start = new byte[66];
+            MemoryMarshal.AsBytes(input.AsSpan()).CopyTo(start);
+            WebPPaths(
+                context,
+                "Vp8EncDsp.QuantizeBlock",
+                start,
+                (path, buffer) =>
+                {
+                    Span<short> both = MemoryMarshal.Cast<byte, short>(buffer);
+                    int any = path switch
+                    {
+                        0 => Vp8EncDsp.QuantizeBlockScalar(both[..16], both.Slice(16, 16), matrix),
+                        1 => Vp8EncDsp.QuantizeBlockV128(both[..16], both.Slice(16, 16), matrix),
+                        _ => Vp8EncDsp.QuantizeBlock(both[..16], both.Slice(16, 16), matrix),
+                    };
+                    both[32] = (short)any;
+                }
+            );
+        }
+    }
+
     private static void Vp8ComplexFilter(CheckContext context, bool six)
     {
+        Vp8FilterRows(context, six);
         var random = new Random(six ? 1403 : 1404);
         string label = six ? "Vp8Dsp.FilterLoop26" : "Vp8Dsp.FilterLoop24";
         for (int trial = 0; trial < 128; trial++)

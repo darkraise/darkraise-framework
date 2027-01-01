@@ -362,6 +362,8 @@ internal static partial class SimdChecks
                 "Vp8Dsp.Filter2Lanes",
                 "Vp8Dsp.FilterColumns",
                 "Vp8Dsp.FilterLanes",
+                "Vp8Dsp.FilterRowsV128",
+                "Vp8Dsp.Turn",
             ],
             ["simd Vp8Dsp.FilterLoop26"] =
             [
@@ -369,9 +371,24 @@ internal static partial class SimdChecks
                 "Vp8Dsp.Filter2Lanes",
                 "Vp8Dsp.FilterColumns",
                 "Vp8Dsp.FilterLanes",
+                "Vp8Dsp.FilterRowsV128",
+                "Vp8Dsp.Turn",
             ],
+            ["simd Vp8EncDsp.FTransform"] = ["Vp8EncDsp.InPairs", "Vp8EncDsp.get_Counter", "Vp8EncDsp.get_Rotation"],
+            ["simd Vp8EncDsp.GetSSE"] = ["Vp8EncDsp.Load4x4", "Vp8EncDsp.Squares"],
+            ["simd Vp8EncDsp.ITransform"] = ["Vp8EncDsp.ITransformOneV128", "Vp8EncDsp.Inverse"],
+            ["simd Vp8EncDsp.QuantizeBlock"] = ["Vp8EncDsp.Level", "Vp8EncDsp.LoadWords"],
+            ["simd Vp8EncDsp.TDisto4x4"] = ["Vp8EncDsp.Hadamard", "Vp8EncDsp.LoadBoth", "Vp8EncDsp.Weigh"],
             ["simd Vp8Dsp.SimpleVFilter16"] = ["Vp8Dsp.ClampLanes", "Vp8Dsp.Filter2Lanes", "Vp8Dsp.SimpleLanes"],
-            ["simd Vp8Dsp.Transform"] = ["Vp8Dsp.AddToRow", "Vp8Dsp.Mul1Lanes", "Vp8Dsp.Mul2Lanes", "Vp8Dsp.Transpose"],
+            ["simd Vp8Dsp.Transform"] =
+            [
+                "Vp8Dsp.AddToRow",
+                "Vp8Dsp.LoadRow",
+                "Vp8Dsp.StoreRow",
+                "Vp8Dsp.Mul1Lanes",
+                "Vp8Dsp.Mul2Lanes",
+                "Vp8Dsp.Transpose",
+            ],
             ["simd Vp8Upsampler.UpsampleLinePair"] =
             [
                 "Vp8Upsampler.Chroma",

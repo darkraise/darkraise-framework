@@ -53,6 +53,12 @@ public sealed class CheckRegistryTests
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.SimpleVFilter16"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop26"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop24"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.ITransform"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.FTransform"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.TDisto4x4"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.GetSSE"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.NonZero"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.QuantizeBlock"),
         ("Imaging/Codecs/WebP", "simd Vp8Upsampler.UpsampleLinePair"),
         ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
         ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
@@ -227,7 +233,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(456, CheckRegistry.All.Count);
+        Assert.Equal(462, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
