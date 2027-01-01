@@ -86,6 +86,30 @@ public sealed class UprightGlyphTests
         Assert.Equal(level, turned);
     }
 
+    [Fact]
+    public void A_file_has_them_where_a_picture_has_them()
+    {
+        const string Text = "\u3042\u3001\u672C\u3083\u300C";
+        ShapedTextMeasurer.PageFont font = Load();
+        ShapedTextMeasurer.PlacedRun run = Set(font, Text, isUpright: true);
+        var black = new SolidPaint(new Vector4(0, 0, 0, 1));
+        using var file = new MemoryStream();
+        using (var writer = new PdfWriter(file))
+        {
+            using (PdfPageWriter sheet = writer.AddPage(100, 100))
+                sheet.DrawText(Text, run.Run, new PointD(50, 5.4), Size, black);
+            writer.Finish();
+        }
+
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray());
+        // The canvas puts a baseline on a whole pixel, where this place has it already.
+        byte[] level = Draw(canvas => font.Painter.Draw(canvas, run.Run, new PointD(50, 5.4), Size, black));
+        byte[] read = Draw(canvas => pdf.Pages[0].Render(canvas));
+
+        Assert.Contains(level, value => value == 255);
+        Assert.Equal(level.Where((_, at) => at % 4 == 3), read.Where((_, at) => at % 4 == 3));
+    }
+
     // The pieces of each line, which is so far from the left of the page, follow each other down.
     private static string Read(params ReadOnlySpan<(string Text, double Line, bool IsUpright)> pieces)
     {
@@ -128,11 +152,10 @@ public sealed class UprightGlyphTests
             Read(("\u3042\u3044\u3046\u3001\u3048\u304A", 150, true), ("\u304B\u304D\u304F\u3051\u3002", 110, true))
         );
 
-    // The reader takes the height of an upright letter, which stands below its place, for a gap behind a turned one.
     [Fact]
     public void Turned_letters_are_read_where_they_stand_in_a_column() =>
         Assert.Equal(
-            "\u3042\u3044\u3046abc \u3048\u304A/\u304B\u304D\u304F\u3051",
+            "\u3042\u3044\u3046abc\u3048\u304A/\u304B\u304D\u304F\u3051",
             Read(
                 ("\u3042\u3044\u3046", 150, true),
                 ("abc", 150, false),

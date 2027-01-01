@@ -58,8 +58,9 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
   /R2L`), and programs show its pages in pairs that way. It does not when most letters of the book run from left to right, as in a
   Japanese book for vertical writing, whose lines are set from left to right here: readers take every line of such a file for one
   from right to left, which would put those lines in a wrong order.
-- **Vertical text in a PDF file** is found and copied as the page is read, a column a line. Programs put a space behind turned
-  letters that upright ones follow, and lines one after the other of at most three turned letters can change places.
+- **Vertical text in a PDF file** is found and copied as the page is read, a column a line; upright letters have a font of their own
+  for that (`Identity-V`). In some programs columns of at most three letters can change places, and a long column with both upright
+  and turned letters comes in parts.
 - **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
   `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 

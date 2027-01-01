@@ -234,7 +234,7 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     private void Write(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint? paint)
     {
         GlyphRun whole = run.Run;
-        int last = !_isVertical || IsUpright(run) ? 0 : EndOf(whole.Glyphs.Span);
+        int last = _isVertical ? EndOf(whole.Glyphs.Span) : 0;
         if (last == 0)
         {
             page.DrawText(text, whole, start, run.Size, paint);
