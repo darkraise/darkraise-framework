@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
@@ -51,9 +52,11 @@ internal sealed class DisplayListBuilder
     // Inside a picture, whose filters may move what it holds.
     private bool _isInPicture;
 
-    private readonly Dictionary<LayoutBox, Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>> _texts = new(
-        ReferenceEqualityComparer.Instance
-    );
+    // By the container, and whether those far from the window are left out.
+    private readonly Dictionary<
+        (LayoutBox Container, bool IsWhole),
+        Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>
+    > _texts = [];
 
     // The atomic inlines an ellipsis hides, of the containers in _texts.
     private readonly HashSet<LayoutBox> _afterEllipsis = new(ReferenceEqualityComparer.Instance);
@@ -1704,7 +1707,8 @@ internal sealed class DisplayListBuilder
     [MethodImpl(MethodImplOptions.NoInlining)]
     private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
     {
-        if (_texts.TryGetValue(container, out var map))
+        var key = (container, _isTransformed || _isInPicture);
+        if (_texts.TryGetValue(key, out var map))
             return map;
         map = new(ReferenceEqualityComparer.Instance);
         foreach (LineBox line in container.Lines ?? [])
@@ -1716,11 +1720,16 @@ internal sealed class DisplayListBuilder
                     _afterEllipsis.Add(fragment.Box);
                 continue;
             }
-            if (!map.TryGetValue(fragment.Box, out var list))
-                map[fragment.Box] = list = [];
+            LayoutBox box = fragment.Box;
+            if (!map.TryGetValue(box, out var list))
+            {
+                if (box.Style.TextShadows().Count == 0 && IsFar(DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY))))
+                    continue;
+                map[box] = list = [];
+            }
             list.Add((line, fragment));
         }
-        _texts[container] = map;
+        _texts[key] = map;
         return map;
     }
 
@@ -1739,8 +1748,10 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
         bool hasCaps = SmallCaps.Has(style, out bool allSmall);
-        foreach ((LineBox line, LineFragment fragment) in fragments)
+        foreach (ref readonly (LineBox Line, LineFragment Fragment) part in CollectionsMarshal.AsSpan(fragments))
         {
+            LineBox line = part.Line;
+            ref readonly LineFragment fragment = ref part.Fragment;
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
             if (shadows.Count == 0 && IsFar(rect))
                 continue;
