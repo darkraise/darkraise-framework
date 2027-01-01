@@ -20,8 +20,10 @@ internal static partial class JpegResample
         CheckLength(input.Length, inputWidth, nameof(input));
         CheckLength(output.Length, 2 * inputWidth, nameof(output));
         int i = 1;
-        for (; i + 33 <= inputWidth; i += 32)
+        for (; i < inputWidth - 1 && inputWidth > 33; i += 32)
         {
+            // The last step ends at the last sample but one, over some of the step before it.
+            i = Math.Min(i, inputWidth - 33);
             Vector256<byte> left = Vector256.Create<byte>(input.Slice(i - 1, 32));
             Vector256<byte> current = Vector256.Create<byte>(input.Slice(i, 32));
             Vector256<byte> right = Vector256.Create<byte>(input.Slice(i + 1, 32));
@@ -41,8 +43,10 @@ internal static partial class JpegResample
         CheckLength(input.Length, inputWidth, nameof(input));
         CheckLength(output.Length, 2 * inputWidth, nameof(output));
         int i = 1;
-        for (; i + 17 <= inputWidth; i += 16)
+        for (; i < inputWidth - 1 && inputWidth > 17; i += 16)
         {
+            // The last step ends at the last sample but one, over some of the step before it.
+            i = Math.Min(i, inputWidth - 17);
             Vector128<byte> left = Vector128.Create<byte>(input.Slice(i - 1, 16));
             Vector128<byte> current = Vector128.Create<byte>(input.Slice(i, 16));
             Vector128<byte> right = Vector128.Create<byte>(input.Slice(i + 1, 16));
@@ -65,8 +69,10 @@ internal static partial class JpegResample
     {
         CheckFancy2(nearer.Length, further.Length, inputWidth, output.Length);
         int i = 1;
-        for (; i + 33 <= inputWidth; i += 32)
+        for (; i < inputWidth - 1 && inputWidth > 33; i += 32)
         {
+            // The last step ends at the last sample but one, over some of the step before it.
+            i = Math.Min(i, inputWidth - 33);
             (Vector256<ushort> l0, Vector256<ushort> l1) = ColumnSums256(nearer, further, i - 1);
             (Vector256<ushort> c0, Vector256<ushort> c1) = ColumnSums256(nearer, further, i);
             (Vector256<ushort> r0, Vector256<ushort> r1) = ColumnSums256(nearer, further, i + 1);
@@ -86,8 +92,10 @@ internal static partial class JpegResample
     {
         CheckFancy2(nearer.Length, further.Length, inputWidth, output.Length);
         int i = 1;
-        for (; i + 17 <= inputWidth; i += 16)
+        for (; i < inputWidth - 1 && inputWidth > 17; i += 16)
         {
+            // The last step ends at the last sample but one, over some of the step before it.
+            i = Math.Min(i, inputWidth - 17);
             (Vector128<ushort> l0, Vector128<ushort> l1) = ColumnSums128(nearer, further, i - 1);
             (Vector128<ushort> c0, Vector128<ushort> c1) = ColumnSums128(nearer, further, i);
             (Vector128<ushort> r0, Vector128<ushort> r1) = ColumnSums128(nearer, further, i + 1);

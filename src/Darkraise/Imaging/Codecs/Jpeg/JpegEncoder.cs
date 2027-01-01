@@ -692,7 +692,6 @@ internal static class JpegEncoder
         // jccoefct.c compress_first_pass: the DCT of every real block of the iMCU row, then the dummy blocks.
         public void Compute(int imcuRow, int imcuRows, SampleSource source, int[][] divisors)
         {
-            Span<int> workspace = stackalloc int[64];
             bool lastRow = imcuRow == imcuRows - 1;
             for (int ci = 0; ci < _components.Length; ci++)
             {
@@ -708,14 +707,12 @@ internal static class JpegEncoder
                     Span<short> row = Row(ci, (imcuRow * component.V) + blockRow);
                     for (int bx = 0; bx < component.WidthInBlocks; bx++)
                     {
-                        for (int y = 0; y < 8; y++)
-                        {
-                            ReadOnlySpan<byte> line = samples.AsSpan((((blockRow * 8) + y) * sampleWidth) + (bx * 8), 8);
-                            for (int x = 0; x < 8; x++)
-                                workspace[(y * 8) + x] = line[x] - 128;
-                        }
-                        JpegFdct.Islow8x8(workspace);
-                        JpegFdct.Quantize(workspace, divisor, row.Slice(bx * 64, 64));
+                        JpegFdct.Transform(
+                            samples.AsSpan((blockRow * 8 * sampleWidth) + (bx * 8)),
+                            sampleWidth,
+                            divisor,
+                            row.Slice(bx * 64, 64)
+                        );
                     }
                     for (int bx = component.WidthInBlocks; bx < component.BlocksAcross; bx++)
                     {

@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
@@ -24,6 +25,13 @@ internal sealed class JpegHuffmanDerivedTable
 
     // (length << 8) | symbol for every 8-bit prefix starting with a code of at most 8 bits; (9 << 8) otherwise.
     private readonly int[] _lookup = new int[1 << Lookahead];
+
+    /// <summary>The bits of the window that index <see cref="Fast"/>.</summary>
+    public const int FastBits = 10;
+
+    // For every prefix that starts with a code of at most FastBits bits, the bits of its code and value together, its code's
+    // length and its symbol, a byte each from the lowest up; 0 for the others.
+    private readonly uint[] _fast = new uint[1 << FastBits];
 
     private JpegHuffmanDerivedTable(byte[] values) => _values = values;
 
@@ -105,6 +113,17 @@ internal sealed class JpegHuffmanDerivedTable
             }
         }
 
+        p = 0;
+        for (int l = 1; l <= FastBits; l++)
+        {
+            for (int i = 1; i <= table.Bits[l]; i++, p++)
+            {
+                uint symbol = table.Values[p];
+                uint entry = (symbol << 16) | ((uint)l << 8) | ((uint)l + (symbol & 15));
+                derived._fast.AsSpan(huffcode[p] << (FastBits - l), 1 << (FastBits - l)).Fill(entry);
+            }
+        }
+
         if (isDc)
         {
             int largest = lossless ? 16 : 15;
@@ -114,6 +133,13 @@ internal sealed class JpegHuffmanDerivedTable
         }
         return derived;
     }
+
+    /// <summary>
+    /// The symbol a 32-bit window starts with: the bits of its code and value together in the low byte, its code's
+    /// length in the next and the symbol in the third. 0 when the code is longer than <see cref="FastBits"/>, or none.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public uint Fast(uint window) => _fast[window >> (32 - FastBits)];
 
     /// <summary>
     /// Set when <see cref="Decode"/> met a code no symbol has, or a scan decoder a symbol its pass cannot hold

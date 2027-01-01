@@ -4,7 +4,10 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Dct;
 
@@ -21,10 +24,13 @@ internal static partial class JpegIdct
     )
     {
         CheckArguments(coefficients.Length, multipliers.Length, output.Length, stride);
-        Span<Vector256<int>> v = stackalloc Vector256<int>[8];
-        Span<int> rows = stackalloc int[64];
-        Span<int> columns = stackalloc int[64];
+        if (IsFlat(coefficients))
+        {
+            Fill(coefficients[0] * multipliers[0], output, stride);
+            return;
+        }
 
+        LaneBlock256 v = default;
         Vector256<int> acZero = Vector256<int>.AllBitsSet;
         for (int k = 0; k < 8; k++)
         {
@@ -34,23 +40,51 @@ internal static partial class JpegIdct
                 acZero &= Vector256.Equals(c, Vector256<int>.Zero);
         }
         Vector256<int> dc = v[0] << Pass1Bits8;
-        Butterfly(v, ConstBits - Pass1Bits8);
+        Butterfly(ref v, ConstBits - Pass1Bits8);
         for (int k = 0; k < 8; k++)
-            Vector256.ConditionalSelect(acZero, dc, v[k]).CopyTo(rows.Slice(k * 8, 8));
+            v[k] = Vector256.ConditionalSelect(acZero, dc, v[k]);
 
-        Transpose(rows, columns);
+        LaneBlocks.Transpose(ref v);
         acZero = Vector256<int>.AllBitsSet;
-        for (int k = 0; k < 8; k++)
-        {
-            v[k] = Vector256.Create<int>(columns.Slice(k * 8, 8));
-            if (k > 0)
-                acZero &= Vector256.Equals(v[k], Vector256<int>.Zero);
-        }
+        for (int k = 1; k < 8; k++)
+            acZero &= Vector256.Equals(v[k], Vector256<int>.Zero);
         dc = (v[0] + Vector256.Create(1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
-        Butterfly(v, ConstBits + Pass1Bits8 + 3);
+        Butterfly(ref v, ConstBits + Pass1Bits8 + 3);
         for (int k = 0; k < 8; k++)
-            Limit(Vector256.ConditionalSelect(acZero, dc, v[k])).CopyTo(columns.Slice(k * 8, 8));
-        WriteTransposed(columns, output, stride);
+            v[k] = Vector256.ConditionalSelect(acZero, dc, v[k]);
+
+        // Each vector is a column: rows 0-3 in its lower half, rows 4-7 in its upper one.
+        Vector256<short> c04 = Trim(v[0], v[4]),
+            c15 = Trim(v[1], v[5]),
+            c26 = Trim(v[2], v[6]),
+            c37 = Trim(v[3], v[7]);
+        Vector256<int> c01 = SimdOps.ZipLower(c04, c15).AsInt32(),
+            c23 = SimdOps.ZipLower(c26, c37).AsInt32(),
+            c45 = SimdOps.ZipUpper(c04, c15).AsInt32(),
+            c67 = SimdOps.ZipUpper(c26, c37).AsInt32();
+        Vector256<short> rows01Left = SimdOps.ZipLower(c01, c23).AsInt16(),
+            rows23Left = SimdOps.ZipUpper(c01, c23).AsInt16(),
+            rows01Right = SimdOps.ZipLower(c45, c67).AsInt16(),
+            rows23Right = SimdOps.ZipUpper(c45, c67).AsInt16();
+        StoreRows(rows01Left.GetLower(), rows01Right.GetLower(), output, stride);
+        StoreRows(rows23Left.GetLower(), rows23Right.GetLower(), output[(2 * stride)..], stride);
+        StoreRows(rows01Left.GetUpper(), rows01Right.GetUpper(), output[(4 * stride)..], stride);
+        StoreRows(rows23Left.GetUpper(), rows23Right.GetUpper(), output[(6 * stride)..], stride);
+    }
+
+    // The low ten bits with their sign, as the range limit table reads them.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Trim(Vector256<int> a, Vector256<int> b) =>
+        SimdOps.NarrowHalves((a << 22) >> 22, (b << 22) >> 22);
+
+    // Two rows, the first four samples of each in left and the others in right, kept within -128 to 127 and then raised.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreRows(Vector128<short> left, Vector128<short> right, Span<byte> output, int stride)
+    {
+        Vector128<byte> samples = Vector128.NarrowWithSaturation(left, right).AsByte() ^ Vector128.Create((byte)0x80);
+        Vector128<ulong> rows = Vector128.Shuffle(samples.AsInt32(), Vector128.Create(0, 2, 1, 3)).AsUInt64();
+        BinaryPrimitives.WriteUInt64LittleEndian(output, rows[0]);
+        BinaryPrimitives.WriteUInt64LittleEndian(output[stride..], rows[1]);
     }
 
     public static void Islow8x8V128(
@@ -61,80 +95,91 @@ internal static partial class JpegIdct
     )
     {
         CheckArguments(coefficients.Length, multipliers.Length, output.Length, stride);
-        Span<Vector128<int>> v = stackalloc Vector128<int>[8];
-        Span<int> rows = stackalloc int[64];
-        Span<int> columns = stackalloc int[64];
-
-        for (int half = 0; half < 2; half++)
+        if (IsFlat(coefficients))
         {
-            Vector128<int> acZero = Vector128<int>.AllBitsSet;
-            for (int k = 0; k < 8; k++)
-            {
-                Vector128<int> c = Widen128(coefficients.Slice(k * 8, 8), half);
-                v[k] = c * Widen128(multipliers.Slice(k * 8, 8), half);
-                if (k > 0)
-                    acZero &= Vector128.Equals(c, Vector128<int>.Zero);
-            }
-            Vector128<int> dc = v[0] << Pass1Bits8;
-            Butterfly(v, ConstBits - Pass1Bits8);
-            for (int k = 0; k < 8; k++)
-                Vector128.ConditionalSelect(acZero, dc, v[k]).CopyTo(rows.Slice((k * 8) + (half * 4), 4));
+            Fill(coefficients[0] * multipliers[0], output, stride);
+            return;
         }
 
-        Transpose(rows, columns);
-        Span<int> limited = stackalloc int[64];
-        for (int half = 0; half < 2; half++)
+        LaneBlock128 left = default,
+            right = default;
+        Rows(ref left, coefficients, multipliers, 0);
+        Rows(ref right, coefficients, multipliers, 1);
+        LaneBlocks.Transpose(ref left, ref right);
+        Columns(ref left);
+        Columns(ref right);
+        LaneBlocks.Transpose(ref left, ref right);
+        for (int k = 0; k < 8; k++)
         {
-            Vector128<int> acZero = Vector128<int>.AllBitsSet;
-            for (int k = 0; k < 8; k++)
-            {
-                v[k] = Vector128.Create<int>(columns.Slice((k * 8) + (half * 4), 4));
-                if (k > 0)
-                    acZero &= Vector128.Equals(v[k], Vector128<int>.Zero);
-            }
-            Vector128<int> dc = (v[0] + Vector128.Create(1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
-            Butterfly(v, ConstBits + Pass1Bits8 + 3);
-            for (int k = 0; k < 8; k++)
-                Limit(Vector128.ConditionalSelect(acZero, dc, v[k])).CopyTo(limited.Slice((k * 8) + (half * 4), 4));
+            Vector128<ushort> row = Vector128.Narrow(left[k], right[k]).AsUInt16();
+            Vector128.Narrow(row, row).GetLower().CopyTo(output.Slice(k * stride, 8));
         }
-        WriteTransposed(limited, output, stride);
     }
 
-    private static Vector256<int> Widen256(ReadOnlySpan<short> eight)
+    private static void Rows(ref LaneBlock128 v, ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers, int half)
     {
-        Vector128<short> row = Vector128.Create<short>(eight);
-        return Vector256.Create(Vector128.WidenLower(row), Vector128.WidenUpper(row));
+        Vector128<int> acZero = Vector128<int>.AllBitsSet;
+        for (int k = 0; k < 8; k++)
+        {
+            Vector128<int> c = Widen128(coefficients.Slice(k * 8, 8), half);
+            v[k] = c * Widen128(multipliers.Slice(k * 8, 8), half);
+            if (k > 0)
+                acZero &= Vector128.Equals(c, Vector128<int>.Zero);
+        }
+        Vector128<int> dc = v[0] << Pass1Bits8;
+        Butterfly(ref v, ConstBits - Pass1Bits8);
+        for (int k = 0; k < 8; k++)
+            v[k] = Vector128.ConditionalSelect(acZero, dc, v[k]);
     }
 
+    private static void Columns(ref LaneBlock128 v)
+    {
+        Vector128<int> acZero = Vector128<int>.AllBitsSet;
+        for (int k = 1; k < 8; k++)
+            acZero &= Vector128.Equals(v[k], Vector128<int>.Zero);
+        Vector128<int> dc = (v[0] + Vector128.Create(1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
+        Butterfly(ref v, ConstBits + Pass1Bits8 + 3);
+        for (int k = 0; k < 8; k++)
+            v[k] = Limit(Vector128.ConditionalSelect(acZero, dc, v[k]));
+    }
+
+    // Whether the block is its first coefficient alone, as many of a smooth picture are.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsFlat(ReadOnlySpan<short> coefficients)
+    {
+        Vector128<short> any = Vector128.Create<short>(coefficients[..8]).WithElement(0, (short)0);
+        for (int k = 8; k < 64; k += 8)
+            any |= Vector128.Create<short>(coefficients.Slice(k, 8));
+        return any == Vector128<short>.Zero;
+    }
+
+    // The two shortcuts one behind the other.
+    private static void Fill(int dc, Span<byte> output, int stride)
+    {
+        int value = ((dc << Pass1Bits8) + (1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
+        byte sample = (byte)Math.Clamp(((value << 22) >> 22) + 128, 0, 255);
+        for (int k = 0; k < 8; k++)
+            output.Slice(k * stride, 8).Fill(sample);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<int> Widen256(ReadOnlySpan<short> eight) =>
+        Vector256.WidenLower(Vector128.Create<short>(eight).ToVector256Unsafe());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<int> Widen128(ReadOnlySpan<short> eight, int half)
     {
         Vector128<short> row = Vector128.Create<short>(eight);
         return half == 0 ? Vector128.WidenLower(row) : Vector128.WidenUpper(row);
     }
 
-    private static Vector256<int> Limit(Vector256<int> x) =>
-        Vector256.Clamp(((x << 22) >> 22) + Vector256.Create(128), Vector256<int>.Zero, Vector256.Create(255));
-
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<int> Limit(Vector128<int> x) =>
         Vector128.Clamp(((x << 22) >> 22) + Vector128.Create(128), Vector128<int>.Zero, Vector128.Create(255));
 
-    private static void Transpose(ReadOnlySpan<int> source, Span<int> destination)
-    {
-        for (int r = 0; r < 8; r++)
-        for (int c = 0; c < 8; c++)
-            destination[(c * 8) + r] = source[(r * 8) + c];
-    }
-
-    // samples holds output column k's eight rows at k * 8.
-    private static void WriteTransposed(ReadOnlySpan<int> samples, Span<byte> output, int stride)
-    {
-        for (int r = 0; r < 8; r++)
-        for (int c = 0; c < 8; c++)
-            output[(r * stride) + c] = (byte)samples[(c * 8) + r];
-    }
-
     // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    private static void Butterfly(Span<Vector256<int>> x, int shift)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Butterfly(ref LaneBlock256 x, int shift)
     {
         Vector256<int> z2 = x[2],
             z3 = x[6];
@@ -182,7 +227,8 @@ internal static partial class JpegIdct
     }
 
     // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    private static void Butterfly(Span<Vector128<int>> x, int shift)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Butterfly(ref LaneBlock128 x, int shift)
     {
         Vector128<int> z2 = x[2],
             z3 = x[6];

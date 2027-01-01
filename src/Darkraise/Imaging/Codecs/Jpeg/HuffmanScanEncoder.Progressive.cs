@@ -109,30 +109,23 @@ internal static partial class HuffmanScanEncoder
         {
             ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
             int table = _tables[0];
-            int run = 0;
-            for (int k = _ss; k <= _se; k++)
+            int last = _ss - 1;
+            for (ulong left = Band(NonZeroAc(block, _al)); left != 0; left &= left - 1)
             {
+                int k = BitOperations.TrailingZeroCount(left);
+                int run = k - last - 1;
+                last = k;
                 int value = block[naturalOrder[k]];
                 int magnitude = Math.Abs(value) >> _al;
-                if (magnitude == 0)
-                {
-                    run++;
-                    continue;
-                }
                 EmitEobRun();
-                while (run > 15)
-                {
+                for (; run > 15; run -= 16)
                     EmitSymbol(table, 0xF0);
-                    run -= 16;
-                }
                 int bits = 32 - BitOperations.LeadingZeroCount((uint)magnitude);
                 if (bits > MaxCoefficientBits)
                     throw new InvalidOperationException("A DCT coefficient is out of range.");
-                EmitSymbol(table, (run << 4) + bits);
-                EmitBits(value < 0 ? (uint)~magnitude : (uint)magnitude, bits);
-                run = 0;
+                EmitSymbol(table, (run << 4) + bits, value < 0 ? ~magnitude : magnitude, bits);
             }
-            if (run > 0)
+            if (last < _se)
             {
                 _eobRun++;
                 if (_eobRun == MaxEobRun)
@@ -146,27 +139,20 @@ internal static partial class HuffmanScanEncoder
         {
             ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
             int table = _tables[0];
-            Span<int> absolute = stackalloc int[64];
-            int eob = 0;
-            for (int k = _ss; k <= _se; k++)
-            {
-                int magnitude = Math.Abs((int)block[naturalOrder[k]]) >> _al;
-                absolute[k] = magnitude;
-                if (magnitude == 1)
-                    eob = k;
-            }
+            ulong nonZero = Band(NonZeroAc(block, _al));
+            int eob = 63 - BitOperations.LeadingZeroCount(nonZero & ~NonZeroAc(block, _al + 1));
 
+            int last = _ss - 1;
             int run = 0;
             int start = _bufferedBits;
             int count = 0;
-            for (int k = _ss; k <= _se; k++)
+            for (ulong left = nonZero; left != 0; left &= left - 1)
             {
-                int magnitude = absolute[k];
-                if (magnitude == 0)
-                {
-                    run++;
-                    continue;
-                }
+                int k = BitOperations.TrailingZeroCount(left);
+                run += k - last - 1;
+                last = k;
+                int value = block[naturalOrder[k]];
+                int magnitude = Math.Abs(value) >> _al;
                 // ZRLs go out only before a newly nonzero coefficient; past the last one they fold into the EOB.
                 while (run > 15 && k <= eob)
                 {
@@ -183,14 +169,14 @@ internal static partial class HuffmanScanEncoder
                     continue;
                 }
                 EmitEobRun();
-                EmitSymbol(table, (run << 4) + 1);
-                EmitBits(block[naturalOrder[k]] < 0 ? 0u : 1u, 1);
+                EmitSymbol(table, (run << 4) + 1, value < 0 ? 0 : 1, 1);
                 EmitBuffered(start, count);
                 start = 0;
                 count = 0;
                 run = 0;
             }
 
+            run += _se - last;
             if (run > 0 || count > 0)
             {
                 _eobRun++;
@@ -217,18 +203,25 @@ internal static partial class HuffmanScanEncoder
 
         private void EmitBuffered(int start, int count)
         {
-            for (int i = 0; i < count; i++)
-                EmitBits(_correctionBits[start + i], 1);
+            if (_writer is null)
+                return;
+            foreach (byte bit in _correctionBits.AsSpan(start, count))
+                _writer.Write(bit, 1);
         }
 
-        private void EmitSymbol(int table, int symbol)
+        private void EmitSymbol(int table, int symbol) => EmitSymbol(table, symbol, 0, 0);
+
+        // The symbol and the low bits of its value behind it.
+        private void EmitSymbol(int table, int symbol, int value, int bits)
         {
             if (_counts is not null)
                 _counts[table][symbol]++;
             else
-                Put(_writer!, _derived![table]!, symbol);
+                PutRaw(_writer!, _derived![table]!, symbol, (uint)value, bits);
         }
 
         private void EmitBits(uint value, int bits) => _writer?.Write(value, bits);
+
+        private ulong Band(ulong coefficients) => coefficients & (ulong.MaxValue << _ss) & (ulong.MaxValue >> (63 - _se));
     }
 }

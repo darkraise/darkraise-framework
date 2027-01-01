@@ -214,6 +214,8 @@ public sealed class SimdGuardTests
         ["NoiseReduction.Load"] = "NoiseReduction.Load128",
         ["SpatialKernels.Load"] = "SpatialKernels.Load128",
         ["JpegColor.Load256"] = "JpegColor.Load128",
+        ["JpegColor.Pair256"] = "JpegColor.Pair128",
+        ["JpegIdct.Trim"] = "JpegIdct.Limit",
         ["JpegFdct.Quantize256"] = "JpegFdct.Quantize128",
         ["JpegResample.ColumnSums256"] = "JpegResample.ColumnSums128",
         ["JpegResample.PairSums256"] = "JpegResample.PairSums128",

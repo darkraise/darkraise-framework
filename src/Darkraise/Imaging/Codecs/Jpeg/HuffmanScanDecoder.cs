@@ -237,15 +237,60 @@ internal static partial class HuffmanScanDecoder
         lastDc = unchecked(lastDc + s);
         block[0] = unchecked((short)lastDc);
 
+        ReadOnlySpan<byte> naturalOrder = NaturalOrder;
         for (int k = 1; k < 64; k++)
         {
+            if (reader.TryFill32())
+            {
+                // Every step takes at most 25 bits, so a window of 32 always holds a whole one.
+                reader.Take(out ulong bits, out int count);
+                bool ended = false;
+                while (count >= 32)
+                {
+                    uint window = (uint)(bits >> 32);
+                    uint entry = acTable.Fast(window);
+                    if (entry == 0)
+                        break;
+                    int skip = (byte)entry;
+                    bits <<= skip;
+                    count -= skip;
+                    int size = (int)(entry >> 16) & 15;
+                    int run = (int)(entry >> 20);
+                    if (size == 0 && run != 15)
+                    {
+                        ended = true;
+                        break;
+                    }
+                    k += run;
+                    if (size != 0)
+                    {
+                        int value = (int)((window << (byte)(entry >> 8)) >> (32 - size));
+                        block[naturalOrder[k]] = unchecked((short)Extend(value, size));
+                    }
+                    k++;
+                    if (k >= 64)
+                    {
+                        ended = true;
+                        break;
+                    }
+                }
+                reader.PutBack(bits, count);
+                if (ended)
+                    break;
+                if (count < 32)
+                {
+                    k--;
+                    continue;
+                }
+            }
+
             s = acTable.Decode(ref reader);
             int r = s >> 4;
             s &= 15;
             if (s != 0)
             {
                 k += r;
-                block[NaturalOrder[k]] = unchecked((short)Extend((int)reader.Read(s), s));
+                block[naturalOrder[k]] = unchecked((short)Extend((int)reader.Read(s), s));
             }
             else
             {
@@ -256,8 +301,9 @@ internal static partial class HuffmanScanDecoder
         }
     }
 
-    // HUFF_EXTEND: the s-bit value x read as a signed magnitude category.
-    private static int Extend(int x, int s) => x < (1 << (s - 1)) ? x + (-1 << s) + 1 : x;
+    // HUFF_EXTEND: the s-bit value x read as a signed magnitude category, so x + (-1 << s) + 1 when its top bit is 0. No
+    // branch, since a coefficient's sign cannot be predicted.
+    private static int Extend(int x, int s) => x + (((x - (1 << (s - 1))) >> 31) & ((-1 << s) + 1));
 
     // read_restart_marker after process_restart, with jpeg_resync_to_restart when the marker found is not the RSTn
     // expected. The bits left in the reader are dropped and the next marker is found from where its data ended. Any other

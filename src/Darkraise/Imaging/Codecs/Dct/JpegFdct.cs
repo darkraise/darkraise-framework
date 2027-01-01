@@ -34,6 +34,36 @@ internal static partial class JpegFdct
 
     private static readonly SimdWidth Width = SimdSupport.Detected;
 
+    /// <summary>The quantized coefficients of a block of 8-bit samples: level shift, transform and quantization.</summary>
+    public static void Transform(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                TransformV256(samples, stride, divisors, output);
+                break;
+            case SimdWidth.V128:
+                TransformV128(samples, stride, divisors, output);
+                break;
+            default:
+                TransformScalar(samples, stride, divisors, output);
+                break;
+        }
+    }
+
+    public static void TransformScalar(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    {
+        Span<int> block = stackalloc int[64];
+        for (int y = 0; y < 8; y++)
+        {
+            ReadOnlySpan<byte> line = samples.Slice(y * stride, 8);
+            for (int x = 0; x < 8; x++)
+                block[(y * 8) + x] = line[x] - 128;
+        }
+        Islow8x8Scalar(block);
+        QuantizeScalar(block, divisors, output);
+    }
+
     public static void Islow8x8(Span<int> block)
     {
         switch (Width)
