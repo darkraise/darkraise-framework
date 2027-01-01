@@ -174,14 +174,14 @@ internal sealed partial class Realm
         JsFunction? map = Argument(arguments, 1).IsUndefined ? null : Callback(arguments, 1);
         JsValue mapThis = Argument(arguments, 2);
         if (items.IsNullish)
-            throw IteratorRecord.NotIterable(items, null, IterableUse.Argument);
+            throw IteratorRecord.NotIterable(items, default, IterableUse.Argument);
         JsValue method = Operations.GetValue(realm, items, realm.SymbolIterator);
         JsObject result;
         long index = 0;
         if (!method.IsNullish)
         {
             if (method.ObjectOrNull is not JsFunction iterate)
-                throw IteratorRecord.NotIterable(items, null, IterableUse.Argument);
+                throw IteratorRecord.NotIterable(items, default, IterableUse.Argument);
             result = ConstructedBy(realm, self, null);
             IteratorRecord
                 .From(realm, items, iterate)
@@ -224,6 +224,7 @@ internal sealed partial class Realm
         Heap.Step();
         return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value) ? value
             : obj is JsTypedArray typed ? typed.At(index)
+            : obj is JsArguments arguments && index < uint.MaxValue && arguments.TryGetWhole((uint)index, out value) ? value
             : obj.Get(IndexKey(index));
     }
 
@@ -238,6 +239,8 @@ internal sealed partial class Realm
             value = typed.At(index);
             return index < typed.Length;
         }
+        if (obj is JsArguments arguments && index < uint.MaxValue && arguments.TryGetWhole((uint)index, out value))
+            return true;
         PropertyKey key = IndexKey(index);
         bool found = obj.HasProperty(key);
         value = found ? obj.Get(key) : default;

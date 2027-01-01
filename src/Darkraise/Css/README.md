@@ -189,7 +189,8 @@ string size = style.GetPropertyValue("font-size");
   through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
   element's substitutions have built 1 MiB of text, or one restyle's 64 MiB (each rebuilt block counted as up to 12
   characters more, for its memory), the next ones are invalid too; a custom
-  property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
+  property that is one `var()` shares the value it names and adds nothing. An element whose custom properties differ from its
+  parent's in a few has those alone beside the shared table (`CustomTable`). An invalid value falls back to the
   property's inherited or initial value, as in Chrome. `env()` is substituted with it: the `safe-area-inset-*`
   variables are `0px`, and any other name takes its fallback.
 - `@property` (`RegisteredProperty`): the initial value, `inherits`, and a syntax of the usual types, `+`, `#`, `|` and words. A

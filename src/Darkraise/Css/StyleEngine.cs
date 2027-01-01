@@ -338,6 +338,7 @@ public sealed partial class StyleEngine : IDisposable
     internal void Interrupted()
     {
         Context.Siblings!.Clear();
+        _differing.Clear();
         _around = null;
         // What the styles it did replace were is gone: whether they passed on something new is not known any more.
         _forced.UnionWith(_dirty);
@@ -801,6 +802,7 @@ public sealed partial class StyleEngine : IDisposable
         _moved.Clear();
         _allDirty = false;
         _compared.Clear();
+        _differing.Clear();
     }
 
     // Raises what is pending by the difference between an element's old and new style, and those of its pseudo-elements that
@@ -1196,7 +1198,7 @@ public sealed partial class StyleEngine : IDisposable
         {
             foreach (CascadeRule rule in _candidates)
                 if (
-                    _around?.MayHold(rule.Around) != false
+                    _around?.MayHold(rule.Selector.Around) != false
                     && SelectorMatcher.Matches(rule.Selector, element, Context)
                     && HoldsIn(rule, container, around)
                 )
@@ -1343,6 +1345,7 @@ public sealed partial class StyleEngine : IDisposable
             environment,
             _styleIssues
         );
+        cascaded.Release();
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
         Kept?.Invoke(bytes);
@@ -1586,10 +1589,9 @@ public sealed partial class StyleEngine : IDisposable
         {
             if (!seen.Add(style))
                 return;
-            bytes += style.Bytes;
-            foreach (IReadOnlyList<CssComponentValue> value in style.LargeCustomValues)
-                if (seen.Add(value))
-                    bytes += CssMemory.Of(value);
+            bytes += style.Bytes - style.CustomBytes + CustomTable.Held(style.CustomProperties, seen);
+            if (!ReferenceEquals(style.PassedCustomProperties, style.CustomProperties))
+                bytes += CustomTable.Held(style.PassedCustomProperties, seen);
             foreach (CssValue value in style.LargeValues)
                 if (seen.Add(value))
                     bytes += CssMemory.Of(value);

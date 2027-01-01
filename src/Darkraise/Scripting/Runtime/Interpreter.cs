@@ -518,15 +518,24 @@ internal sealed partial class Interpreter(Realm realm)
     }
 
     // Keeps a few small frames of each size for the next calls: a call is otherwise mostly the making of its frame.
-    private void Recycle(Frame frame)
+    private void Recycle(Frame? frame)
     {
-        int size = frame.Slots.Length;
-        if (size > MaxEndedSlots || _ended[size].Count >= MaxEndedFrames || !frame.TryClear())
-            return;
-        ref EndedFrames ended = ref _ended[size];
-        frame.Caller = ended.First;
-        ended.First = frame;
-        ended.Count++;
+        // With the one that rests with it, whose caller is gone.
+        while (frame is not null)
+        {
+            Frame? resting = frame.Idle is { IsBusy: false } idle ? idle : null;
+            if (!frame.TryClear())
+                return;
+            int size = frame.Slots.Length;
+            if (size <= MaxEndedSlots && _ended[size].Count < MaxEndedFrames)
+            {
+                ref EndedFrames ended = ref _ended[size];
+                frame.Caller = ended.First;
+                ended.First = frame;
+                ended.Count++;
+            }
+            frame = resting;
+        }
     }
 
     // The frame to enter when `new` meets a script's function, else the object a built-in made.
@@ -1427,9 +1436,206 @@ internal sealed partial class Interpreter(Realm realm)
         }
     }
 
-    // The instructions that are rare or do much themselves, apart so that the loop above keeps its state in registers.
-    // Returns where the code goes on, and the frame to run first, if any.
+    // The instructions that the loop above leaves to others, so that it keeps its state in registers. Returns where the code goes
+    // on, and the frame to run first, if any. What holds a JsValue of its own is a method apart: this one's start would clear
+    // the room of every one of them for each instruction.
     internal int ExecuteCold(Frame f, int pc, ref int sp, out Frame? callee)
+    {
+        callee = null;
+        FunctionTemplate t = f.Template;
+        int[] code = t.Code;
+        JsValue[] s = f.Slots;
+        switch ((OpCode)code[pc++])
+        {
+            case OpCode.ArrayAppend:
+                ((JsArray)s[sp - 2].AsObject).Append(s[sp - 1]);
+                sp--;
+                break;
+            case OpCode.Closure:
+                JsValue.Write(out s[sp++], NewClosure(f, t.Functions[code[pc++]]));
+                break;
+            case OpCode.MethodClosure:
+                JsValue.Write(
+                    out s[sp],
+                    new ScriptFunction(_realm, t.Functions[code[pc]], f.Environment)
+                    {
+                        HomeObject = s[sp - 1 - code[pc + 1]].AsObject,
+                    }
+                );
+                pc += 2;
+                sp++;
+                break;
+            case OpCode.NewObject:
+                JsValue.Write(out s[sp++], JsObject.Create(_realm.ObjectPrototype, code[pc++]));
+                break;
+            case OpCode.NewArray:
+            {
+                int count = code[pc++];
+                sp -= count;
+                JsValue.Write(out s[sp], new JsArray(_realm.ArrayPrototype, s.AsSpan(sp, count).ToArray()));
+                sp++;
+                break;
+            }
+            case OpCode.DefineField:
+                DefineField(s[sp - 2].AsObject, t.Keys[code[pc++]], s[sp - 1]);
+                sp--;
+                break;
+            case OpCode.Equal:
+                JsValue.Write(out s[sp - 2], Operations.LooseEquals(_realm, s[sp - 2], s[sp - 1]));
+                sp--;
+                break;
+            case OpCode.NotEqual:
+                JsValue.Write(out s[sp - 2], !Operations.LooseEquals(_realm, s[sp - 2], s[sp - 1]));
+                sp--;
+                break;
+            case OpCode.Instanceof:
+                JsValue.Write(out s[sp - 2], Operations.InstanceOf(_realm, s[sp - 2], s[sp - 1]));
+                sp--;
+                break;
+            case OpCode.In:
+                JsValue.Write(out s[sp - 2], HasProperty(s[sp - 1], s[sp - 2]));
+                sp--;
+                break;
+            case OpCode.OptionalJump:
+                if (s[sp - 1 - code[pc + 1]].IsNullish)
+                {
+                    sp -= code[pc + 2];
+                    pc = code[pc];
+                }
+                else
+                    pc += 3;
+                break;
+            case OpCode.Typeof:
+                JsValue.Write(out s[sp - 1], Operations.TypeOf(s[sp - 1]));
+                break;
+            case OpCode.Void:
+                s[sp - 1] = default;
+                break;
+            case OpCode.CheckThis:
+                if (s[sp - 1].IsEmpty)
+                    throw UnboundThis();
+                break;
+            case OpCode.CheckObject:
+                if (s[sp - 1].IsNullish)
+                    throw CannotDestructure(s[sp - 1], code[pc], code[pc + 1], t);
+                pc += 2;
+                break;
+            case OpCode.EnterTry:
+                f.PushHandler(code[pc++], sp);
+                break;
+            case OpCode.LeaveTry:
+                f.PopHandler();
+                break;
+            case OpCode.Gosub:
+                JsValue.Write(out s[sp++], (double)(pc + 1));
+                pc = code[pc];
+                break;
+            case OpCode.Ret:
+                pc = (int)s[--sp].Number;
+                break;
+            case OpCode.ForInNext:
+                if (((ForInIterator)s[code[pc + 1]].Ref!).MoveNext(out string key))
+                {
+                    JsValue.Write(out s[sp++], key);
+                    pc += 2;
+                }
+                else
+                    pc = code[pc];
+                break;
+            case OpCode.GetIterator:
+            {
+                var iterator = IteratorRecord.From(_realm, s[sp - 1], new(t, code[pc]), (IterableUse)code[pc + 1]);
+                JsValue.Write(out s[sp - 1], JsTag.Internal, iterator);
+                pc += 2;
+                break;
+            }
+            case OpCode.IteratorStep:
+                IteratorAt(s, code[pc++]).MoveNext(out s[sp++]);
+                break;
+            case OpCode.IteratorNext:
+            {
+                IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
+                if (iterator.Generator is not null && !iterator.IsDone)
+                {
+                    callee = NextOfGenerator(iterator);
+                    if (callee is null)
+                    {
+                        pc = code[pc];
+                        break;
+                    }
+                    return pc + 2;
+                }
+                if (iterator.MoveNext(out s[sp]))
+                {
+                    sp++;
+                    pc += 2;
+                }
+                else
+                    pc = code[pc];
+                break;
+            }
+            case OpCode.New:
+            {
+                int count = code[pc];
+                int text = code[pc + 1];
+                pc += 2;
+                sp -= count + 1;
+                callee = Construct(s[sp], s.AsSpan(sp + 1, count), t, text, out s[sp]);
+                if (callee is not null)
+                    return pc;
+                sp++;
+                break;
+            }
+            case OpCode.PushEnv:
+                f.Environment = new Environment((JsValue[])t.Environments[code[pc++]].Clone(), f.Environment);
+                break;
+            case OpCode.CopyEnv:
+                f.Environment = new Environment((JsValue[])f.Environment!.Slots.Clone(), f.Environment.Parent);
+                break;
+            case OpCode.CreateArguments:
+                JsValue.Write(out s[sp++], CreateArguments(f));
+                break;
+            case OpCode.CreateRest:
+            {
+                int first = code[pc++];
+                JsValue[] all = f.Arguments!;
+                JsValue.Write(out s[sp++], new JsArray(_realm.ArrayPrototype, first < all.Length ? all[first..] : []));
+                break;
+            }
+            default:
+                pc = ExecuteRare(f, pc - 1, ref sp, out callee);
+                if (callee is not null)
+                    return pc;
+                break;
+        }
+        // What an instruction that allocates did may ask for a check, and no jump back need follow.
+        Step();
+        return pc;
+    }
+
+    private ScriptFunction NewClosure(Frame f, FunctionTemplate template)
+    {
+        var function = new ScriptFunction(_realm, template, f.Environment);
+        if (template.IsArrow)
+            function.HomeObject = f.Function?.HomeObject;
+        return function;
+    }
+
+    private bool HasProperty(in JsValue value, in JsValue key) =>
+        value.ObjectOrNull is { } target
+            ? target.HasProperty(Operations.ToPropertyKey(_realm, key))
+            : throw JsException.Type(
+                $"Cannot use 'in' operator to search for '{Operations.Describe(key)}' in {Operations.Describe(value)}"
+            );
+
+    // The frame that makes the next value, which marks the iterator done until it has one; null for a generator that ended.
+    private Frame? NextOfGenerator(IteratorRecord iterator)
+    {
+        iterator.IsDone = true;
+        return Resume(iterator.Generator!, ResumeMode.Next, JsValue.Undefined, Delivery.Step, out _);
+    }
+
+    private int ExecuteRare(Frame f, int pc, ref int sp, out Frame? callee)
     {
         callee = null;
         Realm realm = _realm;
@@ -1551,10 +1757,6 @@ internal sealed partial class Interpreter(Realm realm)
             case OpCode.LoadGlobalObject:
                 s[sp++] = realm.GlobalObject.AsValue();
                 break;
-            case OpCode.CheckThis:
-                if (s[sp - 1].IsEmpty)
-                    throw UnboundThis();
-                break;
             case OpCode.BindThis:
                 if (!f.This.IsEmpty)
                     throw BoundThis();
@@ -1573,9 +1775,6 @@ internal sealed partial class Interpreter(Realm realm)
                 s[sp - 2] = DerivedResult(s[sp - 2], s[sp - 1]);
                 sp--;
                 break;
-            case OpCode.CreateArguments:
-                s[sp++] = CreateArguments(f).AsValue();
-                break;
             case OpCode.MapArgument:
             {
                 (int index, int hops, int slot) = (code[pc++], code[pc++], code[pc++]);
@@ -1585,20 +1784,8 @@ internal sealed partial class Interpreter(Realm realm)
                 ((JsArguments)s[--sp].AsObject).Map(index, around, slot);
                 break;
             }
-            case OpCode.CreateRest:
-            {
-                int first = code[pc++];
-                JsValue[] all = f.Arguments!;
-                JsValue[] rest = first < all.Length ? all[first..] : [];
-                s[sp++] = new JsArray(realm.ArrayPrototype, rest).AsValue();
-                break;
-            }
-            case OpCode.ArrayAppend:
-                ((JsArray)s[sp - 2].AsObject).Append(s[sp - 1]);
-                sp--;
-                break;
             case OpCode.ArraySpread:
-                Spread((JsArray)s[sp - 2].AsObject, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1]);
+                Spread((JsArray)s[sp - 2].AsObject, s[sp - 1], new(t, code[pc]), (IterableUse)code[pc + 1]);
                 pc += 2;
                 sp--;
                 break;
@@ -1718,11 +1905,6 @@ internal sealed partial class Interpreter(Realm realm)
                 s[sp - 1] = ObjectRest(s[sp - 1], s.AsSpan(sp, count));
                 break;
             }
-            case OpCode.CheckObject:
-                if (s[sp - 1].IsNullish)
-                    throw CannotDestructure(s[sp - 1], code[pc], code[pc + 1], t);
-                pc += 2;
-                break;
             case OpCode.SetPrototypeField:
             {
                 JsValue value = s[--sp];
@@ -1753,44 +1935,12 @@ internal sealed partial class Interpreter(Realm realm)
                 Arithmetic(OpCode.Exponent, s[sp - 2], s[sp - 1], out s[sp - 2]);
                 sp--;
                 break;
-            case OpCode.In:
-            {
-                if (s[sp - 1].ObjectOrNull is not { } target)
-                {
-                    throw JsException.Type(
-                        $"Cannot use 'in' operator to search for '{Operations.Describe(s[sp - 2])}' in {Operations.Describe(s[sp - 1])}"
-                    );
-                }
-                s[sp - 2] = target.HasProperty(Operations.ToPropertyKey(realm, s[sp - 2]));
-                sp--;
-                break;
-            }
-            case OpCode.Instanceof:
-                s[sp - 2] = Operations.InstanceOf(realm, s[sp - 2], s[sp - 1]);
-                sp--;
-                break;
             case OpCode.BitwiseNot:
                 s[sp - 1] = Operations.Sign(Operations.ToNumeric(realm, s[sp - 1]), negates: false);
-                break;
-            case OpCode.Typeof:
-                s[sp - 1] = Operations.TypeOf(s[sp - 1]);
-                break;
-            case OpCode.Void:
-                s[sp - 1] = JsValue.Undefined;
                 break;
             case OpCode.SuperConstructor:
                 s[sp - 1] = s[sp - 1].AsObject.Prototype is { } parent ? parent.AsValue() : JsValue.Null;
                 break;
-            case OpCode.MethodClosure:
-            {
-                var function = new ScriptFunction(realm, t.Functions[code[pc]], f.Environment)
-                {
-                    HomeObject = s[sp - 1 - code[pc + 1]].AsObject,
-                };
-                pc += 2;
-                s[sp++] = function.AsValue();
-                break;
-            }
 
             case OpCode.NewRegExp:
                 s[sp++] = realm
@@ -1832,54 +1982,20 @@ internal sealed partial class Interpreter(Realm realm)
                 throw new JsException(s[--sp]);
             case OpCode.ThrowReference:
                 throw JsException.Reference(t.Constants[code[pc]].AsStringUnchecked);
-            case OpCode.EnterTry:
-                f.PushHandler(code[pc++], sp);
-                break;
-            case OpCode.LeaveTry:
-                f.PopHandler();
-                break;
-            case OpCode.Gosub:
-                s[sp++] = pc + 1;
-                pc = code[pc];
-                break;
-            case OpCode.Ret:
-                pc = (int)s[--sp].Number;
-                break;
 
             // for-in.
             case OpCode.ForInStart:
                 s[sp - 1] = JsValue.Internal(new ForInIterator(realm, s[sp - 1]));
                 break;
-            case OpCode.ForInNext:
-            {
-                var iterator = (ForInIterator)s[code[pc + 1]].Ref!;
-                if (iterator.MoveNext(out string key))
-                {
-                    s[sp++] = key;
-                    pc += 2;
-                }
-                else
-                    pc = code[pc];
-                break;
-            }
 
             // Iteration.
-            case OpCode.GetIterator:
-                s[sp - 1] = JsValue.Internal(
-                    IteratorRecord.From(realm, s[sp - 1], TextAt(t, code[pc]), (IterableUse)code[pc + 1])
-                );
-                pc += 2;
-                break;
-            case OpCode.IteratorStep:
-                IteratorAt(s, code[pc++]).MoveNext(out s[sp++]);
-                break;
             case OpCode.IteratorRest:
                 s[sp++] = Rest(IteratorAt(s, code[pc++])).AsValue();
                 break;
 
             // Async iteration.
             case OpCode.GetAsyncIterator:
-                s[sp - 1] = JsValue.Internal(IteratorRecord.FromAsync(realm, s[sp - 1], TextAt(t, code[pc++])));
+                s[sp - 1] = JsValue.Internal(IteratorRecord.FromAsync(realm, s[sp - 1], new(t, code[pc++])));
                 break;
             case OpCode.AsyncIteratorValue:
                 if (ReadResult(ref s[sp - 1], readValue: false))
@@ -1909,18 +2025,6 @@ internal sealed partial class Interpreter(Realm realm)
                     callee = forwarded;
                     return pc;
                 }
-                sp++;
-                break;
-            }
-            case OpCode.New:
-            {
-                int count = code[pc];
-                int text = code[pc + 1];
-                pc += 2;
-                sp -= count + 1;
-                callee = Construct(s[sp], s.AsSpan(sp + 1, count), t, text, out s[sp]);
-                if (callee is not null)
-                    return pc;
                 sp++;
                 break;
             }
@@ -2009,30 +2113,6 @@ internal sealed partial class Interpreter(Realm realm)
                     pc = missing;
                 break;
             }
-            case OpCode.IteratorNext:
-            {
-                IteratorRecord iterator = IteratorAt(s, code[pc + 1]);
-                if (iterator.Generator is { } generator && !iterator.IsDone)
-                {
-                    iterator.IsDone = true;
-                    if (Resume(generator, ResumeMode.Next, JsValue.Undefined, Delivery.Step, out _) is not { } generatorFrame)
-                    {
-                        pc = code[pc];
-                        break;
-                    }
-                    pc += 2;
-                    callee = generatorFrame;
-                    return pc;
-                }
-                if (iterator.MoveNext(out s[sp]))
-                {
-                    sp++;
-                    pc += 2;
-                }
-                else
-                    pc = code[pc];
-                break;
-            }
             case OpCode.IteratorClose:
             case OpCode.IteratorCloseQuietly:
             {
@@ -2069,62 +2149,14 @@ internal sealed partial class Interpreter(Realm realm)
                 }
                 break;
             }
-            case OpCode.PushEnv:
-                f.Environment = new Environment((JsValue[])t.Environments[code[pc++]].Clone(), f.Environment);
-                break;
-            case OpCode.CopyEnv:
-                f.Environment = new Environment((JsValue[])f.Environment!.Slots.Clone(), f.Environment.Parent);
-                break;
 
             // Objects.
-            case OpCode.NewObject:
-                s[sp++] = JsObject.Create(realm.ObjectPrototype).AsValue();
-                break;
-            case OpCode.NewArray:
-            {
-                int count = code[pc++];
-                sp -= count;
-                s[sp] = new JsArray(realm.ArrayPrototype, s.AsSpan(sp, count).ToArray()).AsValue();
-                sp++;
-                break;
-            }
-            case OpCode.DefineField:
-                DefineField(s[sp - 2].AsObject, t.Keys[code[pc++]], s[sp - 1]);
-                sp--;
-                break;
-            case OpCode.Equal:
-                s[sp - 2] = Operations.LooseEquals(realm, s[sp - 2], s[sp - 1]);
-                sp--;
-                break;
-            case OpCode.NotEqual:
-                s[sp - 2] = !Operations.LooseEquals(realm, s[sp - 2], s[sp - 1]);
-                sp--;
-                break;
             case OpCode.Negate:
                 s[sp - 1] = Operations.Sign(Operations.ToNumeric(realm, s[sp - 1]), negates: true);
                 break;
-            case OpCode.OptionalJump:
-                if (s[sp - 1 - code[pc + 1]].IsNullish)
-                {
-                    sp -= code[pc + 2];
-                    pc = code[pc];
-                }
-                else
-                    pc += 3;
-                break;
-            case OpCode.Closure:
-            {
-                var function = new ScriptFunction(realm, t.Functions[code[pc++]], f.Environment);
-                if (function.Template.IsArrow)
-                    function.HomeObject = f.Function?.HomeObject;
-                s[sp++] = function.AsValue();
-                break;
-            }
             default:
                 throw new InvalidOperationException($"Unknown instruction {code[pc - 1]} at {pc - 1}.");
         }
-        // What an instruction that allocates did may ask for a check, and no jump back need follow.
-        Step();
         return pc;
     }
 
@@ -2268,6 +2300,11 @@ internal sealed partial class Interpreter(Realm realm)
                 JsValue.Copy(found, out target);
                 return;
             }
+            if (obj is JsArguments { Whole: { } arguments } && key.Reference is "length")
+            {
+                JsValue.Write(out target, (double)arguments.Length);
+                return;
+            }
             target = obj.Get(key, target);
         }
         else
@@ -2313,10 +2350,13 @@ internal sealed partial class Interpreter(Realm realm)
             uint index = (uint)number;
             if (index == number && index != uint.MaxValue)
             {
-                if (target.Ref is JsArray array && target.Tag == JsTag.Object && array.TryGetDense(index, out JsValue value))
+                JsValue value;
+                if (target.Ref is JsArray array && target.Tag == JsTag.Object && array.TryGetDense(index, out value))
                     return value;
                 if (target.Ref is JsTypedArray typed)
                     return typed.At(index);
+                if (target.Ref is JsArguments arguments && arguments.TryGetWhole(index, out value))
+                    return value;
                 if (target.Tag == JsTag.String)
                 {
                     string text = target.AsStringUnchecked;
@@ -2374,20 +2414,7 @@ internal sealed partial class Interpreter(Realm realm)
         return JsValue.False;
     }
 
-    private JsArguments CreateArguments(Frame f)
-    {
-        var arguments = new JsArguments(_realm.ObjectPrototype);
-        JsValue[] values = f.Arguments!;
-        for (int i = 0; i < values.Length; i++)
-            arguments.Add(NumberFormatter.ToString((uint)i), values[i]);
-        arguments.Add("length", values.Length, PropertyFlags.Hidden);
-        arguments.Add(_realm.SymbolIterator, _realm.ArrayValues, PropertyFlags.Hidden);
-        if (f.Template.HasCallee)
-            arguments.Add("callee", f.Function!.AsValue(), PropertyFlags.Hidden);
-        else
-            arguments.AddAccessor("callee", _realm.RefusedAccess, _realm.RefusedAccess, PropertyFlags.None);
-        return arguments;
-    }
+    private JsArguments CreateArguments(Frame f) => new(_realm, f.Arguments!, f.Template.HasCallee ? f.Function : null);
 }
 
 /// <summary>
@@ -2409,10 +2436,11 @@ internal sealed class ForInIterator : HeapItem
         if (value.IsNullish)
             return;
         _target = Operations.ToObject(realm, value);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var own = new List<PropertyKey>();
+        bool isAlone = IsAlone(_target);
+        HashSet<string>? seen = isAlone ? null : new HashSet<string>(StringComparer.Ordinal);
         int hops = 0;
-        for (JsObject? o = _target; o is not null; o = o.Next(ref hops))
+        for (JsObject? o = _target; o is not null; o = isAlone ? null : o.Next(ref hops))
         {
             own.Clear();
             o.CollectOwnKeys(own);
@@ -2424,13 +2452,25 @@ internal sealed class ForInIterator : HeapItem
                 if (key.IsSymbol)
                     continue;
                 Heap.StepText(key.Name.Length);
-                if (!seen.Add(key.Name))
+                if (seen?.Add(key.Name) == false)
                     continue;
                 // A proxy is asked about each name when its turn comes, as in V8.
                 if (o.IsProxy || o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);
             }
         }
+    }
+
+    // Mostly nothing on the prototypes is enumerable, and no name of the object has to be looked for among others.
+    private static bool IsAlone(JsObject target)
+    {
+        if (target.IsProxy)
+            return false;
+        int hops = 0;
+        for (JsObject? o = target.Next(ref hops); o is not null; o = o.Next(ref hops))
+            if (o.IsProxy || o.MayEnumerate())
+                return false;
+        return true;
     }
 
     public bool MoveNext(out string key)

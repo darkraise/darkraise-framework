@@ -575,16 +575,61 @@ public sealed partial class StyleEngine
     {
         if (ReferenceEquals(before, after))
             return true;
-        if (before.Count != after.Count)
-            return false;
-        Context.Meter?.Step(before.Count);
-        foreach ((string name, CustomValue value) in before)
-            if (
-                !after.TryGetValue(name, out CustomValue? now)
-                || value.Length != now.Length
-                || !CssTokens.Same(value.Values, now.Values, Context.Meter)
-            )
-                return false;
-        return true;
+        return before.Count == after.Count
+            && Same(CustomTable.Changed(before))
+            && Same(CustomTable.Changed(after))
+            && Same(Differing(CustomTable.Shared(before), CustomTable.Shared(after)));
+
+        bool Same(IEnumerable<string> names)
+        {
+            foreach (string name in names)
+                if (!SameCustom(before, after, name))
+                    return false;
+            return true;
+        }
+    }
+
+    private bool SameCustom(
+        IReadOnlyDictionary<string, CustomValue> before,
+        IReadOnlyDictionary<string, CustomValue> after,
+        string name
+    )
+    {
+        Context.Meter?.Step(1);
+        CustomValue? value = before.GetValueOrDefault(name);
+        CustomValue? now = after.GetValueOrDefault(name);
+        return ReferenceEquals(value, now)
+            || value is not null
+                && now is not null
+                && value.Length == now.Length
+                && CssTokens.Same(value.Values, now.Values, Context.Meter);
+    }
+
+    private const int MaxDifferingTables = 16;
+
+    // What differs between tables that many elements share, for the restyle: a root with hundreds of properties that is styled
+    // again is not compared again for each of them.
+    private readonly Dictionary<(object Before, object After), List<string>> _differing = [];
+
+    private List<string> Differing(
+        IReadOnlyDictionary<string, CustomValue> before,
+        IReadOnlyDictionary<string, CustomValue> after
+    )
+    {
+        if (ReferenceEquals(before, after))
+            return [];
+        if (_differing.TryGetValue((before, after), out List<string>? known))
+            return known;
+        var names = new List<string>();
+        foreach (string name in before.Keys)
+            if (!SameCustom(before, after, name))
+                names.Add(name);
+        foreach (string name in after.Keys)
+            if (!before.ContainsKey(name))
+                names.Add(name);
+        if (_differing.Count >= MaxDifferingTables)
+            _differing.Clear();
+        _differing.Add((before, after), names);
+        return names;
     }
 }

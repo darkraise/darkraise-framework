@@ -12,6 +12,9 @@ public sealed partial class WebPage
 {
     private readonly PassMeter _meter;
 
+    // The page stopped because the system gave a pass no more memory, not because of its time.
+    private bool _isShortOfMemory;
+
     // Runs a pass begun at a time; false when it took too long, which stops the page.
     private bool Bounded(Load page, TimeSpan start, Action pass)
     {
@@ -24,14 +27,17 @@ public sealed partial class WebPage
             pass();
             return true;
         }
-        catch (PassEndedException)
+        catch (Exception e) when (e is PassEndedException or OutOfMemoryException)
         {
             page.Styles.Interrupted();
             if (_layout is { IsTaken: true })
                 _layout = null;
+            bool isShort = e is OutOfMemoryException;
+            if (isShort && running is not null)
+                throw;
             if (ofTask)
                 throw running!.TimedOut();
-            Stop(page, _host.Now - start);
+            Stop(page, _host.Now - start, isShort);
             return false;
         }
         finally
@@ -41,9 +47,9 @@ public sealed partial class WebPage
     }
 
     // Updates the page no more: what it shows stands.
-    private void Stop(Load page, TimeSpan spent)
+    private void Stop(Load page, TimeSpan spent, bool isShortOfMemory = false)
     {
-        _layoutStopped = spent;
+        (_layoutStopped, _isShortOfMemory) = (spent, isShortOfMemory);
         page.Styles.Halt();
     }
 
@@ -82,7 +88,7 @@ public sealed partial class WebPage
                 laidOut = part;
                 break;
             }
-            catch (PassEndedException)
+            catch (Exception e) when (e is PassEndedException or OutOfMemoryException)
             {
                 page.Styles.Interrupted();
             }

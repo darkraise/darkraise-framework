@@ -158,6 +158,7 @@ internal sealed class AnswerCache(
         var body = new KeptBody(
             answer.Body,
             maxAnswerBytes,
+            answer.Length,
             bytes =>
             {
                 if (answer.Length is { } length && length != bytes.Length)

@@ -475,7 +475,7 @@ internal sealed partial class Realm
             );
         bool direct = ReferenceEquals(function, builtIn);
         IteratorRecord
-            .From(this, iterable, null, IterableUse.Argument)
+            .From(this, iterable, default, IterableUse.Argument)
             .ForEach(item =>
             {
                 if (!pairs)
@@ -508,7 +508,7 @@ internal sealed partial class Realm
         var groups = new JsMap(realm._mapPrototype!, withValues: true);
         long index = 0;
         IteratorRecord
-            .From(realm, items, null, IterableUse.Argument)
+            .From(realm, items, default, IterableUse.Argument)
             .ForEach(item =>
             {
                 JsValue key = callback.Call(JsValue.Undefined, [item, index++]);

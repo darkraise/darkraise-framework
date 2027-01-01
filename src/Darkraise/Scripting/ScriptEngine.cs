@@ -273,6 +273,12 @@ public sealed partial class ScriptEngine
                 StoppedBy = error;
             return new ScriptResult(JsValue.Undefined, error);
         }
+        catch (OutOfMemoryException e) when (outermost && IsFault(e, out at))
+        {
+            // What the task held is free again, but what it was changing may be half done.
+            error = StoppedBy = Stopped(ScriptErrorKind.Limit, "RangeError", "The system has no more memory for the scripts", at);
+            return new ScriptResult(JsValue.Undefined, error);
+        }
         catch (Exception e) when (outermost && _containsFaults && IsFault(e, out at))
         {
             error = StoppedBy = Stopped(ScriptErrorKind.Internal, "InternalError", $"{e.GetType().Name}: {e.Message}", at);

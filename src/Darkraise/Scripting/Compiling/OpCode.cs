@@ -73,7 +73,7 @@ internal enum OpCode
     CreateRest, // [first] → array
 
     // Objects.
-    NewObject, // → object
+    NewObject, // [properties it probably gets] → object
     NewArray, // [count] elements… → array (an Empty element is a hole)
     ArrayAppend, // array value → array (Empty adds a hole)
     ArraySpread, // [text, use] array iterable → array

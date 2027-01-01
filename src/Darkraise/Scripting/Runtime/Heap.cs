@@ -17,8 +17,8 @@ internal abstract class HeapItem
 /// <summary>
 /// The memory of one engine's scripts, held to <see cref="ScriptLimits.MaxTaskAllocation"/> and
 /// <see cref="ScriptLimits.MaxLiveBytes"/>. What a task makes is counted before it is made, at its estimated size in a
-/// 64-bit process; each time an eighth of the live cap has been allocated, the interpreter's next check walks what the
-/// scripts can still reach. The .NET collector frees the rest.
+/// 64-bit process; each time half of what the live cap leaves has been allocated, and an eighth of the cap at least, the
+/// interpreter's next check walks what the scripts can still reach. The .NET collector frees the rest.
 /// </summary>
 internal sealed class Heap(Realm realm)
 {
@@ -37,8 +37,11 @@ internal sealed class Heap(Realm realm)
     private static ReadingMeter? t_reading;
 
     // Engines that share their memory are measured sooner, as many of them can be near their next measurement at once; one that
-    // holds much is not walked for every little it adds.
+    // holds much is not walked for every little it adds. One alone holds no more than was found and what was allocated since.
     private readonly long _measureLeast = Math.Max(realm.Limits.MaxLiveBytes / (realm.Limits.Share is null ? 8 : 128), 1);
+
+    private long MeasureAfter =>
+        Math.Max(_measureLeast, realm.Limits.Share is null ? (realm.Limits.MaxLiveBytes - _live) / 2 : _live / 4);
 
     // How many times the cap a task may allocate in all: one without an end has an end, whatever its clock says.
     private const int MaxTaskRounds = 8;
@@ -50,9 +53,9 @@ internal sealed class Heap(Realm realm)
     private int _mark;
 
     // What the last measurement found, as the share counts it.
-    private long _shared;
+    private long _live;
 
-    public bool MeasureDue => _unmeasuredBytes >= Math.Max(_measureLeast, _shared / 4);
+    public bool MeasureDue => _unmeasuredBytes >= MeasureAfter;
 
     // Whether a measurement here lets the task go on past what it may allocate.
     public bool ForgetDue => _taskBytes > _maxTaskBytes / 2 && CanForget;
@@ -166,9 +169,8 @@ internal sealed class Heap(Realm realm)
     {
         _unmeasuredBytes = 0;
         long live = LiveBytes(realm.Limits.MaxLiveBytes);
-        bool fits = realm.Limits.Share?.Change(_shared, live) ?? true;
-        if (realm.Limits.Share is not null)
-            _shared = live;
+        bool fits = realm.Limits.Share?.Change(_live, live) ?? true;
+        _live = live;
         if (live <= realm.Limits.MaxLiveBytes && fits)
         {
             // What the task made and let go of is gone, and what it holds was counted; only a built-in that runs, or what an
@@ -197,8 +199,8 @@ internal sealed class Heap(Realm realm)
     // The page of the engine is gone: others may have what it held.
     public void LeaveShare()
     {
-        realm.Limits.Share?.Change(_shared, 0);
-        _shared = 0;
+        realm.Limits.Share?.Change(_live, 0);
+        _live = 0;
     }
 
     // The estimated size of everything reachable, or some size past the cap once it is passed.

@@ -137,6 +137,19 @@ public readonly struct JsValue : IEquatable<JsValue>
         Store(ref to, JsTag.Boolean, value ? 1 : 0);
     }
 
+    // These two without a value of their own in between, which a method's start would have to clear.
+    internal static void Write(out JsValue to, JsObject value) => Write(out to, JsTag.Object, value);
+
+    internal static void Write(out JsValue to, string value) => Write(out to, JsTag.String, value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Write(out JsValue to, JsTag tag, object value)
+    {
+        Unsafe.SkipInit(out to);
+        Store(ref to, tag, 0);
+        Unsafe.AsRef(in to.Ref) = value;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Store(ref JsValue to, JsTag tag, double number)
     {

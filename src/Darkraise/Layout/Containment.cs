@@ -128,8 +128,14 @@ internal static class Containment
                         or "view-transition-name"
         ) || MayTransform(style);
 
-    private static bool WillChangeOne(ComputedStyle style, Func<string, bool> isAsked) =>
-        style.Get(WillChange) is CssValueList names && names.Items.Any(name => isAsked(Unprefixed(((CssCustomIdent)name).Name)));
+    private static bool WillChangeOne(ComputedStyle style, Func<string, bool> isAsked)
+    {
+        if (style.Get(WillChange) is CssValueList names)
+            foreach (CssValue name in names.Items)
+                if (isAsked(Unprefixed(((CssCustomIdent)name).Name)))
+                    return true;
+        return false;
+    }
 
     private static string Unprefixed(string name) =>
         name.StartsWith("-webkit-", StringComparison.Ordinal) ? name["-webkit-".Length..] : name;

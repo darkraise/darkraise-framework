@@ -7,9 +7,7 @@ namespace Darkraise.Scripting.Runtime;
 // What the instructions for calls, classes, patterns, spreads and templates do.
 internal sealed partial class Interpreter
 {
-    // A constant the compiler left out is -1.
-    private static string? TextAt(FunctionTemplate t, int constant) =>
-        constant < 0 ? null : t.Constants[constant].AsStringUnchecked;
+    private static string? TextAt(FunctionTemplate t, int text) => new SourceQuote(t, text).Text;
 
     // Calls.
 
@@ -318,7 +316,7 @@ internal sealed partial class Interpreter
 
     internal static IteratorRecord IteratorAt(JsValue[] s, int register) => (IteratorRecord)s[register].Ref!;
 
-    private void Spread(JsArray array, JsValue iterable, string? text, IterableUse use) =>
+    private void Spread(JsArray array, JsValue iterable, SourceQuote text, IterableUse use) =>
         AppendAll(array, IteratorRecord.From(_realm, iterable, text, use));
 
     private JsArray Rest(IteratorRecord iterator)

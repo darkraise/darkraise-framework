@@ -507,12 +507,7 @@ internal sealed partial class DomBindings
 
     // The elements a name stands for on the window.
     internal List<HtmlNode> Named(string name) =>
-        Collect(
-            Document,
-            e =>
-                e.GetAttributeValue("id") == name
-                || e.LocalName is "embed" or "form" or "img" or "object" && e.GetAttributeValue("name") == name
-        );
+        Collect(Document, e => e.GetAttributeValue("id") == name || IsNamedOnWindow(e) && e.GetAttributeValue("name") == name);
 
     internal JsValue NamedCollection(string name) => Collection(Document, _ => Named(name), () => NameVersion).AsValue();
 

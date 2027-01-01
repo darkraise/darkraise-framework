@@ -25,7 +25,7 @@ internal sealed partial class Compiler
                 _ => PrivateKind.Method,
             };
             Code.Emit(OpCode.NewPrivateName, 1, StringConstant(privateName.Name), StringConstant(className), (int)kind);
-            EmitStore(_f.Locations[privateName]);
+            EmitStore(privateName.Location);
         }
         if (node.SuperClass is not null)
         {
@@ -49,14 +49,14 @@ internal sealed partial class Compiler
                 case ClassField { KeyBinding: { } key }:
                     CompileExpression(member.Key!);
                     Code.Emit(OpCode.ToPropertyKey, 0);
-                    EmitStore(_f.Locations[key]);
+                    EmitStore(key.Location);
                     break;
             }
         }
         if (node.InitializerBinding is { } initializer)
         {
             EmitClosure(node.Initializer!, "", homeDepth: 0);
-            EmitStore(_f.Locations[initializer]);
+            EmitStore(initializer.Location);
         }
         Code.Emit(OpCode.Pop, -1);
         if (node.InnerBinding is { } inner)
@@ -122,10 +122,10 @@ internal sealed partial class Compiler
         if (method.FunctionBinding is { } kept)
         {
             EmitClosure(method.Function, NameOf(flags, privateName.Name), homeDepth: 0);
-            EmitStore(_f.Locations[kept]);
+            EmitStore(kept.Location);
             return;
         }
-        EmitLoad(_f.Locations[privateName], privateName, privateName.Name);
+        EmitLoad(privateName.Location, privateName, privateName.Name);
         EmitClosure(method.Function, NameOf(flags, privateName.Name), homeDepth: 2);
         Code.Emit(OpCode.DefinePrivateMember, -2, (int)flags);
     }
@@ -213,7 +213,8 @@ internal sealed partial class Compiler
     private FunctionTemplate DefaultConstructor(ClassNode node, string name)
     {
         FunctionBuilder outer = _f;
-        var f = new FunctionBuilder(null, outer, strict: true) { Initializer = node.InitializerBinding };
+        FunctionBuilder f = NewBuilder(null, outer, strict: true);
+        f.Initializer = node.InitializerBinding;
         _f = f;
         Code.At(node.Start);
         if (node.SuperClass is null)

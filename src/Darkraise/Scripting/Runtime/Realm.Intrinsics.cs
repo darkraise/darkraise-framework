@@ -100,7 +100,7 @@ internal sealed partial class Realm
         if (type == ErrorType.AggregateError)
         {
             var list = new JsArray(realm.ArrayPrototype);
-            IteratorRecord.From(realm, errors, null, IterableUse.Argument).ForEach(list.Append);
+            IteratorRecord.From(realm, errors, default, IterableUse.Argument).ForEach(list.Append);
             error.Add("errors", list.AsValue(), PropertyFlags.Hidden);
         }
         return error.AsValue();

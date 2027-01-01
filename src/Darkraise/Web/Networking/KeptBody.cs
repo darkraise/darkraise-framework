@@ -3,11 +3,13 @@ namespace Darkraise.Web.Networking;
 /// <summary>Gives a body on and, when it was read to its end and is not too large, a copy of it to the cache.</summary>
 /// <param name="body">The body.</param>
 /// <param name="maxBytes">The most bytes to copy.</param>
+/// <param name="length">How many the server says there are; null when it does not.</param>
 /// <param name="whole">Told the bytes, once.</param>
-internal sealed class KeptBody(Stream body, int maxBytes, Action<byte[]> whole) : Stream
+internal sealed class KeptBody(Stream body, int maxBytes, long? length, Action<byte[]> whole) : Stream
 {
     // Null once the copy was given on or given up.
-    private MemoryStream? _copy = new();
+    private byte[]? _copy = [];
+    private int _count;
 
     /// <inheritdoc/>
     public override bool CanRead => true;
@@ -81,11 +83,18 @@ internal sealed class KeptBody(Stream body, int maxBytes, Action<byte[]> whole) 
         if (bytes.IsEmpty)
         {
             _copy = null;
-            whole(copy.ToArray());
+            Array.Resize(ref copy, _count);
+            whole(copy);
+            return;
         }
-        else if (copy.Length + bytes.Length > maxBytes)
+        if (_count + bytes.Length > maxBytes)
+        {
             _copy = null;
-        else
-            copy.Write(bytes);
+            return;
+        }
+        if (_count + bytes.Length > copy.Length)
+            Array.Resize(ref _copy, NetworkResponse.Grown(copy.Length, _count + bytes.Length, length, maxBytes));
+        bytes.CopyTo(_copy.AsSpan(_count));
+        _count += bytes.Length;
     }
 }

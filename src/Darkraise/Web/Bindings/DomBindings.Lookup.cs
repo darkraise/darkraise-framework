@@ -173,7 +173,12 @@ internal sealed partial class DomBindings
                 return known;
             var ids = new Dictionary<string, IdEntry>(StringComparer.Ordinal);
             foreach (HtmlElement element in Elements(Document))
+            {
                 AddId(ids, element, element.GetAttributeValue("id"));
+                // Those of a mutation that was stopped in the middle.
+                if (IsNamedOnWindow(element) && element.GetAttributeValue("name") is { Length: > 0 } name)
+                    RememberWindowName(name);
+            }
             return _ids = ids;
         }
     }
@@ -288,6 +293,8 @@ internal sealed partial class DomBindings
 
     private void RememberName(HtmlElement element)
     {
+        if (IsNamedOnWindow(element) && element.GetAttributeValue("name") is { Length: > 0 } own)
+            RememberWindowName(own);
         if (!IsListed(element) && element.LocalName != "img")
             return;
         Remember(element.GetAttributeValue("id"));
@@ -299,8 +306,37 @@ internal sealed partial class DomBindings
         }
     }
 
+    // The names that the elements known to the window by them ever had, so that most names a script asks for are known to be no
+    // element's without a walk; null once they are too many.
+    private HashSet<string>? _windowNames = new(StringComparer.Ordinal);
+
+    private const int MaxWindowNames = 4096;
+
+    private static bool IsNamedOnWindow(HtmlElement element) => element.LocalName is "embed" or "form" or "img" or "object";
+
+    private void RememberWindowName(string name)
+    {
+        if (_windowNames is null || _windowNames.Contains(name))
+            return;
+        if (_windowNames.Count == MaxWindowNames)
+        {
+            _windowNames = null;
+            return;
+        }
+        Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(name.Length));
+        _windowNames.Add(name);
+    }
+
+    // Whether an element of the document may stand for a name on the window.
+    internal bool MayBeNamed(string name) => Ids.ContainsKey(name) || _windowNames?.Contains(name) != false;
+
     private void TraceLookups(HeapTracer tracer)
     {
+        foreach (string name in _windowNames ?? [])
+        {
+            tracer.Add(Heap.ObjectBytes);
+            tracer.VisitReference(name);
+        }
         tracer.Add((long)(_ids?.Count ?? 0) * Heap.ObjectBytes);
         tracer.Add((long)_labels.Count * (Heap.ObjectBytes + Heap.HeaderBytes));
         foreach (string name in _followedClasses.Keys)

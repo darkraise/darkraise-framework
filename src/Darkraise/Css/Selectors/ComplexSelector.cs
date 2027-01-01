@@ -68,6 +68,10 @@ internal sealed class ComplexSelector
 
     internal Combinator[] Combinators { get; }
 
+    // What the elements around the one it matches have to be called: kept here, since the rules are made again for each sheet
+    // that comes.
+    internal byte[] Around => field ??= AncestorNames.AskedBy(this);
+
     /// <summary>How the last compound is reached: from outside its tree with <see cref="Combinator.Slotted"/> and <see cref="Combinator.Part"/>.</summary>
     internal Combinator Reach => Combinators.Length == 0 ? Combinator.Descendant : Combinators[^1];
 

@@ -81,9 +81,6 @@ internal sealed class CascadeRule(
 {
     internal ComplexSelector Selector { get; } = selector;
 
-    // What the elements around the one it matches have to be called.
-    internal byte[] Around { get; } = AncestorNames.AskedBy(selector);
-
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.
@@ -232,11 +229,27 @@ internal sealed class RuleIndex
     internal void Add(CascadeRule rule)
     {
         SimpleSelector[] last = rule.Selector.Compounds[^1];
-        if (last.OfType<IdSelector>().FirstOrDefault() is { } id)
-            Bucket(_byId, id.Id).Add(rule);
-        else if (last.OfType<ClassSelector>().FirstOrDefault() is { } cls)
-            Bucket(_byClass, cls.Name).Add(rule);
-        else if (last.OfType<TypeSelector>().FirstOrDefault(t => t.LocalName is not null) is { LocalName: { } type })
+        string? id = null;
+        string? cls = null;
+        string? type = null;
+        foreach (SimpleSelector simple in last)
+            switch (simple)
+            {
+                case IdSelector first:
+                    id ??= first.Id;
+                    break;
+                case ClassSelector first:
+                    cls ??= first.Name;
+                    break;
+                case TypeSelector first:
+                    type ??= first.LocalName;
+                    break;
+            }
+        if (id is not null)
+            Bucket(_byId, id).Add(rule);
+        else if (cls is not null)
+            Bucket(_byClass, cls).Add(rule);
+        else if (type is not null)
             Bucket(_byType, type).Add(rule);
         else
             _universal.Add(rule);

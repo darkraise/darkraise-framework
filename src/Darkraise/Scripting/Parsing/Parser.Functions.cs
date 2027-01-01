@@ -66,7 +66,7 @@ internal sealed partial class Parser
                 DeclareVar(name!.Name, BindingKind.Function, name);
             else
                 DeclareLexical(name!.Name, BindingKind.Function, name, plainFunction: !isAsync && !isGenerator);
-            _scope.HoistedFunctions.Add(function);
+            _scope.Hoist(function);
         }
         else if (name is not null)
         {

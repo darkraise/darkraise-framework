@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Compiling;
+
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>A built-in iterator object. The interpreter steps it directly while its <c>next</c> is the built-in one.</summary>
@@ -39,8 +41,9 @@ internal sealed class ArrayIterator(Realm realm, JsObject target, IterationKind 
             return true;
         }
         if (array is null || !array.TryGetDense((uint)index, out value))
-            value = _target is JsTypedArray typed
-                ? typed.At(index)
+            value =
+                _target is JsTypedArray typed ? typed.At(index)
+                : _target is JsArguments arguments && arguments.TryGetWhole((uint)index, out JsValue passed) ? passed
                 : _target.Get(new PropertyKey(NumberFormatter.ToString(index)));
         if (kind == IterationKind.Entries)
             value = new JsArray(realm.ArrayPrototype, [index, value]).AsValue();
@@ -125,8 +128,8 @@ internal sealed class IteratorRecord : HeapItem
             _builtIn = iterator as JsIterator;
     }
 
-    // GetIterator; `text` is the iterable as the source shows it, null for none.
-    public static IteratorRecord From(Realm realm, JsValue iterable, string? text, IterableUse use)
+    // GetIterator; `text` is the iterable as the source shows it.
+    public static IteratorRecord From(Realm realm, JsValue iterable, SourceQuote text, IterableUse use)
     {
         if (iterable.IsNullish)
             throw NotIterable(iterable, text, use);
@@ -145,7 +148,7 @@ internal sealed class IteratorRecord : HeapItem
     }
 
     // GetIterator with the hint async: a sync iterable's iterator is stepped with its values awaited.
-    public static IteratorRecord FromAsync(Realm realm, JsValue iterable, string? text)
+    public static IteratorRecord FromAsync(Realm realm, JsValue iterable, SourceQuote text)
     {
         JsValue method = Operations.GetValue(realm, iterable, realm.SymbolAsyncIterator);
         if (!method.IsNullish)
@@ -157,16 +160,16 @@ internal sealed class IteratorRecord : HeapItem
             return new IteratorRecord(realm, iterator, iterator.Get("next"));
         }
         if (Operations.GetValue(realm, iterable, realm.SymbolIterator).ObjectOrNull is not JsFunction sync)
-            throw JsException.Type($"{text ?? Operations.Describe(iterable)} is not async iterable");
+            throw JsException.Type($"{text.Text ?? Operations.Describe(iterable)} is not async iterable");
         if (sync.Call(iterable, []).ObjectOrNull is not { } source)
             throw JsException.Type("Result of the Symbol.iterator method is not an object");
         return new IteratorRecord(realm, source, source.Get("next")) { IsFromSync = true };
     }
 
-    public static JsException NotIterable(JsValue value, string? text, IterableUse use)
+    public static JsException NotIterable(JsValue value, SourceQuote text, IterableUse use)
     {
         bool isPrimitive = !value.IsObject && !value.IsNullish;
-        if (use == IterableUse.Argument || (value.IsNullish && text is null) || use == IterableUse.Delegation && isPrimitive)
+        if (use == IterableUse.Argument || (value.IsNullish && text.Text is null) || use == IterableUse.Delegation && isPrimitive)
         {
             return JsException.Type(
                 $"{Operations.DescribeTyped(value)} is not iterable (cannot read property Symbol(Symbol.iterator))"
@@ -176,7 +179,7 @@ internal sealed class IteratorRecord : HeapItem
             return JsException.Type("yield* (intermediate value) is not iterable");
         return use == IterableUse.Call
             ? JsException.Type("Spread syntax requires ...iterable[Symbol.iterator] to be a function")
-            : JsException.Type($"{text ?? Operations.Describe(value)} is not iterable");
+            : JsException.Type($"{text.Text ?? Operations.Describe(value)} is not iterable");
     }
 
     // Passes every value to a built-in's step; one that throws closes the iterator, as leaving a for...of loop does.

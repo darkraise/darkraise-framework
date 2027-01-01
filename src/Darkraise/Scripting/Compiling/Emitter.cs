@@ -23,7 +23,26 @@ internal sealed class Emitter
     {
         public int Target = -1;
         public int Depth = -1;
-        public readonly List<int> Patches = [];
+
+        // The jumps to it, most often one.
+        private int _patch = -1;
+        private List<int>? _more;
+
+        public void Patch(int at)
+        {
+            if (_patch < 0)
+                _patch = at;
+            else
+                (_more ??= []).Add(at);
+        }
+
+        public void Point(List<int> code)
+        {
+            if (_patch >= 0)
+                code[_patch] = Target;
+            foreach (int at in _more ?? [])
+                code[at] = Target;
+        }
     }
 
     // The source offset of the instructions that follow.
@@ -75,7 +94,7 @@ internal sealed class Emitter
     public void Jump(OpCode op, int stackDelta, Label label, int jumpDepthDelta = 0, params ReadOnlySpan<int> more)
     {
         _code.Add((int)op);
-        label.Patches.Add(_code.Count);
+        label.Patch(_code.Count);
         _code.Add(label.Target);
         foreach (int operand in more)
             _code.Add(operand);
@@ -88,8 +107,7 @@ internal sealed class Emitter
     public void Mark(Label label)
     {
         label.Target = _code.Count;
-        foreach (int patch in label.Patches)
-            _code[patch] = label.Target;
+        label.Point(_code);
         if (label.Depth >= 0)
             Depth = label.Depth;
         else
@@ -104,6 +122,15 @@ internal sealed class Emitter
         _code[pc] = (int)OpCode.Jump;
         _code[pc + 1] = pc + 3;
         _code[pc + 2] = (int)OpCode.Nop;
+    }
+
+    public void Clear()
+    {
+        _code.Clear();
+        _positionPcs.Clear();
+        _positionOffsets.Clear();
+        _position = -1;
+        Depth = MaxDepth = 0;
     }
 
     public int[] ToCode() => [.. _code];

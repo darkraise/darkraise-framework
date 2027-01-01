@@ -144,6 +144,9 @@ public sealed class WebDeadlineTests
 
         public bool IsSlow { get; set; }
 
+        // How many more times there is no memory.
+        public int Shortages { get; set; }
+
         public FontHandle ResolveFont(FontQuery query) => _inner.ResolveFont(query);
 
         public FontLineMetrics GetMetrics(FontHandle font) => _inner.GetMetrics(font);
@@ -152,6 +155,8 @@ public sealed class WebDeadlineTests
         {
             if (IsSlow)
                 host.Advance(TimeSpan.FromSeconds(0.9));
+            if (Shortages > 0 && Shortages-- > 0)
+                GC.KeepAlive(new byte[int.MaxValue]);
             _inner.MeasureRun(font, text, caretOffsets, out metrics);
         }
     }
@@ -178,6 +183,55 @@ public sealed class WebDeadlineTests
             page.Advance(10);
         }
         Assert.Equal(changes, engine.StoppedBy is not null);
+    }
+
+    [Fact]
+    public void A_layout_without_memory_stops_the_page_alone()
+    {
+        var host = new ManualWebHost();
+        var measurer = new SlowMeasurer(host);
+        using Scripted.Page page = Scripted.OpenHtml("<p id=a>text</p>", host: host, measurer: measurer);
+        measurer.Shortages = 99;
+        page.View.Document!.GetElementById("a")!.SetAttribute("style", "width: 10px; font-size: 30px");
+        page.View.Update();
+        Assert.True(page.View.HasStopped);
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message == "The system has no more memory for the layout: the page stopped updating."
+        );
+    }
+
+    [Fact]
+    public void A_file_that_memory_lacks_for_is_one_that_could_not_be_read()
+    {
+        string? made = PageFiles.Make(
+            file => file.Reason ?? new byte[int.MaxValue].ToString(),
+            new PageFile { Location = "a.css", Content = new byte[1] }
+        );
+        Assert.Equal("The system has no more memory for it.", made);
+    }
+
+    [Fact]
+    public void A_script_whose_layout_has_no_memory_is_the_last_one()
+    {
+        var host = new ManualWebHost();
+        var measurer = new SlowMeasurer(host);
+        using Scripted.Page page = Scripted.OpenHtml(
+            "<p id=a>text</p><script>var a = document.getElementById('a'), ran = 0; setTimeout(() => { a.style.fontSize = '30px';\n"
+                + "try { a.offsetHeight } catch { ran = 1 } finally { ran = 2 } }, 1000)</script>",
+            host: host,
+            measurer: measurer
+        );
+        ScriptEngine engine = page.View.Dom!.Engine;
+        measurer.Shortages = 1;
+        page.Advance(1000);
+        ScriptError? stopped = engine.StoppedBy;
+        Assert.Equal(
+            (ScriptErrorKind.Limit, "The system has no more memory for the scripts", 2),
+            (stopped!.Kind, stopped.Message, stopped.Line)
+        );
+        Assert.Equal(0, engine.Realm.GlobalObject.Get("ran").AsNumber());
+        Assert.False(page.View.HasStopped);
     }
 
     // An interval whose every run takes 0.9 s: one run an update, then one a second, then none.

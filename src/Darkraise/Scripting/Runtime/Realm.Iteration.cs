@@ -90,7 +90,7 @@ internal sealed partial class Realm
 
     public JsValue IteratorResult(JsValue value, bool done)
     {
-        var result = new JsObject(ObjectPrototype);
+        JsObject result = JsObject.Create(ObjectPrototype, 2);
         result.Add("value", value);
         result.Add("done", done);
         return result.AsValue();

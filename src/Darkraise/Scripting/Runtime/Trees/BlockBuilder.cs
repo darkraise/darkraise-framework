@@ -214,6 +214,7 @@ internal sealed class BlockBuilder(FunctionTree tree, FunctionTemplate t, int st
                 return null;
             }
             case OpCode.NewObject:
+                pc++;
                 Push(new ObjectExpr(t, at), 1);
                 return null;
             case OpCode.DefineField:

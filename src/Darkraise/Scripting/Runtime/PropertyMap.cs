@@ -141,6 +141,14 @@ internal sealed class PropertyMap
         return true;
     }
 
+    public bool HasEnumerable()
+    {
+        for (int i = 0; i < _count; i++)
+            if (!_slots[i].Removed && (_slots[i].Flags & PropertyFlags.Enumerable) != 0)
+                return true;
+        return false;
+    }
+
     // Keys in insertion order: the caller sorts array indices and puts symbols last.
     public void CollectKeys(List<PropertyKey> keys)
     {

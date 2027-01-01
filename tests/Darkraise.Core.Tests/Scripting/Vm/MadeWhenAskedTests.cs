@@ -55,6 +55,63 @@ public sealed class MadeWhenAskedTests
     public void A_copy_of_a_plain_object_is_what_its_properties_make_it(string source, string expected) =>
         Assert.Equal(expected, Run(source));
 
+    // What node prints, for the arguments of a call, the names a loop visits and objects of many shapes.
+    [Theory]
+    [InlineData(
+        "(function (a, b) { b = 9; return [arguments.length, arguments[1], arguments[2], arguments['0'], Object.keys(arguments)]; })(1, 2)",
+        "2,9,,1,0,1"
+    )]
+    [InlineData(
+        "(function (a) { Object.prototype[3] = 'far'; try { return [arguments[3], 3 in arguments, arguments[1]]; } finally { delete Object.prototype[3]; } })(1, 2)",
+        "far,true,2"
+    )]
+    [InlineData(
+        "(function (a) { const s = Array.prototype.slice.call(arguments, 1); a = 7; return [s, arguments[0], Math.max.apply(null, arguments), [...arguments]]; })(1, 2, 3)",
+        "2,3,7,7,7,2,3"
+    )]
+    [InlineData(
+        "(function () { 'use strict'; arguments.length = 1; arguments[2] = 'x'; return [[...arguments], Object.getOwnPropertyNames(arguments).join(' '), delete arguments[0], arguments[0]]; })('a', 'b')",
+        "a,0 1 2 length callee,true,"
+    )]
+    [InlineData(
+        "(function () { const a = arguments; return [Object.getOwnPropertyNames(a).join(' '), typeof a.callee, a.propertyIsEnumerable('length'), a[Symbol.iterator] === Array.prototype.values, String(a)]; })(5)",
+        "0 length callee,function,false,true,[object Arguments]"
+    )]
+    [InlineData(
+        "(function (a) { Object.freeze(arguments); a = 2; return [arguments[0], Object.isFrozen(arguments)]; })(1)",
+        "1,true"
+    )]
+    [InlineData(
+        "(function () { let r = ''; for (const k in arguments) r += k; arguments.extra = 1; for (const k in arguments) r += k; return [r, JSON.stringify(arguments)]; })('p', 'q')",
+        "0101extra,{\"0\":\"p\",\"1\":\"q\",\"extra\":1}"
+    )]
+    [InlineData(
+        "(() => { const p = { b: 1, c: 2 }; const o = Object.create(p, { b: { value: 0, enumerable: false }, a: { value: 1, enumerable: true } }); let r = ''; for (const k in o) r += k; return r; })()",
+        "ac"
+    )]
+    [InlineData(
+        "(() => { const o = { x: 1, y: 2, 3: 3 }; let r = ''; for (const k in o) { r += k; delete o.y; o.z = 1; } return r; })()",
+        "3x"
+    )]
+    [InlineData(
+        "(() => { const o = {}; for (let i = 0; i < 40; i++) o['k' + i] = i; const { k0, ...rest } = o; delete o.k5; return [Object.keys(o).length, o.k39, o.k31, o.k32, Object.keys(rest).length, Object.keys({ ...o }).at(-1), 'k5' in o]; })()",
+        "39,39,31,32,39,k39,false"
+    )]
+    [InlineData(
+        "(() => { const made = []; for (let i = 0; i < 6000; i++) made.push({ ['p' + i]: i, q: i }); let n = 0; for (let i = 0; i < 6000; i++) n += made[i]['p' + i] - made[i].q; return [n, Object.keys(made[5999])]; })()",
+        "0,p5999,q"
+    )]
+    [InlineData(
+        "(() => { const a = { a: 1, b: 2, a: 3, c: 4 }; a.d = 5; return JSON.stringify([a, { x: 1, __proto__: null, y: 2 }.y, { get g() { return 1; }, h: 2 }]); })()",
+        "[{\"a\":3,\"b\":2,\"c\":4,\"d\":5},2,{\"g\":1,\"h\":2}]"
+    )]
+    public void Objects_that_the_engine_makes_short_are_whole_to_a_script(string source, string expected)
+    {
+        ScriptResult result = new ScriptEngine().Evaluate($"String({source})");
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Value.ToString());
+    }
+
     // What the last expression gives, as a string.
     private static string Run(string source)
     {

@@ -82,7 +82,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   stay with the instructions. A function that is one block, such as `(a, b) => a - b`, is computed without entering the
   loop, also from a built-in (`CallWhole`). To test the blocks, set `Interpreter.HotFrom` to 1 and run the suite: every
   function then runs on them from its first call.
-- A plain object whose properties are all writable, enumerable and configurable, 16 at most, holds an `ObjectLayout` (the
+- A plain object whose properties are all writable, enumerable and configurable, 32 at most, holds an `ObjectLayout` (the
   keys, shared by the objects made alike under one prototype) and an array of values; anything else gives it a
   `PropertyMap` of its own. A place in the code (`KeySite`) remembers the layout it met and where the value was, on the object or a
   prototype. A change of a prototype other than to a value raises `JsObject.s_inheritance`, which ends what was remembered:
@@ -91,6 +91,9 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   meanwhile, which may run a getter or a conversion, has the interpreter `Hold` it (`Expr.HidesAny` says when that is needed),
   so `MaxLiveBytes` counts it; an accessor or a conversion is called with `JsFunction.CallHeld` for the same reason. A
   `KeySite` names a layout by its number only: code keeps no object's data alive.
+- An `arguments` object is the values of the call (`JsArguments.Whole`) until a script asks for more than an element or the
+  length of it. `Interpreter.ExecuteCold` holds the frequent ones of the instructions that the loop leaves to others and may have no
+  `JsValue` of its own: each one is room that .NET clears at the start of every call; what needs one goes to `ExecuteRare`.
 - A frame that returned rests with its caller (`Frame.Idle`) for the next call of the same function. It holds nothing of
   the call, and a heap walk lets go of it.
 - A string joined from others is a `JsRope`: it keeps its parts until something reads its text, so a page built with
@@ -288,7 +291,7 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 | `MaxNesting` | 1,024 levels | the parser's recursion and the syntax tree's height |
 | `TaskTimeout` | 1 second | one task's time on the engine's clock, read about every 4,096 instructions |
 | `MaxTaskAllocation` | 256 MiB | what one task allocates, still in use or not, until it is given back (below) |
-| `MaxLiveBytes` | 512 MiB | what the scripts can still reach, measured after each eighth of the cap allocated |
+| `MaxLiveBytes` | 512 MiB | what the scripts can still reach, measured when half of what it leaves was allocated since, an eighth of the cap at least |
 | `MaxCallDepth` | 5,000 calls | functions running inside each other, the script's top level included |
 
 - A task past its time or a memory cap is ended with no `catch` or `finally` of the script running, and the engine
@@ -296,6 +299,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - An exception that is no script's (a fault of the engine, or of a host function a script called) ends the task and stops
   the engine the same way, with a `ScriptError` of kind `Internal` at the place the script was, and its full text goes to
   `Console`. The test processes turn that off (`ScriptEngine.ContainsFaultsByDefault`), so that a fault fails its test.
+  A failed allocation (`OutOfMemoryException`) does so everywhere, as a `Limit`; one in a layout that no script forced stops the
+  page (`WebPage.Bounded`), and a file that the page reads in the background without memory for it counts as one that could
+  not be read (`PageFiles.Make`).
 - A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth`, 64 levels of a built-in calling back
   into script and 256 built-ins running inside each other (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
   arrays of 2^24 elements (`Invalid array length`).

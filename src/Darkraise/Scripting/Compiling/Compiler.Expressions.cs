@@ -133,7 +133,7 @@ internal sealed partial class Compiler
                 CompileNew(newExpression);
                 return;
             case ChainExpression chain:
-                CompileChain(() => CompileExpression(chain.Expression), values: 1);
+                CompileChainValue(chain);
                 return;
             case RegExpLiteral literal:
                 if (Realm.CheckPattern(literal.Pattern, literal.Flags) is { } invalid)
@@ -157,6 +157,17 @@ internal sealed partial class Compiler
                 throw Unsupported($"{expression.GetType().Name} is not supported yet", expression);
         }
     }
+
+    // Apart, as what a lambda captures is made for every call of the method it stands in.
+    private void CompileChainValue(ChainExpression chain) => CompileChain(() => CompileExpression(chain.Expression), values: 1);
+
+    private void CompileChainCallee(ChainExpression chain) => CompileChain(() => CompileCallee(chain.Expression), values: 2);
+
+    private void CompileNameCallee(Identifier name) =>
+        EmitWithObjects(name, OpCode.LoadNameMethod, 1, () => EmitBindingCallee(name));
+
+    private void CompileTypeofName(Identifier identifier) =>
+        EmitWithObjects(identifier, OpCode.LoadName, 0, () => EmitTypeofGlobal(identifier), () => Code.Emit(OpCode.Typeof, 0));
 
     private void CompileIdentifier(Identifier identifier)
     {
@@ -189,7 +200,8 @@ internal sealed partial class Compiler
 
     private void CompileObject(ObjectExpression obj)
     {
-        Code.Emit(OpCode.NewObject, 1);
+        int plain = obj.Properties.Count(node => node is Property { Method: false, Computed: false, Kind: PropertyKind.Init });
+        Code.Emit(OpCode.NewObject, 1, Math.Min(plain, Runtime.ObjectLayout.MaxCount));
         foreach (Node node in obj.Properties)
         {
             if (node is SpreadElement spread)
@@ -247,13 +259,7 @@ internal sealed partial class Compiler
             case UnaryOperator.Typeof when unary.Argument is Identifier identifier && IsGlobal(identifier):
                 if (identifier.Objects is not null)
                     Code.At(identifier.Start);
-                EmitWithObjects(
-                    identifier,
-                    OpCode.LoadName,
-                    0,
-                    () => EmitTypeofGlobal(identifier),
-                    () => Code.Emit(OpCode.Typeof, 0)
-                );
+                CompileTypeofName(identifier);
                 return;
             case UnaryOperator.Delete:
                 CompileDelete(unary.Argument);
@@ -686,11 +692,11 @@ internal sealed partial class Compiler
                 break;
             case ChainExpression chain:
                 // (a?.b)() calls b on a, as a.b() does.
-                CompileChain(() => CompileCallee(chain.Expression), values: 2);
+                CompileChainCallee(chain);
                 break;
             case Identifier { Objects: not null } name:
                 Code.At(name.Start);
-                EmitWithObjects(name, OpCode.LoadNameMethod, 1, () => EmitBindingCallee(name));
+                CompileNameCallee(name);
                 break;
             case Identifier name:
                 Code.At(name.Start);

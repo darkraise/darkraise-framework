@@ -59,6 +59,7 @@ internal sealed class PageFiles(
     private readonly HashSet<string> _settled = new(StringComparer.Ordinal);
 
     private const string Stopped = "The loading was stopped.";
+    private const string NoMemory = "The system has no more memory for it.";
 
     private readonly record struct Kept(string Key, PageFile File, bool IsImage)
     {
@@ -142,13 +143,29 @@ internal sealed class PageFiles(
 
         void Deliver(PageFile read)
         {
-            T made = work(read);
+            T made = Make(work, read);
             host.Post(() =>
             {
                 if (isCounted && _settled.Add(file.Location) && _isLoading)
                     counted(_named.Count, _settled.Count);
                 done(made);
             });
+        }
+    }
+
+    /// <summary>
+    /// Works on a file off the owner thread, where an exception ends the process: one that memory lacks for is as one that
+    /// could not be read.
+    /// </summary>
+    internal static T Make<T>(Func<PageFile, T> work, PageFile file)
+    {
+        try
+        {
+            return work(file);
+        }
+        catch (OutOfMemoryException)
+        {
+            return work(new PageFile { Location = file.Location, Reason = NoMemory });
         }
     }
 

@@ -218,7 +218,7 @@ internal sealed partial class Realm
         if (iterable.IsUndefined)
             return texts;
         IteratorRecord
-            .From(realm, iterable, null, IterableUse.Argument)
+            .From(realm, iterable, default, IterableUse.Argument)
             .ForEach(item =>
             {
                 if (!item.IsString)

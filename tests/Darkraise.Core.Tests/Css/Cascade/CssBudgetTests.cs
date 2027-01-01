@@ -77,6 +77,26 @@ public sealed class CssBudgetTests
         Assert.InRange(engine.HeldBytes(long.MaxValue), 0, before);
     }
 
+    // The root gets another table at each change, and the element that came before it keeps the one it has a change of.
+    [Fact]
+    public void Tables_of_custom_properties_that_elements_keep_are_counted()
+    {
+        string root = string.Concat(Enumerable.Range(0, 400).Select(i => $"--v{i}:{i}px;"));
+        HtmlDocument document = HtmlDocument.Parse($"<style>:root{{{root}}}</style>");
+        using var engine = new StyleEngine(document);
+        engine.Update();
+        long before = engine.HeldBytes(long.MaxValue);
+        for (int i = 0; i < 100; i++)
+        {
+            document.DocumentElement!.SetAttribute("style", $"margin-top:{i % 2}px");
+            HtmlElement child = document.CreateElement("i");
+            child.SetAttribute("style", "--own:1");
+            document.DocumentElement.AppendChild(child);
+            engine.Update();
+        }
+        Assert.InRange(engine.HeldBytes(long.MaxValue) - before, 100 * 400 * 48, 100 * 400 * 100);
+    }
+
     [Fact]
     public void Elements_past_the_most_styles_are_not_shown()
     {

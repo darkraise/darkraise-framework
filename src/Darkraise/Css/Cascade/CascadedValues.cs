@@ -74,7 +74,34 @@ internal sealed class CascadedValues(
     // The level of each custom property that says revert-layer.
     private Dictionary<string, int>? _customToRevert;
 
-    internal CascadeSlot[] Slots { get; } = new CascadeSlot[CssProperties.Longhands.Length];
+    // Some kilobytes, which the next element's cascade uses again.
+    [ThreadStatic]
+    private static CascadeSlot[]? t_slots;
+
+    [ThreadStatic]
+    private static CssValue?[]? t_specified;
+
+    internal CascadeSlot[] Slots { get; private set; } = Take(ref t_slots);
+
+    // Where the specified values stand while the computed ones are made.
+    internal CssValue?[] Specified { get; private set; } = Take(ref t_specified);
+
+    private static T[] Take<T>(ref T[]? spare)
+    {
+        T[] taken = spare ?? new T[CssProperties.Longhands.Length];
+        spare = null;
+        return taken;
+    }
+
+    // Nothing asks for the values any more.
+    internal void Release()
+    {
+        Slots.AsSpan().Clear();
+        Specified.AsSpan().Clear();
+        (t_slots, t_specified) = (Slots, Specified);
+        (Slots, Specified) = ([], []);
+        _below = null;
+    }
 
     // What the user agent's rules say of `appearance`.
     internal CssValue? UserAgentAppearance { get; private set; }
