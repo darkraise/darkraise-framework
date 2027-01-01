@@ -496,6 +496,48 @@ public sealed class FuzzedLayoutTests
     public void Only_the_content_of_a_cell_counts_below_the_baseline(string html, string expected) =>
         MatchesChrome(html, expected);
 
+    [Theory]
+    [InlineData("<span><div style='display:table-cell'>x</div></span>", "0 0 800 16, 0 0 16.02 16, 0 0 16.02 16")]
+    [InlineData("<span><span style='display:table-cell'>x</span></span>", "0 0 800 16, 0 0 16.02 16, 0 0 16.02 16")]
+    [InlineData("<span>a<span style='display:table-cell'>x</span>b</span>", "0 0 800 16, 0 0 48.05 16, 16.02 0 16.02 16")]
+    [InlineData(
+        "<a href=x><span style='display:table-cell'>x</span><span style='display:table-cell'>yy</span></a>",
+        "0 0 800 16, 0 0 48.03 16, 0 0 16.02 16, 16.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div><a href=x> <span style='display:table-cell'>x</span> <span style='display:table-cell'>yy</span> </a></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 48.03 16, 0 0 16.02 16, 16.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div style='text-align:center'><b><i><span style='display:table-cell'>x</span></i></b></div>",
+        "0 0 800 16, 0 0 800 16, 391.98 0 16.02 16, 391.98 0 16.02 16, 391.98 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><span style='display:table-row'><i style='display:table-cell'>x</i></span></b></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 16.02 16, 0 0 16.02 16, 0 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b style='padding:3px'><span style='display:table-cell'>x</span></b></div>",
+        "0 0 800 16, 0 0 800 16, 0 -3 22.02 22, 3 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><p>k</p><span style='display:table-cell'>x</span></b></div>",
+        "0 16 800 48, 0 16 800 48, 0 16 800 48, 0 16 800 16, 0 48 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><span style='display:table-cell'>x</span><p>k</p></b></div>",
+        "0 0 800 48, 0 0 800 48, 0 0 800 48, 0 0 16.02 16, 0 32 800 16"
+    )]
+    [InlineData(
+        "<div><b style='position:relative'><span style='display:table-cell'>x</span></b><b>u</b></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 16.02 16, 0 0 16.02 16, 16.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>zz<b><span style='display:table-caption'>x</span></b></div>",
+        "0 0 800 19, 0 0 800 19, 32.02 3 16.02 16, 32.02 0 16.02 16"
+    )]
+    public void Table_parts_in_an_inline_box_make_an_inline_table(string html, string expected) => MatchesChrome(html, expected);
+
     internal static void MatchesChrome(string html, string expected)
     {
         const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";

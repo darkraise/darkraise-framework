@@ -271,7 +271,7 @@ wrapping flex column with empty items inside a grid item.
 ## Tables, fieldsets and details
 
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
-wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table; `TableLayout` builds the grid with the tree: HTML's slot
+wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table, inline in an inline box; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
 running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
 the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
@@ -352,8 +352,6 @@ document in eight of every kind and one in twenty-five without tables:
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
-- Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
-  box's lines.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.

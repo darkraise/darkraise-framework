@@ -382,6 +382,8 @@ internal sealed class BoxTreeBuilder(
                 Fix(HideContent(element, box));
             if (kind != BoxKind.Inline)
                 Fix(box);
+            else
+                WrapTableParts(box);
             if (isClosed && box.Part != TablePart.Table)
                 HideContent(element, box);
             else if (box.Children.Count > 0 && Containment.HidesContent(box))
@@ -715,7 +717,8 @@ internal sealed class BoxTreeBuilder(
         }
     }
 
-    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same.
+    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same; in an inline box
+    // it stands in the line.
     private void WrapTableParts(LayoutBox box)
     {
         if (!box.Children.Exists(IsStray))
@@ -737,7 +740,12 @@ internal sealed class BoxTreeBuilder(
             )
                 if (IsStray(children[next]))
                     end = next;
-            var table = new LayoutBox(BoxKind.Block, box.Style, null)
+            bool isInline = box.Kind == BoxKind.Inline;
+            var table = new LayoutBox(
+                isInline ? BoxKind.Atomic : BoxKind.Block,
+                isInline ? styles.Inheriting(box.Style) : box.Style,
+                null
+            )
             {
                 IsAnonymous = true,
                 Part = TablePart.Table,
