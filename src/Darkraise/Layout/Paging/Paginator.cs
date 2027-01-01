@@ -28,14 +28,18 @@ internal sealed class Paginator
     private readonly PageStack _pages;
     private readonly LayoutContext _context;
 
+    // Style sheets hide things far beside the page too: at its left, and at its right where text runs from there.
+    private readonly float _hiddenFrom;
+
     // How far down something has been put that a page would not be left empty without.
     private float _placed;
 
     // A place far down is a rounder number.
     private float Give => Math.Max(Slack, _placed * 2.4e-7f);
 
-    private Paginator(PageStack pages, LayoutContext context)
+    private Paginator(PageStack pages, LayoutContext context, LayoutBox root)
     {
+        _hiddenFrom = root.Flow.IsRightToLeft ? root.Width + HiddenAt : float.PositiveInfinity;
         _pages = pages;
         _context = context;
     }
@@ -52,7 +56,7 @@ internal sealed class Paginator
     /// <summary>Moves the boxes of a document; its size is measured again by the caller.</summary>
     internal static void Run(LayoutBox root, PageStack pages, LayoutContext context)
     {
-        var paginator = new Paginator(pages, context);
+        var paginator = new Paginator(pages, context, root);
         root.Height += paginator.Flow(root, root.Y);
         pages.Reach(Math.Max(paginator._placed, Slack));
     }
@@ -350,8 +354,7 @@ internal sealed class Paginator
         foreach (LayoutBox box in boxes)
         {
             _context.Step(1);
-            // Style sheets hide things far to the left or above the page.
-            if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt)
+            if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt || box.X > _hiddenFrom)
                 continue;
             int page = _pages.PageAt(top + box.Y);
             float end = _pages.TopOf(page + 1),
@@ -497,7 +500,7 @@ internal sealed class Paginator
         return box.Y + height;
     }
 
-    private static Break Between(List<LayoutBox> children, int at)
+    private Break Between(List<LayoutBox> children, int at)
     {
         Break after = EdgeOf(children[at - 1], isStart: false),
             before = EdgeOf(children[at], isStart: true);
@@ -505,7 +508,7 @@ internal sealed class Paginator
     }
 
     // What the edge of a box asks for, by itself or by the first or last box in it.
-    private static Break EdgeOf(LayoutBox box, bool isStart)
+    private Break EdgeOf(LayoutBox box, bool isStart)
     {
         var found = Break.None;
         for (LayoutBox? at = box; at is not null; )
@@ -516,8 +519,10 @@ internal sealed class Paginator
                 {
                     "avoid" or "avoid-page" => Break.Avoid,
                     "always" or "all" or "page" => Break.Page,
-                    "left" or "verso" => Break.Left,
-                    "right" or "recto" => Break.Right,
+                    "left" => Break.Left,
+                    "right" => Break.Right,
+                    "recto" => _pages.IsRightToLeft ? Break.Left : Break.Right,
+                    "verso" => _pages.IsRightToLeft ? Break.Right : Break.Left,
                     _ => Break.None,
                 };
                 if (asked > found)

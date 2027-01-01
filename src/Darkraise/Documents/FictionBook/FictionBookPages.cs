@@ -335,6 +335,7 @@ internal sealed class FictionBookPages
             new XAttribute(XNamespace.Xmlns + "epub", LooseXml.Ops.NamespaceName),
             _language is null ? null : new XAttribute("lang", _language),
             _language is null ? null : new XAttribute(XNamespace.Xml + "lang", _language),
+            Languages.IsRightToLeft(_language) ? new XAttribute("dir", "rtl") : null,
             new XElement(
                 Html + "head",
                 new XElement(Html + "title", TitleOf(page.Source) ?? _title),
@@ -359,6 +360,9 @@ internal sealed class FictionBookPages
 
     private sealed class PageWriter(FictionBookPages book, Page page)
     {
+        // Whether what stands around an element may run from right to left.
+        private bool _mayTurn = Languages.IsRightToLeft(book._language);
+
         internal XElement Section(XElement source, int level)
         {
             bool isNote = book._notes.Contains(source);
@@ -380,6 +384,10 @@ internal sealed class FictionBookPages
             {
                 element.SetAttributeValue("lang", language);
                 element.SetAttributeValue(XNamespace.Xml + "lang", language);
+                bool isRightToLeft = Languages.IsRightToLeft(language);
+                _mayTurn |= isRightToLeft;
+                if (_mayTurn)
+                    element.SetAttributeValue("dir", isRightToLeft ? "rtl" : "ltr");
             }
         }
 

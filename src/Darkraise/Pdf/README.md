@@ -98,6 +98,8 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   over a page that shows its picture already, and `PdfPageWriter.AddHiddenText(text, place)` stretches any text over a rectangle.
   They need no font. Words of pages that are tilted by more than two degrees are in their places too, but some programs, poppler
   among them, tear them apart when they copy text.
+- **Pages from right to left.** With `writer.IsRightToLeft` the file says that its pages follow each other that way, as in an Arabic
+  book. Programs that copy text then take each line for one from right to left, which puts English or Japanese lines in a wrong order.
 - **Links, bookmarks and attachments** may lead to pages that are added later.
 - **Encryption.** `PdfEncryption` encrypts a new file with 256 bits of AES (revision 6), its attachments and description included.
   Permissions are a request that programs may ignore.

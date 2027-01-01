@@ -55,7 +55,8 @@ public sealed class BookPages : IDisposable
         BookSection section,
         BookPageOptions options,
         string? language,
-        bool startsLeft,
+        bool startsVerso,
+        bool isRightToLeft,
         CancellationToken cancellationToken
     )
     {
@@ -92,9 +93,10 @@ public sealed class BookPages : IDisposable
             CascadeRuleSet? rules = _page.Styles?.KnownRules;
             AddFonts(rules?.FontFaces ?? []);
             PageRules? pageRules = _fixedSize is null && options.UsesPageRules ? rules?.Pages : null;
+            StyleFlow flow = pageRules?.UsesFlow == true ? FlowOfRoot() : default;
+            _stack = new PageStack(page => (float)SizeOf(_boxOf!(page)).Height, startsVerso, isRightToLeft);
             _boxOf = page =>
-                BoxOf(pageRules?.BoxOf(page == 0, page % 2 == 0 == startsLeft, (options.Width, options.Height)) ?? PageBox.None);
-            _stack = new PageStack(page => (float)SizeOf(_boxOf(page)).Height, startsLeft);
+                BoxOf(pageRules?.BoxOf(page == 0, _stack.IsLeft(page), flow, (options.Width, options.Height)) ?? PageBox.None);
             // All pages have the text laid out once, so as wide as the narrowest of the first, a left and a right one.
             contentHeight = SizeOf(_boxOf(0)).Height;
             contentWidth = Enumerable.Range(0, 3).Min(page => SizeOf(_boxOf(page)).Width);
@@ -280,6 +282,10 @@ public sealed class BookPages : IDisposable
         int page = PageOf(y);
         return (page, Math.Max(0, _boxOf(page).Top + y - _stack.TopOf(page)));
     }
+
+    // A page box has the direction of the root, and not that of the body, as in Chrome.
+    private StyleFlow FlowOfRoot() =>
+        _page is { Document.DocumentElement: { } root, Styles: { } styles } ? styles.GetComputedStyle(root).Flow : default;
 
     private int Checked(int page) =>
         page >= 0 && page < Count ? page : throw new ArgumentOutOfRangeException(nameof(page), page, "There is no such page.");

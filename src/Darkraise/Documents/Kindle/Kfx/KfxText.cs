@@ -8,6 +8,7 @@ namespace Darkraise.Documents.Kindle.Kfx;
 /// <summary>A place in a document that is written.</summary>
 /// <param name="Element">The element that what comes next goes into.</param>
 /// <param name="Language">The language there.</param>
+/// <param name="IsRightToLeft">Whether text runs from right to left there.</param>
 /// <param name="Depth">In how many elements it is, about.</param>
 /// <param name="IsInLine">Whether it is in a line, where no blocks stand.</param>
 /// <param name="IsInLink">Whether it is in a link.</param>
@@ -15,6 +16,7 @@ namespace Darkraise.Documents.Kindle.Kfx;
 internal readonly record struct KfxSpot(
     XElement Element,
     string? Language,
+    bool IsRightToLeft = false,
     int Depth = 0,
     bool IsInLine = false,
     bool IsInLink = false,

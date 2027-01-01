@@ -50,10 +50,15 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Settings:** the size of a page, its margins, the font and its size stand in `BookPageOptions`; `Css` goes over the styles of the
   book. The book's own `@page` rules count when `UsesPageRules` is true.
 - **Places:** `FindPage` finds the page of an `id`, and `GetLinks` gives what a page leads to.
+- **Books that are read from right to left** (`IBook.IsRightToLeft`): the first page is a left one, `recto` is the left page and
+  `verso` the right one, for breaks and for `@page`. The order of the pages says nothing about the direction of the text, which
+  the documents say, and the other way round.
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
-  The languages, authors and subjects of the book are kept.
-- **Not supported:** vertical writing, left and right pages in the order of a book that is read from right to left, columns, ruby,
-  repeated heads of tables, boxes in the margins of a page, masks and blur. A section past a limit of the layout is told by `IsComplete`.
+  The languages, authors and subjects of the book are kept. The file of a book that is read from right to left says so (`/Direction
+  /R2L`), and programs show its pages in pairs that way, unless most of its letters run from left to right, as in a Japanese book:
+  readers take every line of such a file for one from right to left, which would put those lines in a wrong order.
+- **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur. A
+  section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)
 
@@ -88,7 +93,8 @@ well-formed XML is mended as far as it can be, and `IsRepaired` is true. `SetMet
 rest as it is; `Save` writes it, packed or not.
 
 - **As XHTML:** each section of the body is a document; one with more than 100,000 letters is divided into the sections in it.
-  Notes are one document that is not in the reading order, with links marked as notes.
+  Notes are one document that is not in the reading order, with links marked as notes. The format has languages and no directions:
+  a page, or a part with a language of its own, in Arabic, Hebrew, Persian, Urdu, Yiddish and a few others gets `dir="rtl"`.
 - **From another book:** documents, `section` elements and headings become sections as the table of contents nests them. Notes
   that `epub:type` or `role` names go to the body of notes. The format has no lists, sounds, scripts, styles or drawings inside a
   text: lists become paragraphs with their signs, and the rest is left out. Pictures are taken over as they are; many readers
@@ -118,7 +124,7 @@ EpubWriter.Write(book, "book.epub");
   book is shown by its text. Left out: drawings of the format's own (as which some formulas are stored), places on pages of a fixed
   size, columns, and readings that stand in a part of their own. Tested with own files and those of free converters: there was no
   file of Amazon's without a protection. Places in a text are counted in characters; one converter counts UTF-16 units, so that a
-  look may begin a letter late behind an emoji.
+  look may begin a letter late behind an emoji. A direction becomes `dir`, since an EPUB may have none in its style sheets.
 - **Not read:** books with a copy protection, Topaz (`.azw1`, `.tpz`) and PDF files in a Kindle container. Each throws
   `UnsupportedFormatException`.
 - `KindleOptions` limits the size of the unpacked text and of each file.
@@ -209,7 +215,8 @@ IEnumerable<string?> titles = show.Slides.Select(slide => slide.Title);
 - **Word**: paragraphs with their styles by name, lists with the numbers a reader sees, tables, pictures, links, bookmarks,
   notes, comments, headers and footers. Text that is marked as deleted is left out and inserted text is read; a field gives
   its last result. In HTML the bookmarks have the prefix `bookmark-`. A saved list counts 1, 2, 3 or has bullets, and a saved
-  document has one section, with the last header and footer of each kind.
+  document has one section, with the last header and footer of each kind. Paragraphs, list items and tables from right to left
+  have `dir` in HTML; the direction of a part of a line (`w:rtl`) is not read.
 - **Excel**: a cell has a `Value` (`double`, `string`, `bool` or `CellError`), its `Formula`, its `Format` and the `Text` Excel
   shows for them in English; `Date` reads a number as a date. Formulas are not calculated: a saved one has the value the cell
   was given, and Excel calculates it when it opens the file. One that needs another workbook or a table is saved as its value.
