@@ -242,8 +242,9 @@ internal static partial class SimdChecks
                 "JpegIdct.Widen128",
                 "JpegIdct.Widen256",
             ],
-            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
+            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D", "JxlDct.Transpose", "JxlDct.Transpose4x4", "JxlDct.Transpose8x8"],
             ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
+            ["simd JxlImageOutput.WriteBytes"] = ["JxlImageOutput.RoundedLanes"],
             ["simd JxlForwardTransforms.FromPixels"] =
             [
                 "JxlForwardDct.Load",

@@ -13,6 +13,9 @@ internal interface IJxlLane<T>
 
     static abstract T Load(ReadOnlySpan<float> values);
 
+    // The integers as floats.
+    static abstract T LoadIntegers(ReadOnlySpan<int> values);
+
     static abstract void Store(T value, Span<float> values);
 
     static abstract T Splat(float value);
@@ -60,6 +63,8 @@ internal readonly struct JxlScalarLane(float value) : IJxlLane<JxlScalarLane>
     public static int Count => 1;
 
     public static JxlScalarLane Load(ReadOnlySpan<float> values) => new(values[0]);
+
+    public static JxlScalarLane LoadIntegers(ReadOnlySpan<int> values) => new(values[0]);
 
     public static void Store(JxlScalarLane value, Span<float> values) => values[0] = value.Value;
 
@@ -115,6 +120,8 @@ internal readonly struct JxlLane128(Vector128<float> value) : IJxlLane<JxlLane12
 
     public static JxlLane128 Load(ReadOnlySpan<float> values) => new(Vector128.Create(values));
 
+    public static JxlLane128 LoadIntegers(ReadOnlySpan<int> values) => new(Vector128.ConvertToSingle(Vector128.Create(values)));
+
     public static void Store(JxlLane128 value, Span<float> values) => value._value.CopyTo(values);
 
     public static JxlLane128 Splat(float value) => new(Vector128.Create(value));
@@ -168,6 +175,8 @@ internal readonly struct JxlLane256(Vector256<float> value) : IJxlLane<JxlLane25
     public static int Count => 8;
 
     public static JxlLane256 Load(ReadOnlySpan<float> values) => new(Vector256.Create(values));
+
+    public static JxlLane256 LoadIntegers(ReadOnlySpan<int> values) => new(Vector256.ConvertToSingle(Vector256.Create(values)));
 
     public static void Store(JxlLane256 value, Span<float> values) => value._value.CopyTo(values);
 

@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 
@@ -623,10 +624,11 @@ internal static class JxlModularDecoder
 
         public FlatLeaf Lookup(int[] properties, ref long steps)
         {
+            ReadOnlySpan<(int Property, int Split, int Left, int Right)> nodes = CollectionsMarshal.AsSpan(_nodes);
             int at = 0;
             while (true)
             {
-                var node = _nodes[at];
+                ref readonly (int Property, int Split, int Left, int Right) node = ref nodes[at];
                 if (node.Property < 0)
                 {
                     return _leaves[node.Left];

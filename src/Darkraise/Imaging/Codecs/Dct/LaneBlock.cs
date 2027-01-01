@@ -63,7 +63,7 @@ internal static class LaneBlocks
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (Vector128<int>, Vector128<int>, Vector128<int>, Vector128<int>) Turn(
+    public static (Vector128<int>, Vector128<int>, Vector128<int>, Vector128<int>) Turn(
         Vector128<int> a,
         Vector128<int> b,
         Vector128<int> c,

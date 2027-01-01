@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
@@ -52,6 +53,7 @@ internal static class JxlFastMath
     }
 
     // EvalRationalPolynomial: p and q from the lowest degree up, by Horner's rule, then p / q.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T EvalRationalPolynomial<T>(T x, ReadOnlySpan<float> p, ReadOnlySpan<float> q)
         where T : unmanaged, IJxlLane<T>
     {

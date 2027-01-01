@@ -23,7 +23,7 @@ internal static class JxlGaborishStage
         CancellationToken cancellationToken
     )
     {
-        float[] input = budget.Allocate<float>(JxlStageBorders.PaddedSize(width, height, 1), "filter plane");
+        float[] input = budget.Allocate<float>(JxlStageBorders.BandSize(width, 1), "filter band");
         for (int c = 0; c < 3; c++)
         {
             float w0 = 1;
@@ -33,14 +33,18 @@ internal static class JxlGaborishStage
             w0 *= mul;
             w1 *= mul;
             w2 *= mul;
-            JxlStageBorders.Pad(planes[c], width, height, 1, input);
-            Filter(input, planes[c], width, height, w0, w1, w2, cancellationToken);
+            for (int first = 0; first < height; first += JxlStageBorders.BandRows)
+            {
+                JxlStageBorders.PadBand(planes[c], width, height, 1, first, input);
+                int rows = Math.Min(JxlStageBorders.BandRows, height - first);
+                Filter(input, planes[c], width, rows, w0, w1, w2, cancellationToken, first);
+            }
         }
 
         budget.Release(input);
     }
 
-    // One plane: input is width x height with a one-sample border, output width x height.
+    // Rows of one plane from first on: input is width x height with a one-sample border, output as wide without one.
     public static void Filter(
         float[] input,
         float[] output,
@@ -49,16 +53,17 @@ internal static class JxlGaborishStage
         float w0,
         float w1,
         float w2,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int first = 0
     )
     {
         SimdWidth simd = JxlSimd.Width;
         int stride = width + 2;
         for (int y = 0; y < height; y++)
         {
-            JxlCheckpoints.Check(JxlCheckpoint.Gaborish, y, cancellationToken);
+            JxlCheckpoints.Check(JxlCheckpoint.Gaborish, first + y, cancellationToken);
             int m = ((y + 1) * stride) + 1;
-            int o = y * width;
+            int o = (first + y) * width;
             int x = 0;
             if (simd == SimdWidth.V256)
             {

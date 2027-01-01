@@ -1,29 +1,49 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // A JPEG XL bit reader (ISO/IEC 18181-1 §B): bits are read least significant first. A peek past the bytes read so far
 // sees zeros; consuming a bit past the end is a truncated stream. Over a fetch, bytes are read only as far as the bits
-// consumed reach, so a header read never touches the frame that follows it.
+// consumed reach, so a header read never touches the frame that follows it, unless the caller allows more.
 internal sealed class JxlBitReader
 {
+    private const int ReadAhead = 4096;
+
     private readonly JxlFetch? _fetch;
     private readonly long _total;
+    private readonly long _available;
     private byte[]? _buffer;
     private ReadOnlyMemory<byte> _data;
 
+    // The array _data lies in, if it does, and where: a span of it is cheaper than one of the memory.
+    private byte[]? _array;
+    private int _start;
+
     public JxlBitReader(ReadOnlyMemory<byte> data)
     {
-        _data = data;
+        Hold(data);
         _total = data.Length;
     }
 
-    public JxlBitReader(long length, JxlFetch fetch)
+    // available says how many bytes from the first on may be read before the bits consumed reach them, as a section of a
+    // frame's may: none by default.
+    public JxlBitReader(long length, JxlFetch fetch, long available = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         ArgumentNullException.ThrowIfNull(fetch);
         _total = Math.Min(length, Array.MaxLength);
         _fetch = fetch;
+        _available = Math.Min(available, _total);
+    }
+
+    private void Hold(ReadOnlyMemory<byte> data)
+    {
+        _data = data;
+        (_array, _start) = MemoryMarshal.TryGetArray(data, out ArraySegment<byte> segment)
+            ? (segment.Array, segment.Offset)
+            : (null, 0);
     }
 
     public long Position { get; private set; }
@@ -42,9 +62,15 @@ internal sealed class JxlBitReader
             return 0;
         }
 
-        var span = _data.Span;
         long first = Position >> 3;
         ulong window = 0;
+        if (_array is { } array && first + sizeof(ulong) <= _data.Length)
+        {
+            window = BinaryPrimitives.ReadUInt64LittleEndian(array.AsSpan(_start + (int)first));
+            return (uint)((window >> (int)(Position & 7)) & ((1UL << count) - 1));
+        }
+
+        var span = _data.Span;
         for (int i = 0; i < 5 && first + i < span.Length; i++)
         {
             window |= (ulong)span[(int)(first + i)] << (8 * i);
@@ -85,6 +111,14 @@ internal sealed class JxlBitReader
 
     public uint ReadBits(int count)
     {
+        long first = Position >> 3;
+        if (_array is { } array && (uint)count <= 32 && first + sizeof(ulong) <= _data.Length)
+        {
+            ulong window = BinaryPrimitives.ReadUInt64LittleEndian(array.AsSpan(_start + (int)first)) >> (int)(Position & 7);
+            Position += count;
+            return (uint)(window & ((1UL << count) - 1));
+        }
+
         Need(Position + count);
         uint value = Peek(count);
         Skip(count);
@@ -151,6 +185,7 @@ internal sealed class JxlBitReader
             return;
         }
 
+        bytes = Math.Max(bytes, Math.Min(_available, bytes + ReadAhead));
         int have = _data.Length;
         if (_buffer is null || bytes > _buffer.Length)
         {
@@ -160,7 +195,7 @@ internal sealed class JxlBitReader
         }
 
         _fetch(have, _buffer.AsSpan(have, (int)bytes - have));
-        _data = _buffer.AsMemory(0, (int)bytes);
+        Hold(_buffer.AsMemory(0, (int)bytes));
     }
 
     public static int CeilLog2Nonzero(uint value) => value == 1 ? 0 : 32 - BitOperations.LeadingZeroCount(value - 1);
