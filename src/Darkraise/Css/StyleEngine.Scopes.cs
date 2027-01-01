@@ -61,6 +61,9 @@ public sealed partial class StyleEngine
     // The user agent's rules alone, for elements that those of the document do not reach.
     private CascadeRuleSet? _userAgentRules;
 
+    /// <summary>The document's mode is another one, in which sheets are read otherwise and have other defaults.</summary>
+    internal void QuirksChanged() => (_userAgentRules, _sheetsDirty, _allDirty) = (null, true, true);
+
     // The keyframes known in each tree: its own and those of the trees around it.
     private readonly Dictionary<HtmlShadowRoot, IReadOnlyDictionary<string, CssKeyframes>> _keyframesIn = new(
         ReferenceEqualityComparer.Instance

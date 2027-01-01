@@ -56,6 +56,317 @@ public sealed class WebPageTextCodeTests
         Assert.Equal([ByTrustedTypes], page.Log);
     }
 
+    private const string Made =
+        "const ok = { createHTML: s => s + '!', createScript: (s, ...a) => s + a.join(''), createScriptURL: s => s }, q = trustedTypes.createPolicy('a', ok);"
+        + "const T = f => { try { return String(f()) } catch (e) { return String(e).trim() } };";
+
+    [Theory]
+    [InlineData("eval(q.createScript('1+1'))", "2")]
+    [InlineData("(0, eval)(q.createScript('1+', 2))", "3")]
+    [InlineData("(() => { let here = 7; return eval(q.createScript('here')) })()", "7")]
+    [InlineData("eval('1')", ByTrustedTypes)]
+    [InlineData("new Function(q.createScript('return 4'))", ByTrustedTypes)]
+    [InlineData("typeof eval(q.createHTML('1'))", "object")]
+    [InlineData("(setTimeout(q.createScript('1')), 1)", "1")]
+    [InlineData(
+        "setTimeout('1')",
+        "TypeError: Failed to execute 'setTimeout' on 'Window': This document requires 'TrustedScript' assignment."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('a', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"a\" already exists."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('zz', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy \"zz\" disallowed."
+    )]
+    public void A_text_that_a_policy_of_the_page_made_becomes_code(string script, string expected)
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} console.log(T(() => {script}))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'; trusted-types a a2")
+        );
+
+        Assert.Equal([expected], page.Log);
+    }
+
+    [Fact]
+    public void A_checked_text_becomes_no_code_where_no_text_may()
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} console.log(T(() => eval(q.createScript('1'))), setTimeout(q.createScript('1')))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'; script-src 'unsafe-inline'")
+        );
+
+        Assert.Equal([ByPolicy + "script-src 'unsafe-inline'\". 0"], page.Log);
+    }
+
+    private static string Requires(string what, string kind) =>
+        $"TypeError: Failed to {what}: This document requires 'Trusted{kind}' assignment";
+
+    // The places in which Chrome takes no plain text, and the name it gives the page's default policy for each.
+    public static TheoryData<string, string, string, string> Places =>
+        new()
+        {
+            { "E('div').innerHTML = 'x'", "set the 'innerHTML' property on 'Element'", "HTML", "Element innerHTML" },
+            { "E('div').innerHTML = null", "set the 'innerHTML' property on 'Element'", "HTML", "Element innerHTML" },
+            {
+                "E('div').innerHTML = q.createScript('x')",
+                "set the 'innerHTML' property on 'Element'",
+                "HTML",
+                "Element innerHTML"
+            },
+            { "E('div').outerHTML = 'x'", "set the 'outerHTML' property on 'Element'", "HTML", "Element outerHTML" },
+            {
+                "E('div').attachShadow({ mode: 'open' }).innerHTML = 'x'",
+                "set the 'innerHTML' property on 'ShadowRoot'",
+                "HTML",
+                "ShadowRoot innerHTML"
+            },
+            {
+                "E('div').insertAdjacentHTML('beforeend', 'x')",
+                "execute 'insertAdjacentHTML' on 'Element'",
+                "HTML",
+                "Element insertAdjacentHTML"
+            },
+            { "E('div').setHTMLUnsafe('x')", "execute 'setHTMLUnsafe' on 'Element'", "HTML", "Element setHTMLUnsafe" },
+            {
+                "new DOMParser().parseFromString('x', 'text/html')",
+                "execute 'parseFromString' on 'DOMParser'",
+                "HTML",
+                "DOMParser parseFromString"
+            },
+            {
+                "document.createRange().createContextualFragment('x')",
+                "execute 'createContextualFragment' on 'Range'",
+                "HTML",
+                "Range createContextualFragment"
+            },
+            { "document.write('x')", "execute 'write' on 'Document'", "HTML", "Document write" },
+            { "document.writeln(q.createHTML('x'), 'y')", "execute 'writeln' on 'Document'", "HTML", "Document writeln" },
+            {
+                "E('iframe').srcdoc = 'x'",
+                "set the 'srcdoc' property on 'HTMLIFrameElement'",
+                "HTML",
+                "HTMLIFrameElement srcdoc"
+            },
+            {
+                "E('iframe').setAttribute('srcdoc', 'x')",
+                "execute 'setAttribute' on 'Element'",
+                "HTML",
+                "HTMLIFrameElement srcdoc"
+            },
+            { "E('script').src = 'x'", "set the 'src' property on 'HTMLScriptElement'", "ScriptURL", "HTMLScriptElement src" },
+            {
+                "E('script').setAttribute('SRC', 'x')",
+                "execute 'setAttribute' on 'Element'",
+                "ScriptURL",
+                "HTMLScriptElement src"
+            },
+            {
+                "E('script').setAttributeNS(null, 'src', 'x')",
+                "execute 'setAttributeNS' on 'Element'",
+                "ScriptURL",
+                "HTMLScriptElement src"
+            },
+            {
+                "a = document.createAttribute('src'), a.value = 'x', E('script').setAttributeNode(a)",
+                "execute 'setAttributeNode' on 'Element'",
+                "ScriptURL",
+                "HTMLScriptElement src"
+            },
+            {
+                "a = E('script'), a.setAttribute('src', q.createScriptURL('y')), a.getAttributeNode('src').value = 'x'",
+                "set the 'value' property on 'Attr'",
+                "ScriptURL",
+                "HTMLScriptElement src"
+            },
+            {
+                "document.createElementNS('http://www.w3.org/2000/svg', 'script').setAttribute('href', 'x')",
+                "execute 'setAttribute' on 'Element'",
+                "ScriptURL",
+                "SVGScriptElement href"
+            },
+            { "E('script').text = 'x'", "set the 'text' property on 'HTMLScriptElement'", "Script", "HTMLScriptElement text" },
+            {
+                "E('script').textContent = 'x'",
+                "set the 'textContent' property on 'HTMLScriptElement'",
+                "Script",
+                "HTMLScriptElement textContent"
+            },
+            {
+                "E('script').innerText = 'x'",
+                "set the 'innerText' property on 'HTMLScriptElement'",
+                "Script",
+                "HTMLScriptElement innerText"
+            },
+            { "E('div').setAttribute('onclick', 'x')", "execute 'setAttribute' on 'Element'", "Script", "Element onclick" },
+            { "setTimeout('x')", "execute 'setTimeout' on 'Window'", "Script", "Window setTimeout" },
+        };
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_place_for_checked_text_takes_no_other(string script, string what, string kind, string sink)
+    {
+        const string Make =
+            "const E = n => document.createElement(n), p = E('p'); let a, asked = []; Object.getPrototypeOf(q.createHTML('')).toString = () => 'y';";
+        (string, string) header = ("Content-Security-Policy", "require-trusted-types-for 'script'");
+
+        using NetworkPage refused = Open($"<body><script>{Made}{Make} console.log(T(() => ({script})))</script>", header);
+        using NetworkPage failed = Open(
+            $"<body><script>{Made}{Make} trustedTypes.createPolicy('default', {{}}); console.log(T(() => ({script})))</script>",
+            header
+        );
+        using NetworkPage asked = Open(
+            $"<body><script>{Made}{Make} f = (x, t, s) => (asked.push(t + ' ' + s), x);"
+                + $"trustedTypes.createPolicy('default', {{ createHTML: f, createScript: f, createScriptURL: f }}); T(() => ({script})); console.log(asked)</script>",
+            header
+        );
+        using NetworkPage free = Open($"<body><script>{Made}{Make} T(() => ({script})); console.log(1)</script>");
+
+        Assert.Equal([Requires(what, kind) + "."], refused.Log);
+        Assert.Equal([Requires(what, kind) + " and the 'default' policy failed to execute."], failed.Log);
+        Assert.Equal([$"Trusted{kind} {sink}"], asked.Log);
+        Assert.Equal(["1"], free.Log);
+    }
+
+    [Theory]
+    [InlineData("E('div').setAttribute('title', 'x')")]
+    [InlineData("E('div').setAttribute('onfoo', 'x')")]
+    [InlineData("E('img').src = 'x'")]
+    [InlineData("E('div').textContent = 'x'")]
+    [InlineData("E('div').toggleAttribute('onclick')")]
+    [InlineData("E('div').innerHTML = q.createHTML('x')")]
+    [InlineData("E('script').src = q.createScriptURL('x')")]
+    [InlineData("E('script').text = q.createScript('x')")]
+    public void Any_other_place_takes_plain_text(string script)
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} const E = n => document.createElement(n); console.log(T(() => ({script}, 'ok')))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'")
+        );
+
+        Assert.Equal(["ok"], page.Log);
+    }
+
+    [Theory]
+    [InlineData("s.append('hit += 1')", "", "hit += 1")]
+    [InlineData("s.text = q.createScript('hit += 1')", "1", null)]
+    [InlineData("s.text = q.createScript('hit += 1'); s.firstChild.data += ';hit += 2'", "", "hit += 1;hit += 2")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.append(';hit += 2')", "", "hit += 1;hit += 2")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.firstChild.data = 'hit += 1'", "1", null)]
+    [InlineData("s.append('hit += 1'); s.type = 'module'", "", "hit += 1")]
+    [InlineData("s.textContent = q.createScript('hit += 1'); s = s.cloneNode(true)", "", "hit += 1")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.append('')", "1", null)]
+    [InlineData("s = document.createRange().createContextualFragment(q.createHTML('<p><script>hit += 1<\\/script>'))", "1", null)]
+    public void The_code_of_a_script_is_checked_again_as_it_goes_in(string script, string run, string? checkedCode)
+    {
+        (string, string) header = ("Content-Security-Policy", "require-trusted-types-for 'script'");
+        string markup(string more) =>
+            $"<body><script>{Made} let hit = '', asked = []; {more} let s = document.createElement('script'); {script}; document.body.append(s);"
+            + "setTimeout(() => { console.log(hit); console.log(asked) }, 5)</script>";
+        using NetworkPage refused = Open(markup(""), header);
+        using NetworkPage asked = Open(
+            markup(
+                "trustedTypes.createPolicy('default', { createScript: (x, t, k) => (asked.push(x, t, k), x.includes('1') ? 'hit += 3' : null) });"
+            ),
+            header
+        );
+        refused.Advance(10);
+        asked.Advance(10);
+
+        Assert.Equal([run, ""], refused.Log);
+        Assert.Equal(checkedCode is null ? [run, ""] : ["3", $"{checkedCode},TrustedScript,HTMLScriptElement text"], asked.Log);
+    }
+
+    [Fact]
+    public void A_script_of_a_contextual_fragment_runs_once_it_is_in_the_page()
+    {
+        using NetworkPage page = Open(
+            "<body><script>f = document.createRange().createContextualFragment('<p><script>console.log(1, document.currentScript.parentNode.localName)<\\/script>');"
+                + "console.log(0); document.body.append(f); console.log(2); p = document.querySelector('p'); p.remove(); document.body.append(p)</script>"
+        );
+
+        Assert.Equal(["0", "1 p", "2"], page.Log);
+    }
+
+    [Fact]
+    public void What_a_trusted_text_is_for_does_not_follow_its_prototype()
+    {
+        using NetworkPage page = Open(
+            $"<script>{Made} const u = q.createScriptURL('<b>'); Object.setPrototypeOf(u, TrustedHTML.prototype);"
+                + "console.log(trustedTypes.isHTML(u), trustedTypes.isScriptURL(u), T(() => document.createElement('p').innerHTML = u))</script>",
+            ("Content-Security-Policy", "require-trusted-types-for 'script'")
+        );
+
+        Assert.Equal(["false true TypeError: Illegal invocation"], page.Log);
+    }
+
+    [Fact]
+    public void Policies_without_end_let_no_name_through()
+    {
+        using NetworkPage page = Open(
+            $"<head><script>{Made} for (let i = 0; i < 40; i++) {{ const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';"
+                + " m.content = 'trusted-types b ' + String(i).repeat(4000); document.head.append(m) }"
+                + "console.log(T(() => trustedTypes.createPolicy('b', ok)))</script>"
+        );
+
+        Assert.Equal(
+            ["TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy \"b\" disallowed."],
+            page.Log
+        );
+    }
+
+    [Theory]
+    [InlineData(
+        "[q.name, q, q instanceof TrustedTypePolicy, trustedTypes]",
+        "a,[object TrustedTypePolicy],true,[object TrustedTypePolicyFactory]"
+    )]
+    [InlineData(
+        "(h => [h, h.toJSON(), h instanceof TrustedHTML, Object.prototype.toString.call(h), JSON.stringify(h)])(q.createHTML('<b>'))",
+        "<b>!,<b>!,true,[object TrustedHTML],\"<b>!\""
+    )]
+    [InlineData("(d => (d.innerHTML = q.createHTML('<i>'), d.innerHTML))(document.createElement('div'))", "<i>!</i>")]
+    [InlineData(
+        "[trustedTypes.isHTML(q.createHTML('x')), trustedTypes.isHTML('x'), trustedTypes.isScript(q.createScript('x')), trustedTypes.isScriptURL(q.createScript('x'))]",
+        "true,false,true,false"
+    )]
+    [InlineData(
+        "[trustedTypes.emptyHTML === trustedTypes.emptyHTML, trustedTypes.emptyScript instanceof TrustedScript, trustedTypes.defaultPolicy]",
+        "true,true,"
+    )]
+    [InlineData(
+        "[['script', 'src'], ['div', 'onclick'], ['iframe', 'srcdoc'], ['div', 'id']].map(a => trustedTypes.getAttributeType(...a))",
+        "TrustedScriptURL,TrustedScript,TrustedHTML,"
+    )]
+    [InlineData(
+        "[['div', 'innerHTML'], ['script', 'text'], ['script', 'src'], ['div', 'x']].map(a => trustedTypes.getPropertyType(...a))",
+        "TrustedHTML,TrustedScript,TrustedScriptURL,"
+    )]
+    [InlineData("trustedTypes.createPolicy('a', ok).name", "a")]
+    [InlineData("(trustedTypes.createPolicy('default', ok), trustedTypes.defaultPolicy.name)", "default")]
+    [InlineData(
+        "trustedTypes.createPolicy('default', ok), trustedTypes.createPolicy('default', ok)",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"default\" already exists."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('b', {}).createHTML('x')",
+        "TypeError: Failed to execute 'createHTML' on 'TrustedTypePolicy': Policy b's TrustedTypePolicyOptions did not specify a 'createHTML' member."
+    )]
+    [InlineData(
+        "trustedTypes.createPolicy('b', { createHTML: 5 })",
+        "TypeError: Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Failed to read the 'createHTML' property from 'TrustedTypePolicyOptions': The given value is not a function."
+    )]
+    [InlineData("trustedTypes.createPolicy('b', { createHTML: () => null }).createHTML('x')", "")]
+    [InlineData("new TrustedHTML('x')", "TypeError: Failed to construct 'TrustedHTML': Illegal constructor")]
+    [InlineData("new Function('a', q.createScript('return a'))(5)", "5")]
+    public void A_page_makes_policies_for_its_texts(string script, string expected)
+    {
+        using NetworkPage page = Open($"<script>{Made} console.log(T(() => {script}))</script>");
+
+        Assert.Equal([expected], page.Log);
+    }
+
     [Fact]
     public void Every_header_counts_but_one_that_only_reports()
     {

@@ -65,6 +65,8 @@ internal sealed class RunningAnimation(string name, CssKeyframes keyframes) : Ru
     // That of the whole way, which a script can give beside those between the frames.
     internal CssValue? WholeEasing { get; set; }
 
+    internal MotionComposite Composite { get; set; }
+
     // The element's style with each frame's declarations, for the frames around the last times; dropped past a few.
     internal Dictionary<int, ComputedStyle> FrameStyles { get; } = [];
 }
@@ -440,7 +442,14 @@ internal sealed partial class StyleMotion
                             animation.FrameStyles.Clear();
                         animation.FrameStyles[frame] = style = styleWith(keyframes.Frames[frame].Block);
                     }
-                    return new MotionValue(style.Get(property), style);
+                    var own = new MotionValue(style.Get(property), style);
+                    MotionComposite composite = keyframes.Composites?[frame] ?? animation.Composite;
+                    return composite != MotionComposite.Replace && between.Sum(property, underlying, own, composite) is { } sum
+                        ? own with
+                        {
+                            Value = sum,
+                        }
+                        : own;
                 }
                 if (end <= start)
                 {

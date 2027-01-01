@@ -125,7 +125,10 @@ internal sealed class IteratorRecord : HeapItem
         _iterator = iterator;
         _next = next;
         if (next.ObjectOrNull is NativeFunction { IsIteratorNext: true })
-            _builtIn = iterator as JsIterator;
+            _builtIn =
+                iterator is JsGenerator { Frame.Function: { } function } && function.Realm != realm
+                    ? null
+                    : iterator as JsIterator;
     }
 
     // GetIterator; `text` is the iterable as the source shows it.

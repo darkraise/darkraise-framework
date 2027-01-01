@@ -23,6 +23,11 @@ internal sealed partial class Interpreter
         return frame.Generator.AsValue();
     }
 
+    // A generator's frame runs only in the loops of its own realm.
+    private bool IsOwn(Frame? frame) => frame is null || InterpreterOf(frame) == this;
+
+    private static Interpreter InterpreterOf(Frame frame) => frame.Function!.Realm.Interpreter;
+
     // Leaves a frame for its caller, which becomes the current one.
     private Frame PopFrame(Frame frame)
     {
@@ -67,6 +72,8 @@ internal sealed partial class Interpreter
     // Resumes a generator for a built-in: the value it yields or ends with.
     public JsValue RunGenerator(JsGenerator generator, ResumeMode mode, JsValue value, out bool done)
     {
+        if (!IsOwn(generator.Frame))
+            return InterpreterOf(generator.Frame!).RunGenerator(generator, mode, value, out done);
         RequireReentry();
         Frame? frame = Resume(generator, mode, value, Delivery.Result, out JsValue result);
         if (frame is not null)
@@ -78,7 +85,7 @@ internal sealed partial class Interpreter
     // Before a frame's state changes for a nested loop that may not start.
     private void RequireReentry()
     {
-        if (_reentry >= MaxNativeReentry || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if (_agent.Reentry >= MaxNativeReentry || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw JsException.Range("Maximum call stack size exceeded");
     }
 
@@ -156,7 +163,12 @@ internal sealed partial class Interpreter
             throw NoThrowMethod();
         }
         JsValue result;
-        if (method is NativeFunction { Resumes: { } resumes } && resumes == mode && iterator.Iterator is JsGenerator generator)
+        if (
+            method is NativeFunction { Resumes: { } resumes }
+            && resumes == mode
+            && iterator.Iterator is JsGenerator generator
+            && IsOwn(generator.Frame)
+        )
         {
             if (Resume(generator, mode, received, Delivery.Delegate, out result) is { } frame)
                 return frame;
@@ -218,6 +230,8 @@ internal sealed partial class Interpreter
     // The same for a built-in.
     public JsValue RunRequest(JsAsyncGenerator generator, ResumeMode mode, JsValue value)
     {
+        if (!IsOwn(generator.Frame))
+            return InterpreterOf(generator.Frame!).RunRequest(generator, mode, value);
         RequireReentry();
         if (Request(generator, mode, value, out JsValue promise) is { } frame)
             Run(frame);
@@ -311,6 +325,7 @@ internal sealed partial class Interpreter
             method is NativeFunction { ResumesAsync: { } resumes }
             && resumes == mode
             && iterator.Iterator is JsAsyncGenerator generator
+            && IsOwn(generator.Frame)
         )
             return Request(generator, mode, value, out result);
         result = method.Call(iterator.Iterator.AsValue(), [value]);
@@ -405,7 +420,11 @@ internal sealed partial class Interpreter
             iterator.IsDone = true;
             if (iterator.MethodFor(ResumeMode.Return) is not { } method)
                 return null;
-            if (method is NativeFunction { Resumes: ResumeMode.Return } && iterator.Iterator is JsGenerator generator)
+            if (
+                method is NativeFunction { Resumes: ResumeMode.Return }
+                && iterator.Iterator is JsGenerator generator
+                && IsOwn(generator.Frame)
+            )
             {
                 Delivery delivery = quietly ? Delivery.DiscardQuietly : Delivery.Discard;
                 return Resume(generator, ResumeMode.Return, JsValue.Undefined, delivery, out _);

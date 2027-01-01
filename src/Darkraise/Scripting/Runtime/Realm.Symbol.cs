@@ -4,7 +4,7 @@ namespace Darkraise.Scripting.Runtime;
 internal sealed partial class Realm
 {
     // Symbol.for's registry.
-    private readonly Dictionary<string, JsSymbol> _registry = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, JsSymbol> _registry;
 
     public bool IsRegistered(JsSymbol symbol) =>
         symbol.Description is { } key

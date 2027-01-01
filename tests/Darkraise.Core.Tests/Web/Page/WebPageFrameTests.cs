@@ -24,6 +24,20 @@ public sealed class WebPageFrameTests
         Assert.Equal("https://site.test/page.html", asked.Referrer);
     }
 
+    [Theory]
+    [InlineData("Mozilla/5.0 (X; compatible; Own/2)", "5.0 (X; compatible; Own/2)")]
+    [InlineData("Own/2", "Own/2")]
+    public void Its_scripts_and_those_around_it_read_the_name_that_the_requests_say(string agent, string version)
+    {
+        using NetworkPage page = new FakeNetwork { UserAgent = agent }.OpenFrame("<p>Inside</p>");
+
+        foreach (WebPage shown in new[] { page.View, page.Frame() })
+        {
+            Assert.Equal(agent, shown.Eval("navigator.userAgent"));
+            Assert.Equal(version, shown.Eval("navigator.appVersion"));
+        }
+    }
+
     [Fact]
     public void Its_items_are_clipped_and_moved_into_its_box()
     {

@@ -319,6 +319,13 @@ internal sealed class SelectorParser
                 (tail, _reached) = (inner, ([.. states], Combinator.Part));
                 return true;
             }
+            if (name == "highlight")
+            {
+                if (HighlightName(function.Arguments) is not { } highlight)
+                    return false;
+                tail = new PseudoTail(CssPseudoElement.Highlight, ComplexSelector.NameOfHighlight(highlight));
+                return true;
+            }
             if (!UndrawnFunctions.Contains(name) || function.Arguments.Count == 0)
                 return false;
             return TryParseUndrawn(values, ref i, end, depth, CssComponentWriter.Write([function], 80), out tail);
@@ -695,7 +702,6 @@ internal sealed class SelectorParser
     // Chrome's pseudo-elements of what no page here has.
     private static readonly HashSet<string> UndrawnFunctions =
     [
-        "highlight",
         "cue",
         "picker",
         "scroll-button",
@@ -704,6 +710,18 @@ internal sealed class SelectorParser
         "view-transition-old",
         "view-transition-new",
     ];
+
+    // The one identifier in the brackets of ::highlight(), or null.
+    internal static string? HighlightName(IReadOnlyList<CssComponentValue> arguments)
+    {
+        string? name = null;
+        foreach (CssComponentValue value in arguments)
+            if (value is CssToken { Kind: CssTokenKind.Ident } ident && name is null)
+                name = ident.Value;
+            else if (value is not CssToken { Kind: CssTokenKind.Whitespace })
+                return null;
+        return name;
+    }
 
     private static CssPseudoElement PseudoElementOf(string name, bool legacy)
     {

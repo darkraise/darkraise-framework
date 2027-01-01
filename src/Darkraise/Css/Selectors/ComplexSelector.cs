@@ -27,6 +27,9 @@ internal enum CssPseudoElement
     Backdrop,
     FileSelectorButton,
 
+    // ::highlight(name), whose name is told apart by PseudoElementName.
+    Highlight,
+
     // ::first-line, ::first-letter and the other ::-webkit- names, which Chrome keeps in a style sheet and D3 leaves out:
     // the rule stays valid and this selector never matches.
     Unsupported,
@@ -78,6 +81,13 @@ internal sealed class ComplexSelector
     internal CssPseudoElement PseudoElement { get; }
 
     internal string? PseudoElementName { get; }
+
+    internal static string NameOfHighlight(string name)
+    {
+        var written = new StringBuilder("highlight(");
+        CssSerializer.WriteIdentifier(written, name);
+        return written.Append(')').ToString();
+    }
 
     // ::slotted() and ::part() name elements of another tree than the sheet's.
     internal bool IsAcrossTrees => Reach >= Combinator.Slotted;

@@ -120,7 +120,7 @@ public sealed partial class WebPage
         else if (to.Navigation is { } navigation)
             place.Owner.Go(place, navigation);
         else if (to.Location.Split('#')[0] == "about:blank")
-            ShowBlank(place);
+            ShowBlank(place, ReferenceEquals(this, place.Owner) || ReferenceEquals(this, window) && place.IsOwn);
     }
 
     // What the sandbox around the page leaves it, now and when its entry in the history was made.
@@ -210,7 +210,7 @@ public sealed partial class WebPage
 
         public string WindowName
         {
-            get => _page.WindowName;
+            get => IsShown ? _page.WindowName : "";
             set
             {
                 if (IsShown && _page._place is { } place)

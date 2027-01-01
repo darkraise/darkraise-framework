@@ -203,6 +203,23 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while it runs, when V8 gives them, and refused for any other.
 - Identifiers take the Unicode version of .NET (16 in .NET 11), and so do the names of capture groups.
 
+## Engines whose scripts share objects
+
+A page and the blank frames that it made hold each other's objects. Their engines are then siblings (`new ScriptEngine(options, sibling)`,
+internal): each has a `Realm` with its own globals and built-in objects, and both have one `Agent`. One task runs at a time, whichever
+engine began it, with one deadline, one heap with its caps, one queue of promise jobs, one depth of nested built-ins, and one end:
+what stops one for good stops both. The well-known symbols and those of `Symbol.for` are the same.
+
+- Each realm has an `Interpreter`, which runs the frames of its own functions alone. A call, a `new` or a step of a generator that
+  meets a function of another realm nests the other's loop, so calls back and forth reach 64 levels. Code that pushes a frame
+  compares `function.Realm` first. `Agent.Running` is the interpreter of the innermost loop: where an error stands, and whose steps
+  are counted.
+- The heap walk starts from each realm of the agent. `LeaveAgent` takes one out whose page is gone; from then on what it holds counts
+  for as long as something else leads to one of its functions (`Realm.Root`), or one of them runs.
+- A promise job runs for the realm that left it, whichever engine runs the jobs, and a rejection that nobody took is told to
+  the realm that made it.
+- `Realm.GlobalThis` is what scripts have as the global object, which a host may replace by an object that stands for it.
+
 ## Modules
 
 `import` and `export` in all their forms, `import()` also from classic scripts and handlers, `import.meta` with `url` and

@@ -343,15 +343,33 @@ public sealed class TextRunItem : DisplayItem
 
     internal float LineBottom { get; init; }
 
-    internal TextRunItem WithColor(DisplayColor color) =>
+    internal TextRunItem With(DisplayColor color, IReadOnlyList<TextShadow>? shadows = null) =>
         new(Element, Text, Font, X, Baseline, _advances, color)
         {
-            Shadows = Shadows,
+            Shadows = shadows ?? Shadows,
             Node = Node,
             Offsets = Offsets,
             LineTop = LineTop,
             LineBottom = LineBottom,
         };
+
+    // The run from one of its characters to another, where it stands.
+    internal TextRunItem Part(int from, int to)
+    {
+        if (from == 0 && to == Text.Length)
+            return this;
+        float x = X;
+        for (int i = 0; i < from; i++)
+            x += _advances[i];
+        return new TextRunItem(Element, Text[from..to], Font, x, Baseline, _advances[from..to], Color)
+        {
+            Shadows = Shadows,
+            Node = Node,
+            Offsets = Offsets?[from..to],
+            LineTop = LineTop,
+            LineBottom = LineBottom,
+        };
+    }
 
     /// <summary>The run's width: the sum of its advances.</summary>
     public float Width

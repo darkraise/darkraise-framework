@@ -35,7 +35,7 @@ public sealed partial class WebPage : IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private Load? _loading;
     private Load? _current;
-    private Load? _closing;
+    private readonly List<Load> _closing = [];
     private DocumentLayout? _layout;
     private DisplayList? _frame;
     private bool _layoutDirty;
@@ -347,6 +347,15 @@ public sealed partial class WebPage : IDisposable
                         _isPart = true;
                     }
                     page.Images.Paint(frame.Items, _zoom * _deviceScale);
+                    if (
+                        _selection is { } texts
+                        && page.Scripting is { Dom: { HasHighlights: true } dom }
+                        && page.Styles.HasHighlightRules
+                    )
+                        frame = new HighlightPainter(page.Document, page.Styles, texts, layout.Context).Paint(
+                            frame,
+                            dom.Highlights(page.Styles.Meter)
+                        );
                     if (_find is { } find)
                     {
                         SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
@@ -503,7 +512,7 @@ public sealed partial class WebPage : IDisposable
                 ProgressMoved();
             // A script that is running finds the page gone; what it still holds of it is closed once it ends.
             if (IsBusy)
-                _closing = page;
+                _closing.Add(page);
             else
                 page.Close();
         }
@@ -531,7 +540,8 @@ public sealed partial class WebPage : IDisposable
         HistoryDocument document,
         bool isShown,
         string address,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool isBlank = false
     )
     {
         _loading?.Cancel();
@@ -549,6 +559,7 @@ public sealed partial class WebPage : IDisposable
             Act = navigation.Act,
             BegunAt = _host.Now,
             Asked = address,
+            IsBlank = isBlank,
         };
         load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
@@ -1090,6 +1101,9 @@ public sealed partial class WebPage : IDisposable
 
         internal bool IsImage { get; set; }
 
+        // The empty document of a frame that the page around it reaches into.
+        internal bool IsBlank { get; init; }
+
         // The server forbids to keep anything of the page.
         internal bool IsUnkept { get; set; }
 
@@ -1298,7 +1312,7 @@ public sealed partial class WebPage : IDisposable
             GivePart();
             Files.Close();
             Images.Close();
-            Scripting?.Engine.Realm.Heap.LeaveShare();
+            Scripting?.End();
             Styles.Dispose();
         }
     }

@@ -443,13 +443,24 @@ internal sealed partial class Realm
     private static JsException Incompatible(string kind, string name, JsValue self) =>
         JsException.Type($"Method {kind}.prototype.{name} called on incompatible receiver {Operations.Describe(self)}");
 
+    // An iterator of another collection that is kept in such a table, and the prototype for its kind.
+    internal static JsValue Iterate(OrderedTable table, IterationKind kind, JsObject prototype) =>
+        new TableIterator(prototype, table, kind).AsValue();
+
+    internal JsObject NewIteratorPrototype(string name)
+    {
+        var prototype = new JsObject(IteratorPrototype);
+        AddIteratorPrototype(prototype, name);
+        return prototype;
+    }
+
     private static JsValue Clear(OrderedTable table)
     {
         table.Clear();
         return JsValue.Undefined;
     }
 
-    private static JsValue ForEachEntry(OrderedTable table, JsValue self, ReadOnlySpan<JsValue> arguments)
+    internal static JsValue ForEachEntry(OrderedTable table, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         JsFunction callback = Callback(arguments);
         JsValue thisArgument = Argument(arguments, 1);

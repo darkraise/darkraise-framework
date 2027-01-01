@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
@@ -200,7 +201,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
 
     // The place in a text that an end stands for: among nodes, the start of the next text of the document or else the end of
     // its last one. Null once its node is out of the document.
-    private TextPoint? Resolve(TextAnchor end)
+    internal TextPoint? Resolve(TextAnchor end, ISelectorMeter? meter = null)
     {
         Dictionary<HtmlTextNode, int> order = Order();
         if (end.Node is HtmlTextNode own)
@@ -211,8 +212,11 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             ? Past(previous, null)
             : FlatTree.FirstChild(end.Node) ?? Past(end.Node, null);
         for (; node is not null; node = FlatTree.FirstChild(node) ?? Past(node, null))
+        {
+            meter?.Step(1);
             if (node is HtmlTextNode next && order.ContainsKey(next))
                 return new TextPoint(next, 0);
+        }
         return _lastText is { } last ? new TextPoint(last, last.Text.Length) : null;
     }
 
@@ -664,7 +668,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
         return byNode != 0 ? byNode : a.Offset.CompareTo(b.Offset);
     }
 
-    private Dictionary<HtmlTextNode, int> Order()
+    internal Dictionary<HtmlTextNode, int> Order()
     {
         if (_order is not null)
             return _order;
@@ -714,7 +718,9 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
             DisplayColor background = selection.Color(PaintStyles.BackgroundColor);
             if (background.IsTransparent)
                 background = defaultColour;
-            DisplayColor colour = DisplayColor.Of(selection.Color);
+            // Without a colour of its own, selected text keeps what a highlight gave it.
+            DisplayColor colour =
+                styles.StyleOf(element) is { } own && own.Color == selection.Color ? run.Color : DisplayColor.Of(selection.Color);
             return TextHighlight.Draw(run, element, [new HighlightPart(a, b, background, colour)]);
         });
     }

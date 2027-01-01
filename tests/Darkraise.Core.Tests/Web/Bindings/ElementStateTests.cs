@@ -152,6 +152,32 @@ public sealed class ElementStateTests
     }
 
     [Fact]
+    public void An_image_button_has_the_size_of_its_image()
+    {
+        using var folder = new TempFolder();
+        folder.Write("p.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='12'></svg>");
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(Scripted.Options([]), host);
+        page.LoadHtml(
+            """
+            <!doctype html><body><input type=image id=a src=p.svg><input type=image id=b src=p.svg width=50><input id=c src=p.svg>
+            <script>
+            var size = i => [i.width, i.height], n = document.createElement('input'), log = '';
+            n.type = 'image'; n.onload = () => log += 'load'; n.src = 'p.svg';
+            </script>
+            """,
+            folder.Path
+        );
+        host.RunUntilIdle();
+        page.Update();
+        host.RunUntilIdle();
+        string Eval(string source) => page.Dom!.Engine.Evaluate($"String({source})").Value.ToString();
+
+        Assert.Equal("30,12,50,20,0,0,30,12,load", Eval("[a, b, c, n].map(size) + ',' + log"));
+        Assert.Equal("0,0", Eval("(a.type = 'text', size(a))"));
+    }
+
+    [Fact]
     public void Storage_is_kept_for_each_file_while_the_page_lives()
     {
         using var folder = new TempFolder();

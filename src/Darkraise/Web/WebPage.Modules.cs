@@ -343,7 +343,7 @@ public sealed partial class WebPage
                 }
                 return;
             }
-            string text = element.InnerText;
+            string text = script.Inline;
             Heap.Allocate(Heap.StringBytes(text.Length));
             script.Text = text;
             ScriptOrigin origin = WebPage.OriginOf(_load, script);
@@ -415,7 +415,7 @@ public sealed partial class WebPage
                 Settled(script.Element, loaded: false);
                 return;
             }
-            string text = script.Element.InnerText;
+            string text = script.Inline;
             string from = Identity.BaseAddress.ToString();
             ScriptResult result = Engine.RunTask(() =>
             {

@@ -14,7 +14,7 @@ internal sealed partial class DomBindings
 {
     private readonly Dictionary<int, Timer> _timers = [];
     private readonly PriorityQueue<Timer, (TimeSpan Due, long Sequence)> _queue = new();
-    private readonly EventListeners _windowListeners = new();
+    private EventListeners _windowListeners = new();
 
     // How long one update runs what is due before it returns to the host, which paints and passes on input in between, and
     // how far apart the tasks of held timers start.
@@ -108,10 +108,10 @@ internal sealed partial class DomBindings
         _viewport = (media.ViewportWidth, media.ViewportHeight);
         _mediaSeen = (media.ViewportWidth, media.ViewportHeight, media.DevicePixelRatio, media.ColorScheme);
 
-        global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
+        global.Add("window", Realm.GlobalThis.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
         foreach (string name in new[] { "self", "frames" })
-            global.Add(name, global.AsValue(), PropertyFlags.Default);
+            global.Add(name, Realm.GlobalThis.AsValue(), PropertyFlags.Default);
         global.Add("isSecureContext", Page.IsSecure, PropertyFlags.Default);
         Replaceable(global, "origin", static (realm, _, _) => Of(realm).Page.Identity.Origin.ToString());
         AddFrames(global);
@@ -300,18 +300,21 @@ internal sealed partial class DomBindings
         if (callback is not { IsCallable: true })
         {
             callback = null;
-            JsValue text = Operations.ToStringValue(realm, Argument(arguments, 0));
+            var trusted = Argument(arguments, 0).ObjectOrNull as JsTrustedCode;
+            JsValue text = trusted?.Text ?? Operations.ToStringValue(realm, Argument(arguments, 0));
+            bool isChecked = trusted is not null;
             if (Page.Identity.CodePolicy is not { } policy)
             {
                 Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
                 return _nextTimer++;
             }
-            if (Page.CodeRefusal is not null)
-                return policy.RequiresTrustedTypes
-                    ? throw JsException.Type(
-                        $"Failed to execute '{(repeat ? "setInterval" : "setTimeout")}' on 'Window': This document requires 'TrustedScript' assignment."
-                    )
-                    : 0;
+            if (!isChecked && policy.RequiresTrustedTypes)
+            {
+                text = Checked(realm, text, TrustedKind.Script, "Window", repeat ? "setInterval" : "setTimeout", isMethod: true);
+                isChecked = true;
+            }
+            if (Page.CodeRefusal(isChecked) is not null)
+                return 0;
             code = new TimerCode(text, realm.Interpreter.CurrentOrigin);
         }
         int id = _nextTimer++;
@@ -529,6 +532,13 @@ internal sealed partial class DomBindings
         return worked;
     }
 
+    // A blank document is there from the start, and nothing tells of it.
+    public void BeginBlank()
+    {
+        ReadyState = "complete";
+        _hasLoaded = true;
+    }
+
     private void TellLoaded()
     {
         if (!_awaitsLoad || _events.Count > 0 || !IsRunnable || Page.IsReading)
@@ -538,6 +548,11 @@ internal sealed partial class DomBindings
         _times.Complete = _times.LoadStart = Time;
         Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
         _hasLoaded = true;
+        if (_isClosed)
+        {
+            (_opened, _isClosed) = (null, false);
+            Page.Reopened();
+        }
         _times.LoadEnd = Time;
         if (_timing.Count > 0)
             ObserveEntry(PageEntry);
@@ -588,7 +603,7 @@ internal sealed partial class DomBindings
             _timers.Remove(timer.Id);
         _nesting = timer.Nesting;
         if (timer.Callback is { } callback)
-            Call(callback, timer.Arguments);
+            Call(callback, timer.Arguments, Realm.GlobalThis.AsValue());
         else if (timer.Code is { } code)
         {
             if (Engine.EvaluateText(code.Text, code.Origin).Error is { } error)
@@ -722,11 +737,11 @@ internal sealed partial class DomBindings
         Checkpoint();
     }
 
-    private void Call(JsObject callback, JsValue[] arguments)
+    private void Call(JsObject callback, JsValue[] arguments, JsValue self = default)
     {
         if (callback is not JsFunction function)
             return;
-        ScriptResult result = Engine.RunTask(() => function.Call(JsValue.Undefined, arguments));
+        ScriptResult result = Engine.RunTask(() => function.Call(self, arguments));
         if (result.Error is { } error)
             Failed(error);
         Checkpoint();
@@ -762,6 +777,7 @@ internal sealed partial class DomBindings
             tracer.Visit(list);
         TraceHistory(tracer);
         TraceObservers(tracer);
+        tracer.Visit(_highlights);
         TraceUtilities(tracer);
         TraceEvents(tracer);
         TracePerformance(tracer);
@@ -802,7 +818,7 @@ internal sealed partial class DomBindings
                 return create ? node.Listeners ??= new EventListeners() : node.Listeners;
             case ListenerTarget target:
                 return target.Listeners;
-            case { } obj when ReferenceEquals(obj, Realm.GlobalObject):
+            case { } obj when ReferenceEquals(obj, Realm.GlobalThis):
                 return _windowListeners;
             case null:
                 return _windowListeners;

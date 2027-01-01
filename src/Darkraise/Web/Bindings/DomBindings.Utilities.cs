@@ -67,6 +67,7 @@ internal sealed partial class DomBindings
                     ) == true;
             }
         );
+        AddHighlights(css);
         global.Add("CSS", css.AsValue(), PropertyFlags.Hidden);
     }
 

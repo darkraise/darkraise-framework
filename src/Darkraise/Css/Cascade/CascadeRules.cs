@@ -58,6 +58,8 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
 
     internal bool SetsAnimation => Sets(Items, "animation-name");
 
+    internal bool Declares(CssProperty longhand) => Sets(Items, longhand.Name);
+
     private static bool Sets(IReadOnlyList<CascadeDeclaration> items, string longhand) =>
         items.Any(d =>
             d.Parsed.Status switch
@@ -109,6 +111,9 @@ internal sealed class CssKeyframes(
 
     // The animation-timing-function of each block, for the way from it to the next.
     internal IReadOnlyList<CssValue?> Easings { get; } = easings;
+
+    // What each block does with the value below it, where the block says so itself.
+    internal IReadOnlyList<Motion.MotionComposite?>? Composites { get; init; }
 
     // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
     internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(ISelectorMeter? meter) => _tracks ??= MakeTracks(meter);
@@ -349,6 +354,8 @@ internal sealed class RuleTable(StringComparer names)
             rules.Collect(element, into);
     }
 
+    internal bool Has(CssPseudoElement pseudo) => _pseudo.ContainsKey(pseudo);
+
     internal bool HasContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
     private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
@@ -556,6 +563,9 @@ internal sealed class CascadeRuleSet
             RuleReach.Part => _parts,
             _ => _tree,
         };
+
+    internal bool HasPseudo(CssPseudoElement pseudo) =>
+        _tree.Has(pseudo) || _host?.Has(pseudo) == true || _slotted?.Has(pseudo) == true || _parts?.Has(pseudo) == true;
 
     internal bool HasPseudoContent(CssPseudoElement pseudo) =>
         _tree.HasContent(pseudo)

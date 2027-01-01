@@ -24,6 +24,9 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     // Cancelled and never disposed: requests look at it until they have ended.
     private readonly CancellationTokenSource _ended = new();
 
+    /// <inheritdoc/>
+    public string UserAgent => _options.UserAgent;
+
     /// <summary>Creates a network.</summary>
     /// <param name="options">Its settings, read now; null for the defaults.</param>
     /// <exception cref="ArgumentException">A setting is not usable.</exception>

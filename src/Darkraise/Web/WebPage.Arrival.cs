@@ -124,7 +124,8 @@ public sealed partial class WebPage
 
     private void TellCompleted(Load load)
     {
-        if (Completed is null && _place is null)
+        // The page that made a blank document hears of it when the frame shows it.
+        if (load.IsBlank || Completed is null && _place is null)
             return;
         _host.Post(() =>
         {

@@ -46,6 +46,7 @@ public sealed class HttpPageNetworkHeaderTests
             (ask.Header("User-Agent"), ask.Header("Accept-Language"), ask.Header("DNT"))
         );
         Assert.Null(ask.Header("Sec-Fetch-Dest"));
+        Assert.Equal("Other/1", sites.Network.UserAgent);
     }
 
     [Theory]

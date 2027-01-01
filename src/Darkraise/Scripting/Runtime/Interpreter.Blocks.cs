@@ -146,12 +146,15 @@ internal sealed partial class Interpreter
         Frame? saved = _current;
         int savedFrames = _frames - 1;
         int savedHeld = _heldCount;
-        if (_reentry >= MaxNativeReentry || !NativeStack.Has(0))
+        if (_agent.Reentry >= MaxNativeReentry || !NativeStack.Has(0))
         {
             _frames = savedFrames;
             throw JsException.Range("Maximum call stack size exceeded");
         }
-        _reentry++;
+        _agent.Reentry++;
+        Interpreter outer = _agent.Running;
+        if (outer != this)
+            _agent.Enter(_realm);
         frame.Caller = saved;
         _current = frame;
         JsValue result = default;
@@ -173,7 +176,9 @@ internal sealed partial class Interpreter
             _current = saved;
             _frames = savedFrames;
             ReleaseTo(savedHeld);
-            _reentry--;
+            if (outer != this)
+                _agent.Exit(outer);
+            _agent.Reentry--;
         }
         // Not in the catch block, as in Run.
         if (thrown is not null)

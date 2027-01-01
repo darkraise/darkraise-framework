@@ -47,6 +47,128 @@ public sealed class IndexedDbTests
     }
 
     [Theory]
+    [InlineData("s.getAllRecords({ query: IDBKeyRange.bound(1, 2), count: 1 })", """[[1,1,"a"]]""")]
+    [InlineData("s.getAllRecords({ query: IDBKeyRange.bound(1, 2), direction: 'prev' })", """[[2,2,"b"],[1,1,"a"]]""")]
+    [InlineData("s.index('byN').getAllRecords({ query: 'b' })", """[["b",2,"b"],["b","s","b"]]""")]
+    [InlineData("s.index('byN').getAllRecords({ query: 'b', direction: 'prev' })", """[["b","s","b"],["b",2,"b"]]""")]
+    [InlineData(
+        "s.index('byN').getAllRecords({ query: IDBKeyRange.lowerBound('a'), direction: 'nextunique' })",
+        """[["a",1,"a"],["b",2,"b"]]"""
+    )]
+    [InlineData(
+        "s.index('byN').getAllRecords({ query: IDBKeyRange.lowerBound('a'), direction: 'prevunique' })",
+        """[["b",2,"b"],["a",1,"a"]]"""
+    )]
+    [InlineData("s.getAllRecords({ count: 0, query: 1 })", """[[1,1,"a"]]""")]
+    public void All_records_come_with_their_keys_in_either_direction(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            expected,
+            Last(page, $"use(({{ s }}) => R({script}).then(all => all.map(r => [r.key, r.primaryKey, r.value.n])))")
+        );
+    }
+
+    [Theory]
+    [InlineData("R(s.getAll({ query: IDBKeyRange.bound(1, 2), direction: 'prev' })).then(all => all.map(v => v.id))", "[2,1]")]
+    [InlineData("R(s.getAll({ count: 1 })).then(all => all.map(v => v.id))", "[1]")]
+    [InlineData("R(s.getAll({ query: null }, 1)).then(all => all.length)", "5")]
+    [InlineData("R(s.index('byN').getAllKeys({ direction: 'prev', query: 'b' }))", """["s",2]""")]
+    [InlineData("R(s.getAll([1]))", "[]")]
+    [InlineData("R(s.getAllRecords(IDBKeyRange.only(2))).then(all => all.length)", "5")]
+    [InlineData("R(s.getAllRecords()).then(all => Object.prototype.toString.call(all[0]))", "[object IDBRecord]")]
+    [InlineData(
+        "T(() => s.getAllRecords(2))",
+        "TypeError: Failed to execute 'getAllRecords' on 'IDBObjectStore': The provided value is not of type 'IDBGetAllOptions'."
+    )]
+    [InlineData(
+        "T(() => s.getAllRecords({ direction: 'x' }))",
+        "TypeError: Failed to execute 'getAllRecords' on 'IDBObjectStore': Failed to read the 'direction' property from 'IDBGetAllOptions': The provided value 'x' is not a valid enum value of type IDBCursorDirection."
+    )]
+    [InlineData(
+        "T(() => s.getAllRecords({ query: {} }))",
+        "DataError: Failed to execute 'getAllRecords' on 'IDBObjectStore': The parameter is not a valid key."
+    )]
+    [InlineData(
+        "T(() => s.getAllRecords({ count: -1 }))",
+        "TypeError: Failed to execute 'getAllRecords' on 'IDBObjectStore': Failed to read the 'count' property from 'IDBGetAllOptions': Value is outside the 'unsigned long' value range."
+    )]
+    [InlineData(
+        "T(() => s.name = 'q')",
+        "InvalidStateError: Failed to set the 'name' property on 'IDBObjectStore': The database is not running a version change transaction."
+    )]
+    [InlineData(
+        "T(() => s.index('byN').name = 'q')",
+        "InvalidStateError: Failed to set the 'name' property on 'IDBIndex': The database is not running a version change transaction."
+    )]
+    public void Options_say_what_all_of_a_store_are(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(expected, Last(page, $"use(({{ s }}) => {script})"));
+    }
+
+    [Theory]
+    [InlineData(
+        "s.name = 's2'; [s.name, [...d.objectStoreNames], [...t.objectStoreNames], t.objectStore('s2') === s]",
+        """["s2",["k","ki","q","s2"],["k","ki","q","s2"],true]"""
+    )]
+    [InlineData("s.name = 's'; s.name", "s")]
+    [InlineData(
+        "T(() => s.name = 'k')",
+        "ConstraintError: Failed to set the 'name' property on 'IDBObjectStore': An object store with the specified name already exists."
+    )]
+    [InlineData(
+        "s.name = 's2'; T(() => t.objectStore('s'))",
+        "NotFoundError: Failed to execute 'objectStore' on 'IDBTransaction': The specified object store was not found."
+    )]
+    [InlineData(
+        "i = s.index('byN'); i.name = 5; [i.name, [...s.indexNames], s.index('5') === i]",
+        """["5",["5","tags","u"],true]"""
+    )]
+    [InlineData(
+        "T(() => s.index('byN').name = 'u')",
+        "ConstraintError: Failed to set the 'name' property on 'IDBIndex': An index with the specified name already exists."
+    )]
+    [InlineData(
+        "k = t.objectStore('k'); k.name = 't'; s.name = 'k'; k.name = 's'; [...d.objectStoreNames]",
+        """["k","ki","q","s"]"""
+    )]
+    [InlineData(
+        "n = d.createObjectStore('n'); d.deleteObjectStore('n'); T(() => n.name = 'm')",
+        "InvalidStateError: Failed to set the 'name' property on 'IDBObjectStore': The object store has been deleted."
+    )]
+    [InlineData(
+        "n = s.createIndex('n', 'n'); s.deleteIndex('n'); T(() => n.name = 'm')",
+        "InvalidStateError: Failed to set the 'name' property on 'IDBIndex': The index or its object store has been deleted."
+    )]
+    [InlineData(
+        "n = d.createObjectStore('f'); n.name = 'g'; s.name = 's2'; i = s.index('byN'); i.name = 'z'; t.abort(); setTimeout(() => console.log(J([n.name, s.name, i.name, [...d.objectStoreNames]])), 20)",
+        """["f","s","byN",["k","ki","q","s"]]"""
+    )]
+    [InlineData(
+        "t.abort(); T(() => s.name = 'v')",
+        "TransactionInactiveError: Failed to set the 'name' property on 'IDBObjectStore': The transaction has finished."
+    )]
+    public void A_store_and_an_index_take_another_name_while_the_version_changes(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+        int last = script.LastIndexOf("; ", StringComparison.Ordinal);
+        string code = last < 0 ? $"return {script}" : $"{script[..last]}; return {script[(last + 2)..]}";
+
+        Assert.Equal(
+            expected,
+            Last(
+                page,
+                "open().then(({ d }) => { d.close(); const o = indexedDB.open('a', 4); o.onerror = e => e.preventDefault(); o.onupgradeneeded = () => {"
+                    + "let i, n, k; const d = o.result, t = o.transaction, s = t.objectStore('s');"
+                    + $"const v = (() => {{ {code} }})(); console.log(typeof v === 'string' ? v : J(v)) }} }})"
+            )
+        );
+    }
+
+    [Theory]
     [InlineData(
         "R(s.getAll())",
         """[{"id":1,"n":"a","t":["y"],"u":2},{"id":2,"n":"b","t":["x","y","x"],"u":1},{"id":"1970-01-01T00:00:00.005Z","n":3},{"id":"s","n":"b"},{"id":[1,"z"],"n":1}]"""

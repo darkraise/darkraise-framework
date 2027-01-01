@@ -442,7 +442,7 @@ public sealed partial class StyleEngine : IDisposable
     /// <param name="element">An element of the document, connected to it.</param>
     /// <param name="pseudoElement">
     /// Null for the element, or <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::placeholder</c>,
-    /// <c>::selection</c>, <c>::backdrop</c> or <c>::file-selector-button</c>.
+    /// <c>::selection</c>, <c>::backdrop</c>, <c>::file-selector-button</c> or <c>::highlight(name)</c>.
     /// </param>
     /// <returns>The style.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
@@ -465,6 +465,8 @@ public sealed partial class StyleEngine : IDisposable
                 : Finish(new CascadedValues(MatchedRules.None), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
+        if (pseudo == CssPseudoElement.Highlight)
+            return HighlightOf(element, ComplexSelector.NameOfHighlight(NameIn(pseudoElement!)!), data, out _);
         if (pseudo == CssPseudoElement.FileSelectorButton && data.Style.FileButton is { } button)
             return button;
         data.Pseudo ??= [];
@@ -1198,7 +1200,8 @@ public sealed partial class StyleEngine : IDisposable
         {
             foreach (CascadeRule rule in _candidates)
                 if (
-                    _around?.MayHold(rule.Selector.Around) != false
+                    (pseudo != CssPseudoElement.Highlight || rule.Selector.PseudoElementName == _highlight)
+                    && _around?.MayHold(rule.Selector.Around) != false
                     && SelectorMatcher.Matches(rule.Selector, element, Context)
                     && HoldsIn(rule, container, around)
                 )
@@ -1837,6 +1840,7 @@ public sealed partial class StyleEngine : IDisposable
             "::selection" => CssPseudoElement.Selection,
             "::backdrop" => CssPseudoElement.Backdrop,
             "::file-selector-button" => CssPseudoElement.FileSelectorButton,
+            _ when NameIn(name) is not null => CssPseudoElement.Highlight,
             _ => throw new ArgumentException($"'{name}' is not a supported pseudo-element.", nameof(name)),
         };
 

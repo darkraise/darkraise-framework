@@ -30,6 +30,9 @@ internal sealed partial class Realm
             ? new JsTypedArray(this, _typedPrototypes[(int)of], of, buffer, offset, byteLength / JsTypedArray.SizeOf(of))
             : new JsDataView(_dataViewPrototype!, buffer, offset, byteLength);
 
+    /// <summary>Makes a <c>Uint8ClampedArray</c> of zeros.</summary>
+    public JsTypedArray NewClamped(int length) => NewTyped(ElementKind.Uint8Clamped, length);
+
     /// <summary>Gets the bytes of a buffer or of a view of one.</summary>
     public static bool TryGetBytes(JsValue value, out ReadOnlySpan<byte> bytes)
     {

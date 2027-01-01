@@ -32,8 +32,14 @@ internal sealed partial class DomBindings
     // Scripts put into the document by the call that runs, which run when it is done.
     private readonly List<HtmlElement> _inserted = [];
 
-    public DomBindings(ScriptEngine engine, HtmlDocument document, IScriptPage page)
+    // Around is that of the page that made this one, a blank frame, and whose scripts reach into it.
+    public DomBindings(ScriptEngine engine, HtmlDocument document, IScriptPage page, DomBindings? around = null)
     {
+        _windows = around?._windows ?? [];
+        Kin = around?.Kin ?? [];
+        // An observer that hears two documents tells their changes apart.
+        _mutationCount = Kin is [var first, ..] ? (long)++first._made << 40 : 0;
+        Kin.Add(this);
         Engine = engine;
         Realm = engine.Realm;
         Document = document;
@@ -41,6 +47,9 @@ internal sealed partial class DomBindings
         _mutations = new Mutations(this, document.MutationObserver);
         document.MutationObserver = _mutations;
         Realm.Host = this;
+        DomWindow? window = around?.WindowOf(page.Window).ObjectOrNull as DomWindow;
+        if (window is not null)
+            Realm.StandFor(window);
         Realm.TraceHost = Trace;
         Realm.Interpreter.StackReserve = StackReserve;
 
@@ -112,9 +121,7 @@ internal sealed partial class DomBindings
         AddConstants(exception, Realm.DomExceptionCodes);
         AddConstants(Realm.DomExceptionPrototype, Realm.DomExceptionCodes);
 
-        bool isQuirky = document.IsQuirksMode;
-        _classNames = isQuirky ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        _followedClasses = new(isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        FollowQuirks();
 
         AddEventTarget();
         AddNode();
@@ -153,6 +160,14 @@ internal sealed partial class DomBindings
         AddXPath();
         RememberNames(document);
         TakeTemplates(document);
+        window?.Show(this);
+    }
+
+    private void FollowQuirks()
+    {
+        bool isQuirky = Document.IsQuirksMode;
+        _classNames = isQuirky ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        _followedClasses = new(isQuirky ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }
 
     public ScriptEngine Engine { get; }
@@ -213,8 +228,10 @@ internal sealed partial class DomBindings
     {
         if (node is null)
             return JsValue.Null;
-        if (WrapperOf(node) is { } existing)
+        if (node.RuntimeData is DomNode existing && (ReferenceEquals(existing.Dom, this) || IsKin(existing.Dom)))
             return existing.AsValue();
+        if (HomeOf(node) is var home && !ReferenceEquals(home, this))
+            return home.Wrap(node);
         DomNode wrapper = node is HtmlElement { LocalName: "form" or "select" }
             ? new DomControlList(PrototypeOf(node), node, this)
             : new DomNode(PrototypeOf(node), node, this);
@@ -435,32 +452,37 @@ internal sealed partial class DomBindings
     private void Getter(JsObject target, string name, NativeCall get, NativeCall? set = null) =>
         target.AddAccessor(
             name,
-            new NativeFunction(Realm, $"get {name}", 0, Branded(target, get)),
-            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, Branded(target, ThenInserted(set))),
+            new NativeFunction(Realm, $"get {name}", 0, AtHome(Branded(target, get))),
+            set is null ? null : new NativeFunction(Realm, $"set {name}", 1, AtHome(Branded(target, ThenInserted(set)))),
             Attribute
         );
 
     private void Method(JsObject target, string name, int length, NativeCall call) =>
-        target.Add(name, new NativeFunction(Realm, name, length, Branded(target, ThenInserted(call))).AsValue(), Operation);
+        target.Add(
+            name,
+            new NativeFunction(Realm, name, length, AtHome(Branded(target, ThenInserted(call)))).AsValue(),
+            Operation
+        );
 
-    private NativeCall ThenInserted(NativeCall call) =>
+    private static NativeCall ThenInserted(NativeCall call) =>
         (realm, self, arguments) =>
         {
-            int due = _reacting.Count;
+            DomBindings dom = Of(realm);
+            int due = dom._reacting.Count;
             JsValue result;
             try
             {
                 result = call(realm, self, arguments);
             }
-            catch (JsException) when (_reacting.Count > due)
+            catch (JsException) when (dom._reacting.Count > due)
             {
-                React(due);
+                dom.React(due);
                 throw;
             }
-            if (_reacting.Count > due)
-                React(due);
-            if (_inserted.Count > 0)
-                RunInserted();
+            if (dom._reacting.Count > due)
+                dom.React(due);
+            if (dom._inserted.Count > 0)
+                dom.RunInserted();
             return result;
         };
 
@@ -478,8 +500,11 @@ internal sealed partial class DomBindings
                 continue;
             if (!ReportClassification.ScriptTypes.Contains((script.GetAttributeValue("type") ?? "").Trim()))
                 continue;
+            string? code = CodeToRun(wrapper, script);
+            if (code is null || !wrapper.IsUnstarted || !IsInPage(script))
+                continue;
             wrapper.IsUnstarted = false;
-            Page.RunInserted(script);
+            Page.RunInserted(script, code);
         }
     }
 
@@ -563,8 +588,10 @@ internal sealed partial class DomBindings
     // Notes when the document's mutations changed what the live collections hold, keeps the ids' index, and passes each
     // mutation on, then counts the steps of what the style engine did, by walking as it does: up to the root, and through
     // a child put in or taken out. The page learns which element's markup changed.
-    private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver
+    private sealed class Mutations(DomBindings dom, IHtmlMutationObserver? next) : IHtmlMutationObserver, IDomObserver
     {
+        public DomBindings Dom => dom;
+
         // What a select shows depends on the order its options come and go in, and a range's value on that of its bounds, so
         // their state is made before the first change.
         public void Changing(HtmlNode node)
@@ -769,7 +796,16 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 {
     public HtmlNode Node { get; } = node;
 
-    public DomBindings Dom { get; } = dom;
+    public DomBindings Dom { get; private set; } = dom;
+
+    // It goes to a document of another realm, and what was made of it here stays here.
+    public void MoveTo(DomBindings other)
+    {
+        Dom = other;
+        (ChildNodes, Children, Lists) = (null, null, null);
+        (Dataset, AttributeMap, Validity, Style) = (null, null, null, null);
+        (Sheets, AdoptedSheets, Field, Toggle) = (null, null, null, null);
+    }
 
     // The live lists a script asked for, the same object each time.
     public DomList? ChildNodes { get; set; }
@@ -861,6 +897,9 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public bool ForcesAsync { get; set; }
 
+    // The code such a script was given as a whole: another text it has come from a place that no policy checks.
+    public string? GivenCode { get; set; }
+
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
 
@@ -880,6 +919,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
+        tracer.Visit(Dom.Realm.Root);
         tracer.Visit(Files);
         tracer.Add((Settings?.Count ?? 0) * (long)Heap.ValueBytes * 2);
         if (Nonce is { } nonce)
@@ -911,6 +951,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         if (Node is HtmlShadowRoot { Adopted: IReadOnlyList<ScriptedSheet> adopted })
             Dom.TraceWrappers(tracer, adopted);
         tracer.VisitReference(Is);
+        tracer.VisitReference(GivenCode);
         tracer.Visit(Internals);
         tracer.Visit(FormValue);
         if (ToldForm is not null)
@@ -970,6 +1011,9 @@ internal interface IScriptPage
     // An element's computed style, or that of one of its pseudo-elements; null when the page shows another document or
     // stopped before it styled the element.
     ComputedStyle? StyleOf(HtmlElement element, string? pseudo);
+
+    // The registered highlights or their ranges are others: the next frame shows them.
+    void HighlightsChanged();
 
     // The document's layout, made first when the document changed; null when the page shows another document.
     DocumentLayout? Layout();
@@ -1097,7 +1141,16 @@ internal interface IScriptPage
     bool HasOpaqueOrigin { get; }
 
     // Runs a script element that a script made and put into the document, or has its file read for a later turn.
-    void RunInserted(HtmlElement script);
+    void RunInserted(HtmlElement script, string? code = null);
+
+    // Runs a script of markup that was written into a document opened for it, after those before it.
+    void RunWritten(HtmlElement script);
+
+    // The document is the empty one of a frame that the page around it made, which a script may write anew.
+    bool IsBlankDocument { get; }
+
+    // That document is complete again.
+    void Reopened();
 
     // Those of them whose files are not run yet; whether the first one's is read, and its turn.
     IEnumerable<HtmlElement> InsertedScripts { get; }
@@ -1229,6 +1282,9 @@ internal interface IScriptPage
     // Where the page is from, and what its addresses start from.
     PageIdentity Identity { get; }
 
+    // What the page's requests and its scripts are told the browser is.
+    string UserAgent { get; }
+
     // The requests of its scripts; null for a page without a network.
     ScriptRequests? Requests { get; }
 
@@ -1249,7 +1305,13 @@ internal interface IScriptPage
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     // Why no text of a script becomes code, which the report then tells once; null when it may.
-    string? CodeRefusal { get; }
+    string? CodeRefusal(bool isTrusted);
+
+    // Whether a policy lets no plain text become markup, code or a script's address.
+    bool RequiresTrustedTypes { get; }
+
+    // Why the page may make no Trusted Types policy of a name.
+    PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken);
 
     // Whether an error is of a script of another origin, whose words the page's scripts are not told.
     bool IsMuted(object? origin);

@@ -1,6 +1,7 @@
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
+using Darkraise.Text.Html.Parsing;
 
 namespace Darkraise.Web.Bindings;
 
@@ -10,6 +11,12 @@ namespace Darkraise.Web.Bindings;
 internal sealed partial class DomBindings
 {
     private WrittenMarkup? _written;
+
+    // What document.write gets of a blank document that it was opened for, until the document is complete again.
+    private WrittenMarkup? _opened;
+    private bool _isClosed;
+
+    public bool IsOpened => _opened is not null;
 
     private void AddWriting()
     {
@@ -29,9 +36,10 @@ internal sealed partial class DomBindings
             DocumentPrototype,
             "open",
             0,
-            static (_, self, _) =>
+            static (realm, self, _) =>
             {
-                DocumentThis(self);
+                if (!IsInert(self))
+                    Of(realm).OpenDocument();
                 return self;
             }
         );
@@ -39,9 +47,10 @@ internal sealed partial class DomBindings
             DocumentPrototype,
             "close",
             0,
-            static (_, self, _) =>
+            static (realm, self, _) =>
             {
-                DocumentThis(self);
+                if (!IsInert(self))
+                    Of(realm).CloseDocument();
                 return JsValue.Undefined;
             }
         );
@@ -49,7 +58,10 @@ internal sealed partial class DomBindings
 
     private void Write(ReadOnlySpan<JsValue> arguments, bool endsLine)
     {
-        if (_written is not { } written)
+        string[] texts = TextsToWrite(arguments, endsLine ? "writeln" : "write");
+        if (_written is null)
+            OpenDocument();
+        if ((_written ?? _opened) is not { } written)
         {
             Page.Report(
                 PageIssueKind.Script,
@@ -57,11 +69,21 @@ internal sealed partial class DomBindings
             );
             return;
         }
-        foreach (JsValue argument in arguments)
-            Append(Text(Realm, argument));
+        foreach (string text in texts)
+            Append(text);
         if (endsLine)
             Append("\n");
-        if (written.Text.Length > 0 && written.IsWhole)
+        if (ReferenceEquals(written, _opened))
+        {
+            if (written.IsWhole)
+                PutInOpened(written);
+            else if (!_isPuttingIn)
+            {
+                _isPuttingIn = true;
+                Realm.Enqueue(new WritingJob(this));
+            }
+        }
+        else if (written.Text.Length > 0 && written.IsWhole)
             PutIn(written);
 
         void Append(string text)
@@ -71,6 +93,117 @@ internal sealed partial class DomBindings
             Heap.Allocate(2L * text.Length);
             Heap.StepText(text.Length);
             written.Add(text);
+        }
+    }
+
+    // Trusted ones as they are; with a plain one among them they are checked as one text.
+    private string[] TextsToWrite(ReadOnlySpan<JsValue> arguments, string method)
+    {
+        var texts = new string[arguments.Length];
+        bool areTrusted = true;
+        for (int i = 0; i < texts.Length; i++)
+        {
+            string? trusted = TrustedTextOf(arguments[i], TrustedKind.Html);
+            areTrusted &= trusted is not null;
+            texts[i] = trusted ?? Text(Realm, arguments[i]);
+        }
+        if (areTrusted || !Page.RequiresTrustedTypes)
+            return texts;
+        long length = texts.Sum(static text => (long)text.Length);
+        if (length > Realm.MaxStringLength)
+            throw JsException.Range("Invalid string length");
+        Heap.Allocate(Heap.StringBytes(length));
+        return [Checked(Realm, string.Concat(texts), TrustedKind.Html, "Document", method, isMethod: true)];
+    }
+
+    // HTML §8.4.1, for a blank document alone: what it holds goes, with the listeners there, and what is written takes its place.
+    private void OpenDocument()
+    {
+        if (_opened is not null || _written is not null || !Page.IsBlankDocument)
+            return;
+        Heap.Allocate(Heap.ObjectBytes * 4);
+        _opened = new WrittenMarkup(null);
+        _isClosed = _hasLoaded = _awaitsLoad = false;
+        _windowListeners = new EventListeners();
+        if (WrapperOf(Document) is { } wrapper)
+            wrapper.Listeners = null;
+        ReplaceAll(Document, null);
+        ReadyState = "loading";
+    }
+
+    private void CloseDocument()
+    {
+        if (_opened is not { } opened || _isClosed)
+            return;
+        _isClosed = true;
+        PutInOpened(opened);
+        if (!ReferenceEquals(_opened, opened) || !IsRunnable)
+            return;
+        SetReady("interactive");
+        Loaded();
+    }
+
+    private bool _isPuttingIn;
+
+    // What was written and begins elements that did not end yet is put in once the script has ended.
+    private sealed class WritingJob(DomBindings dom) : Microtask(Heap.ObjectBytes)
+    {
+        public override void Run(Realm realm)
+        {
+            dom._isPuttingIn = false;
+            if (dom._opened is { } opened && dom.IsRunnable)
+                dom.PutInOpened(opened);
+        }
+
+        internal override void Trace(HeapTracer tracer) => tracer.Add(Heap.ObjectBytes);
+    }
+
+    private void PutInOpened(WrittenMarkup opened)
+    {
+        if (opened.Text.Length == 0 && Document.DocumentElement is not null)
+            return;
+        if (Document.DocumentElement is null)
+            PutInWhole(opened);
+        else
+            PutIn(opened);
+        HtmlElement[] scripts = [.. opened.Scripts];
+        opened.Scripts.Clear();
+        foreach (HtmlElement script in scripts)
+        {
+            Heap.Step();
+            if (IsInPage(script) && ReferenceEquals(script.OwnerDocument, Document) && ReferenceEquals(_opened, opened))
+                Page.RunWritten(script);
+        }
+    }
+
+    private void PutInWhole(WrittenMarkup opened)
+    {
+        string markup = opened.Take();
+        HtmlDocument made = Parsed(
+            markup,
+            runsScripts: true,
+            (options, token) => HtmlParser.Parse(markup, options, token),
+            static one => one.LimitsHit,
+            allowsShadowTrees: true
+        );
+        Heap.Allocate(SubtreeSize(made));
+        if (made.IsQuirksMode != Document.IsQuirksMode)
+        {
+            Document.IsQuirksMode = made.IsQuirksMode;
+            FollowQuirks();
+            Page.Styles.QuirksChanged();
+        }
+        foreach (HtmlElement element in Elements(made))
+            if (element is { LocalName: "script", IsSvg: false })
+            {
+                Heap.Allocate(IntPtr.Size);
+                opened.Scripts.Add(element);
+            }
+        DetailsMade(made);
+        while (made.FirstChild is { } child)
+        {
+            Heap.Step();
+            Insert(Document, child, null, "write", "Document");
         }
     }
 
@@ -129,10 +262,10 @@ internal sealed partial class DomBindings
 
     private void PutIn(WrittenMarkup written)
     {
-        HtmlNode last = written.Last is { ParentNode: not null } known && IsInPage(known) ? known : written.Script;
-        HtmlNode? before = last.NextSibling;
-        HtmlElement? parent = last.ParentNode as HtmlElement;
-        if (parent is null || !IsInPage(last))
+        HtmlNode? last = written.Last is { ParentNode: not null } known && IsInPage(known) ? known : written.Script;
+        HtmlNode? before = last?.NextSibling;
+        var parent = last?.ParentNode as HtmlElement;
+        if (last is null || parent is null || !IsInPage(last))
             (parent, before) = (BodyOf(Document), null);
         if (parent is null)
             return;

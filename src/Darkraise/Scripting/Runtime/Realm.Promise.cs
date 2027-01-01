@@ -3,60 +3,56 @@ namespace Darkraise.Scripting.Runtime;
 // Promise, the job queue and the rejections no handler took.
 internal sealed partial class Realm
 {
-    private readonly Queue<Microtask> _microtasks = new();
-    private readonly List<JsPromise> _rejected = [];
     private JsObject? _promisePrototype;
     private NativeFunction? _promiseConstructor;
 
     public JsObject PromisePrototype => _promisePrototype!;
 
-    public int PendingMicrotasks => _microtasks.Count;
+    public int PendingMicrotasks => Agent.Microtasks.Count;
 
-    public bool HasRejections => _rejected.Count > 0;
+    public bool HasRejections => Agent.Rejected.Count > 0;
 
     public void Enqueue(Microtask job)
     {
-        Heap.Allocate(IntPtr.Size);
-        _microtasks.Enqueue(job);
+        Heap.Allocate(IntPtr.Size * 2);
+        Agent.Microtasks.Enqueue((this, job));
     }
 
     public JsValue DrainMicrotasks()
     {
         try
         {
-            while (_microtasks.TryDequeue(out Microtask? job))
+            while (Agent.Microtasks.TryDequeue(out (Realm Realm, Microtask Job) next))
             {
-                Interpreter.JobOrigin = job.Origin;
-                job.Run(this);
+                Agent.JobOrigin = next.Job.Origin;
+                next.Job.Run(next.Realm);
             }
         }
         finally
         {
-            Interpreter.JobOrigin = null;
+            Agent.JobOrigin = null;
         }
         return JsValue.Undefined;
     }
 
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
-    public List<JsPromise> TakeUnhandledRejections(int most)
+    public List<(Realm Realm, JsPromise Promise)> TakeUnhandledRejections(int most)
     {
-        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled).Take(most)];
-        _rejected.Clear();
+        List<(Realm, JsPromise)> unhandled = [.. Agent.Rejected.Where(static one => !one.Promise.IsHandled).Take(most)];
+        Agent.Rejected.Clear();
         return unhandled;
     }
 
     // Told of a promise that got its first reaction after the host had told of it.
+    // Told of a promise that was rejected and has no handler; the engine's option is where there is none.
+    public Action<JsPromise, ScriptError>? ToldRejected { get; set; }
+
     public Action<JsPromise>? HandledLate { get; set; }
 
     private void TracePromises(HeapTracer tracer)
     {
         tracer.Visit(_promisePrototype);
         tracer.Visit(_promiseConstructor);
-        tracer.Add((long)(_microtasks.Count + _rejected.Capacity) * IntPtr.Size);
-        foreach (Microtask job in _microtasks)
-            tracer.Visit(job);
-        foreach (JsPromise promise in _rejected)
-            tracer.Visit(promise);
     }
 
     private void AddPromise()
@@ -251,9 +247,9 @@ internal sealed partial class Realm
         List<PromiseReaction>? reactions = promise.Settle(PromiseState.Rejected, reason);
         if (!promise.IsHandled)
         {
-            Heap.Allocate(IntPtr.Size);
+            Heap.Allocate(IntPtr.Size * 2);
             promise.RejectedBy = by ?? Interpreter.CurrentOrigin;
-            _rejected.Add(promise);
+            Agent.Rejected.Add((this, promise));
         }
         Trigger(reactions, rejected: true, reason);
     }

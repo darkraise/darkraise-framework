@@ -219,7 +219,7 @@ internal sealed class DbRecords
 /// <summary>An index of a store. Its key path is a text or a list of texts.</summary>
 internal sealed class DbIndex(string name, string[] paths, bool isList, bool isUnique, bool isMulti)
 {
-    public string Name { get; } = name;
+    public string Name { get; set; } = name;
 
     public string[] Paths { get; } = paths;
 
@@ -239,7 +239,7 @@ internal sealed class DbIndex(string name, string[] paths, bool isList, bool isU
 
 internal sealed class DbStore(string name, string[]? paths, bool isList, bool generates)
 {
-    public string Name { get; } = name;
+    public string Name { get; set; } = name;
 
     public string[]? Paths { get; } = paths;
 

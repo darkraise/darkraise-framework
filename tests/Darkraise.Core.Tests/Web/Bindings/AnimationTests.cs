@@ -17,6 +17,151 @@ public sealed class AnimationTests
             animates: animates
         );
 
+    // Halfway; the element is 100 px wide and has an opacity of a half.
+    [Theory]
+    [InlineData("", "{ width: ['10px', '30px'] }", "{ composite: 'add' }", "width", "120px")]
+    [InlineData("", "{ width: ['10px', '30px'] }", "{ composite: 'accumulate' }", "width", "120px")]
+    [InlineData("a.style.marginLeft = '10px'", "{ marginLeft: '20px' }", "{ composite: 'add' }", "marginLeft", "20px")]
+    [InlineData(
+        "a.style.color = 'rgb(10, 20, 30)'",
+        "{ color: ['rgb(10, 0, 0)', 'rgb(30, 0, 0)'] }",
+        "{ composite: 'add' }",
+        "color",
+        "rgb(30, 20, 30)"
+    )]
+    [InlineData("", "{ opacity: [0.1, 0.3] }", "{ composite: 'add' }", "opacity", "0.7")]
+    [InlineData("", "{ opacity: [0.8, 0.9] }", "{ composite: 'add' }", "opacity", "1")]
+    [InlineData("", "{ display: ['block', 'inline'] }", "{ composite: 'add' }", "display", "inline")]
+    [InlineData("", "[{ width: '10px', composite: 'add' }, { width: '30px' }]", "{}", "width", "70px")]
+    [InlineData(
+        "",
+        "[{ width: '10px', composite: 'accumulate' }, { width: '30px', composite: 'replace' }]",
+        "{ composite: 'add' }",
+        "width",
+        "70px"
+    )]
+    [InlineData("", "{ width: ['10px', '30px'], composite: ['add', 'replace'] }", "{}", "width", "70px")]
+    [InlineData(
+        "a.style.transform = 'translateX(10px) rotate(90deg)'",
+        "{ transform: ['translateX(10px)', 'translateX(30px)'] }",
+        "{ composite: 'add' }",
+        "transform",
+        "matrix(0, 1, -1, 0, 10, 20)"
+    )]
+    [InlineData(
+        "a.style.transform = 'translateX(10px) rotate(90deg)'",
+        "{ transform: ['translateX(10px) rotate(0deg)', 'translateX(30px) rotate(0deg)'] }",
+        "{ composite: 'accumulate' }",
+        "transform",
+        "matrix(0, 1, -1, 0, 30, 0)"
+    )]
+    [InlineData(
+        "a.style.filter = 'blur(2px)'",
+        "{ filter: ['blur(1px)', 'blur(3px)'] }",
+        "{ composite: 'add' }",
+        "filter",
+        "blur(2px) blur(2px)"
+    )]
+    [InlineData(
+        "a.style.filter = 'blur(2px)'",
+        "{ filter: ['blur(1px)', 'blur(3px)'] }",
+        "{ composite: 'accumulate' }",
+        "filter",
+        "blur(4px)"
+    )]
+    [InlineData(
+        "a.style.filter = 'blur(2px)'",
+        "{ filter: ['brightness(1.5)', 'brightness(2.5)'] }",
+        "{ composite: 'accumulate' }",
+        "filter",
+        "brightness(2)"
+    )]
+    [InlineData(
+        "a.style.translate = '5px'",
+        "{ translate: ['10px 2px', '30px 4px'] }",
+        "{ composite: 'add' }",
+        "translate",
+        "25px 3px"
+    )]
+    [InlineData("a.style.scale = '2'", "{ scale: ['2', '4'] }", "{ composite: 'add' }", "scale", "6")]
+    [InlineData("a.style.rotate = '10deg'", "{ rotate: ['20deg', '40deg'] }", "{ composite: 'add' }", "rotate", "40deg")]
+    [InlineData(
+        "a.style.boxShadow = 'red 1px 1px 1px'",
+        "{ boxShadow: ['blue 2px 2px 2px', 'blue 4px 4px 4px'] }",
+        "{ composite: 'add' }",
+        "boxShadow",
+        "rgb(255, 0, 0) 1px 1px 1px 0px, rgb(0, 0, 255) 3px 3px 3px 0px"
+    )]
+    [InlineData(
+        "a.style.boxShadow = 'red 1px 1px 1px'",
+        "{ boxShadow: ['rgb(0, 0, 10) 2px 2px 2px', 'rgb(0, 0, 10) 4px 4px 4px'] }",
+        "{ composite: 'accumulate' }",
+        "boxShadow",
+        "rgb(255, 0, 10) 4px 4px 4px 0px"
+    )]
+    public void An_effect_goes_on_top_of_what_is_below_it(
+        string style,
+        string frames,
+        string options,
+        string property,
+        string expected
+    )
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            expected,
+            page.Eval(
+                $"(() => {{ {style}; const x = a.animate({frames}, {{ duration: 1000, ...{options} }}); x.pause(); x.currentTime = 500; return getComputedStyle(a).{property} }})()"
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData(
+        "[['add', 'width'], ['add', 'width']].map(([composite], i) => (x => (x.pause(), x.currentTime = 500, getComputedStyle(a).width))(a.animate({ width: i ? ['1px', '3px'] : ['10px', '30px'] }, { duration: 1000, composite })))",
+        "120px,122px"
+    )]
+    [InlineData(
+        "new KeyframeEffect(a, [{ width: '1px', composite: 'add' }, { width: '2px' }], {}).getKeyframes().map(k => k.composite)",
+        "add,auto"
+    )]
+    [InlineData(
+        "new KeyframeEffect(a, { width: ['1px', '2px', '3px'], composite: ['add', 'replace'] }).getKeyframes().map(k => k.composite)",
+        "add,replace,add"
+    )]
+    [InlineData(
+        "(k => (k.composite = 'add', k.composite = 'zz', k.composite))(new KeyframeEffect(a, { width: ['1px', '2px'] }))",
+        "add"
+    )]
+    [InlineData(
+        "(x => (x.pause(), x.currentTime = 500, [getComputedStyle(a).width, (x.effect.composite = 'add', getComputedStyle(a).width)]))(a.animate({ width: ['10px', '30px'] }, 1000))",
+        "20px,120px"
+    )]
+    [InlineData(
+        "(() => { try { new KeyframeEffect(a, [{ width: '1px', composite: 'x' }], {}) } catch (e) { return e.message } })()",
+        "Failed to construct 'KeyframeEffect': Failed to read the 'composite' property from 'BaseKeyframe': The provided value 'x' is not a valid enum value of type CompositeOperationOrAuto."
+    )]
+    public void A_script_reads_and_sets_how_an_effect_is_composed(string code, string expected)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(expected, page.Eval(code));
+    }
+
+    [Fact]
+    public void A_stack_of_effects_whose_lists_join_stays_bounded()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            "true",
+            page.Eval(
+                "(() => { for (let i = 0; i < 3000; i++) { const x = a.animate({ filter: ['blur(1px)', 'blur(1px)'] }, { duration: 1000, composite: 'add' }); x.pause(); x.currentTime = 500 } return getComputedStyle(a).filter.length < 20000 })()"
+            )
+        );
+    }
+
     [Theory]
     [InlineData("(a.animate({ opacity: [0, 1] }, { duration: 1000, fill: 'both' }), o())", "0")]
     [InlineData(

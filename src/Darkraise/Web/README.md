@@ -219,8 +219,15 @@ deep; the others are an empty box and an item of the report.
   it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen, and the list of a `select` opens only there. `Find` looks into every frame that has a box, after
   the page around it, and shows a match in all pages around it.
 - **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
-  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
+  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`), but for the blank frames that a page made (next). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin that was loaded. 1,000 messages or 64 MiB
   of them wait for a page at most.
+- **Blank frames** (`WebPage.BlankFrames.cs`, `DomBindings.Kin.cs`) - A page reaches into a frame that it made itself and that shows nothing yet: the element stands
+  in its document, has no `src` or `about:blank`, and nobody but the page, or the blank document there, led the frame anywhere. Neither the page nor the frame is in a sandbox without
+  `allow-same-origin` or `allow-scripts`. `contentWindow` and `contentDocument` are then its window and document, to read, change, call and write anew (`document.open`, `write`, `close`), scripts
+  put there run there, and it has its `parent` and `frameElement`. Its document is made when a script first asks for it, with an engine that shares the page's agent (Scripting,
+  "Engines whose scripts share objects"): one deadline, one heap, one share of the time. Its identity is the page's, so it has no right that the page lacks. A node that goes from one
+  document to the other is its bindings' from then on. The right ends when the frame goes anywhere else: the window object then refuses as any other's, and a node, a function or a timer
+  kept from before belongs to a document that is no longer shown. 30 frames may be taken out in one task before new ones stay empty.
 - **History** - What a frame shows next takes the place of what it showed: the window's Back leaves the page and never goes through a frame, unlike in
   Chrome. A page that the user comes back to has its frames as its markup names them. `pushState` in a frame makes entries of the frame alone.
 
@@ -261,8 +268,15 @@ to allow it.
 | A policy with | Text |
 |---|---|
 | `script-src`, or without that `default-src`, that lacks `'unsafe-eval'` | becomes no code: Chrome's `EvalError`; a timer's string is dropped, and its number is 0 |
-| `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. There is no `trustedTypes` to make a trusted text with |
+| `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. A `TrustedScript` that a policy of the page made is taken by `eval` and the timers where `'unsafe-eval'` is not missing |
 | none of them, or only a `Content-Security-Policy-Report-Only` | becomes code |
+
+`trustedTypes` makes policies as the `trusted-types` directives allow, and these make `TrustedHTML`, `TrustedScript` and
+`TrustedScriptURL`. Under `require-trusted-types-for 'script'` the members and attributes that take markup, code or a script's address
+(`innerHTML` and its kin, `document.write`, `srcdoc`, `DOMParser`, a script's `src` and text, `on…` attributes, the timers) take nothing
+else: a plain text goes through the page's policy named `default`, and without one it is a `TypeError`. `eval` and `new Function` do not
+ask that policy. The text of a script that another puts into the page is checked again there, unless it is
+what such a member gave it. What a trusted text is for depends on what made it, not on its prototype.
 
 The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
 from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and
@@ -375,6 +389,13 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
   display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
+- **Highlights.** What a script registers in `CSS.highlights` (`Highlight` over `Range` and `StaticRange`) is drawn under the
+  matches of a search and the selection, in the order of the priorities and then of the `set` calls. `::highlight(name)` rules give it `color`
+  (or `-webkit-text-fill-color`), `background-color`, `text-decoration` and `text-shadow`; the other properties do
+  nothing, and neither do a stroke and emphasis marks. What a rule leaves out comes from the same highlight of the element around.
+  `getComputedStyle(element, "::highlight(name)")` tells of the element's own rules alone, and a highlight's `type` changes nothing.
+  One frame has room for 250,000 ranges, as many styles, and as many parts, lines and shadows; text has those of 64 highlights at most.
+- **ImageData** holds pixels for a script, without a canvas that could draw them; it cannot be cloned.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) opens the closed `details` and `hidden=until-found` around its target (after a `beforematch` event; finding text in the page opens
   neither) and scrolls the target's top, less `scroll-margin-top` and clear of the view's `scroll-padding-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
@@ -526,7 +547,8 @@ before. A click or a form there leads nowhere. What the page's `template` elemen
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
 classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
 the script finds what it wrote, and the rest once it ends. The scripts among it run after it and before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
-`open` and `close` do nothing.
+`open` and `close` do nothing. The document of a blank frame that the page made (Frames) is written anew instead: `open` empties it, what is written is put in when its elements have ended or the
+script has, its scripts run in order, each file before what follows it, and after `close` the window and the frame's element hear `load`.
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
@@ -611,17 +633,18 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 `indexedDB` (`DomBindings.IndexedDb.cs`, `DomIndexedDb.cs`, `IndexedRecords.cs`) keeps its databases in memory for as long as
 the page is there, as a browser does for a profile that it forgets. Each document has its own: a frame does not see those of
 its page. One request is one task, of which some run in one turn, and the transactions run one after another, also those that could run beside each other.
-What is stored is a copy and counts on the page's heap. An error that a listener throws ends its transaction. A name
-cannot be changed, and `getAllRecords`, `getAll` with an object of options, and more than 2^20 characters of names of databases
-that wait are left out.
+What is stored is a copy and counts on the page's heap. An error that a listener throws ends its transaction. More than
+2^20 characters of names of databases that wait are left out.
 
 `innerText` and `outerText` give the text as it is shown (`RenderedText.cs`, HTML §3.2.7): by the computed styles, without the
 boxes, so `text-transform`, white space, hidden parts and the breaks around blocks, lines and cells count.
 
 `element.animate`, `Animation`, `KeyframeEffect` and `document.timeline` (`DomBindings.Animations.cs`, `DomAnimation.cs`) keep
 their times, promises and events on the page's clock, and the style engine shows what they set as it does the animations of
-sheets. Where a page shows no motion a finite one shows its end at once, and its `finish` still comes in its time. Every
-effect replaces what is below it: `add` and `accumulate` are kept and read, and do the same. `getAnimations` gives the
+sheets. Where a page shows no motion a finite one shows its end at once, and its `finish` still comes in its time. An
+effect or a frame with the composite `add` or `accumulate` goes on top of the value below it
+(`ValueInterpolation.Addition.cs`); transforms to accumulate that are of other functions are joined as with `add`, and a list
+of more than 1,024 parts starts anew. `iterationComposite` is not there. `getAnimations` gives the
 animations of scripts alone, not those that CSS started.
 
 There, and saying no, so that a script goes on as it does where they fail:
@@ -635,14 +658,15 @@ There, and saying no, so that a script goes on as it does where they fail:
   gives null and its `toDataURL()` the empty `data:,`, and `files` of a file field is an empty `FileList`.
 - `document.fonts` is ready at once and holds the `FontFace` objects a script adds; no file is read, so `load()` of one is a
   `NetworkError` (`DomBindings.Fonts.cs`).
-- `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
+- `navigator.userAgent` is what the requests say (`PageNetworkOptions.UserAgent`), in frames too, and `appVersion` the same without
+  `Mozilla/`; `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
   and supports no editing command but `copy` (`DomBindings.Reflected.cs`, which has the properties that only hold an attribute too).
 - An image's `decode()` settles once its header was read, or failed: the pixels come when it is drawn.
 
 `BroadcastChannel` reaches the other channels of its name in this page and in the frames of its window that are of its
 origin, not in other windows. `PerformanceObserver` tells of marks, measures and the page's load, which is what
-`supportedEntryTypes` says. `createContextualFragment` parses as `innerHTML` does: the scripts in it do not run when it is
-put into the page, as Chrome's do.
+`supportedEntryTypes` says. The scripts that `createContextualFragment` parses run once they are
+put into the page, which those of `innerHTML` never do.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another

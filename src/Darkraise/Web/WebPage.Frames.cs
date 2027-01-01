@@ -91,6 +91,15 @@ public sealed partial class WebPage
         // The element has not heard of the end of the load yet.
         public bool OwesLoad { get; set; }
 
+        // The page around it led it where it is, or nobody yet: a blank document there is that page's own.
+        public bool IsOwn { get; set; } = true;
+
+        // What the element's sandbox left it when it was led there last.
+        public SandboxAllows Allows { get; set; } = SandboxAllows.All;
+
+        // It was led somewhere, and no longer shows what it began with.
+        public bool HasShown { get; set; }
+
         // What it has taken of the time.
         public TimeSpan Used { get; set; }
     }
@@ -167,7 +176,8 @@ public sealed partial class WebPage
         if (!HasNetwork || page.FrameOf(element) is not null)
             return;
         string? reason =
-            Depth >= MaxFrameDepth ? $"frames are shown {MaxFrameDepth} deep"
+            _goneFrames.Count >= MaxFrames ? $"scripts took {MaxFrames} frames out again at once"
+            : Depth >= MaxFrameDepth ? $"frames are shown {MaxFrameDepth} deep"
             : Root.CountFrames() >= MaxFrames ? $"a page shows {MaxFrames} frames"
             : null;
         if (reason is not null)
@@ -185,6 +195,7 @@ public sealed partial class WebPage
     // A page of the web is asked for at once.
     private void Ask(Load page, PageFrame frame)
     {
+        frame.Allows = Sandbox.Of(frame.Element.GetAttributeValue("sandbox"));
         if (
             !frame.Element.HasAttribute("srcdoc")
             && !IsLazy(page, frame.Element)
@@ -212,7 +223,7 @@ public sealed partial class WebPage
         frame.IsWaiting = frame.IsDue = false;
         if (isBlank)
         {
-            ShowBlank(frame);
+            ShowBlank(frame, isOwn: true);
             return;
         }
         WebNavigation asked = Asks(page, frame, "about:srcdoc");
@@ -246,7 +257,7 @@ public sealed partial class WebPage
                     }
                 );
             else if (to.Kind == PageDestinationKind.Blank)
-                ShowBlank(frame);
+                ShowBlank(frame, isOwn: true);
             else
                 Refuse(frame, to.Reason ?? "Its address leads to another program.");
         }
@@ -273,6 +284,8 @@ public sealed partial class WebPage
     {
         if (frame.IsGone || _current is not { } page)
             return;
+        // What its element named before is not opened any more.
+        (frame.IsDue, frame.HasShown) = (false, true);
         navigation = navigation with
         {
             ReplacesEntry = true,
@@ -303,6 +316,7 @@ public sealed partial class WebPage
         frame.IsAwaited = false;
         if (result.IsLoaded)
         {
+            frame.IsOwn = false;
             CloseNotice(frame);
             if (frame.Page.IsComplete)
                 FrameCompleted(frame);
@@ -341,13 +355,20 @@ public sealed partial class WebPage
         page.Scripting?.Settled(frame.Element, loaded: true, () => !frame.IsGone);
     }
 
-    private static void ShowBlank(PageFrame frame)
+    private static void ShowBlank(PageFrame frame, bool isOwn)
     {
         frame.IsAwaited = false;
         frame.Page.CancelLoading();
-        frame.Page.LeaveBlank();
+        // The document that a script was given of a new frame is the one that the frame shows first.
+        if (!(isOwn && frame is { IsOwn: true, HasShown: false }))
+            frame.Page.LeaveBlank();
+        (frame.IsOwn, frame.HasShown) = (isOwn, true);
         CloseNotice(frame);
-        FrameCompleted(frame);
+        // One that is written anew is complete once that has ended.
+        if (frame.Page._current is { IsBlank: true, Scripting.Dom.IsOpened: true })
+            frame.IsLoading = false;
+        else
+            FrameCompleted(frame);
     }
 
     private void LeaveBlank()
@@ -367,7 +388,7 @@ public sealed partial class WebPage
             $"The frame {WebReference.Shown(frame.Element.GetAttributeValue("src") ?? frame.Name)} is not shown: {reason}",
             page.LocationOf(frame.Element.SourcePosition)
         );
-        frame.IsAwaited = false;
+        frame.IsAwaited = frame.IsOwn = false;
         frame.Page.CancelLoading();
         frame.Page.Release();
         CloseNotice(frame);
@@ -417,7 +438,8 @@ public sealed partial class WebPage
             return;
         for (int i = frames.Count - 1; i >= 0; i--)
         {
-            if (DomBindings.IsInPage(frames[i].Element))
+            // Another document's page shows a frame that went there.
+            if (DomBindings.IsInPage(frames[i].Element) && ReferenceEquals(frames[i].Element.OwnerDocument, _current.Document))
                 continue;
             PageFrame frame = frames[i];
             frames.RemoveAt(i);

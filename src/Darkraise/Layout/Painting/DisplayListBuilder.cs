@@ -1842,6 +1842,22 @@ internal sealed class DisplayListBuilder
         bool over
     )
     {
+        foreach (DecorationItem line in Decorations(element, decorations, shadows, font, x, baseline, width, skipped, over))
+            Add(line);
+    }
+
+    internal static IEnumerable<DecorationItem> Decorations(
+        HtmlElement? element,
+        IReadOnlyList<ComputedStyle> decorations,
+        IReadOnlyList<TextShadow> shadows,
+        FontInfo font,
+        float x,
+        float baseline,
+        float width,
+        TextRunItem? skipped,
+        bool over
+    )
+    {
         foreach (ComputedStyle decorating in decorations)
         {
             // Chrome places and rounds the lines in device pixels.
@@ -1860,26 +1876,24 @@ internal sealed class DisplayListBuilder
                     "overline" => -ascent - height,
                     _ => -ascent / 3 - thickness / 2,
                 };
-                Add(
-                    new DecorationItem(
-                        element,
-                        new DisplayRect(x, baseline + top / ratio, width, height / ratio),
-                        DecorationStyle(decorating.Keyword(PaintStyles.TextDecorationStyle)),
-                        decorating.DecorationColor()
-                    )
-                    {
-                        Shadows = shadows,
-                        SkippedInk = skipped,
-                        InkMargin = Math.Min(thickness, MostInkMargin) / ratio,
-                    }
-                );
+                yield return new DecorationItem(
+                    element,
+                    new DisplayRect(x, baseline + top / ratio, width, height / ratio),
+                    DecorationStyle(decorating.Keyword(PaintStyles.TextDecorationStyle)),
+                    decorating.DecorationColor()
+                )
+                {
+                    Shadows = shadows,
+                    SkippedInk = skipped,
+                    InkMargin = Math.Min(thickness, MostInkMargin) / ratio,
+                };
             }
         }
     }
 
     // The letters a line under or over a run leaves gaps around: with auto, a line runs through Chinese, Japanese and Korean
     // characters and symbols, as in Chrome.
-    private TextRunItem? SkippedInk(TextRunItem run, float[] advances, ComputedStyle style)
+    internal static TextRunItem? InkOf(TextRunItem run, float[] advances, ComputedStyle style)
     {
         string skip = style.Keyword(PaintStyles.TextDecorationSkipInk);
         if (skip == "none")
@@ -1903,8 +1917,15 @@ internal sealed class DisplayListBuilder
             return run;
         if (text.AsSpan().IsWhiteSpace())
             return null;
-        Take((long)text.Length * sizeof(char));
         return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color);
+    }
+
+    private TextRunItem? SkippedInk(TextRunItem run, float[] advances, ComputedStyle style)
+    {
+        TextRunItem? ink = InkOf(run, advances, style);
+        if (ink is not null && !ReferenceEquals(ink, run))
+            Take((long)ink.Text.Length * sizeof(char));
+        return ink;
     }
 
     private static bool IsIdeographOrSymbol(int c) =>

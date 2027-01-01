@@ -113,9 +113,13 @@ internal sealed partial class DomBindings
                 RequireArguments(arguments, 3, "setAttributeNS", "Element");
                 string? space = NamespaceArgument(realm, arguments[0]);
                 string name = Text(realm, arguments[1]);
-                string value = Text(realm, arguments[2]);
                 (_, string local) = Of(realm).QualifiedName(space, name, "setAttributeNS", "Element");
-                SetAttribute(element, AsciiLower(AttributeIn(space, local) ?? name), value);
+                name = AsciiLower(AttributeIn(space, local) ?? name);
+                SetAttribute(
+                    element,
+                    name,
+                    CheckedAttribute(realm, element, name, arguments[2], "Element", "setAttributeNS", isMethod: true)
+                );
                 return JsValue.Undefined;
             }
         );

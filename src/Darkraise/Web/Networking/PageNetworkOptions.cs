@@ -3,8 +3,10 @@ namespace Darkraise.Web.Networking;
 /// <summary>The settings of an <see cref="HttpPageNetwork"/>, which reads them once, when it is created.</summary>
 public sealed class PageNetworkOptions
 {
-    /// <summary>Gets or sets what the servers are told as <c>User-Agent</c>. Defaults to what a page's script reads.</summary>
-    public string UserAgent { get; set; } = "Mozilla/5.0 (compatible; Darkraise)";
+    internal const string DefaultUserAgent = "Mozilla/5.0 (compatible; Darkraise)";
+
+    /// <summary>Gets or sets what the servers are told as <c>User-Agent</c>, and a page's scripts as <c>navigator.userAgent</c>.</summary>
+    public string UserAgent { get; set; } = DefaultUserAgent;
 
     /// <summary>Gets or sets the languages to ask for, the preferred one first, such as <c>en-US</c>. The first ten count.</summary>
     public IReadOnlyList<string> Languages { get; set; } = ["en-US", "en"];

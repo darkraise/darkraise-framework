@@ -23,6 +23,8 @@ internal sealed class FakeNetwork : IPageNetwork
 
     internal string Cookies { get; set; } = "";
 
+    public string UserAgent { get; init; } = "Mozilla/5.0 (Tests)";
+
     internal List<(string Address, string Cookie)> CookiesSet { get; } = [];
 
     internal FakeNetwork Html(string address, string html) => Give(address, "text/html", html);

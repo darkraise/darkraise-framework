@@ -39,6 +39,12 @@ internal abstract class JsFunction(Realm realm, JsObject? prototype) : JsObject(
         }
     }
 
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(Realm.Root);
+    }
+
     // The length and name properties every function has, in V8's order.
     protected void AddLengthAndName(double length, JsValue name)
     {

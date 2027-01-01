@@ -214,7 +214,7 @@ internal sealed partial class DomBindings
             (realm, self, arguments) =>
             {
                 HtmlElement element = ElementThis(self);
-                SetAttribute(element, key, Text(realm, Argument(arguments, 0)));
+                SetAttribute(element, key, CheckedProperty(realm, element, key, Argument(arguments, 0)));
                 return JsValue.Undefined;
             }
         );
@@ -323,7 +323,11 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 2, "setAttribute", "Element");
                 string name = Of(realm).AttributeName(Text(realm, arguments[0]), "setAttribute");
-                SetAttribute(element, name, Text(realm, arguments[1]));
+                SetAttribute(
+                    element,
+                    name,
+                    CheckedAttribute(realm, element, name, arguments[1], "Element", "setAttribute", isMethod: true)
+                );
                 return JsValue.Undefined;
             }
         );
@@ -379,7 +383,7 @@ internal sealed partial class DomBindings
             {
                 HtmlElement element = ElementThis(self);
                 JsValue value = Argument(arguments, 0);
-                string markup = value.IsNull ? "" : Text(realm, value);
+                string markup = Checked(realm, value.IsNull ? "" : value, TrustedKind.Html, "Element", "innerHTML");
                 DomBindings dom = Of(realm);
                 HtmlNode target = element.TemplateContent ?? (HtmlNode)element;
                 HtmlDocumentFragment parsed = dom.Parse(markup, element, RunsScriptsIn(target));
@@ -395,7 +399,7 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 HtmlElement element = ElementThis(self);
-                string markup = Text(realm, Argument(arguments, 0));
+                string markup = Checked(realm, Argument(arguments, 0), TrustedKind.Html, "Element", "outerHTML");
                 DomBindings dom = Of(realm);
                 if (element.ParentNode is not { } parent)
                     return JsValue.Undefined;
@@ -418,7 +422,7 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 2, "insertAdjacentHTML", "Element");
                 string where = Text(realm, arguments[0]).ToLowerInvariant();
-                string markup = Text(realm, arguments[1]);
+                string markup = Checked(realm, arguments[1], TrustedKind.Html, "Element", "insertAdjacentHTML", isMethod: true);
                 Of(realm).InsertAdjacent(element, where, markup);
                 return JsValue.Undefined;
             }

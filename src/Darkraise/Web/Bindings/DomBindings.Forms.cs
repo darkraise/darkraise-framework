@@ -1277,7 +1277,8 @@ internal sealed partial class DomBindings
             (realm, self, _) => ElementThis(self).GetAttributeValue(name) is { } value ? Of(realm).Absolute(value) : "",
             (realm, self, arguments) =>
             {
-                SetAttribute(ElementThis(self), name, Text(realm, Argument(arguments, 0)));
+                HtmlElement element = ElementThis(self);
+                SetAttribute(element, name, CheckedProperty(realm, element, name, Argument(arguments, 0)));
                 return JsValue.Undefined;
             }
         );
@@ -1512,7 +1513,18 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(p, "text", static (_, self, _) => TextOf(ElementThis(self)), SetTextContent);
+        Getter(
+            p,
+            "text",
+            static (_, self, _) => TextOf(ElementThis(self)),
+            static (realm, self, arguments) =>
+            {
+                string text = CheckedCode(realm, ElementThis(self), Argument(arguments, 0), "text");
+                Of(realm).SetContent(ElementThis(self), text);
+                Of(realm).GaveCode(ElementThis(self), text);
+                return JsValue.Undefined;
+            }
+        );
         AddRequestMembers(p);
         Method(
             (JsObject)p.Get("constructor").ObjectOrNull!,
@@ -1581,6 +1593,8 @@ internal sealed partial class DomBindings
             {
                 HtmlElement element = ElementThis(self);
                 DomBindings dom = Of(realm);
+                if (element.LocalName == "input" && InputType(element) != "image")
+                    return 0;
                 if (dom.Page.Layout() is { } layout && layout.BoxOf(element) is { } box)
                     return Math.Round(
                         // The alternative text of an image that is not shown is laid out as inline text.

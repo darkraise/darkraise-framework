@@ -61,6 +61,11 @@ public sealed partial class WebPage
 
         public WebReference? File { get; } = file;
 
+        // What to run where that is not the text of the element.
+        public string? Given { get; init; }
+
+        public string Inline => Given ?? Element.InnerText;
+
         // A file's text once read, null when it could not be; an inserted module's, as it was then.
         public string? Text { get; set; }
 
@@ -90,6 +95,9 @@ public sealed partial class WebPage
 
         // A long one is read into code off the owner thread.
         public bool IsCompiling { get; set; }
+
+        // It stands in markup that was written into a document, and what it writes goes in behind it.
+        public bool IsWritten { get; set; }
 
         public ScriptCode? Code { get; set; }
 
@@ -165,7 +173,7 @@ public sealed partial class WebPage
         {
             foreach (PageScript script in load.Scripts)
                 if (script is { File: null, IsModule: false, IsImportMap: false })
-                    Compile(load, script, script.Element.InnerText);
+                    Compile(load, script, script.Inline);
             AskForModules(load);
         }
         List<PageScript> files = [.. load.Scripts.Where(script => script is { File: not null, IsRead: false })];
@@ -235,10 +243,18 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (!RunsScriptsOf(load) || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
+        if (
+            !RunsScriptsOf(load)
+            || load is { IsBlank: false, HasHandlers: false, Scripts.Count: 0 } && !_options.KeepsScriptEngine
+        )
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
+        if (load.IsBlank)
+        {
+            scripting.Dom.BeginBlank();
+            return;
+        }
         scripting.Dom.DetailsMade(load.Document);
         if (load.IsEarly)
         {
@@ -358,7 +374,8 @@ public sealed partial class WebPage
         _layoutDirty = false;
         _laidOutStyles = page.Styles.Versions;
         page.Styles.Settled();
-        if (made != StyleImpact.None)
+        // No other style changes with the rules of a highlight.
+        if (made != StyleImpact.None || page.Scripting?.Dom.HasHighlights == true)
             _paintDirty = true;
     }
 
@@ -435,6 +452,8 @@ public sealed partial class WebPage
         {
             _page = page;
             _load = load;
+            PageScripting? around = load.IsBlank ? page._place?.Owner._current?.Scripting : null;
+            _main = around?._main ?? this;
             Engine = new ScriptEngine(
                 new ScriptEngineOptions
                 {
@@ -443,20 +462,23 @@ public sealed partial class WebPage
                     Console = page._options.ScriptConsole,
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
-                    CodeFromText = load.Identity.CodePolicy is null ? null : RefuseCode,
+                    CodeFromText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: false),
+                    CodeFromTrustedText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: true),
                     OriginOfUnasked = new ScriptOrigin(load.FileName, 1, 1) { IsMuted = true },
-                }
+                },
+                around?.Engine
             )
             {
-                TaskEnded = TaskEnded,
-                TaskTime = () => MayTakeLong ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
+                TaskEnded = _main.TaskEnded,
+                TaskTime = _main.TimeOfTask,
             };
             if (page._options.WallClock is { } wallClock)
                 Engine.Realm.WallClock = wallClock;
             if (page._options.RandomNumbers is { } numbers)
                 Engine.Realm.NextRandom = numbers();
             page._engine = Engine;
-            Dom = new DomBindings(Engine, load.Document, this);
+            Dom = new DomBindings(Engine, load.Document, this, around?.Dom);
+            _main._kin.Add(this);
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
             load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);
@@ -492,13 +514,33 @@ public sealed partial class WebPage
         private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
         {
             Count(now, length, error?.Kind == ScriptErrorKind.Timeout);
-            if (_page._closing is { } gone)
+            foreach (PageScripting one in _kin.ToArray())
             {
-                _page._closing = null;
-                gone.Close();
+                one._page.CloseLeft();
+                one._page.Leave();
             }
-            _page.Leave();
             _page.Root.PostHeld();
+        }
+
+        private TimeSpan TimeOfTask() =>
+            MayTakeLong ? _page._options.Limits.LoadingTaskTimeout : _page._options.Limits.Scripts.TaskTimeout;
+
+        // The page whose scripts reach into this one, a blank frame, else itself: for the scripts of all of them together it
+        // counts the time and ends their tasks.
+        private readonly PageScripting _main;
+        private readonly List<PageScripting> _kin = [];
+
+        /// <summary>The page shows another document, or is gone.</summary>
+        public void End()
+        {
+            if (ReferenceEquals(_main, this))
+            {
+                Engine.Realm.Heap.LeaveShare();
+                return;
+            }
+            _main._kin.Remove(this);
+            Dom.ClearTasks();
+            Dom.Leave(_page.IsGone);
         }
 
         // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
@@ -510,7 +552,7 @@ public sealed partial class WebPage
                 _documentLayouts += length;
             bool isFree = _ranDocument && _documentLayouts <= MostDocumentLayouts * _page._options.Limits.LayoutTimeout;
             if (_changedByScript && !Engine.IsBusy && !isFree)
-                Count(now, length, timedOut: false);
+                _main.Count(now, length, timedOut: false);
             _changedByScript = _ranDocument = false;
         }
 
@@ -560,12 +602,15 @@ public sealed partial class WebPage
             }
             if (Engine.StoppedBy is null)
                 return;
-            Dom.ClearTasks();
-            _inserted.Clear();
-            ClearDocumentScripts();
+            foreach (PageScripting one in _kin)
+            {
+                one.Dom.ClearTasks();
+                one._inserted.Clear();
+                one.ClearDocumentScripts();
+            }
         }
 
-        public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
+        public bool AreTimersHeld => _main._pace.IsHeld(_page._host.Now);
 
         public ScriptEngine Engine { get; }
 
@@ -581,7 +626,7 @@ public sealed partial class WebPage
                 Run(script.Element, () => Engine.Run(code));
                 return;
             }
-            string? text = script.File is null ? script.Element.InnerText : script.Text;
+            string? text = script.File is null ? script.Inline : script.Text;
             if (text is not null)
                 Run(text, WebPage.OriginOf(_load, script), script.Element);
         }
@@ -618,12 +663,12 @@ public sealed partial class WebPage
         }
 
         // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
-        public void RunInserted(HtmlElement element)
+        public void RunInserted(HtmlElement element, string? code = null)
         {
             string type = (element.GetAttributeValue("type") ?? "").Trim();
             if (type.Equals("importmap", StringComparison.OrdinalIgnoreCase))
             {
-                AddImportMap(new PageScript(element, deferred: false, null));
+                AddImportMap(new PageScript(element, deferred: false, null) { Given = code });
                 return;
             }
             if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
@@ -631,6 +676,7 @@ public sealed partial class WebPage
                 var module = new PageScript(element, deferred: true, null)
                 {
                     IsModule = true,
+                    Given = code,
                     IsAsked = true,
                     IsAsync = Dom.IsAsyncScript(element),
                 };
@@ -643,7 +689,7 @@ public sealed partial class WebPage
                 return;
             if (element.GetAttributeValue("src") is not { } src)
             {
-                Run(new PageScript(element, deferred: false, null));
+                Run(new PageScript(element, deferred: false, null) { Given = code });
                 return;
             }
             WebReference file = _load.Identity.Resolve(src);
@@ -660,6 +706,42 @@ public sealed partial class WebPage
                 }
             );
             ReadInserted();
+        }
+
+        public void RunWritten(HtmlElement element)
+        {
+            string type = (element.GetAttributeValue("type") ?? "").Trim();
+            if (!ReportClassification.ScriptTypes.Contains(type))
+                return;
+            bool isClassic = !(
+                type.Equals("importmap", StringComparison.OrdinalIgnoreCase)
+                || type.Equals("module", StringComparison.OrdinalIgnoreCase)
+            );
+            if (!isClassic || element.HasAttribute("nomodule") || element.HasAttribute("src"))
+            {
+                int known = _inserted.Count;
+                RunInserted(element);
+                if (isClassic && _inserted.Count > known)
+                    _inserted[known].IsWritten = true;
+                return;
+            }
+            var script = new PageScript(element, deferred: false, null) { IsWritten = true };
+            if (!_inserted.Exists(before => before is { IsAsync: false, IsModule: false }))
+            {
+                RunWriting(script);
+                return;
+            }
+            Heap.Allocate(Heap.ObjectBytes);
+            (script.IsAsked, script.Arrived) = (true, _load.NextArrival());
+            _inserted.Add(script);
+        }
+
+        public bool IsBlankDocument => IsShown && _load.IsBlank;
+
+        public void Reopened()
+        {
+            if (IsShown && _page._place is { } place)
+                FrameCompleted(place);
         }
 
         private void NotLoaded(string src, WebReference file, string? reason, NetworkFailure failure = NetworkFailure.None)
@@ -764,7 +846,10 @@ public sealed partial class WebPage
                 RunModule(script);
                 return;
             }
-            Run(script);
+            if (script.IsWritten)
+                RunWriting(script);
+            else
+                Run(script);
             if (IsShown && script.File is not null)
                 Dom.Fire(
                     script.Element,
@@ -793,6 +878,8 @@ public sealed partial class WebPage
         {
             get
             {
+                if (!IsShown)
+                    return default;
                 if (_page._scrollTarget is not null)
                     Layout();
                 return (_page._scrollX, _page._scrollY);
@@ -808,6 +895,12 @@ public sealed partial class WebPage
                 SettleRadios();
                 return _load.Styles;
             }
+        }
+
+        public void HighlightsChanged()
+        {
+            if (IsShown)
+                _page._paintDirty = true;
         }
 
         public ComputedStyle? StyleOf(HtmlElement element, string? pseudo)
@@ -1161,22 +1254,40 @@ public sealed partial class WebPage
         // The policies of the markup count for the scripts after them.
         private void Reach(int order) => _load.Identity.CodePolicy?.Reach(_phase == Phase.Classic ? order : int.MaxValue);
 
-        private JsException? RefuseCode() => CodeRefusal is { } refusal ? JsException.Eval(refusal) : null;
+        private JsException? RefuseCode(bool isTrusted) =>
+            CodeRefusal(isTrusted) is { } refusal ? JsException.Eval(refusal) : null;
 
-        public string? CodeRefusal
+        public string? CodeRefusal(bool isTrusted)
+        {
+            Reach(_running ?? ReachedOrder);
+            CodePolicy? policy = _load.Identity.CodePolicy;
+            if ((isTrusted ? policy?.TrustedRefusal : policy?.Refusal) is not { } refusal)
+                return null;
+            if (_toldRefusal != refusal)
+            {
+                Report(Engine.ErrorHere(JsException.Eval(refusal)), rejected: false);
+                _toldRefusal = refusal;
+            }
+            return refusal;
+        }
+
+        public bool RequiresTrustedTypes
         {
             get
             {
+                if (_load.Identity.CodePolicy is not { } policy)
+                    return false;
                 Reach(_running ?? ReachedOrder);
-                if (_load.Identity.CodePolicy?.Refusal is not { } refusal)
-                    return null;
-                if (_toldRefusal != refusal)
-                {
-                    Report(Engine.ErrorHere(JsException.Eval(refusal)), rejected: false);
-                    _toldRefusal = refusal;
-                }
-                return refusal;
+                return policy.RequiresTrustedTypes;
             }
+        }
+
+        public PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken)
+        {
+            Reach(_running ?? ReachedOrder);
+            return _load.Identity.CodePolicy is { } policy ? policy.RefusalOfName(name, isTaken)
+                : isTaken && name == "default" ? Bindings.PolicyNameRefusal.Taken
+                : Bindings.PolicyNameRefusal.None;
         }
 
         // What a policy refused is told once, whether a script caught it or not.

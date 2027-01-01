@@ -232,6 +232,24 @@ internal sealed class DomDbIndex(JsObject prototype, DomObjectStore store, DbInd
     }
 }
 
+/// <summary>An <c>IDBRecord</c>, one of those <c>getAllRecords</c> gives.</summary>
+internal sealed class DomDbRecord(JsObject prototype, JsValue key, JsValue primary, JsValue value) : JsObject(prototype)
+{
+    public JsValue Key => key;
+
+    public JsValue Primary => primary;
+
+    public JsValue Value => value;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(Key);
+        tracer.Visit(Primary);
+        tracer.Visit(Value);
+    }
+}
+
 /// <summary>An <c>IDBKeyRange</c>.</summary>
 internal sealed class DomKeyRange(JsObject prototype, DbRange range) : JsObject(prototype)
 {
