@@ -233,7 +233,7 @@ internal sealed partial class Compiler
             if (!f.Checked.Contains(binding))
                 f.Code.Skip(pc, OpCode.PushEmpty, OpCode.StoreLocal);
         }
-        return new FunctionTemplate
+        var template = new FunctionTemplate
         {
             Name = name,
             Source = _source,
@@ -263,6 +263,8 @@ internal sealed partial class Compiler
             PositionPcs = f.Code.PositionPcs,
             PositionOffsets = f.Code.PositionOffsets,
         };
+        _source.Kept.Bytes += template.KeptBytes;
+        return template;
     }
 
     // Functions.

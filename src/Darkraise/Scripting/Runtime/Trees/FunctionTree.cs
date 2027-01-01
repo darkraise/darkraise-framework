@@ -29,8 +29,7 @@ internal sealed class FunctionTree(FunctionTemplate template)
             return block;
         var builder = new BlockBuilder(this, template, pc, depth);
         block = builder.Build(_instructionsLeft > 0 ? MaxInstructions : FewInstructions);
-        if (template.Source.Made is { } made)
-            made.Bytes += (long)builder.Instructions * BlockBuilder.NodeBytes;
+        template.Source.Kept.Bytes += (long)builder.Instructions * BlockBuilder.NodeBytes;
         _instructionsLeft -= builder.Instructions;
         _blocks.Add((pc, depth), block);
         if (pc == 0 && template.IsPlain && block.IsWhole && !builder.HasHandlers)

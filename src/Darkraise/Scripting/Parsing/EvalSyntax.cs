@@ -26,7 +26,7 @@ internal readonly record struct EvalName(BindingKind Kind, bool StartsUnbound, b
 internal sealed class EvalScope(ScopeKind kind, EvalScope? parent)
 {
     // About what a name takes in the table.
-    private const int NameBytes = 80;
+    public const int NameBytes = 80;
 
     public ScopeKind Kind { get; } = kind;
 

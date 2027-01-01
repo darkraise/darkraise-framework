@@ -832,7 +832,7 @@ internal sealed class JsError(JsObject prototype) : JsObject(prototype)
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.Visit(Position.Source?.Made);
+        tracer.Visit(Position.Source?.Kept);
     }
 }
 

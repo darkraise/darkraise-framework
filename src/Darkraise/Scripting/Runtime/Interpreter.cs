@@ -165,7 +165,7 @@ internal sealed class Frame
         tracer.Visit(Function);
         tracer.Visit(Template.Source.TemplateTexts);
         tracer.Visit(Template.Source.Imports);
-        tracer.Visit(Template.Source.Made);
+        tracer.Visit(Template.Source.Kept);
         tracer.Visit(Environment);
         tracer.Visit(This);
         tracer.Visit(NewTarget);

@@ -100,8 +100,15 @@ internal sealed class ScriptSource(string text)
 
     public TemplateTexts? TemplateTexts { get; set; }
 
-    // Of code that a script made from text; null for a script of the host.
-    public MadeCode? Made { get; init; }
+    // What stays of it in memory as long as one of its functions does.
+    public KeptCode Kept { get; } = new(text);
+
+    // A script made it from text.
+    public bool IsMade { get; init; }
+
+    // Where a script called what made it, or null when none did. Not that script's source, which can be made code itself: functions
+    // that make each other would hold all those before them.
+    public (int Line, int Column)? MadeAt { get; init; }
 
     public (int Line, int Column) Locate(int offset)
     {
@@ -138,8 +145,7 @@ internal sealed class ScriptSource(string text)
     private (int Line, int Start)[] ReadLines()
     {
         var lines = new (int, int)[Text.Length / LineBlock + 1];
-        if (Made is not null)
-            Made.Bytes += Heap.HeaderBytes + 8L * lines.Length;
+        Kept.Bytes += Heap.HeaderBytes + 8L * lines.Length;
         int line = 0;
         int start = 0;
         for (int i = 0; i < Text.Length; i++)

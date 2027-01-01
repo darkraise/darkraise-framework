@@ -601,4 +601,24 @@ public sealed class ScriptMemoryTests
         Assert.Null(result.Error);
         Assert.Equal("true", result.Value.ToString());
     }
+
+    // Each script's function holds its own text and a string that was cut out of it.
+    [Theory]
+    [InlineData("kept.push(function () { return '", true)]
+    [InlineData("(function () { return '", false)]
+    public void The_code_of_a_script_counts_while_a_function_of_it_is_kept(string start, bool isKept)
+    {
+        var engine = new ScriptEngine(Options(live: 16 * MiB));
+        engine.Evaluate("var kept = []");
+        int scripts = 0;
+        while (scripts < 200 && engine.StoppedBy is null)
+        {
+            Assert.True(engine.EvaluateScript($"{start}{new string('x', 100_000)}{scripts}' }})", null).Error is null || isKept);
+            scripts++;
+        }
+        if (isKept)
+            Assert.InRange(scripts, 30, 60);
+        else
+            Assert.Equal(200, scripts);
+    }
 }

@@ -93,7 +93,7 @@ internal sealed partial class Realm
                 if (obj is not JsError { Position: { Source: { } source } position })
                     return header;
                 (int line, int column) = source.Locate(position.Offset);
-                if (source.Made is not { At: var (makerLine, makerColumn) })
+                if (source.MadeAt is not var (makerLine, makerColumn))
                     return Operations.Concat(header, $"\n    at <anonymous>:{line}:{column}");
                 return Operations.Concat(
                     header,

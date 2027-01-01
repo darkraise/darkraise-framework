@@ -92,6 +92,39 @@ internal sealed class FunctionTemplate
 
     public required int[] PositionOffsets { get; init; }
 
+    // About what it takes in memory, without the functions inside it and the script's text.
+    public long KeptBytes
+    {
+        get
+        {
+            long bytes =
+                TemplateBytes
+                + Heap.StringBytes(Name.Length)
+                + (long)sizeof(int) * (Code.Length + PositionPcs.Length + PositionOffsets.Length)
+                + (long)Heap.ValueBytes * Constants.Length
+                + (long)(IntPtr.Size + KeySite.Bytes) * Keys.Length
+                + (long)IntPtr.Size * Functions.Length
+                + (long)EvalSiteBytes * EvalSites.Length;
+            foreach (JsValue constant in Constants)
+                bytes += constant.Ref switch
+                {
+                    string text => Heap.StringBytes(text.Length),
+                    JsBigInt big => big.Bytes,
+                    _ => 0,
+                };
+            foreach (PropertyKey key in Keys)
+                bytes += key.IsSymbol ? 0 : Heap.StringBytes(key.Name.Length);
+            foreach (TemplateSite site in TemplateSites)
+                bytes += site.KeptBytes;
+            foreach (JsValue[] environment in Environments)
+                bytes += Heap.HeaderBytes + (long)Heap.ValueBytes * environment.Length;
+            return bytes;
+        }
+    }
+
+    private const int TemplateBytes = 400;
+    private const int EvalSiteBytes = 160;
+
     public SourcePosition PositionAt(int pc)
     {
         int index = Array.BinarySearch(PositionPcs, pc);
@@ -124,6 +157,8 @@ internal struct KeySite
     public long Before;
     public long AddedAt;
 
+    public static int Bytes => System.Runtime.CompilerServices.Unsafe.SizeOf<KeySite>();
+
     public void Remember(ObjectLayout? layout, int index, int hops, long inheritance)
     {
         if (layout is null)
@@ -145,6 +180,19 @@ internal struct KeySite
 internal sealed class TemplateSite(string?[] cooked, string[] raw)
 {
     private JsArray? _texts;
+
+    public long KeptBytes
+    {
+        get
+        {
+            long bytes = Heap.ObjectBytes + 2L * IntPtr.Size * raw.Length;
+            foreach (string text in raw)
+                bytes += Heap.StringBytes(text.Length);
+            foreach (string? text in cooked)
+                bytes += text is null ? 0 : Heap.StringBytes(text.Length);
+            return bytes;
+        }
+    }
 
     public JsArray GetTexts(Realm realm, ScriptSource source)
     {

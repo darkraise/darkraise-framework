@@ -249,7 +249,7 @@ Scripts make code of text with `eval` and with the constructors of the four kind
 one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/Realm.TextCode.cs` has all of it.
 
 - A text is read, compiled and run within the task that made it: its steps, its memory, its nesting and its length are held to the same
-  limits, and the lexer takes a step for every 256 characters. Nothing is cached. `MadeCode` counts the text, its instructions, the
+  limits, and the lexer takes a step for every 256 characters. Nothing is cached. `KeptCode` counts the text, its instructions, the
   strings and names cut out of it and the blocks made of them for as long as a function, a frame or an error of it can be reached,
   and the rest is let go. It holds the place where it was made as numbers, so functions that make each other hold no chain.
 - It is in the name of the script that made it (`ScriptSource.Origin`), or of `ScriptEngineOptions.OriginOfUnasked` where no script
@@ -273,7 +273,7 @@ one every text is refused with a `TypeError`, and there is no `eval`. `Runtime/R
 and its modules. The suite is never committed: `python3 tools/webview/conformance_suites.py test262` fetches it at a pinned commit into
 `artifacts/tools/test262`, and without it the test skips, as it does in CI. `expectations.txt`
 (`tests/assets/verification/webview/test262`) names the features and folders not claimed, and how many files of each folder fail
-and why: 36,940 pass and 306 fail, 124 of them in Node 24 too. The test fails on a count that rises or falls.
+and why: 36,946 pass and 300 fail, 124 of them in Node 24 too. The test fails on a count that rises or falls.
 `DARKRAISE_TEST262_ONLY=<path prefix>` runs a part of it, and `DARKRAISE_CONFORMANCE_REPORT=<folder>` writes each failure
 with its message.
 

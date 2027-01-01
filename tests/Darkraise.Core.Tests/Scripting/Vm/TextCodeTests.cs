@@ -339,7 +339,9 @@ public sealed class TextCodeTests
     [InlineData("'(function () { return \"' + long + '\" })'")]
     [InlineData("'(function () { return `' + long + '` })'")]
     [InlineData("'(function (o) { return o.' + long + ' })'")]
-    [InlineData("'(function () { return [' + ('/' + long.slice(0, 1000) + '/,').repeat(100) + '] })'")]
+    [InlineData(
+        "'(function () { return [' + Array.from({ length: 100 }, (_, i) => '/' + i + long.slice(0, 1000) + '/,').join('') + '] })'"
+    )]
     [InlineData("'(class { get ' + long.slice(0, 90000) + '() {} })'")]
     public void What_kept_code_cuts_out_of_a_shared_text_counts(string text)
     {

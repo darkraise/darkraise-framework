@@ -101,26 +101,18 @@ internal sealed partial class Realm
         // Reading it can end within its first token, and all of it is walked over to place an error.
         Heap.Step(written.Length >> 7);
         SourcePosition at = Interpreter.CurrentPosition;
-        var made = new MadeCode(written) { At = at.Source?.Locate(at.Offset) };
         var source = new ScriptSource(written)
         {
             Origin = Interpreter.CurrentOrigin ?? (at.IsKnown ? null : OriginOfUnasked),
             ModuleAddress = at.Source?.ModuleAddress,
             Scope = directIn?.Scope,
             Imports = directIn?.Imports,
-            Made = made,
+            IsMade = true,
+            MadeAt = at.Source?.Locate(at.Offset),
         };
         try
         {
-            return Interpreter.Hiding(() =>
-                DeepCode.Read(() =>
-                {
-                    long before = Heap.TaskBytes;
-                    T code = compile(written, source);
-                    made.Bytes += Heap.TaskBytes - before;
-                    return code;
-                })
-            );
+            return Interpreter.Hiding(() => DeepCode.Read(() => compile(written, source)));
         }
         catch (ScriptSyntaxException e)
         {

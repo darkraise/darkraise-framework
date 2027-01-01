@@ -103,7 +103,7 @@ internal sealed class ScriptFunction : JsFunction
         tracer.Visit(HomeObject);
         tracer.Visit(Template.Source.TemplateTexts);
         tracer.Visit(Template.Source.Imports);
-        tracer.Visit(Template.Source.Made);
+        tracer.Visit(Template.Source.Kept);
         foreach (JsObject scope in Template.Source.Scope ?? [])
             tracer.Visit(scope);
     }

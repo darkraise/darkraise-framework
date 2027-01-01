@@ -159,6 +159,7 @@ internal sealed partial class Compiler
                 RefusesVariables = scope is { Kind: ScopeKind.Function, Function.HasParameterExpressions: true },
                 Object = scope.Object is { } names ? PlaceOf(LocationOf(names, names.Name)) : null,
             };
+            _source.Kept.Bytes += Heap.ObjectBytes + (long)EvalScope.NameBytes * scope.Bindings.Count;
             foreach (Binding binding in scope.Bindings)
             {
                 if (binding.Kind != BindingKind.Object)

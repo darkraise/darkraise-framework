@@ -114,7 +114,7 @@ public sealed partial class ScriptEngine
             return new ScriptResult(JsValue.Undefined, StoppedBy);
         string source = text.AsStringUnchecked;
         ScriptResult result = EvaluateScript(
-            new ScriptSource(source) { Origin = origin, Made = new MadeCode(source) },
+            new ScriptSource(source) { Origin = origin, IsMade = true },
             hasValue: false,
             CancellationToken.None
         );
@@ -135,14 +135,10 @@ public sealed partial class ScriptEngine
         (ProgramCode? program, ScriptError? error) = Read<ProgramCode>(
             () =>
             {
-                long before = _realm.Heap.TaskBytes;
                 ParseResult parsed = ScriptParser.Parse(script.Text, Limits, cancellationToken);
                 if (parsed.Error is { } syntaxError)
                     return (null, syntaxError);
-                ProgramCode code = Compiler.Compile(parsed.Program!, script, hasValue);
-                if (script.Made is { } made)
-                    made.Bytes += _realm.Heap.TaskBytes - before;
-                return (code, null);
+                return (Compiler.Compile(parsed.Program!, script, hasValue), null);
             },
             script.Origin
         );
@@ -309,7 +305,7 @@ public sealed partial class ScriptEngine
         return new ScriptError(kind, name, message, line, column)
         {
             Origin = position.Source?.Origin,
-            IsInMadeCode = position.Source?.Made is not null,
+            IsInMadeCode = position.Source?.IsMade == true,
         };
     }
 
@@ -351,7 +347,7 @@ public sealed partial class ScriptEngine
         return new ScriptError(ScriptErrorKind.Exception, name, message, line, column)
         {
             Origin = position.Source?.Origin,
-            IsInMadeCode = position.Source?.Made is not null,
+            IsInMadeCode = position.Source?.IsMade == true,
             Thrown = value,
         };
     }
