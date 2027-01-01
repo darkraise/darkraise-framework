@@ -1466,7 +1466,7 @@ internal sealed partial class Interpreter(Realm realm)
                 sp++;
                 break;
             case OpCode.NewObject:
-                JsValue.Write(out s[sp++], JsObject.Create(_realm.ObjectPrototype));
+                JsValue.Write(out s[sp++], JsObject.Create(_realm.ObjectPrototype, code[pc++]));
                 break;
             case OpCode.NewArray:
             {
@@ -2300,6 +2300,11 @@ internal sealed partial class Interpreter(Realm realm)
                 JsValue.Copy(found, out target);
                 return;
             }
+            if (obj is JsArguments { Whole: { } arguments } && key.Reference is "length")
+            {
+                JsValue.Write(out target, (double)arguments.Length);
+                return;
+            }
             target = obj.Get(key, target);
         }
         else
@@ -2345,10 +2350,13 @@ internal sealed partial class Interpreter(Realm realm)
             uint index = (uint)number;
             if (index == number && index != uint.MaxValue)
             {
-                if (target.Ref is JsArray array && target.Tag == JsTag.Object && array.TryGetDense(index, out JsValue value))
+                JsValue value;
+                if (target.Ref is JsArray array && target.Tag == JsTag.Object && array.TryGetDense(index, out value))
                     return value;
                 if (target.Ref is JsTypedArray typed)
                     return typed.At(index);
+                if (target.Ref is JsArguments arguments && arguments.TryGetWhole(index, out value))
+                    return value;
                 if (target.Tag == JsTag.String)
                 {
                     string text = target.AsStringUnchecked;
@@ -2406,20 +2414,7 @@ internal sealed partial class Interpreter(Realm realm)
         return JsValue.False;
     }
 
-    private JsArguments CreateArguments(Frame f)
-    {
-        var arguments = new JsArguments(_realm.ObjectPrototype);
-        JsValue[] values = f.Arguments!;
-        for (int i = 0; i < values.Length; i++)
-            arguments.Add(NumberFormatter.ToString((uint)i), values[i]);
-        arguments.Add("length", values.Length, PropertyFlags.Hidden);
-        arguments.Add(_realm.SymbolIterator, _realm.ArrayValues, PropertyFlags.Hidden);
-        if (f.Template.HasCallee)
-            arguments.Add("callee", f.Function!.AsValue(), PropertyFlags.Hidden);
-        else
-            arguments.AddAccessor("callee", _realm.RefusedAccess, _realm.RefusedAccess, PropertyFlags.None);
-        return arguments;
-    }
+    private JsArguments CreateArguments(Frame f) => new(_realm, f.Arguments!, f.Template.HasCallee ? f.Function : null);
 }
 
 /// <summary>
@@ -2441,10 +2436,11 @@ internal sealed class ForInIterator : HeapItem
         if (value.IsNullish)
             return;
         _target = Operations.ToObject(realm, value);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var own = new List<PropertyKey>();
+        bool isAlone = IsAlone(_target);
+        HashSet<string>? seen = isAlone ? null : new HashSet<string>(StringComparer.Ordinal);
         int hops = 0;
-        for (JsObject? o = _target; o is not null; o = o.Next(ref hops))
+        for (JsObject? o = _target; o is not null; o = isAlone ? null : o.Next(ref hops))
         {
             own.Clear();
             o.CollectOwnKeys(own);
@@ -2456,13 +2452,25 @@ internal sealed class ForInIterator : HeapItem
                 if (key.IsSymbol)
                     continue;
                 Heap.StepText(key.Name.Length);
-                if (!seen.Add(key.Name))
+                if (seen?.Add(key.Name) == false)
                     continue;
                 // A proxy is asked about each name when its turn comes, as in V8.
                 if (o.IsProxy || o.TryGetOwnProperty(key, out PropertyDescriptor descriptor) && descriptor.Enumerable)
                     _keys.Add(key.Name);
             }
         }
+    }
+
+    // Mostly nothing on the prototypes is enumerable, and no name of the object has to be looked for among others.
+    private static bool IsAlone(JsObject target)
+    {
+        if (target.IsProxy)
+            return false;
+        int hops = 0;
+        for (JsObject? o = target.Next(ref hops); o is not null; o = o.Next(ref hops))
+            if (o.IsProxy || o.MayEnumerate())
+                return false;
+        return true;
     }
 
     public bool MoveNext(out string key)

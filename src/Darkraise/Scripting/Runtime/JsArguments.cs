@@ -4,16 +4,61 @@ namespace Darkraise.Scripting.Runtime;
 /// An <c>arguments</c> object. In sloppy code an element and the parameter of its place are one variable (ECMA-262 §10.4.4), until
 /// the element is deleted, made read-only or given a getter; the compiler maps those a script could tell from copies.
 /// </summary>
-internal sealed class JsArguments(JsObject prototype) : JsObject(prototype)
+internal sealed class JsArguments : JsObject
 {
+    private readonly Realm _realm;
+    private readonly ScriptFunction? _callee;
+
     // By index; an entry without an environment is not mapped.
     private (Environment? Around, int Slot)[]? _parameters;
 
+    // The callee is null where asking for it is an error.
+    public JsArguments(Realm realm, JsValue[] values, ScriptFunction? callee)
+        : base(realm.ObjectPrototype)
+    {
+        (_realm, _callee, Whole) = (realm, callee, values);
+        MakesOwn = true;
+    }
+
+    // What the function was called with, for as long as no script changed a property or asked for more than an element and the
+    // length: most never do, and the object needs no map.
+    public JsValue[]? Whole { get; private set; }
+
     public override string Class => "Arguments";
+
+    public bool TryGetWhole(uint index, out JsValue value)
+    {
+        if (Whole is not { } whole || index >= (uint)whole.Length)
+        {
+            value = default;
+            return false;
+        }
+        value =
+            _parameters is { } parameters && index < parameters.Length && parameters[index].Around is not null
+                ? Parameter(index)
+                : whole[index];
+        return true;
+    }
+
+    protected override PropertyMap MakeOwn()
+    {
+        JsValue[] values = Whole!;
+        var map = new PropertyMap();
+        for (int i = 0; i < values.Length; i++)
+            map.Add(NumberFormatter.ToString((uint)i), values[i], null, null, PropertyFlags.Default);
+        map.Add("length", values.Length, null, null, PropertyFlags.Hidden);
+        map.Add(_realm.SymbolIterator, _realm.ArrayValues, null, null, PropertyFlags.Hidden);
+        if (_callee is not null)
+            map.Add("callee", _callee.AsValue(), null, null, PropertyFlags.Hidden);
+        else
+            map.Add("callee", default, _realm.RefusedAccess, _realm.RefusedAccess, PropertyFlags.Accessor);
+        Whole = null;
+        return map;
+    }
 
     public void Map(int index, Environment around, int slot)
     {
-        if (!base.TryGetOwnProperty(NumberFormatter.ToString(index), out _))
+        if (index >= Whole!.Length)
             return;
         if (_parameters is null)
         {
@@ -36,6 +81,20 @@ internal sealed class JsArguments(JsObject prototype) : JsObject(prototype)
 
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {
+        if (Whole is { } whole)
+        {
+            if (key.Reference is "length")
+            {
+                descriptor = PropertyDescriptor.Data(whole.Length, PropertyFlags.Hidden);
+                return true;
+            }
+            if (key.TryGetIndex(out uint place))
+            {
+                bool isElement = TryGetWhole(place, out JsValue value);
+                descriptor = isElement ? PropertyDescriptor.Data(value) : default;
+                return isElement;
+            }
+        }
         if (!base.TryGetOwnProperty(key, out descriptor))
             return false;
         if (IsMapped(key, out uint index))
@@ -83,7 +142,10 @@ internal sealed class JsArguments(JsObject prototype) : JsObject(prototype)
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.Add((_parameters?.Length ?? 0) * (long)Heap.ValueBytes);
+        tracer.Add(((_parameters?.Length ?? 0) + (Whole?.Length ?? 0)) * (long)Heap.ValueBytes);
+        foreach (JsValue value in Whole ?? [])
+            tracer.Visit(value);
+        tracer.Visit(_callee);
         foreach ((Environment? around, _) in _parameters ?? [])
             tracer.Visit(around);
     }

@@ -51,6 +51,15 @@ internal class JsObject : HeapItem
     // An object without properties, ready for those the code that makes it gives it.
     public static JsObject Create(JsObject prototype) => new(prototype, prototype.EmptyLayout, []);
 
+    // The same with room for as many.
+    public static JsObject Create(JsObject prototype, int count)
+    {
+        if (count == 0)
+            return Create(prototype);
+        Heap.Allocate(Heap.HeaderBytes + (long)count * Heap.ValueBytes);
+        return new JsObject(prototype, prototype.EmptyLayout, new JsValue[count]);
+    }
+
     public JsObject? Prototype { get; private set; }
 
     private bool IsPrototype { get; set; }
@@ -87,7 +96,7 @@ internal class JsObject : HeapItem
 
     protected virtual PropertyMap MakeOwn() => throw new InvalidOperationException();
 
-    private static bool IsMadeLate(in PropertyKey key) => key.Reference is "length" or "name" or "prototype";
+    private bool IsMadeLate(in PropertyKey key) => this is JsArguments || key.Reference is "length" or "name" or "prototype";
 
     private PropertyMap? Made()
     {
@@ -138,15 +147,15 @@ internal class JsObject : HeapItem
     private void Append(ObjectLayout next, in JsValue value)
     {
         int index = next.Count - 1;
-        JsValue[] values;
-        if (index == 0)
+        JsValue[] values = Unsafe.As<JsValue[]?>(_store) ?? [];
+        if (values.Length == 0)
         {
-            // What a layout without keys has is an empty array shared by all.
+            // What an object made without room for any has is an empty array shared by all.
             int capacity = next.Capacity;
             Heap.Allocate(Heap.HeaderBytes + (long)capacity * Heap.ValueBytes);
             _store = values = new JsValue[capacity];
         }
-        else if (index == (values = Values).Length)
+        else if (index == values.Length)
         {
             Heap.Allocate(Heap.HeaderBytes + 2L * index * Heap.ValueBytes);
             Array.Resize(ref values, 2 * index);
@@ -288,6 +297,19 @@ internal class JsObject : HeapItem
     public virtual void CollectOwnKeys(List<PropertyKey> keys) => OrderKeys(keys, NoIndices, null);
 
     private static readonly uint[] NoIndices = [];
+
+    // Whether a for-in loop may have to ask for names that only this object has.
+    public bool MayEnumerate()
+    {
+        if (!IsOrdinary)
+            return true;
+        if (_layout is not null)
+            return _layout.Count > 0;
+        if (Map is not { } map)
+            return false;
+        Heap.Step(map.SlotCount);
+        return map.HasEnumerable();
+    }
 
     public virtual JsObject? PrototypeNow() => Prototype;
 

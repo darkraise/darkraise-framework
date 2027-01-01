@@ -200,7 +200,8 @@ internal sealed partial class Compiler
 
     private void CompileObject(ObjectExpression obj)
     {
-        Code.Emit(OpCode.NewObject, 1);
+        int plain = obj.Properties.Count(node => node is Property { Method: false, Computed: false, Kind: PropertyKind.Init });
+        Code.Emit(OpCode.NewObject, 1, Math.Min(plain, Runtime.ObjectLayout.MaxCount));
         foreach (Node node in obj.Properties)
         {
             if (node is SpreadElement spread)

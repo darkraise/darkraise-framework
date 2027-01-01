@@ -8,10 +8,10 @@ namespace Darkraise.Scripting.Runtime;
 /// </summary>
 internal sealed class ObjectLayout
 {
-    public const int MaxCount = 16;
+    public const int MaxCount = 32;
 
     // A script can name properties without end: past this many layouts under one prototype, objects get their own maps.
-    private const int MaxLayouts = 512;
+    private const int MaxLayouts = 4096;
     private const int MaxKeyLength = 64;
     private const int LayoutBytes = 80;
     private const int KeyBytes = 8;

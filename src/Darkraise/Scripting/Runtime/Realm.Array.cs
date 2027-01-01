@@ -224,6 +224,7 @@ internal sealed partial class Realm
         Heap.Step();
         return obj is JsArray array && index < uint.MaxValue && array.TryGetDense((uint)index, out JsValue value) ? value
             : obj is JsTypedArray typed ? typed.At(index)
+            : obj is JsArguments arguments && index < uint.MaxValue && arguments.TryGetWhole((uint)index, out value) ? value
             : obj.Get(IndexKey(index));
     }
 
@@ -238,6 +239,8 @@ internal sealed partial class Realm
             value = typed.At(index);
             return index < typed.Length;
         }
+        if (obj is JsArguments arguments && index < uint.MaxValue && arguments.TryGetWhole((uint)index, out value))
+            return true;
         PropertyKey key = IndexKey(index);
         bool found = obj.HasProperty(key);
         value = found ? obj.Get(key) : default;
