@@ -110,8 +110,8 @@ internal sealed partial class DomBindings
         foreach (string name in new[] { "align", "dirName", "useMap" })
             Reflect(p, name);
         ReflectBoolean(p, "webkitdirectory");
-        foreach (string name in new[] { "width", "height" })
-            ReflectNumber(p, name, name, static _ => 0);
+        ImageSide(p, "width", static size => size.Width);
+        ImageSide(p, "height", static size => size.Height);
         Getter(p, "list", static (realm, self, _) => Of(realm).Wrap(SuggestionsOf(ElementThis(self))));
 
         p = _elementPrototypes["form"];
