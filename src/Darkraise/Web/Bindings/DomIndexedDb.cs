@@ -78,7 +78,8 @@ internal sealed class DomTransaction(JsObject prototype, DomDatabase database, s
     // So few that a task has the time for them.
     private const int ChangesAtOnce = 256;
 
-    private readonly Stack<(Action Undo, long Bytes)> _changes = new();
+    private readonly Stack<(Action Undo, long Bytes, Action? Settle)> _changes = new();
+    private readonly long _names = scope.Sum(static name => Heap.StringBytes(name.Length));
     private long _held;
 
     public DomDatabase Database => database;
@@ -103,7 +104,7 @@ internal sealed class DomTransaction(JsObject prototype, DomDatabase database, s
 
     public bool IsAborted { get; private set; }
 
-    public bool HasEnded { get; set; }
+    public bool HasEnded { get; private set; }
 
     public bool IsFinished => IsCommitting || IsAborted || HasEnded;
 
@@ -111,16 +112,18 @@ internal sealed class DomTransaction(JsObject prototype, DomDatabase database, s
 
     public override ListenerTarget? EventParent => database;
 
-    public void Changed(Action undo, long bytes = 0)
+    // What settles it is done once the transaction has ended well.
+    public void Changed(Action undo, long bytes = 0, Action? settle = null)
     {
         Heap.Allocate(Heap.ObjectBytes);
-        _changes.Push((undo, bytes));
+        _changes.Push((undo, bytes, settle));
         _held += bytes;
     }
 
+    // The first reason stays; a script that aborts it gives none.
     public void Abort(JsValue error)
     {
-        if (!IsAborted && !HasEnded)
+        if (!HasEnded && Error.IsNull)
             (IsAborted, IsActive, Error) = (true, false, error);
     }
 
@@ -129,7 +132,7 @@ internal sealed class DomTransaction(JsObject prototype, DomDatabase database, s
     /// </summary>
     public bool Undo()
     {
-        for (int i = 0; i < ChangesAtOnce && _changes.TryPeek(out (Action Undo, long Bytes) change); i++)
+        for (int i = 0; i < ChangesAtOnce && _changes.TryPeek(out var change); i++)
         {
             change.Undo();
             _changes.Pop();
@@ -138,12 +141,21 @@ internal sealed class DomTransaction(JsObject prototype, DomDatabase database, s
         return _changes.Count > 0;
     }
 
+    public void End()
+    {
+        HasEnded = true;
+        foreach ((_, _, Action? settle) in _changes)
+            settle?.Invoke();
+        _changes.Clear();
+        _held = 0;
+    }
+
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
         tracer.Visit(Database);
         tracer.Visit(Error);
-        tracer.Add(_held + (long)_changes.Count * Heap.ObjectBytes);
+        tracer.Add(_names + _held + (long)_changes.Count * Heap.ObjectBytes);
         foreach (DomDbRequest request in Requests)
             tracer.Visit(request);
         foreach (DomObjectStore store in Stores.Values)
@@ -228,7 +240,7 @@ internal sealed class DomKeyRange(JsObject prototype, DbRange range) : JsObject(
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);
-        tracer.Add((Range.Lower?.Bytes ?? 0) + (Range.Upper?.Bytes ?? 0));
+        tracer.Add(Range.Bytes);
     }
 }
 
@@ -328,6 +340,6 @@ internal sealed class DomCursor(
         tracer.Visit(KeyValue);
         tracer.Visit(PrimaryValue);
         tracer.Visit(Value);
-        tracer.Add((Key?.Bytes ?? 0) + (Primary?.Bytes ?? 0));
+        tracer.Add(range.Bytes + (Key?.Bytes ?? 0) + (Primary?.Bytes ?? 0));
     }
 }

@@ -1,5 +1,6 @@
 using Darkraise.Scripting;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -367,8 +368,81 @@ public sealed class IndexedDbTests
         Assert.Equal("""["abort AbortError",["AbortError"]]""", page.Log[^1]);
     }
 
+    // §5.9 and §5.10; a promise that a listener leaves refused is none.
+    [Theory]
+    [InlineData(
+        "k.put(1, 1).onsuccess = () => { throw new TypeError('q') }",
+        "abort AbortError: Uncaught exception in event handler."
+    )]
+    [InlineData(
+        "{ k.add(1, 1); k.add(1, 1).onerror = e => { e.preventDefault(); throw 1 } }",
+        "abort AbortError: Uncaught exception in event handler."
+    )]
+    [InlineData("k.put(1, 1).onsuccess = () => { t.abort(); throw 1 }", "abort AbortError: Uncaught exception in event handler.")]
+    [InlineData("k.put(1, 1).onsuccess = () => { t.commit(); throw 1 }", "complete")]
+    [InlineData("k.put(1, 1).onsuccess = () => { Promise.reject(1) }", "complete")]
+    public void What_a_listener_throws_ends_the_transaction(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+        page.Do(
+            $"use(({{ t, k }}) => new Promise(y => {{ t.oncomplete = () => y('complete'); t.onabort = () => y('abort ' + t.error.name + ': ' + t.error.message); {script} }}))"
+        );
+        for (int i = 0; i < 4; i++)
+            page.Advance(25);
+
+        Assert.Equal(expected, page.Log[^1]);
+    }
+
     [Fact]
-    public void Records_count_on_the_heap()
+    public void What_is_thrown_as_a_database_is_made_ends_it()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["AbortError: Version change transaction was aborted in upgradeneeded event handler.",0]""",
+            Last(
+                page,
+                """
+                use(async () => { const r = indexedDB.open('t'); r.onupgradeneeded = () => { r.result.createObjectStore('s'); throw 1 };
+                    const end = await R(r).catch(e => e.name + ': ' + e.message);
+                    return [end, (await indexedDB.databases()).filter(d => d.name == 't').length] })
+                """
+            )
+        );
+    }
+
+    // Each step has the time of a task, and taking back a part of them all takes longer.
+    [Fact]
+    public void Changes_that_take_long_to_take_back_are_taken_back_whole()
+    {
+        using Scripted.Page page = Open();
+        page.Do(
+            """
+            use(async ({ d, t, s }) => {
+                await D(t);
+                let w = d.transaction('s', 'readwrite');
+                for (let i = 0; i < 40; i++) w.objectStore('s').put({ id: 'r' + i, t: Array.from({ length: 1000 }, (_, n) => n + i / 50) });
+                await D(w);
+                w = d.transaction('s', 'readwrite');
+                for (let i = 0; i < 40; i++) w.objectStore('s').delete('r' + i).onsuccess = () => log.push(i);
+                w.objectStore('s').count().onsuccess = () => { slow = true; w.abort() };
+                const end = await D(w); slow = false; s = d.transaction('s').objectStore('s');
+                return [end, log.length, await R(s.count()), await R(s.index('tags').count())] })
+            """.Replace("use(", "let slow = false; use(", StringComparison.Ordinal)
+        );
+        for (int i = 0; i < 400 && (page.Log.Count == 0 || page.Log[^1].Length == 0); i++)
+        {
+            page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(page.Eval("slow") == "true" ? 40 : 0);
+            page.Advance(1);
+        }
+
+        Assert.Equal("""["abort null",40,45,40003]""", page.Log[^1]);
+    }
+
+    [Theory]
+    [InlineData("'x'.repeat(1e6) + i, i++")]
+    [InlineData("0, ['x'.repeat(1e6) + i++]")]
+    public void Records_count_on_the_heap(string record)
     {
         using Scripted.Page page = Open(
             new WebLimits
@@ -377,9 +451,9 @@ public sealed class IndexedDbTests
             }
         );
         page.Do(
-            """
+            $$"""
             use(({ d }) => { let i = 0; const next = () => {
-                const t = d.transaction('k', 'readwrite'); t.objectStore('k').put('x'.repeat(1e6) + i, i++); t.oncomplete = next };
+                const t = d.transaction('k', 'readwrite'); t.objectStore('k').put({{record}}); t.oncomplete = next };
                 next() })
             """
         );
@@ -388,6 +462,37 @@ public sealed class IndexedDbTests
             page.Advance(1);
 
         Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.StoppedBy?.Kind);
+    }
+
+    // A script can keep the object of a store for good, which nobody counts any more.
+    [Theory]
+    [InlineData("const v = indexedDB.open('a', 4); v.onupgradeneeded = () => v.result.deleteObjectStore('k'); await R(v)")]
+    [InlineData("await R(indexedDB.deleteDatabase('a'))")]
+    public void A_store_that_is_gone_keeps_no_records(string script)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            "1",
+            Last(
+                page,
+                $"let kept; use(async ({{ d, t, k }}) => {{ kept = k; k.put(1, 1); await D(t); d.close(); {script}; return 1 }})"
+            )
+        );
+        var kept = (DomObjectStore)page.View.Dom!.Engine.Evaluate("kept").Value.ObjectOrNull!;
+        Assert.Equal(0, kept.Records.Count);
+    }
+
+    // The names of those that wait are looked up at each step.
+    [Fact]
+    public void Long_names_that_wait_are_limited()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            "QuotaExceededError: Failed to execute 'open' on 'IDBFactory': Too many databases are asked for at once.",
+            page.Eval("T(() => { for (let i = 0; i < 20; i++) indexedDB.open('n'.repeat(1e5) + i) })")
+        );
     }
 
     [Fact]

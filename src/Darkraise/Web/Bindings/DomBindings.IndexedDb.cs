@@ -12,6 +12,8 @@ internal sealed partial class DomBindings
 
     private const int MaxStepsAtOnce = 256;
 
+    private const int MaxWaitingNames = 1 << 20;
+
     private static readonly TimeSpan DatabaseTurn = TimeSpan.FromMilliseconds(8);
 
     private readonly Dictionary<string, DbDatabase> _databases = new(StringComparer.Ordinal);
@@ -305,9 +307,13 @@ internal sealed partial class DomBindings
     {
         if (Page.HasOpaqueOrigin)
             throw Error("SecurityError", method, "IDBFactory", "access to the Indexed Database API is denied in this context.");
-        if (_openings.Count >= ScriptRequests.MaxWaiting)
+        // Each step looks the names up.
+        if (
+            _openings.Count >= ScriptRequests.MaxWaiting
+            || _openings.Sum(static opening => (long)opening.Name.Length) + name.Length > MaxWaitingNames
+        )
             throw Error("QuotaExceededError", method, "IDBFactory", "Too many databases are asked for at once.");
-        Heap.Allocate(2 * Heap.ObjectBytes);
+        Heap.Allocate(2 * Heap.ObjectBytes + Heap.StringBytes(name.Length));
         var request = new DomDbRequest(_openRequestPrototype, null, null);
         _openings.AddLast(new DbOpening(name, version, deletes, request));
         Pump();
@@ -400,7 +406,7 @@ internal sealed partial class DomBindings
                 DomTransaction change = dom.ChangeOf(database, Method, Type);
                 if (!database.Data.Stores.Remove(name, out DbStore? store))
                     throw dom.Error("NotFoundError", Method, Type, "The specified object store was not found.");
-                change.Changed(() => database.Data.Stores[name] = store, store.Bytes);
+                change.Changed(() => database.Data.Stores[name] = store, store.Bytes, store.Empty);
                 return JsValue.Undefined;
             }
         );
@@ -640,7 +646,7 @@ internal sealed partial class DomBindings
                     RequireArguments(arguments, isRequired ? 1 : 0, name, type);
                     T source = dom.Usable<T>(self, name);
                     DbRange range = dom.RangeOf(Argument(arguments, 0), name, type, isRequired);
-                    return dom.Place(source, source.Transaction, () => read(dom, source, range));
+                    return dom.Place(source, source.Transaction, () => read(dom, source, range), range.Bytes);
                 }
             );
 
@@ -672,7 +678,8 @@ internal sealed partial class DomBindings
                                 found.Add(read(dom, source, source.Records[at]));
                             }
                             return new JsArray(realm.ArrayPrototype, [.. found]).AsValue();
-                        }
+                        },
+                        range.Bytes
                     );
                 }
             );
@@ -764,7 +771,8 @@ internal sealed partial class DomBindings
                         while (FirstOf(store, range) is { } record)
                             dom.Remove(store, record);
                         return JsValue.Undefined;
-                    }
+                    },
+                    range.Bytes
                 );
             }
         );
@@ -831,7 +839,7 @@ internal sealed partial class DomBindings
                     throw dom.Error("InvalidStateError", "deleteIndex", Type, "The object store has been deleted.");
                 if (!store.Store.Indexes.Remove(name, out DbIndex? index))
                     throw dom.Error("NotFoundError", "deleteIndex", Type, "The specified index was not found.");
-                change.Changed(() => store.Store.Indexes[name] = index, index.Records.Bytes);
+                change.Changed(() => store.Store.Indexes[name] = index, index.Bytes, () => index.Records = new DbRecords());
                 return JsValue.Undefined;
             }
         );
@@ -932,6 +940,7 @@ internal sealed partial class DomBindings
     {
         if (path.Length == 0)
             return value;
+        Heap.StepText(path.Length);
         foreach (string part in path.Split('.'))
         {
             Heap.Step();
@@ -1035,11 +1044,12 @@ internal sealed partial class DomBindings
                 );
             key = own;
         }
-        return Place(source, store.Transaction, () => Put(store, copy, key, replaces), copy.Bytes);
+        return Place(source, store.Transaction, () => Put(store, copy, key, replaces), copy.Bytes + (key?.Bytes ?? 0));
     }
 
     private static bool CanHold(JsValue value, string path)
     {
+        Heap.StepText(path.Length);
         string[] parts = path.Split('.');
         for (int i = 0; i < parts.Length; i++)
         {
@@ -1137,7 +1147,7 @@ internal sealed partial class DomBindings
                 foreach ((DbIndex index, DbKey entry) in entries)
                     index.Records.Add(new DbRecord(entry, record.Primary, null));
             },
-            record.Bytes
+            record.Bytes + entries.Sum(static entry => entry.Key.Bytes)
         );
         TakeOut(data, record, entries);
     }
@@ -1290,7 +1300,7 @@ internal sealed partial class DomBindings
     {
         RequireActive(cursor.Source.Transaction, method, "IDBCursor");
         if (cursor.Source.Transaction.IsReadOnly)
-            throw Error("ReadOnlyError", method, "IDBCursor", "The record may not be changed inside a read-only transaction.");
+            throw Error("ReadOnlyError", method, "IDBCursor", $"The record may not be {method}d inside a read-only transaction.");
         RequireThere(cursor, method);
         if (!cursor.HasValue)
             throw Error("InvalidStateError", method, "IDBCursor", "The cursor is a key cursor.");
@@ -1301,7 +1311,7 @@ internal sealed partial class DomBindings
     {
         RequireThere(cursor, method);
         cursor.IsThere = false;
-        Place(cursor.Request, () => cursor.Move(count, to, toPrimary));
+        Place(cursor.Request, () => cursor.Move(count, to, toPrimary), (to?.Bytes ?? 0) + (toPrimary?.Bytes ?? 0));
         return JsValue.Undefined;
     }
 
@@ -1343,12 +1353,17 @@ internal sealed partial class DomBindings
         return true;
     }
 
-    private void Tell(
+    private DomEvent Tell(
         ListenerTarget target,
         string type,
         EventInterface kind,
         params ReadOnlySpan<(string Name, JsValue Value)> values
-    ) => Hear(Make(kind, type, bubbles: false, cancelable: false, trusted: true, values), target);
+    )
+    {
+        DomEvent e = Make(kind, type, bubbles: false, cancelable: false, trusted: true, values);
+        Hear(e, target);
+        return e;
+    }
 
     // False when a listener canceled it.
     private bool Hear(DomEvent e, ListenerTarget target)
@@ -1365,7 +1380,8 @@ internal sealed partial class DomBindings
         DomTransaction transaction = node.Value;
         if (transaction.IsAborted)
         {
-            bool hasMore = false;
+            // One that a limit ends goes on in the next step.
+            bool hasMore = true;
             RunTask(() => hasMore = transaction.Undo());
             if (hasMore)
                 return;
@@ -1409,13 +1425,19 @@ internal sealed partial class DomBindings
         (request.IsDone, request.Result, request.Error) = (true, result.Value, refusal ?? JsValue.Null);
         // Its handlers may go on with the transaction.
         transaction.IsActive = !transaction.IsCommitting;
-        if (refusal is not { } error)
-            Hear(Make(EventInterface.Event, "success", bubbles: false, cancelable: false), request);
+        DomEvent told = refusal is null ? Make(EventInterface.Event, "success", bubbles: false, cancelable: false) : ErrorEvent();
+        bool stands = Hear(told, request);
+        if (told.HasThrown && !transaction.IsCommitting)
+            transaction.Abort(UncaughtError());
         // One that a limit has ended can have written a part, so no listener keeps its transaction.
-        else if (Hear(ErrorEvent(), request) | result.Error is not null)
+        else if (refusal is { } error && (stands || result.Error is not null))
             transaction.Abort(error);
         transaction.IsActive = false;
     }
+
+    // §5.9: what a listener throws ends the transaction.
+    private JsValue UncaughtError() =>
+        Realm.NewDomException(Realm.DomExceptionPrototype, "AbortError", "Uncaught exception in event handler.");
 
     private JsValue AbortedError() =>
         Realm.NewDomException(
@@ -1428,7 +1450,7 @@ internal sealed partial class DomBindings
     {
         DomTransaction transaction = node.Value;
         _transactions.Remove(node);
-        transaction.HasEnded = true;
+        transaction.End();
         DomDatabase database = transaction.Database;
         database.Running--;
         if (ReferenceEquals(database.Upgrade, transaction))
@@ -1511,7 +1533,9 @@ internal sealed partial class DomBindings
         }
         if (opening.Deletes)
         {
-            _databases.Remove(opening.Name);
+            if (_databases.Remove(opening.Name, out DbDatabase? gone))
+                foreach (DbStore store in gone.Stores.Values)
+                    store.Empty();
             Succeed(node, JsValue.Undefined, EventInterface.VersionChange, ("oldVersion", before), ("newVersion", after));
             return true;
         }
@@ -1522,7 +1546,8 @@ internal sealed partial class DomBindings
         change.Changed(() => data.Version = before);
         opening.Stage = OpeningStage.Upgrading;
         (request.Transaction, request.Result, request.IsDone) = (change, made.AsValue(), true);
-        Tell(request, "upgradeneeded", EventInterface.VersionChange, ("oldVersion", before), ("newVersion", after));
+        if (Tell(request, "upgradeneeded", EventInterface.VersionChange, ("oldVersion", before), ("newVersion", after)).HasThrown)
+            change.Abort(UncaughtError());
         _fresh.Remove(change);
         change.IsActive = false;
         return true;
@@ -1569,7 +1594,7 @@ internal sealed partial class DomBindings
             tracer.Visit(transaction);
         foreach (DbOpening opening in _openings)
         {
-            tracer.Add(Heap.ObjectBytes);
+            tracer.Add(Heap.ObjectBytes + Heap.StringBytes(opening.Name.Length));
             tracer.Visit(opening.Request);
             tracer.Visit(opening.Connection);
             foreach (DomDatabase other in opening.Asked ?? [])

@@ -452,7 +452,10 @@ internal sealed partial class DomBindings
             e.ReachesWindow = false;
         }
         if (result.Error is { } error)
+        {
+            e.HasThrown = true;
             Failed(error);
+        }
         return !e.IsCanceled;
     }
 
@@ -738,6 +741,7 @@ internal sealed partial class DomBindings
         }
         catch (JsException exception)
         {
+            e.HasThrown = true;
             Failed(Engine.ErrorOf(exception));
         }
         Checkpoint();

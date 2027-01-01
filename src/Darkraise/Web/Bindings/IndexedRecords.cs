@@ -23,6 +23,7 @@ internal sealed class DbKey : IComparable<DbKey>
     private readonly string _text = "";
     private readonly byte[] _bytes = [];
     private readonly DbKey[] _items = [];
+    private readonly long _itemBytes;
 
     private DbKey(Kind kind, double number) => (_kind, _number) = (kind, number);
 
@@ -30,7 +31,7 @@ internal sealed class DbKey : IComparable<DbKey>
 
     private DbKey(byte[] bytes) => (_kind, _bytes) = (Kind.Bytes, bytes);
 
-    private DbKey(DbKey[] items) => (_kind, _items) = (Kind.List, items);
+    private DbKey(DbKey[] items) => (_kind, _items, _itemBytes) = (Kind.List, items, items.Sum(static item => item.Bytes));
 
     public static DbKey Of(double number) => new(Kind.Number, number);
 
@@ -39,8 +40,11 @@ internal sealed class DbKey : IComparable<DbKey>
 
     public IReadOnlyList<DbKey>? Items => _kind == Kind.List ? _items : null;
 
-    /// <summary>Gets about how much memory it takes, without what is in a list.</summary>
-    public long Bytes => Heap.ObjectBytes + Heap.StringBytes(_text.Length) + _bytes.Length + (long)_items.Length * IntPtr.Size;
+    /// <summary>Gets about how much memory it takes, with what is in a list.</summary>
+    public long Bytes => OwnBytes + _itemBytes;
+
+    private long OwnBytes =>
+        Heap.ObjectBytes + Heap.StringBytes(_text.Length) + _bytes.Length + (long)_items.Length * IntPtr.Size;
 
     /// <summary>Reads a key from a value; null when it is none.</summary>
     public static DbKey? From(JsValue value) => From(value, 0);
@@ -62,7 +66,7 @@ internal sealed class DbKey : IComparable<DbKey>
             },
         };
         if (key is not null)
-            Heap.Allocate(key.Bytes);
+            Heap.Allocate(key.OwnBytes);
         return key;
     }
 
@@ -82,7 +86,7 @@ internal sealed class DbKey : IComparable<DbKey>
 
     public JsValue ToValue(Realm realm)
     {
-        Heap.Allocate(Bytes);
+        Heap.Allocate(OwnBytes);
         return _kind switch
         {
             Kind.Number => _number,
@@ -129,6 +133,8 @@ internal sealed record DbRange(DbKey? Lower, DbKey? Upper, bool IsLowerOpen, boo
     public static readonly DbRange All = new(null, null, false, false);
 
     public static DbRange Only(DbKey key) => new(key, key, false, false);
+
+    public long Bytes => (Lower?.Bytes ?? 0) + (Upper?.Bytes ?? 0);
 
     public bool IsBelow(DbKey key) =>
         Lower is not null && key.CompareTo(Lower) is var order && (order < 0 || order == 0 && IsLowerOpen);
@@ -224,6 +230,11 @@ internal sealed class DbIndex(string name, string[] paths, bool isList, bool isU
     public bool IsMulti { get; } = isMulti;
 
     public DbRecords Records { get; set; } = new();
+
+    public long Bytes => Heap.ObjectBytes + Records.Bytes + NameBytes(Name, Paths);
+
+    internal static long NameBytes(string name, string[]? paths) =>
+        Heap.StringBytes(name.Length) + (paths?.Sum(static path => Heap.StringBytes(path.Length)) ?? 0);
 }
 
 internal sealed class DbStore(string name, string[]? paths, bool isList, bool generates)
@@ -243,7 +254,16 @@ internal sealed class DbStore(string name, string[]? paths, bool isList, bool ge
 
     public Dictionary<string, DbIndex> Indexes { get; } = new(StringComparer.Ordinal);
 
-    public long Bytes => Records.Bytes + Indexes.Values.Sum(index => index.Records.Bytes + Heap.ObjectBytes);
+    public long Bytes =>
+        Heap.ObjectBytes + Records.Bytes + DbIndex.NameBytes(Name, Paths) + Indexes.Values.Sum(static index => index.Bytes);
+
+    // It is gone for good: an object of a script that still names it holds none of its records.
+    public void Empty()
+    {
+        Records = new DbRecords();
+        foreach (DbIndex index in Indexes.Values)
+            index.Records = new DbRecords();
+    }
 }
 
 /// <summary>A database of the page; it is there as long as the page is.</summary>
@@ -258,5 +278,5 @@ internal sealed class DbDatabase(string name)
 
     public List<DomDatabase> Connections { get; } = [];
 
-    public long Bytes => Heap.ObjectBytes + Stores.Values.Sum(store => store.Bytes + Heap.ObjectBytes);
+    public long Bytes => Heap.ObjectBytes + Heap.StringBytes(Name.Length) + Stores.Values.Sum(static store => store.Bytes);
 }

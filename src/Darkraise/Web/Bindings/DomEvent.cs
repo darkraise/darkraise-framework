@@ -305,6 +305,9 @@ internal sealed class DomEvent : JsObject
     // Made by the page, not by a script.
     public bool IsTrusted { get; init; }
 
+    // An exception came out of a listener, or a limit ended one; either was reported already.
+    public bool HasThrown { get; set; }
+
     public double TimeStamp { get; init; }
 
     // The page's scroll offset when a mouse event was made, which pageX and pageY add.

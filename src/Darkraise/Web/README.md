@@ -609,8 +609,9 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 `indexedDB` (`DomBindings.IndexedDb.cs`, `DomIndexedDb.cs`, `IndexedRecords.cs`) keeps its databases in memory for as long as
 the page is there, as a browser does for a profile that it forgets. Each document has its own: a frame does not see those of
 its page. One request is one task, of which some run in one turn, and the transactions run one after another, also those that could run beside each other.
-What is stored is a copy and counts on the page's heap. An error that a listener throws does not end its transaction, a name
-cannot be changed, and `getAllRecords` is left out.
+What is stored is a copy and counts on the page's heap. An error that a listener throws ends its transaction. A name
+cannot be changed, and `getAllRecords`, `getAll` with an object of options, and more than 2^20 characters of names of databases
+that wait are left out.
 
 `innerText` and `outerText` give the text as it is shown (`RenderedText.cs`, HTML §3.2.7): by the computed styles, without the
 boxes, so `text-transform`, white space, hidden parts and the breaks around blocks, lines and cells count.
