@@ -77,7 +77,7 @@ internal sealed partial class Realm
         Method(math, "max", 2, static (realm, _, arguments) => Extreme(realm, arguments, largest: true));
         Method(math, "min", 2, static (realm, _, arguments) => Extreme(realm, arguments, largest: false));
         Binary(math, "pow", Operations.Exponent);
-        Method(math, "random", 0, static (_, _, _) => Random.Shared.NextDouble());
+        Method(math, "random", 0, static (realm, _, _) => realm.NextRandom());
         Unary(math, "round", Round);
         Unary(math, "sign", static x => double.IsNaN(x) || x == 0 ? x : Math.Sign(x));
         Unary(math, "sin", Math.Sin);

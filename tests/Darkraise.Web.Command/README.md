@@ -25,7 +25,7 @@ A table that holds another table is taken for a page layout, and its cells for b
 text that only a style makes bold is plain.
 
 - `--size` is the viewport in CSS pixels, 1280x800 by default; `--scheme` the preferred colour scheme.
-- `--wait MS` moves the page's clock on by that time (at most 600000) and runs the timers and frames due in it, without waiting
+- `--wait MS` moves the page's clock, and with it the time of day, on by that time (at most 600000) and runs the timers and frames due in it, without waiting
   for it. CSS animations and transitions always show their end.
 - `--fonts DIR` measures text with the font files in a folder and those below it instead of the system's. Each run of text is
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
@@ -35,7 +35,8 @@ text that only a style makes bold is plain.
   `tools/webview/sites.mjs` made: `DIR/index.json` and `DIR/bodies`. Redirects, cookies (in memory) and the rules between sites
   are those of the real network, but no connection is ever opened: an address that is not in the recording has no server, and
   `report` lists it as `not recorded`, after what the page's scripts wrote
-  to the console (`console`). Several answers to one address are given in their order, and the last one from then on.
+  to the console (`console`). Several answers to one address are given in their order, and the last one from then on. The time
+  of day starts at the index's `recorded`, and `Math.random` gives the same numbers in every run.
 - `--also OUTPUT=FILE` writes another output of the same page to a file; give it as often as needed. `picture` scrolls the
   page through first, so it comes last.
 - The picture has the display list's boxes, borders, rounded corners, shadows, gradients, clips, layers and images, and the text

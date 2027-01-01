@@ -13,6 +13,9 @@ internal sealed partial class Realm
     // The wall clock Date.now and new Date() read.
     public Func<DateTimeOffset> WallClock { get; set; } = static () => DateTimeOffset.UtcNow;
 
+    // What Math.random gives: a number from 0 to below 1.
+    public Func<double> NextRandom { get; set; } = Random.Shared.NextDouble;
+
     private double Now() => Math.Floor((WallClock() - DateTimeOffset.UnixEpoch).TotalMilliseconds);
 
     private void AddDate()

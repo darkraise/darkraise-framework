@@ -451,6 +451,10 @@ public sealed partial class WebPage
                 TaskEnded = TaskEnded,
                 TaskTime = () => IsLoading ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
             };
+            if (page._options.WallClock is { } wallClock)
+                Engine.Realm.WallClock = wallClock;
+            if (page._options.RandomNumbers is { } numbers)
+                Engine.Realm.NextRandom = numbers();
             page._engine = Engine;
             Dom = new DomBindings(Engine, load.Document, this);
             _links = [.. load.Styles.SettledLinks];

@@ -66,7 +66,7 @@ internal static class Cli
         TextWriter errors
     )
     {
-        var host = new CommandHost();
+        var host = new CommandHost(network?.Recorded ?? DateTimeOffset.UtcNow);
         var console = new List<string>();
         using WebPage page = WebPage.Create(
             new WebPageOptions
@@ -74,6 +74,8 @@ internal static class Cli
                 TextMeasurer = measurer,
                 Network = network,
                 ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
+                WallClock = () => host.WallClock,
+                RandomNumbers = network is null ? null : RecordedRandom.Numbers,
                 KeepsScriptEngine = options.Kind == OutputKind.Value,
                 Media = new CssMedia
                 {

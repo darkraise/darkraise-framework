@@ -116,6 +116,8 @@ public sealed partial class WebPage
             RunsAnimations = _options.RunsAnimations,
             ContainsScriptFaults = _options.ContainsScriptFaults,
             ScriptConsole = _options.ScriptConsole,
+            WallClock = _options.WallClock,
+            RandomNumbers = _options.RandomNumbers,
             Limits = _place is not null
                 ? limits
                 : new WebLimits

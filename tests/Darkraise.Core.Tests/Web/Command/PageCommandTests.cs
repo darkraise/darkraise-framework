@@ -320,6 +320,37 @@ public sealed class PageCommandTests
         return folder.Path;
     }
 
+    // The numbers are those of Node for timeOf in tools/webview/sites.mjs.
+    [Fact]
+    public void A_recording_gives_its_time_of_day_and_the_same_random_numbers()
+    {
+        using var folder = new TempFolder();
+        folder.Write(
+            "bodies/page",
+            """
+            <p id=t></p>
+            <script>
+            const random = Math.random();
+            setTimeout(() => { t.textContent = new Date().toISOString().slice(0, 18) + ' ' + random; }, 3000);
+            </script>
+            """
+        );
+        folder.Write(
+            "index.json",
+            """
+            { "recorded": "2026-03-04T05:06:20.000Z", "answers": [
+              { "method": "GET", "url": "https://site.test/", "status": 200, "statusText": "OK",
+                "headers": [["content-type", "text/html"]], "body": "page" }
+            ] }
+            """
+        );
+
+        (int code, string text, _) = Run("", "--replay", folder.Path, "--wait", "5000", "text", "https://site.test/");
+
+        Assert.Equal(Cli.Done, code);
+        Assert.StartsWith("2026-03-04T05:06:2 0.6270739405881613", text);
+    }
+
     [Fact]
     public void A_recording_answers_in_place_of_the_servers()
     {

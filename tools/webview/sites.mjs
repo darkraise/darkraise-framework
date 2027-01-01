@@ -10,8 +10,9 @@
 //
 // DATA holds other people's pages, so a folder that git would take is refused. Boxes, texts and errors are those of a
 // viewport of 1280x800 with the box font for all text; the .real and ours pictures have the system's fonts and are for the
-// eye. chrome.real.png also has the page's own web fonts. A page whose folder has a recording is not visited again; what a
-// site refuses to an automated visit is left out. No package is used.
+// eye. chrome.real.png also has the page's own web fonts. In both browsers the time of day is that of the recording and
+// Math.random gives the same numbers. A page whose folder has a recording is not visited again; what a site refuses to an
+// automated visit is left out. No package is used.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -280,6 +281,30 @@ const TEXT = `(() => {
   return texts.join('\\n');
 })()`;
 
+// Gives every document of a tab the time of day of the recording and the same Math.random, as darkraise-webpage does
+// (RecordedRandom.cs). The clock goes on at its own pace; workers keep the computer's.
+function timeOf(recorded) {
+  return `(() => {
+    const before = ${Date.parse(recorded) - Date.now()}, Real = Date, real = Real.now;
+    const now = () => real() + before;
+    globalThis.Date = new Proxy(Real, {
+      construct: (target, given, made) => Reflect.construct(target, given.length ? given : [now()], made === globalThis.Date ? target : made),
+      apply: () => new Real(now()).toString(),
+    });
+    Real.now = now;
+    Real.prototype.constructor = globalThis.Date;
+    const origin = performance.timeOrigin + before;
+    Object.defineProperty(Performance.prototype, "timeOrigin", { get: () => origin, enumerable: true, configurable: true });
+    let state = 1;
+    Math.random = () => {
+      state = (state + 0x6D2B79F5) | 0;
+      let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  })()`;
+}
+
 // Answers each request of a tab from a recording, the answers to one address in their order and the last one again and again.
 async function answerFrom(tab, listen, folder, index, change) {
   const known = new Map();
@@ -305,6 +330,7 @@ async function answerFrom(tab, listen, folder, index, change) {
     reply.catch(() => {});
   });
   await tab.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+  if (index.recorded) await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: timeOf(index.recorded) });
   return missing;
 }
 

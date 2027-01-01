@@ -82,6 +82,12 @@ public sealed class WebPageOptions
     // Whether a page without scripts of its own has an engine too, for a host that evaluates one in it.
     internal bool KeepsScriptEngine { get; init; }
 
+    // The time of day that scripts see; null for the computer's.
+    internal Func<DateTimeOffset>? WallClock { get; init; }
+
+    // Makes what Math.random gives in each document for it; null for numbers that nobody can know before.
+    internal Func<Func<double>>? RandomNumbers { get; init; }
+
     // What receives the scripts' console messages, for tests; null drops them.
     internal Action<Darkraise.Scripting.ScriptConsoleLevel, string>? ScriptConsole { get; init; }
 }

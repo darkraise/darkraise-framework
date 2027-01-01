@@ -18,9 +18,17 @@ internal sealed class RecordedNetwork : IPageNetwork, IDisposable
         _answers = answers;
         _network = new HttpPageNetwork(
             new PageNetworkOptions { UseProxy = false },
-            new PageNetworkSeams { Transport = () => answers, IsOnline = () => true }
+            new PageNetworkSeams
+            {
+                Transport = () => answers,
+                IsOnline = () => true,
+                Time = answers.Recorded is { } recorded ? new TimeSince(recorded) : TimeProvider.System,
+            }
         );
     }
+
+    // When the page was recorded, if its index says so.
+    internal DateTimeOffset? Recorded => _answers.Recorded;
 
     // The requests that had no answer, each once.
     internal IReadOnlyCollection<string> Missing => _answers.Missing;
@@ -65,6 +73,13 @@ internal sealed class RecordedNetwork : IPageNetwork, IDisposable
         _answers.Dispose();
     }
 
+    private sealed class TimeSince(DateTimeOffset start) : TimeProvider
+    {
+        private readonly TimeSpan _before = start - DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _before;
+    }
+
     private sealed record Answer(int Status, string StatusText, (string Name, string Value)[] Headers, string? Body);
 
     private sealed class RecordedAnswers(string folder) : HttpMessageHandler
@@ -72,6 +87,8 @@ internal sealed class RecordedNetwork : IPageNetwork, IDisposable
         // By method and address, in the order in which they came; the last one is given again and again.
         private readonly Dictionary<string, Queue<Answer>> _answers = new(StringComparer.Ordinal);
         private readonly HashSet<string> _missing = new(StringComparer.Ordinal);
+
+        internal DateTimeOffset? Recorded { get; private init; }
 
         internal IReadOnlyCollection<string> Missing
         {
@@ -84,8 +101,11 @@ internal sealed class RecordedNetwork : IPageNetwork, IDisposable
 
         internal static RecordedAnswers Read(string folder)
         {
-            var answers = new RecordedAnswers(folder);
             using JsonDocument index = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, IndexName)));
+            var answers = new RecordedAnswers(folder)
+            {
+                Recorded = index.RootElement.TryGetProperty("recorded", out JsonElement time) ? time.GetDateTimeOffset() : null,
+            };
             foreach (JsonElement item in index.RootElement.GetProperty("answers").EnumerateArray())
             {
                 string key = $"{item.GetProperty("method").GetString()} {item.GetProperty("url").GetString()}";

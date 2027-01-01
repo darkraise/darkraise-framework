@@ -5,7 +5,7 @@ namespace Darkraise.Web.Command;
 
 // Runs a page on the calling thread. The clock is the machine's plus the time skipped, so that the page's own limits hold
 // and a wait takes no longer than the page's work.
-internal sealed class CommandHost : IWebHost
+internal sealed class CommandHost(DateTimeOffset start) : IWebHost
 {
     private const int MaxRounds = 100;
     private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);
@@ -19,6 +19,9 @@ internal sealed class CommandHost : IWebHost
 
     // What the page showed last.
     internal DisplayList? Shown { get; private set; }
+
+    // The time of day, which goes on with the page's clock.
+    internal DateTimeOffset WallClock => start + Now;
 
     public TimeSpan Now => Stopwatch.GetElapsedTime(_start) + _skipped;
 
