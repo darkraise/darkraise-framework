@@ -23,7 +23,13 @@ public sealed class RunPlacesTests
         TextRunItem run = Run(isRightToLeft);
         var places = RunPlaces.Of(run);
 
-        Assert.Equal(expected, string.Join(' ', Enumerable.Range(0, 5).Select(unit => places.StartOf(run.Advances, 0, unit))));
+        Assert.Equal(
+            expected,
+            string.Join(
+                ' ',
+                Enumerable.Range(0, 5).Select(unit => FormattableString.Invariant($"{places.StartOf(run.Advances, 0, unit)}"))
+            )
+        );
     }
 
     [Theory]

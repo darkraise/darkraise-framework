@@ -141,7 +141,7 @@ public sealed class RightToLeftPageTests
     [Fact]
     public void A_page_from_right_to_left_reads_back_from_its_file()
     {
-        const string Font = "tests/assets/verification/conformance/shaping/cases/text-rendering-tests/FDArrayTest257.otf";
+        const string Font = "tests/assets/verification/webview/WebBox.ttf";
         string[] lines =
         [
             "\u05D0\u05D1\u05D2 (\u05D3\u05D4) \u05D5",
