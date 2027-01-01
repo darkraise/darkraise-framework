@@ -49,13 +49,14 @@ public sealed partial class WebPage
     // Whether a script of any page of the window waits in a message box.
     private bool IsTreeBusy => Root.IsAnyBusy;
 
-    /// <summary>Gets whether images of the page or its frames are still decoded.</summary>
+    /// <summary>Gets whether images of the page or its frames are still decoded, or fonts of their text still read.</summary>
     public bool IsDecoding
     {
         get
         {
             CheckAccess();
-            return _current is { } page && (page.Images.IsDecoding || page.Frames.Exists(frame => frame.Page.IsDecoding));
+            return _current is { } page
+                && (page.Images.IsDecoding || page.Fonts.IsLoading || page.Frames.Exists(frame => frame.Page.IsDecoding));
         }
     }
 

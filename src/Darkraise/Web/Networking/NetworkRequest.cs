@@ -29,8 +29,11 @@ public enum NetworkDestination
     /// <summary>A module that is JSON.</summary>
     Json,
 
-    /// <summary>A file of another kind, such as a font.</summary>
+    /// <summary>A file of another kind.</summary>
     Other,
+
+    /// <summary>A font. It is asked for with <see cref="NetworkMode.Cors"/>.</summary>
+    Font,
 }
 
 /// <summary>What another origin's server has to agree to (the Fetch standard's modes). A page and a frame need no word of it.</summary>

@@ -74,6 +74,8 @@ public sealed class BookPages : IDisposable
                 LineBreaker = UnicodeLineBreaker.Instance,
                 ResourceLoader = files,
                 RunsScripts = false,
+                // The book gives its own to the measurer.
+                LoadsFonts = false,
                 Limits = new WebLimits { LayoutTimeout = options.SectionTimeout },
                 Media = new CssMedia
                 {

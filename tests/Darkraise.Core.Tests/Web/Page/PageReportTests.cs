@@ -12,11 +12,13 @@ public sealed class PageReportTests
     private static PageReport ReportOf(TempFolder folder, string html)
     {
         string path = folder.Write("page.html", html);
-        (WebPage page, WebLoadResult result) = WebPages.Load(new ManualWebHost(), path);
+        var host = new ManualWebHost();
+        (WebPage page, WebLoadResult result) = WebPages.Load(host, path);
         using (page)
         {
             Assert.True(result.IsLoaded);
             page.Update();
+            host.RunUntilIdle();
             return page.Report;
         }
     }
@@ -117,6 +119,7 @@ public sealed class PageReportTests
         {
             Assert.True(load.IsCompletedSuccessfully && load.Result.IsLoaded);
             page.Update();
+            host.RunUntilIdle();
             PageReportItem[] shown = [.. page.Report.Items.Where(item => item.Severity == PageIssueSeverity.NotShown)];
             string all = string.Join("\n", shown.Select(item => $"{item.Kind} {item.Message} x{item.Count}"));
             Assert.True(shown.Length == 40, all);
@@ -250,7 +253,7 @@ public sealed class PageReportTests
         PageReport report = ReportOf(
             folder,
             "<style>@font-face { font-family: A; src: url(https://fonts.example.com/a.woff2) format('woff2'), url(fonts/a.woff2); }</style>\n"
-                + "<video src=a.mp4></video><iframe src=b.html></iframe>\n<audio src=a.mp3></audio><audio controls></audio><canvas></canvas>"
+                + "<video src=a.mp4></video><iframe src=b.html></iframe>\n<audio src=a.mp3></audio><audio controls></audio><canvas></canvas><p style='font-family:A'>x</p>"
         );
 
         Assert.Equal(
@@ -264,7 +267,7 @@ public sealed class PageReportTests
                     "Blocked font https://fonts.example.com/a.woff2 (network access is off)",
                     "page.html"
                 ),
-                Item(PageIssueKind.Css, "Font file fonts/a.woff2 not loaded: font files are not supported yet.", "page.html"),
+                Item(PageIssueKind.File, "Font fonts/a.woff2 not loaded: The file does not exist.", "page.html"),
             ],
             report.Items
         );

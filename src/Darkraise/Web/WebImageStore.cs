@@ -13,6 +13,7 @@ using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
@@ -98,6 +99,7 @@ public sealed class WebImageStore
 
     internal WebImageStore(
         WebPageOptions options,
+        ITextMeasurer measurer,
         IWebHost host,
         PageIdentity page,
         PageFiles files,
@@ -108,7 +110,7 @@ public sealed class WebImageStore
     )
     {
         _options = options;
-        _svgText = new SvgTextOutlines(options.TextMeasurer);
+        _svgText = new SvgTextOutlines(measurer);
         _svgTargets = new SvgTargets(styles);
         _svgFiles = new SvgFiles(files, page, styles, Alive, () => changed(false));
         _host = host;

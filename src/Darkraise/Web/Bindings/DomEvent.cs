@@ -102,6 +102,8 @@ internal sealed class EventInterface
         ("timelineTime", JsValue.Null)
     );
 
+    public static readonly EventInterface FontFaceSetLoad = new("FontFaceSetLoadEvent", Event, ("fontfaces", JsValue.Null));
+
     public static readonly EventInterface Transition = new(
         "TransitionEvent",
         Event,
@@ -188,6 +190,7 @@ internal sealed class EventInterface
         Command,
         Animation,
         AnimationPlayback,
+        FontFaceSetLoad,
         VersionChange,
         Transition,
         Progress,

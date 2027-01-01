@@ -554,6 +554,8 @@ internal sealed partial class DomBindings
             Page.Reopened();
         }
         _times.LoadEnd = Time;
+        if (_fontsReady is not null)
+            QueueFontTask(SettleReady);
         if (_timing.Count > 0)
             ObserveEntry(PageEntry);
         Fire(null, EventInterface.PageTransition, "pageshow", bubbles: false, cancelable: false);

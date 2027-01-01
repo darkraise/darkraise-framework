@@ -73,6 +73,12 @@ public sealed class WebPageOptions
     /// </summary>
     public bool RunsAnimations { get; init; }
 
+    /// <summary>
+    /// Gets whether the fonts that a page brings along (<c>@font-face</c>, <c>FontFace</c>) are read and its text is set in
+    /// them. Defaults to true; when false such text is in the next font of its list.
+    /// </summary>
+    public bool LoadsFonts { get; init; } = true;
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 
