@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
+using Darkraise.Css.Syntax;
+using Darkraise.Css.Values;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -977,6 +979,12 @@ internal sealed partial class DomBindings
     {
         Heap.Allocate(64L * text.Length);
         Heap.Step(text.Length / 16);
+    }
+
+    internal static List<CssComponentValue> ReadCss(string text)
+    {
+        ChargeCss(text);
+        return CssDeclarationParser.Components(text);
     }
 
     // ChildNode: Element, CharacterData and DocumentType.

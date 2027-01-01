@@ -84,6 +84,15 @@ internal static class ScriptedRules
             _ => [],
         };
 
+    /// <summary>How many rules stand inside each other, this one with them; the parser bounds it for what it read.</summary>
+    internal static int DepthOf(CssRule rule)
+    {
+        int inside = 0;
+        foreach (CssRule child in ChildrenOf(rule))
+            inside = Math.Max(inside, DepthOf(child));
+        return 1 + inside;
+    }
+
     internal static CssRule WithChildren(CssRule rule, IReadOnlyList<CssRule> children) =>
         rule switch
         {

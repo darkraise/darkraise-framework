@@ -75,7 +75,9 @@ internal sealed class ScriptedSheet
         Rules[at] = next;
         if (_added.Remove(rule, out long bytes))
             _added.Add(next, bytes);
-        if (more > 0)
+        // What the sheet was read from is not counted here, so nothing is taken off for it.
+        more = Math.Max(more, -_added.GetValueOrDefault(next));
+        if (more != 0)
             Add(next, more);
     }
 

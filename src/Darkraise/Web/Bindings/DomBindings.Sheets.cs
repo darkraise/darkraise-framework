@@ -418,7 +418,7 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "appendMedium", "MediaList");
                 DomMedia media = MediaOf(self);
-                string query = MediaText.Write(CssDeclarationParser.Components(Text(realm, arguments[0])));
+                string query = MediaText.Write(ReadCss(Text(realm, arguments[0])));
                 if (!media.Queries.Contains(query))
                     media.Text = string.Join(", ", media.Queries.Append(query));
                 return JsValue.Undefined;
@@ -432,7 +432,7 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "deleteMedium", "MediaList");
                 DomMedia media = MediaOf(self);
-                string query = MediaText.Write(CssDeclarationParser.Components(Text(realm, arguments[0])));
+                string query = MediaText.Write(ReadCss(Text(realm, arguments[0])));
                 if (!media.Queries.Contains(query))
                     throw Of(realm).Error("NotFoundError", "deleteMedium", "MediaList", $"Failed to delete '{query}'.");
                 media.Text = string.Join(", ", media.Queries.Where(other => other != query));
@@ -499,13 +499,12 @@ internal sealed partial class DomBindings
             {
                 DomRule rule = RuleThis(self);
                 string text = Text(realm, Argument(arguments, 0));
-                ChargeCss(text);
-                List<CssComponentValue> prelude = CssDeclarationParser.Components(text);
+                List<CssComponentValue> prelude = ReadCss(text);
                 var old = (CssStyleRule)rule.Rule;
                 if (CssSelector.ParseRule(prelude, AroundOf(rule.Parent?.Rule)) is not null)
                     rule.Change(
                         new CssStyleRule(prelude, old.Declarations, old.Rules, old.Position),
-                        RuleTextFactor * text.Length
+                        RuleTextFactor * (text.Length - CssComponentWriter.Write(old.Prelude).Length)
                     );
                 return JsValue.Undefined;
             }
@@ -655,14 +654,8 @@ internal sealed partial class DomBindings
                                 return;
                             var old = (CssAtRule)rule.Rule;
                             rule.Change(
-                                new CssAtRule(
-                                    old.Name,
-                                    CssDeclarationParser.Components(text),
-                                    old.HasBlock,
-                                    old.Declarations,
-                                    old.Rules,
-                                    old.Position
-                                )
+                                new CssAtRule(old.Name, ReadCss(text), old.HasBlock, old.Declarations, old.Rules, old.Position),
+                                RuleTextFactor * (text.Length - CssComponentWriter.Write(old.Prelude).Length)
                             );
                         }
                     )
@@ -728,8 +721,12 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "appendRule", "CSSKeyframesRule");
                 DomRule rule = RuleThis(self);
-                if (ReadKeyframe(Text(realm, arguments[0]), rule.Rule) is { } added)
-                    rule.Change(ScriptedRules.WithChildren(rule.Rule, [.. ScriptedRules.ChildrenOf(rule.Rule), added]));
+                string text = Text(realm, arguments[0]);
+                if (ReadKeyframe(text) is not { } added)
+                    return JsValue.Undefined;
+                IReadOnlyList<CssRule> children = ScriptedRules.ChildrenOf(rule.Rule);
+                Heap.Step(1 + children.Count / 8);
+                rule.Change(ScriptedRules.WithChildren(rule.Rule, [.. children, added]), RuleTextFactor * text.Length);
                 return JsValue.Undefined;
             }
         );
@@ -767,15 +764,16 @@ internal sealed partial class DomBindings
             }
         );
 
-        static CssRule? ReadKeyframe(string text, CssRule keyframes)
+        static CssRule? ReadKeyframe(string text)
         {
             ChargeCss(text);
+            Heap.Allocate(RuleTextFactor * text.Length);
             return StyleSheet.Parse(text).Rules is [CssStyleRule only] ? only : null;
         }
 
         static CssStyleRule? Find(DomRule keyframes, string key)
         {
-            string wanted = RuleText.KeyOf(new CssStyleRule(CssDeclarationParser.Components(key), [], [], default));
+            string wanted = RuleText.KeyOf(new CssStyleRule(ReadCss(key), [], [], default));
             return ScriptedRules
                 .ChildrenOf(keyframes.Rule)
                 .OfType<CssStyleRule>()
@@ -805,6 +803,12 @@ internal sealed partial class DomBindings
                     throw dom.BadIndex("insertRule", type, index, children.Count);
                 if (ReadRule(text, rule.Rule) is not { } added)
                     throw dom.Error("SyntaxError", "insertRule", type, $"Failed to parse the rule '{RuntimeIssues.Cut(text)}'.");
+                // Whatever walks the rules goes down with them, on a stack that holds what the parser lets through.
+                int depth = ScriptedRules.DepthOf(added);
+                for (DomRule? at = rule; at is not null; at = at.Parent)
+                    depth++;
+                if (depth > CssLimits.Default.MaxNesting)
+                    throw dom.Error("HierarchyRequestError", "insertRule", type, "Failed to insert the rule.");
                 Heap.Step(1 + children.Count / 8);
                 rule.Change(
                     ScriptedRules.WithChildren(rule.Rule, [.. children.Take((int)index), added, .. children.Skip((int)index)]),
@@ -911,13 +915,13 @@ internal sealed partial class DomBindings
             if (WrapperFor(tree).AdoptedSheets is not { } array)
                 continue;
             var sheets = new List<ScriptedSheet>();
-            for (uint i = 0; i < array.Length; i++)
-                if (
-                    (array.TryGetDense(i, out JsValue value) ? value : JsValue.Undefined).ObjectOrNull
-                        is DomStyleSheet { IsConstructed: true } sheet
-                    && ReferenceEquals(sheet.Dom, this)
-                )
+            // To the first place without an item: a script sets the length to what it likes.
+            for (uint i = 0; i < array.Length && array.TryGetDense(i, out JsValue value); i++)
+            {
+                Heap.Step();
+                if (value.ObjectOrNull is DomStyleSheet { IsConstructed: true } sheet && ReferenceEquals(sheet.Dom, this))
                     sheets.Add(sheet.Sheet);
+            }
             if (!Page.Styles.AdoptedBy(tree).SequenceEqual(sheets))
                 Page.Styles.Adopt(tree, sheets);
         }

@@ -157,4 +157,60 @@ public class StyleSheetTests
         using Scripted.Page page = Scripted.OpenHtml(doctype + "<style>p { width: 5 }</style><p><script></script>");
         Assert.Equal(expected, page.Do("document.styleSheets[0].cssRules[0].cssText"));
     }
+
+    // A sheet that is read nests 64 blocks at most, and whatever walks the rules goes down with them.
+    [Theory]
+    [InlineData("rules[1]", "@media all {}")]
+    [InlineData("rules[3]", "@media all {}")]
+    [InlineData("rules[3]", "@media all { @supports (top:0) { a {} } }")]
+    public void Rules_put_into_each_other_nest_no_deeper_than_a_sheet_that_is_read(string start, string rule)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        Assert.Equal(
+            "true HierarchyRequestError: Failed to execute 'insertRule' on 'CSSGroupingRule': Failed to insert the rule.",
+            page.Do(
+                $"var at = {start}, deep = 0, last = 'none'; while (deep < 5000 && last === 'none') {{ last = failure(() => {{ at.insertRule('{rule}', 0); at = at.cssRules[0]; deep++; }}); }}"
+                    + "sheet.cssRules[1].cssText; colour(); (deep > 50 && deep < 64) + ' ' + last"
+            )
+        );
+    }
+
+    [Fact]
+    public void The_length_of_adopted_sheets_is_no_work()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(
+            "rgb(3, 3, 3)",
+            page.Do(
+                "const own = new CSSStyleSheet(); own.replaceSync('p{color:rgb(3,3,3)!important}'); document.adoptedStyleSheets.push(own); document.adoptedStyleSheets.length = 4294967295; colour()"
+            )
+        );
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+    }
+
+    [Theory]
+    [InlineData("k.appendRule('50% { --a: ' + 'x'.repeat(100000) + i + ' }')")]
+    [InlineData("m[i].media.mediaText = 'x'.repeat(100000) + i")]
+    [InlineData("m[i].insertRule('a { --a: ' + 'x'.repeat(100000) + i + ' }')")]
+    public void What_a_script_puts_into_rules_counts_as_memory(string source)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do(
+            "var k = rules[4]; for (let i = 0; i < 20; i++) sheet.insertRule('@media all {}', rules.length); var m = [...rules].slice(-20); 0"
+        );
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do($"for (let i = 0; i < 20; i++) {{ {source}; }} 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, 20 * 200_000, long.MaxValue);
+    }
+
+    [Fact]
+    public void A_medium_that_is_set_again_and_again_counts_once()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do("rules[3].media.mediaText = 'x'.repeat(10000); 0");
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do("for (let i = 0; i < 50; i++) rules[3].media.mediaText = i % 2 ? 'x'.repeat(10000) : 'all'; 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -1_000_000, 100_000);
+    }
 }

@@ -250,15 +250,14 @@ internal sealed class DomMedia(JsObject prototype, JsObject owner, Func<string> 
             if (_read == text)
                 return _queries;
             _read = text;
-            DomBindings.ChargeCss(text);
-            return _queries = MediaText.Queries(CssDeclarationParser.Components(text));
+            return _queries = MediaText.Queries(DomBindings.ReadCss(text));
         }
     }
 
     public string Text
     {
         get => string.Join(", ", Queries);
-        set => write(string.Join(", ", MediaText.Queries(CssDeclarationParser.Components(value))));
+        set => write(string.Join(", ", MediaText.Queries(DomBindings.ReadCss(value))));
     }
 
     public override int Count => Queries.Count;
