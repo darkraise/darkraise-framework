@@ -863,14 +863,6 @@ internal static class TableLayout
             table.Width,
             table.Border.Vertical + table.Padding.Vertical + gridHeight
         );
-        foreach (LayoutBox child in table.Children)
-        {
-            if (child.IsOutOfFlow)
-            {
-                child.StaticX = table.ContentLeft;
-                child.StaticY = gridTop;
-            }
-        }
         return captionsAbove + gridHeight + captionsBelow;
     }
 
@@ -950,12 +942,9 @@ internal static class TableLayout
                 bottom[r] = y;
             }
             section.Height = y - section.Y;
-            SetStatic(section);
 
             bool HasRow() => r < heights.Length && ReferenceEquals(grid.Rows[r].Section, section);
         }
-        foreach (TableRow row in grid.Rows)
-            SetStatic(row.Box);
 
         // Without a cell aligned to it, the first row's baseline is the lowest bottom of its cells' content boxes (CSS 2.1 §17.5.3).
         float? lowest = null;
@@ -973,7 +962,11 @@ internal static class TableLayout
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
-                    ? (box.Children.TrueForAll(child => child.IsOutOfFlow) ? 0 : rowBaseline - baseline)
+                    ? (
+                        box.Children.TrueForAll(child => child.IsOutOfFlow || BoxTreeBuilder.IsCollapsibleWhiteSpace(child))
+                            ? 0
+                            : rowBaseline - baseline
+                    )
                     : Align(box) switch
                     {
                         "middle" => BoxStyles.Snap((height - content) / 2, grid.DevicePixelRatio),
@@ -990,16 +983,6 @@ internal static class TableLayout
             (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
         table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
         return y - gridTop + (heights.Length > 0 ? sy : 0);
-    }
-
-    // Out-of-flow children of a row group or row start where it does.
-    private static void SetStatic(LayoutBox box)
-    {
-        foreach (LayoutBox child in box.Children)
-        {
-            if (child.IsOutOfFlow)
-                (child.StaticX, child.StaticY) = (0, 0);
-        }
     }
 
     private static string Align(LayoutBox cell)

@@ -764,8 +764,9 @@ internal sealed class BoxTreeBuilder(
 
     private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
-    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
-    // children goes into an anonymous part of that kind, unless it is white space alone.
+    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other
+    // children goes into an anonymous part of that kind, unless it is white space alone. One out of flow gets a cell too, as in
+    // Chrome, which has no size but makes a column and a row.
     private void FixParts(LayoutBox box, TablePart part)
     {
         var children = new List<LayoutBox>(box.Children);
@@ -773,7 +774,8 @@ internal sealed class BoxTreeBuilder(
         var run = new List<LayoutBox>();
         foreach (LayoutBox child in children)
         {
-            if (child.Part == part || child.IsOutOfFlow || (part == TablePart.RowGroup && child.Part == TablePart.Caption))
+            bool isPart = child.Part == part || part == TablePart.RowGroup && child.Part == TablePart.Caption;
+            if (isPart && !child.IsOutOfFlow)
             {
                 Wrap(box, part, run);
                 box.Children.Add(child);
@@ -1045,7 +1047,7 @@ internal sealed class BoxTreeBuilder(
         run = null;
     }
 
-    private static bool IsCollapsibleWhiteSpace(LayoutBox box) => IsWhiteSpace(box) && !box.Style.KeepsNewlines();
+    internal static bool IsCollapsibleWhiteSpace(LayoutBox box) => IsWhiteSpace(box) && !box.Style.KeepsNewlines();
 
     private static bool IsWhiteSpace(LayoutBox box) =>
         box.Kind == BoxKind.Text && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;

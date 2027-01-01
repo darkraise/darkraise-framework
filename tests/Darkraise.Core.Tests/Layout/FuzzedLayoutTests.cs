@@ -538,6 +538,109 @@ public sealed class FuzzedLayoutTests
     )]
     public void Table_parts_in_an_inline_box_make_an_inline_table(string html, string expected) => MatchesChrome(html, expected);
 
+    [Theory]
+    [InlineData(
+        "<table><tr><th style='position:absolute'>h</th><th>b</th></tr><tr><td>x</td><td>y</td></tr></table>",
+        "0 0 800 42, 0 0 42.03 42, 2 2 38.03 38, 2 2 38.03 18, 2 2 18.02 18, 22.02 2 18.02 18, 2 22 38.03 18, 2 22 18.02 18, 22.02 22 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><th>b</th><th style='position:absolute'>h</th></tr><tr><td>x</td><td>yyyy</td></tr></table>",
+        "0 0 800 42, 0 0 90.03 42, 2 2 86.03 38, 2 2 86.03 18, 2 2 18.02 18, 22.02 2 18.02 18, 2 22 86.03 18, 2 22 18.02 18, 22.02 22 66.02 18"
+    )]
+    [InlineData(
+        "<table><tr><th>b</th><th style='position:fixed;clip-path:inset(50%);width:1px;height:1px;overflow:hidden'>h</th></tr></table>",
+        "0 0 800 22, 0 0 24.02 22, 2 2 20.02 18, 2 2 20.02 18, 2 2 18.02 18, 22.02 2 3 3"
+    )]
+    [InlineData(
+        "<table><caption style='position:absolute'>k</caption><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 16.02 16, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><thead style='position:absolute'><tr><th>k</th><th>k</th></tr></thead><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 42.03 22, 4 4 38.03 18, 4 4 18.02 18, 24.02 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><thead style='position:absolute'><tr><th>k</th><th>k</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 42.03 22, 4 4 38.03 18, 4 4 18.02 18, 24.02 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr></tbody><tbody style='position:absolute'><tr><th>k</th><th>k</th></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 18, 2 2 18.02 18, 2 2 18.02 18, 2 22 42.03 22, 4 24 38.03 18, 4 24 18.02 18, 24.02 24 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr style='position:absolute'><td>x</td></tr><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 20, 2 2 22.02 22, 4 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr style='position:absolute'><td>x</td></tr></table>",
+        "0 0 800 4, 0 0 4 4, 2 2 0 0, 2 2 22.02 22, 4 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><td style='position:absolute'>x</td></tr></table>",
+        "0 0 800 4, 0 0 4 4, 2 2 0 0, 2 2 0 0, 2 2 18.02 18"
+    )]
+    [InlineData(
+        "<div style='display:table'><span style='position:absolute'>x</span><div style='display:table-row'><div style='display:table-cell'>aa</div><span style='position:absolute'>x</span></div></div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 16.02 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table'><div style='display:table-cell'>aa</div><span style='position:absolute'>x</span><div style='display:table-cell'>bb</div></div>",
+        "0 0 800 16, 0 0 64.03 16, 0 0 32.02 16, 32.02 0 16.02 16, 32.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table'><div style='display:table-cell'>aa</div> <span style='position:absolute'>x</span> </div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='display:table-cell'>aa</div><div style='position:absolute'>x</div></div>",
+        "0 0 800 22, 0 0 41.02 22, 3 3 32.02 16, 38.02 3 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='position:absolute'>x</div>aa<div style='position:absolute'>x</div></div>",
+        "0 0 800 22, 0 0 38.02 22, 3 3 16.02 16, 3 19 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table-row'><div style='display:table-cell'>aa</div><div style='position:absolute'>x</div></div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='display:table-row'><div style='display:table-cell'>aa</div></div><div style='position:absolute'>x</div><div style='display:table-row'><div style='display:table-cell'>aa</div></div></div>",
+        "0 0 800 44, 0 0 38.02 44, 3 3 32.02 16, 3 3 32.02 16, 3 22 16.02 16, 3 25 32.02 16, 3 25 32.02 16"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr><tr style='display:block;position:absolute;width:0;height:0'><td>y</td></tr><tr><td>z</td></tr></tbody></table>",
+        "0 0 800 44, 0 0 22.02 44, 2 2 18.02 40, 2 2 18.02 18, 2 2 18.02 18, 2 22 0 0, 4 24 18.02 18, 2 24 18.02 18, 2 24 18.02 18"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr><tr style='position:absolute'><td>y</td></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 20, 2 2 18.02 18, 2 2 18.02 18, 2 22 22.02 22, 4 24 18.02 18"
+    )]
+    public void What_leaves_the_flow_of_a_table_has_a_cell(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.4px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.59, 0 0 400 36.59, 0 14.39 193 15, 207 0 193 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.5px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.75, 0 0 400 36.75, 0 14.5 192.5 15, 207.5 0 192.5 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.6px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.89, 0 0 400 36.89, 0 14.59 192.5 15, 207.5 0 192.5 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:13.49px'><p>a</p><p>b</p></div>",
+        "0 0 800 34.23, 0 0 400 34.23, 0 13.48 193.5 14, 206.5 0 193.5 14"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.4px;column-gap:1em'><p>a</p><p>b</p></div>",
+        "0 0 800 36.59, 0 0 400 36.59, 0 14.39 192.8 15, 207.2 0 192.8 15"
+    )]
+    public void The_normal_gap_of_columns_is_the_font_size_in_whole_pixels(string html, string expected) =>
+        MatchesChrome(html, expected);
+
     internal static void MatchesChrome(string html, string expected)
     {
         const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";

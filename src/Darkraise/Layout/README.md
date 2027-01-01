@@ -271,7 +271,8 @@ wrapping flex column with empty items inside a grid item.
 ## Tables, fieldsets and details
 
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
-wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table, inline in an inline box; `TableLayout` builds the grid with the tree: HTML's slot
+wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table, inline in an inline box, and what
+is absolutely positioned in a table, row group or row gets an empty cell of its own there, as in Chrome; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
 running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
 the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
