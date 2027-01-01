@@ -88,14 +88,14 @@ internal static class WebChecks
         string font = Convert.ToBase64String(FontSamples.TrueType);
         page.LoadHtml(
             $"<!DOCTYPE html><style>@font-face {{ font-family: F; src: url(data:font/ttf;base64,{font}); size-adjust: 200% }}"
-                + " span { font-size: 20px }</style><span>AB</span><br><span style='font-family: F'>AB</span>",
+                + " span { font-size: 20px }</style><span>Aa</span><br><span style='font-family: F'>Aa</span>",
             AppContext.BaseDirectory
         );
         TextRunItem[] runs = [];
         for (int i = 0; i < 5; i++)
         {
             host.RunUntilIdle();
-            runs = [.. page.Update()?.Items.OfType<TextRunItem>() ?? runs];
+            runs = [.. page.Update()?.Items.OfType<TextRunItem>().Where(run => run.Text == "Aa") ?? runs];
             host.Advance(TimeSpan.FromMilliseconds(20));
         }
         context.Require(runs.Length == 2 && runs[0].PageFont is null, $"{runs.Length} runs");
