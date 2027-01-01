@@ -92,9 +92,9 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   as a picture of `PdfWriterOptions.PaintResolution` pixels an inch.
 - **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
   font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
-  included, so it can be searched and copied (see "Text from right to left"). A null paint writes text that is found and not seen. Colour
-  glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
-  embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
+  included, so it can be searched and copied (see "Text from right to left"). A null paint writes text that is found and not
+  seen. Colour glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's
+  licence allows embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
 - **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
   as it is, so a turn that its EXIF data asks for is the caller's to make. Any number of pages may show one picture.
 - **Scans.** `writer.AddScan(picture, page, dotsPerInch)` (namespace `Darkraise.Pdf.Ocr`) adds a page that shows a scanned picture
@@ -132,7 +132,8 @@ letter share one code. No part of a word is off the line or in an `ActualText`, 
   gives the marks of one letter the other way round, which Unicode takes as the same text when they are of different kinds.
 - A bracket is written as the one that is seen. This module and PDFium turn it round; pdftotext does not, and gives the other one.
 - Which way a line of both directions runs, each reader guesses, and pdftotext puts the blanks and points beside a number or a
-  word of the other direction on its other side. PDFium reads a word with points backwards in a line that runs from left to right.
+  word of the other direction on its other side. PDFium, and so Chrome, gives the words of an English phrase in an Arabic line
+  from the last to the first, and reads a word with points backwards in a line that runs from left to right.
 - A font holds 16,384 composed glyphs. After that, and for a letter with more than 64 glyphs, an `ActualText` stands in.
 
 ## Forms

@@ -276,7 +276,8 @@ public sealed class PdfRightToLeftTests
             "10 beginbfchar <0001> <05D2> <0002> <05D1> <0003> <05D0> <0004> <05B8> <0005> <06440627> <0006> <0029> <0007> <0028> "
             + "<0008> <0065> <0009> <0301> <000A> <0020> endbfchar";
         using PdfDocument document = PdfDocument.Open(
-            PdfFiles.Show(content, "/Font<</F 5 0 R>>", $"<<{Composite}/ToUnicode 6 0 R>>", PdfFiles.Stream("", Map))
+            PdfFiles.Show(content, "/Font<</F 5 0 R>>", $"<<{Composite}/ToUnicode 6 0 R>>", PdfFiles.Stream("", Map)),
+            cancellationToken: cancellationToken
         );
         return document.Pages[0].GetText(cancellationToken).Text;
     }
