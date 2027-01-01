@@ -335,43 +335,51 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         foreach (TextStyleRun style in styles)
         {
             PageFont font = fonts[style.Fonts.Fonts[0]];
-            float? height = font.Shaping.Face.HasVerticalMetrics ? null : font.GetHeight(entry.Size) / entry.Size;
+            budget.MetricsFor(font.Shaping).UprightLine = font.GetLine(entry.Size);
             int end = style.Start + style.Length;
+            var runs = new List<GlyphRun>();
             for (int start = style.Start; start < end; )
             {
                 while (scripts[next].End <= start)
                     next++;
                 int stop = Math.Min(end, scripts[next].End);
-                GlyphRun run = TextShaper.ShapeWithin(
-                    font.Shaping,
-                    text,
-                    new TextRange(0, text.Length),
-                    start,
-                    stop - start,
-                    new ShapingOptions
-                    {
-                        Direction = ShapingDirection.TopToBottom,
-                        Script = scripts[next].Script,
-                        Language = _language,
-                    },
-                    [],
-                    budget,
-                    _cancellationToken
+                runs.Add(
+                    TextShaper.ShapeWithin(
+                        font.Shaping,
+                        text,
+                        new TextRange(0, text.Length),
+                        start,
+                        stop - start,
+                        new ShapingOptions
+                        {
+                            Direction = ShapingDirection.TopToBottom,
+                            Script = scripts[next].Script,
+                            Language = _language,
+                        },
+                        [],
+                        budget,
+                        _cancellationToken
+                    )
                 );
-                yield return (height is { } ems ? WithHeight(run, (float)(ems * font.UnitsPerEm)) : run, font);
                 start = stop;
             }
-        }
-    }
 
-    // A mark goes on standing with its letter.
-    private static GlyphRun WithHeight(GlyphRun run, float height)
-    {
-        ShapedGlyph[] glyphs = run.Glyphs.ToArray();
-        foreach (ref ShapedGlyph glyph in glyphs.AsSpan())
-            if (glyph.YAdvance != 0)
-                glyph = glyph with { YAdvance = -height };
-        return new GlyphRun(run.Font, run.Direction, run.Script, run.Start, run.Length, glyphs);
+            // In one run again: who reads a PDF file does not see from single letters, as Japanese text with its scripts has
+            // them, that they run down the page.
+            yield return (
+                runs is [var only]
+                    ? only
+                    : new GlyphRun(
+                        font.Shaping,
+                        ShapingDirection.TopToBottom,
+                        runs[0].Script,
+                        style.Start,
+                        style.Length,
+                        [.. runs.SelectMany(run => run.Glyphs.ToArray())]
+                    ),
+                font
+            );
+        }
     }
 
     // The runs of a text of one direction among the characters around it. A character that ends a line for the shaper ends none
@@ -609,15 +617,26 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             };
         }
 
-        /// <summary>The ascent and the descent at a size, each in whole pixels.</summary>
-        internal float GetHeight(float size)
+        /// <summary>How far letters reach over and, below zero, under the baseline: whole pixels at a size, in font units.</summary>
+        internal (float Ascender, float Descender) GetLine(float size)
         {
-            FontLineMetrics metrics = GetMetrics(size);
-            return Whole(metrics.Ascent) + Whole(metrics.Descent);
+            (float ascent, float descent) = WholeOf(size);
+            float units = (float)UnitsPerEm / size;
+            return (ascent * units, -descent * units);
         }
 
         /// <summary>How far below the baseline the middle of the letters is, on which upright ones stand: mostly above it.</summary>
-        internal double GetMiddle(float size) => Math.Ceiling(GetHeight(size) / 2) - Whole(GetMetrics(size).Ascent);
+        internal double GetMiddle(float size)
+        {
+            (float ascent, float descent) = WholeOf(size);
+            return Math.Ceiling((ascent + descent) / 2) - ascent;
+        }
+
+        private (float Ascent, float Descent) WholeOf(float size)
+        {
+            FontLineMetrics metrics = GetMetrics(size);
+            return (Whole(metrics.Ascent), Whole(metrics.Descent));
+        }
 
         private static float Whole(float length) => MathF.Floor(length + 0.5f);
 

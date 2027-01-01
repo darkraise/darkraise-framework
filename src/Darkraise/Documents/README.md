@@ -63,7 +63,7 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
   Japanese book for vertical writing: readers take every horizontal line of such a file for one from right to left, which would put
   Latin words and the lines of tables in a wrong order.
 - **Vertical text in a PDF file** is found and copied as the page is read, a column a line; upright letters have a font of their own
-  for that (`Identity-V`). In some programs columns of at most three letters can change places, and a long column with both upright
+  for that (`Identity-V`). In some programs columns of one or two letters can change places, and a long column with both upright
   and turned letters comes in parts.
 - **Not supported:** columns, ruby (its text stands in the line) and emphasis marks, `text-combine-upright`, repeated heads of tables, boxes in the margins of a page, masks and blur, and
   `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.

@@ -74,13 +74,13 @@ internal static class TurnedText
     }
 
     /// <summary>
-    /// The side that the text of a style has its underline on: null where it lies under the baseline, as that of sideways text
-    /// does; else it lies outside the letters, in Japanese and Korean over them, and an overline then on the other side.
+    /// The side that the text of a style has its underline on: outside the letters, in Japanese and Korean over them, and an
+    /// overline then on the other side. That of sideways text is where it is on a horizontal line.
     /// </summary>
-    internal static LineSide? SideOf(ComputedStyle style, HtmlElement? element, LayoutContext context)
+    internal static LineSide SideOf(ComputedStyle style, HtmlElement? element, LayoutContext context)
     {
         if (style.Keyword(FlowProperties.TextOrientation) == "sideways")
-            return null;
+            return LineSide.Foot;
         for (HtmlElement? e = element; e is not null; e = e.ParentElement)
         {
             context.Step(1);
@@ -93,7 +93,7 @@ internal static class TurnedText
     // As Chrome, by the script a language tag names, or else by the one its language is written in.
     private static bool HasLineOver(string tag)
     {
-        string[] parts = tag.Split('-', 3);
+        string[] parts = tag.Split(['-', '_'], 3);
         string script = parts is [_, { Length: 4 }, ..] ? parts[1] : parts[0];
         return script.ToLowerInvariant() is "ja" or "ko" or "jpan" or "kore" or "hira" or "kana" or "hrkt" or "hang";
     }
@@ -127,4 +127,7 @@ internal enum LineSide : byte
 {
     Under,
     Over,
+
+    // At the baseline, under the feet of the letters.
+    Foot,
 }

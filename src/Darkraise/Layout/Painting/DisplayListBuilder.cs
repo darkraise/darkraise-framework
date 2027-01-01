@@ -1827,7 +1827,9 @@ internal sealed class DisplayListBuilder
             // Chrome places and rounds the lines in device pixels.
             float ratio = (float)decorating.Lengths.DevicePixelRatio;
             float ascent = MathF.Floor(font.Metrics.Ascent * ratio + 0.5f);
-            float thickness = Thickness(decorating, font, ratio);
+            // In Chrome a line beside vertical text goes by that text's own size, and not by that of the element that draws it.
+            double size = side is null ? decorating.FontSize : font.Size;
+            float thickness = Thickness(decorating, size, font, ratio);
             float height = MathF.Floor(thickness);
             foreach (string line in LineKeywords(decorating.Get(BoxStyles.TextDecorationLine)))
             {
@@ -1836,16 +1838,16 @@ internal sealed class DisplayListBuilder
                     continue;
                 float top = line switch
                 {
-                    "underline" or "overline" when side is { } beside => TurnedText.TopOf(
+                    "underline" or "overline" when side is { } beside and not LineSide.Foot => TurnedText.TopOf(
                         line == "overline",
                         beside,
                         font,
                         height,
                         decorating.Get(PaintStyles.TextUnderlineOffset) is CssNumeric
-                            ? UnderlineOffset(decorating, thickness, ratio)
+                            ? UnderlineOffset(decorating, size, thickness, ratio)
                             : 0
                     ),
-                    "underline" => UnderlineOffset(decorating, thickness, ratio),
+                    "underline" => UnderlineOffset(decorating, size, thickness, ratio),
                     "overline" => -ascent - height,
                     _ => -ascent / 3 - thickness / 2,
                 };
@@ -1923,18 +1925,18 @@ internal sealed class DisplayListBuilder
 
     // In device pixels, as Chrome places a line by it; the line is painted that thick rounded down. Every kind of line takes
     // the font's underline thickness for from-font, and a tenth of the font size for auto whatever the font says.
-    private static float Thickness(ComputedStyle style, FontInfo font, float ratio)
+    private static float Thickness(ComputedStyle style, double size, FontInfo font, float ratio)
     {
         if (style.Get(PaintStyles.TextDecorationThickness) is CssNumeric thickness)
-            return Math.Max(1, Whole((float)thickness.Resolve(style.Lengths, style.FontSize) * ratio));
+            return Math.Max(1, Whole((float)thickness.Resolve(style.Lengths, size) * ratio));
         if (style.Keyword(PaintStyles.TextDecorationThickness) == "from-font")
             return Math.Max(1, font.Metrics.UnderlineThickness * ratio);
-        return Math.Max(1, (float)style.FontSize * ratio / 10);
+        return Math.Max(1, (float)size * ratio / 10);
     }
 
-    private static float UnderlineOffset(ComputedStyle style, float thickness, float ratio) =>
+    private static float UnderlineOffset(ComputedStyle style, double size, float thickness, float ratio) =>
         style.Get(PaintStyles.TextUnderlineOffset) is CssNumeric offset
-            ? Whole((float)offset.Resolve(style.Lengths, style.FontSize) * ratio)
+            ? Whole((float)offset.Resolve(style.Lengths, size) * ratio)
             : MathF.Ceiling(thickness / 2);
 
     private static float Whole(float value) => MathF.Round(value, MidpointRounding.AwayFromZero);

@@ -83,6 +83,21 @@ public sealed class UprightShapingTests
         Assert.NotEqual(across, down);
     }
 
+    // Hiragana, the characters of Han and a full stop: a letter shaped by another script's rules is in the same run for all that.
+    [Fact]
+    public void Letters_of_one_font_are_one_run()
+    {
+        const string text = "\u3042\u65E5\u30A2\u3002\u3042";
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(Japanese, 40);
+
+        GlyphRun run = Assert.Single(measurer.Place(font, text, TextRunContext.Upright, [40, 40, 47, 40, 40])).Run;
+
+        Assert.Equal((0, text.Length), (run.Start, run.Length));
+        Assert.Equal([0, 1, 2, 3, 4], run.Glyphs.ToArray().Select(glyph => glyph.Cluster));
+        float unit = run.Font.Face.UnitsPerEm / 40f;
+        Assert.Equal([40, 40, 47, 40, 40], run.Glyphs.ToArray().Select(glyph => MathF.Round(-glyph.YAdvance / unit)));
+    }
+
     // As Chrome 150 sets a font without vertical metrics.
     [Fact]
     public void Without_vertical_metrics_letters_are_as_far_apart_as_a_line_is_high()
@@ -95,6 +110,24 @@ public sealed class UprightShapingTests
         Assert.All(Advances(measurer, font, "ab1", TextRunContext.Upright), advance => Assert.Equal(height, advance, 0.001f));
         ShapedTextMeasurer.PlacedRun run = measurer.Place(font, "a", TextRunContext.Upright, [height])[0];
         Assert.Equal(MathF.Ceiling(height / 2) - ascent, run.Across, 0.001);
+    }
+
+    // As in Chrome 150, each letter's baseline is one ascent down its part of the column, so that a low one is not raised.
+    [Fact]
+    public void Without_vertical_metrics_letters_hang_from_one_ascent()
+    {
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(Latin, 23.4f);
+        float ascent = MathF.Round(measurer.GetMetrics(font).Ascent);
+        const string text = "Ab1(";
+
+        ShapedTextMeasurer.PlacedRun[] runs =
+        [
+            .. measurer.Place(font, text, TextRunContext.Upright, Advances(measurer, font, text, TextRunContext.Upright)),
+        ];
+
+        ShapedGlyph[] glyphs = [.. runs.SelectMany(run => run.Run.Glyphs.ToArray())];
+        Assert.Equal(text.Length, glyphs.Length);
+        Assert.All(glyphs, glyph => Assert.Equal(-ascent, glyph.YOffset * 23.4f / runs[0].Font.UnitsPerEm, 0.001f));
     }
 
     [Fact]

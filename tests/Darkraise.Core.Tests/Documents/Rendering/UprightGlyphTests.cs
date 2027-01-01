@@ -131,6 +131,8 @@ public sealed class UprightGlyphTests
                     surface.DrawRun(text, run, new PointD(down, -line), new SolidPaint(new Vector4(0, 0, 0, 1)));
                     foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
                         down += (glyph.XAdvance - glyph.YAdvance) * Size / font.UnitsPerEm;
+                    // So that no rounding decides whether two pieces touch.
+                    down += 0.5;
                 }
             }
 
@@ -144,6 +146,21 @@ public sealed class UprightGlyphTests
     [Fact]
     public void A_column_of_a_pdf_page_is_a_line_of_text() =>
         Assert.Equal("\u3042\u3044\u3046\u3048\u304A", Read(("\u3042\u3044\u3046\u3048\u304A", 150, true)));
+
+    // As another font or size in the column makes one.
+    [Fact]
+    public void A_letter_on_its_own_stays_in_its_column() =>
+        Assert.Equal(
+            "\u3042\u3044\u3046\u3048\u304A\u304B\u304D\u304F\u3051\u3053",
+            Read(("\u3042\u3044\u3046\u3048\u304A\u304B\u304D\u304F", 150, true), ("\u3051", 150, true), ("\u3053", 150, true))
+        );
+
+    [Fact]
+    public void Columns_of_three_letters_keep_their_order() =>
+        Assert.Equal(
+            "\u3042\u3044\u3046\u3048/\u304A\u304B\u304D/\u304F\u3051\u3053",
+            Read(("\u3042\u3044\u3046\u3048", 150, true), ("\u304A\u304B\u304D", 110, true), ("\u304F\u3051\u3053", 70, true))
+        );
 
     [Fact]
     public void The_columns_of_a_pdf_page_are_read_from_the_right() =>
