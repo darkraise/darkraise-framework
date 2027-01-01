@@ -110,7 +110,7 @@ internal static class CssChecks
 
         var images = (CssValueList)parsed[3].Values.First(v => v.Property.Name == "background-image").Value;
         context.Require(images.Items[0] is CssGradient { SideX: 1 }, "the gradient was not read");
-        context.Require(parsed[5].Values.Count == 10, $"font set {parsed[5].Values.Count} longhands, not 10");
+        context.Require(parsed[5].Values.Count == 13, $"font set {parsed[5].Values.Count} longhands, not 13");
     }
 
     private static void Selectors(CheckContext context)

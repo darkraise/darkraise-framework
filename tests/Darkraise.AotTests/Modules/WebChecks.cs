@@ -47,6 +47,13 @@ internal static class WebChecks
         );
         checks.Add(
             new(
+                "Web/Fonts",
+                "A page's own font is read from a data: URI, and its text is measured and placed with it",
+                Page_fonts_set_the_text
+            )
+        );
+        checks.Add(
+            new(
                 "Web/Bindings",
                 "A page's script builds, queries and paints nodes, its animation frame and timer run on the host's clock, and"
                     + " its error is reported where it stands",
@@ -67,6 +74,36 @@ internal static class WebChecks
                 Input_reaches_the_listeners
             )
         );
+    }
+
+    // The page's font is the host's own at twice the size, so that only its use tells the two apart.
+    private static void Page_fonts_set_the_text(CheckContext context)
+    {
+        var host = new ManualWebHost();
+        var options = new WebPageOptions
+        {
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+        };
+        using WebPage page = WebPage.Create(options, host);
+        string font = Convert.ToBase64String(FontSamples.TrueType);
+        page.LoadHtml(
+            $"<!DOCTYPE html><style>@font-face {{ font-family: F; src: url(data:font/ttf;base64,{font}); size-adjust: 200% }}"
+                + " span { font-size: 20px }</style><span>AB</span><br><span style='font-family: F'>AB</span>",
+            AppContext.BaseDirectory
+        );
+        TextRunItem[] runs = [];
+        for (int i = 0; i < 5; i++)
+        {
+            host.RunUntilIdle();
+            runs = [.. page.Update()?.Items.OfType<TextRunItem>() ?? runs];
+            host.Advance(TimeSpan.FromMilliseconds(20));
+        }
+        context.Require(runs.Length == 2 && runs[0].PageFont is null, $"{runs.Length} runs");
+        PageTextFont? own = runs[1].PageFont;
+        context.Require(own is not null, "the page's font is not used");
+        float ratio = runs[1].Advances.Sum() / runs[0].Advances.Sum();
+        context.Require(Math.Abs(ratio - 2) < 0.01, $"its text is {ratio} times as wide");
+        context.Require(own!.Place(runs[1].Text, runs[1].Advances).Count == 2, "its glyphs are not placed");
     }
 
     private static void Scripts_change_the_page(CheckContext context)
