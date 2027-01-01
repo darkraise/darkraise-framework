@@ -80,7 +80,7 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
         }
         box.Flow = box.Flow.With(own);
         IsVertical |= own != WritingMode.Horizontal;
-        if (box.Style.KeptHorizontal || around != WritingMode.Horizontal && IsField(box))
+        if (box.Style.KeptHorizontal || around != WritingMode.Horizontal && (IsField(box) || IsTableAround(box)))
             ReportHorizontal(box);
         FrameTop outer = box.IsOutOfFlow ? FrameTop.Top : VerticalFlow.FrameOf(around, box, step.IsOutsideMarker);
         if (outer != FrameTop.Top)
@@ -132,10 +132,15 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
             && !ReplacedLayout.IsMedia(box.Replaced)
             && box.Replaced != ReplacedKind.MarkerSymbol;
 
+    // The table that cells without one get, whose style is that of the box they are in.
+    private static bool IsTableAround(LayoutBox box) => box is { IsAnonymous: true, Part: TablePart.Table };
+
     private void ReportHorizontal(LayoutBox box) =>
         report(
             LayoutIssueKind.WritingMode,
-            IsField(box) ? "form fields" : $"a box with display: {box.Style.Keyword(BoxStyles.Display)}"
+            IsField(box)
+                ? "form fields"
+                : $"a box with display: {(IsTableAround(box) ? "table" : box.Style.Keyword(BoxStyles.Display))}"
         );
 
     // The root and the page have the flow of the body, whose computed style is not theirs, but for a body without a box and for

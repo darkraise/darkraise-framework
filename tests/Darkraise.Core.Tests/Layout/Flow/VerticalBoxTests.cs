@@ -92,6 +92,7 @@ public sealed class VerticalBoxTests
     [InlineData("<div style='display: flex'>a</div>", "a box with display: flex")]
     [InlineData("<div style='display: inline-grid'>a</div>", "a box with display: inline-grid")]
     [InlineData("<table><tr><td>a</td></tr></table>", "a box with display: table")]
+    [InlineData("<div style='display: table-cell'>a</div>b", "a box with display: table")]
     [InlineData("<input>", "form fields")]
     [InlineData("<button>a</button>", "form fields")]
     [InlineData("<p><img>a</p>", null)]
