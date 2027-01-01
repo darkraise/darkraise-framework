@@ -147,7 +147,7 @@ All folders may use the types of the root namespace and `Darkraise.IO`. Beyond t
 |---|---|
 | `System`, text parts | the chat template's messages; a family without a system role gets the text before the first user message, as its template does, or the template's own error |
 | `MaxOutputTokens`, `Temperature`, `TopP`, `TopK`, `MinP`, `RepetitionPenalty`, `Seed`, `StopSequences` | the members of `GenerationOptions`; a seed is folded to 32 bits |
-| `Reasoning` | `None` gives `Thinking = false`, any level `true`; a level on a model without the switch gives a warning |
+| `Reasoning` | `None` gives `Thinking = false`, any level `true`; a template without the switch gives a warning, for `None` only when the model knows `</think>` |
 | `OutputFormat` | `OutputConstraint.FromJsonSchema(Schema)`; the schema is not repeated in the prompt. An unsupported keyword is `Unsupported` |
 | `PromptCache`, `ShowReasoning`, `ParallelToolCalls` | nothing to do: beginnings are always reused, reasoning is always shown |
 | `Tools`, a `ToolChoice` that demands a call, `FilePart`, tool messages, `ProviderPart`, `ExtraBody` | `LlmErrorKind.Unsupported` |
@@ -159,6 +159,8 @@ All folders may use the types of the root namespace and `Darkraise.IO`. Beyond t
 | `TokenLimit`, `ContextFull` | `Length` |
 | prompt longer than the context | `LlmErrorKind.ContextTooLong` |
 | the template refuses the messages | `InvalidRequest` with the template's words |
+| the model has no template | `Unsupported`, naming `LanguageModelOptions.ChatTemplate` |
+| options that cannot be, such as a temperature below 0 | `InvalidRequest` |
 | device lost | `ServerError`, which is transient: the next request loads again (section 20) |
 | `PromptTokens`, `CachedTokens`, `AnswerTokens` | `InputTokens`, `CacheReadTokens`, `OutputTokens`; reasoning is counted in the last |
 
@@ -287,6 +289,8 @@ public sealed class LanguageModel : IDisposable
     public LocalModelInfo Info { get; }
     public ComputeDevice Device { get; }
     public TextTokenizer Tokenizer { get; }
+    /// <summary>The most tokens of a prompt and its answer together.</summary>
+    public int ContextLength { get; }
     /// <summary>Answers one user message, written through the model's chat template.</summary>
     public Task<GenerationResult> AskAsync(string message, GenerationOptions? options = null, CancellationToken cancellationToken = default);
     /// <summary>Continues a text as it is, without a template. Special tokens in it stay text. The last update holds the whole result.</summary>
@@ -693,7 +697,7 @@ Configuration comes from the attributes of CTranslate2, from `config.json`, or f
 
 ## 11. Chat templates
 
-`ChatTemplate` is a lexer, a parser and a tree evaluator for the subset of [M] 4.2, with `trim_blocks` and `lstrip_blocks`, `break`, `continue`, the `generation` tag, and the globals and filters named there. An unknown filter, test, function or statement is an `UnsupportedFormatException` at load, with its line.
+`ChatTemplate` is a lexer, a parser and a tree evaluator for the subset of [M] 4.2, with `trim_blocks` and `lstrip_blocks`, `break`, `continue`, the `generation` tag, and the globals and filters named there, and the filters `first` and `last`, which a published file of Qwen3 uses. An unknown filter, test, function or statement is an `UnsupportedFormatException` at load, with its line.
 
 - **Text of messages is marked.** A string value is a list of pieces, each either template text or message text; concatenation, slicing, `trim`, `replace` and `split` keep the marks, and `tojson` marks its whole result when any part was message text. The rendered prompt gives the trusted ranges of 10.2.
 - Limits: 1 MiB of template, nesting 64, 1,000,000 steps, 16 Mi characters of output; loops check the caller's token.
@@ -980,7 +984,7 @@ The host is shared, so a gate is a ratio to the reference run directly before, b
 
 Gate A is above what one run of the prototype proves for the slower of its two rounds (1.2 times 1.3 for the sorting). One beam is the reserve that a caller can choose: 1.8 times as fast with as many tokens intact (measured with CTranslate2).
 
-`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them. **The gates of A hold** ([milestone-a.md](milestone-a.md)): 2.1 times as fast with 1 thread and 2.5 with 4, sorted 1.7 and 2.0, 27.5 texts/s with 8 threads, loading in 0.09 to 0.24 s. **Gate B holds** ([milestone-b.md](milestone-b.md)): 109 to 114 texts/s, 4.3 to 5.2 times as fast.
+`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them. **The gates of A hold** ([milestone-a.md](milestone-a.md)): 2.1 times as fast with 1 thread and 2.5 with 4, sorted 1.7 and 2.0, 27.5 texts/s with 8 threads, loading in 0.09 to 0.24 s. **Gate B holds** ([milestone-b.md](milestone-b.md)): 109 to 114 texts/s, 4.3 to 5.2 times as fast. **The gates of C on the processor hold** ([milestone-c.md](milestone-c.md)): 90 to 96 % of llama.cpp for generation and 104 to 114 % for prompts.
 
 ## 22. Tests
 
@@ -1133,6 +1137,6 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | The `avx` setting on a processor without AVX2 | not tested; with AVX2 the whole translator is as fast as with `x86-64-v3` | an old machine or an emulator for the processor |
 | Meaning of the marker `F` | Unknown; not used | the owner |
 | Kernels on Arm; AMD and Intel GPUs; Windows | not tested here | CI gives correctness on Arm and Windows; the README says "tested on" by name |
-| Real decoder weights | equations proved on random weights only ([M] 13) | INF-22 |
+| Real decoder weights | Hy-MT3 Q8_0 gives the ids of llama.cpp for 10 of 10 prompts ([milestone-c.md](milestone-c.md)) | settled |
 | Tensor names in `pytorch_model.bin` of the base model | from the research, no real file was read here | INF-04 with the file |
 | 18 GB of free disk, 18 GB of memory | models of milestone C are about 4 GB | `models.py` checks the free space first; tests with real models run one at a time |
