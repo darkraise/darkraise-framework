@@ -8,7 +8,10 @@ public class ModelLoadOptions
     /// <summary>What the model runs on. The default is the processor.</summary>
     public DevicePreference Device { get; set; }
 
-    /// <summary>A part of the graphics card's name; null takes the best one that is no processor.</summary>
+    /// <summary>
+    /// A part of the graphics card's name; null takes the best one that is no processor. Without effect while
+    /// <see cref="Device"/> is <see cref="DevicePreference.Cpu"/>.
+    /// </summary>
     public string? GpuName { get; set; }
 
     /// <summary>The threads on the processor; 0, the default, takes two thirds of the logical processors.</summary>
