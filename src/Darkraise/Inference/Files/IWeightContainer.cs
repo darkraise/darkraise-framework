@@ -10,12 +10,16 @@ namespace Darkraise.Inference.Files;
 /// <param name="Offset">The first byte in the container, which is not aligned to anything.</param>
 /// <param name="Length">The bytes, without the scales.</param>
 /// <param name="Scales">The F32 scales of <see cref="TensorType.I8Row"/>, one for each row; null for every other type.</param>
+/// <param name="IsTransposed">
+/// Whether the numbers of a column lie side by side instead of those of a row. Only matrices of F32, F16 and BF16 can.
+/// </param>
 internal sealed record WeightEntry(
     TensorType Type,
     IReadOnlyList<int> Shape,
     long Offset,
     long Length,
-    WeightEntry? Scales = null
+    WeightEntry? Scales = null,
+    bool IsTransposed = false
 )
 {
     /// <summary>The most dimensions that a file may give a weight.</summary>

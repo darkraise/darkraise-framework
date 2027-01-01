@@ -9,6 +9,7 @@ internal sealed class ModelFolder : IDisposable
     private const string Ct2File = "model.bin";
     private const string SafetensorsFile = "model.safetensors";
     private const string PyTorchFile = "pytorch_model.bin";
+    private const string OnnxFile = "model.onnx";
 
     // Hidden files are left out: macOS puts notes beside a file under its name with a dot before it.
     private static readonly EnumerationOptions AnyCase = new()
@@ -128,8 +129,12 @@ internal sealed class ModelFolder : IDisposable
         if (File.Exists(weights))
             return OpenAll([weights], files => new PyTorchContainer(files[0], limits, cancellationToken));
 
+        weights = Path.Combine(folder, OnnxFile);
+        if (File.Exists(weights))
+            return OpenAll([weights], files => new OnnxContainer(files[0], limits, cancellationToken));
+
         throw new FileNotFoundException(
-            $"The folder '{folder}' holds no weights that can be read. It needs a .gguf file, {Ct2File}, {SafetensorsFile} or {PyTorchFile}."
+            $"The folder '{folder}' holds no weights that can be read. It needs a .gguf file, {Ct2File}, {SafetensorsFile}, {PyTorchFile} or {OnnxFile}."
         );
     }
 

@@ -12,6 +12,7 @@ public sealed class ModelFolderTests : IDisposable
         ("0", Ct2File.Floats(1))
     );
 
+    private static readonly byte[] Onnx = OnnxFile.Model(OnnxFile.Weight("onnx", OnnxFile.F32, [1], Ct2File.Floats(1)));
     private static readonly byte[] Gguf = GgufFile.Write([], ("gguf", GgufFile.F32, [1], Ct2File.Floats(1)));
     private static readonly byte[] Safetensors = SafetensorsFile.Write(("safetensors", "F32", [1], Ct2File.Floats(1)));
 
@@ -25,6 +26,7 @@ public sealed class ModelFolderTests : IDisposable
         foreach (
             (string file, byte[] content, Type type) in new[]
             {
+                ("model.onnx", Onnx, typeof(OnnxContainer)),
                 ("pytorch_model.bin", Torch, typeof(PyTorchContainer)),
                 ("other.safetensors", Safetensors, typeof(SafetensorsContainer)),
                 ("model.bin", Ct2, typeof(Ct2Container)),
@@ -158,11 +160,11 @@ public sealed class ModelFolderTests : IDisposable
     [Fact]
     public void What_is_no_model_folder_is_named()
     {
-        string file = Put("model.onnx", [1]);
+        string file = Put("model.tflite", [1]);
 
         Assert.Contains("is a file", Assert.Throws<UnsupportedFormatException>(() => Open(file)).Message);
         Assert.Contains(
-            "model.safetensors or pytorch_model.bin",
+            "model.safetensors, pytorch_model.bin or model.onnx",
             Assert.Throws<FileNotFoundException>(() => Open(_folder)).Message
         );
         Assert.Throws<DirectoryNotFoundException>(() => Open(Path.Combine(_folder, "none")));

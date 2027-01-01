@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Inference.Compute;
 using Darkraise.Inference.Files;
@@ -18,7 +19,12 @@ internal sealed class StoredRows(IWeightContainer container, WeightEntry[] parts
         {
             (WeightEntry part, int row) = Find(ref firstRow, rows.Length / _rowBytes, out int count);
             int bytes = count * _rowBytes;
-            container.Slice(part, (long)row * _rowBytes, bytes).CopyTo(rows);
+            if (!part.IsTransposed)
+                container.Slice(part, (long)row * _rowBytes, bytes).CopyTo(rows);
+            else if (type == TensorType.F32)
+                Gather<uint>(part, row, rows[..bytes]);
+            else
+                Gather<ushort>(part, row, rows[..bytes]);
             rows = rows[bytes..];
         }
     }
@@ -31,6 +37,22 @@ internal sealed class StoredRows(IWeightContainer container, WeightEntry[] parts
             ReadOnlySpan<byte> stored = container.Slice(part.Scales!, (long)row * sizeof(float), count * sizeof(float));
             FloatRows.Read(TensorType.F32, stored, scales[..count]);
             scales = scales[count..];
+        }
+    }
+
+    // The numbers of a column lie side by side in the file, so those of the wanted rows are read together.
+    private void Gather<T>(WeightEntry part, int row, Span<byte> rows)
+        where T : unmanaged
+    {
+        int size = Unsafe.SizeOf<T>(),
+            stride = part.Shape[0] * size,
+            count = rows.Length / _rowBytes;
+        ReadOnlySpan<byte> stored = container.Slice(part, 0, checked((int)part.Length));
+        for (int column = 0; column < columns; column++)
+        {
+            ReadOnlySpan<byte> numbers = stored.Slice(column * stride + row * size, count * size);
+            for (int i = 0; i < count; i++)
+                MemoryMarshal.Write(rows[(i * _rowBytes + column * size)..], MemoryMarshal.Read<T>(numbers[(i * size)..]));
         }
     }
 

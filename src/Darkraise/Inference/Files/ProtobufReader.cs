@@ -34,6 +34,9 @@ internal ref struct ProtobufReader(ReadOnlySpan<byte> message)
     /// <summary>How its value is written.</summary>
     internal ProtobufWireType WireType { get; private set; }
 
+    /// <summary>The place of the next byte in the message, which is behind a value that was just read.</summary>
+    internal readonly int Position => _position;
+
     /// <summary>Whether no byte is left. A packed list ends here.</summary>
     internal readonly bool AtEnd => _position == _message.Length;
 
