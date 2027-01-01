@@ -62,9 +62,10 @@ Decided by the owner on 2027-01-01:
 - A page may reach into the `about:blank` frames that it made itself, and into no others. To do in round 3; VnExpress has an
   empty box at its top without it.
 
-- 2027-01-01: `master` with .NET 11 is merged in (`b65bec0cc1`); 10,868 web tests pass on it. Round 3 runs in three checkouts below
-  `S/wt` (branches `feat/webview-browser-{page,draw,speed}`).
-
+- 2027-01-01: `master` with .NET 11 is merged in (`b65bec0cc1`). Round 3 is done, reviewed and merged (`9199f0ff25`), 11,398 web
+  tests pass: the two decisions on `userAgent` and blank frames; highlights, `ImageData`, trusted types, databases; `::first-letter`,
+  `border-image`, `image-set()`, `text-wrap`, list pictures; 10 to 30 % less processor time on most slow pages. What it left is under
+  "Left by round 3". Next: web fonts, in the checkout `S/wt/fonts`, branch `feat/webview-browser-fonts`.
 - Web fonts, the design for the step after round 3: the core reads the font with its own reader (`Text/Fonts`, WOFF and WOFF2
   too), shapes with `Text/Shaping` and measures it in a measurer around the host's; a font of a page is painted as glyph
   outlines on every renderer, Direct2D too, so no system library ever reads a font file of a page. Sixteen of the recordings hold
@@ -97,17 +98,16 @@ Decided by the owner on 2026-12-31:
   them, GitHub and Al Jazeera too, have every box where Chrome has it. Boxes differ much only on The Verge (2,085 of 4,211) and VnExpress (2,519 of
   3,171, moved by one empty advertisement box). Use in the window was not tried, so the goal is not counted as met.
 
-Gaps for round 3:
+Left by round 3:
 
-- `::first-letter` (10 recordings name it), `border-image` (4), `text-wrap: pretty`, `image-set()`.
-- VnExpress: the frame above, `ImageData`. The Verge: scripts take more than half of the time, an advertisement box stays open,
-  and one limit is still met. css-tricks: `CSS.highlights`. The cookie button of gitlab-docs is
-  too low.
-- Speed: collecting memory is 14 to 25 % of the processor time; GitHub builds all rules again for each sheet (14 %); fewer styles
-  and layouts while a page loads is the next real step.
-- Random pages (`tools/webview/layout_fuzz.mjs`, seed 7): 60 of 1,000 differ, mostly collapsed borders (left so on purpose) and
-  items with a ratio in inline grids and flex boxes.
-- IndexedDB: nothing is kept between visits, no `getAllRecords`, no renaming. Animations: `add` and `accumulate` replace.
+- The Verge: an advertisement box 380 px wide where Chrome has 300 moves half of its elements; scripts take most of its time.
+  VnExpress: 450 elements, its menu depends on which of two scripts comes first. css-tricks: 73 layouts while it loads.
+- Scripts run after the whole document is read, not while (w3c-spec, 279 elements). Vertical writing (mdn-array, 121).
+- Layouts and frames during loading became cheaper, not fewer. Collecting memory was not measured again.
+- Random pages: 48 of 1,000 differ (seed 7). A layout that reuses boxes differs from a fresh one in about 17 of 10,000 random
+  changes, mostly by a right margin; the cause is not found.
+- No 2D canvas, `crypto.subtle`, `OfflineAudioContext`, `initial-letter`, ruby; IndexedDB keeps nothing between visits.
+- `eval` does not ask a `default` policy of trusted types, and `trusted-types-eval` is unknown: both refuse more than Chrome.
 
 ## Known gaps of phase 3
 
