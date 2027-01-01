@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Layout;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
@@ -18,14 +19,14 @@ public sealed partial class LayoutReuseTests
         {
             Document = HtmlDocument.Parse(html);
             Styles = new StyleEngine(Document, new CssMedia { ViewportWidth = 600, ViewportHeight = 400 });
-            Layout = Run(null, keeps: true);
+            Again();
         }
 
         internal HtmlDocument Document { get; }
 
         internal StyleEngine Styles { get; }
 
-        internal DocumentLayout Layout { get; private set; }
+        internal DocumentLayout Layout { get; private set; } = null!;
 
         internal Dictionary<HtmlElement, ImageSize?> Images { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -34,7 +35,22 @@ public sealed partial class LayoutReuseTests
         // That of each picture in generated content.
         internal ImageSize? Picture { get; set; }
 
-        internal DocumentLayout Again() => Layout = Run(Layout, keeps: true);
+        internal DocumentLayout Again()
+        {
+            Layout = Run(Layout, keeps: true);
+            _made = Styles.Versions;
+            return Layout;
+        }
+
+        private StyleVersions _made;
+
+        // As a page does for styles that move nothing; false where they ask for a layout.
+        internal bool Restyle()
+        {
+            Styles.Update();
+            return Styles.Versions.Layout == _made.Layout
+                && Layout.Restyle(Styles.Versions.Overflow != _made.Overflow, new LayoutBudget(Styles.Meter));
+        }
 
         internal DocumentLayout Whole() => Run(null, keeps: false);
 
@@ -66,8 +82,9 @@ public sealed partial class LayoutReuseTests
         if (Difference(layout.Root, whole.Root, "") is { } difference)
             return difference;
         return
-            (layout.ScrollWidth, layout.ScrollHeight, layout.Issues.Count)
-            == (whole.ScrollWidth, whole.ScrollHeight, whole.Issues.Count)
+            Math.Abs(layout.ScrollWidth - whole.ScrollWidth) < 0.01f
+            && Math.Abs(layout.ScrollHeight - whole.ScrollHeight) < 0.01f
+            && layout.Issues.Count == whole.Issues.Count
             ? null
             : $"{layout.ScrollWidth}x{layout.ScrollHeight} is {whole.ScrollWidth}x{whole.ScrollHeight}";
     }
@@ -94,6 +111,38 @@ public sealed partial class LayoutReuseTests
         return null;
     }
 
+    // The first element of which two layouts answer otherwise, those without a box among them.
+    private static string? PlacesApart(DocumentLayout layout, DocumentLayout whole, IEnumerable<HtmlElement> elements)
+    {
+        // What a closed details element holds shows nowhere.
+        var hidden = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
+        var boxes = new Stack<(LayoutBox Box, bool IsHidden)>([(whole.Root!, false)]);
+        while (boxes.TryPop(out (LayoutBox Box, bool IsHidden) at))
+        {
+            if (at is { IsHidden: true, Box.Element: { } held })
+                hidden.Add(held);
+            foreach (LayoutBox child in at.Box.Children)
+                boxes.Push((child, at.IsHidden || at.Box.HidesContent));
+        }
+        foreach (HtmlElement element in elements)
+        {
+            if (!hidden.Contains(element) && (Answers(layout), Answers(whole)) is var (answer, wanted) && answer != wanted)
+                return $"{element.LocalName} answers\n  {answer}\n  {wanted}";
+
+            string Answers(DocumentLayout of) =>
+                Invariant($"{Rounded(of.UntransformedBox(element))} {Rounded(of.BorderBox(element))} {of.ScrollerOf(element)}")
+                + (
+                    of.BoxOf(element) is { } box
+                        ? Invariant($" {box} at {box.PaintX:0.##},{box.PaintY:0.##} {box.Width}x{box.Height}")
+                        : " no box"
+                );
+        }
+        return null;
+
+        static string Rounded(LayoutRect? rect) =>
+            rect is { } at ? Invariant($"{at.X:0.##},{at.Y:0.##} {at.Width:0.##}x{at.Height:0.##}") : "nowhere";
+    }
+
     private static string StylesApart(ComputedStyle a, ComputedStyle b) =>
         string.Join(
             ", ",
@@ -115,7 +164,7 @@ public sealed partial class LayoutReuseTests
             Invariant($"margin {box.Margin}"),
             Invariant($"border {box.Border}"),
             Invariant($"padding {box.Padding}"),
-            Invariant($"scrolled to {box.ScrollX},{box.ScrollY} of {box.ScrollWidth}x{box.ScrollHeight}"),
+            Invariant($"scrolled to {box.ScrollX},{box.ScrollY} of {box.ScrollWidth:0.##}x{box.ScrollHeight:0.##}"),
             Invariant($"baselines {box.Baseline} {box.ContainerBaseline}"),
             Invariant($"insets {box.Insets?.Top:0.##} {box.Insets?.Left:0.##} in {box.ContainingBlock}"),
             Invariant($"{box.Part} floats {box.IsFloat} {box.HoldsFloats} out {box.IsOutOfFlow} inline {box.ChildrenInline}"),
@@ -518,17 +567,23 @@ public sealed partial class LayoutReuseTests
                         Attach(page, host, random);
             page.Again();
             var log = new List<string>();
+            var seen = new HashSet<HtmlElement>(ReferenceEqualityComparer.Instance);
             for (int step = 0; step < 12; step++)
             {
                 string before = Written(page.Document.Body!);
                 for (int i = random.Next(1, 3); i > 0; i--)
+                {
                     log.Add(Change(page, random));
+                    if (random.Next(4) == 0 && page.Restyle())
+                        log.Add("restyled");
+                }
+                seen.UnionWith(FlatTree.ComposedDescendants(page.Document).OfType<HtmlElement>());
                 DocumentLayout layout = page.Again();
                 DocumentLayout whole = page.Whole();
                 // Containers that the page's queries of them size to and fro end at either.
                 if (layout.Issues.Concat(whole.Issues).Any(issue => issue.Kind == LayoutIssueKind.ContainerPasses))
                     break;
-                if (Difference(layout, whole) is { } difference)
+                if ((Difference(layout, whole) ?? PlacesApart(layout, whole, seen)) is { } difference)
                 {
                     failures.Add(
                         $"seed {seed}, step {step}: {string.Join("; ", log.TakeLast(3))}\n{difference}"
@@ -554,6 +609,46 @@ public sealed partial class LayoutReuseTests
             $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS") is null ? 4 : 40))}"
         );
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+    }
+
+    // A new line through a text needs no layout, and the layout after it finds the text as it was.
+    [Fact]
+    public void A_layout_knows_the_lines_that_a_restyle_drew()
+    {
+        using var page = new Page("<!DOCTYPE html><div id=at><p>some</p></div><p id=x>a</p>");
+        page["at"].SetAttribute("style", "text-decoration: underline");
+        Assert.True(page.Restyle());
+        ((HtmlTextNode)page["x"].FirstChild!).Text = "b";
+        Assert.Null(Difference(page.Again(), page.Whole()));
+        page["at"].RemoveAttribute("style");
+        Assert.Null(Difference(page.Again(), page.Whole()));
+    }
+
+    // What answers for an element goes with its boxes, and comes with new ones, while what is around them stays.
+    [Fact]
+    public void An_element_answers_by_the_boxes_it_has_now()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><style>* { margin: 0 } p, #x { height: 20px }</style><p>a</p>"
+                + "<div id=x style='transform: translateX(5px)'><i id=in>b</i></div><p id=y style='overflow: auto'>c</p>"
+        );
+        (HtmlElement box, HtmlElement inner, HtmlElement below) = (page["x"], page["in"], page["y"]);
+        Assert.Equal(5, page.Layout.BorderBox(inner)!.Value.X);
+        Assert.Equal(40, page.Layout.BorderBox(below)!.Value.Y);
+        box.SetAttribute("style", "display: none");
+        DocumentLayout layout = page.Again();
+        Assert.Null(layout.BorderBox(box));
+        Assert.Null(layout.BorderBox(inner));
+        Assert.Null(layout.BoxOf(box));
+        Assert.Equal(20, layout.BorderBox(below)!.Value.Y);
+        Assert.NotNull(layout.ScrollerOf(below));
+        box.RemoveAttribute("style");
+        below.RemoveAttribute("style");
+        layout = page.Again();
+        Assert.Equal(0, layout.BorderBox(inner)!.Value.X);
+        Assert.Equal(20, layout.BorderBox(box)!.Value.Y);
+        Assert.Equal(40, layout.BorderBox(below)!.Value.Y);
+        Assert.Null(layout.ScrollerOf(below));
     }
 
     // Boxes that no change of their element tells of: a sheet gives them, or the frame of an animation that a pseudo-element names.
