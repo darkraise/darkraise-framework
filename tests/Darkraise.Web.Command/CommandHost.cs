@@ -52,23 +52,26 @@ internal sealed class CommandHost(DateTimeOffset start) : IWebHost
         }
     }
 
-    // Runs the page's timers and frames up to a time after now; false when their work was cut.
+    // Gives the page a time for its timers and frames; false when their work was cut. What the page computes meanwhile is not
+    // part of it, or a slow machine would show less of the page.
     internal bool Wait(WebPage page, TimeSpan time)
     {
-        TimeSpan end = Now + time;
+        TimeSpan end = _skipped + time;
         long start = Stopwatch.GetTimestamp();
-        while (page.NextWake is { } next && next < end)
+        while (page.NextWake is { } next)
         {
             if (Stopwatch.GetElapsedTime(start) > MaxWork)
                 return false;
             TimeSpan ahead = next - Now;
             // A page that asks for a frame now, and for the next one after it, gets them at a screen's pace.
-            _skipped += ahead > TimeSpan.Zero ? ahead : Frame;
+            if (ahead <= TimeSpan.Zero)
+                ahead = Frame;
+            if (ahead >= end - _skipped)
+                break;
+            _skipped += ahead;
             Settle(page);
         }
-        TimeSpan rest = end - Now;
-        if (rest > TimeSpan.Zero)
-            _skipped += rest;
+        _skipped = end;
         Settle(page);
         return true;
     }

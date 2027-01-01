@@ -26,7 +26,7 @@ text that only a style makes bold is plain.
 
 - `--size` is the viewport in CSS pixels, 1280x800 by default; `--scheme` the preferred colour scheme.
 - `--wait MS` moves the page's clock, and with it the time of day, on by that time (at most 600000) and runs the timers and frames due in it, without waiting
-  for it. CSS animations and transitions always show their end.
+  for it. What the page computes meanwhile is not part of that time. CSS animations and transitions always show their end.
 - `--fonts DIR` measures text with the font files in a folder and those below it instead of the system's. Each run of text is
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
   breaks can differ from a browser's.

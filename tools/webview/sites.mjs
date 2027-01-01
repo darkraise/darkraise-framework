@@ -6,6 +6,9 @@
 //   node tools/webview/sites.mjs chrome DATA [NAME...]               chrome.boxes .text .errors .console .labels.json, .box.png, .real.png
 //   node tools/webview/sites.mjs ours DATA [NAME...]                 ours.boxes .text .report .run.json .html .png, pair.png
 //   node tools/webview/sites.mjs compare DATA [NAME...]              a table, and DATA/NAME/compare.txt
+//   Time limits of pages hold in `ours` too, and the start of a program that is compiled as it runs is many times slower than
+//   the browser: give --command one that was published (dotnet publish tests/Darkraise.Web.Command -r linux-x64
+//   -p:PublishAot=true), or pages with much script lose parts that they have in the browser.
 //   options: --chrome PATH, --command PATH, --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120)
 //
 // DATA holds other people's pages, so a folder that git would take is refused. Boxes, texts and errors are those of a
