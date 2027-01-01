@@ -808,9 +808,13 @@ internal sealed partial class Compiler
     // calls without the calls' arguments, and what the chain starts from as the source shows it. Of a longer one, the end.
     private int SourceText(Expression expression)
     {
-        if (IsAsWritten(expression))
+        (int Start, int End)? written =
+            IsAsWritten(expression) ? (expression.Start, expression.End)
+            : expression is ChainExpression or CallExpression or MemberExpression ? null
+            : OwnPlace(expression);
+        if (written is { } place && !HasBreaks(place))
         {
-            _f.SourceTexts.Add((expression.Start, expression.End));
+            _f.SourceTexts.Add(place);
             return FunctionTemplate.FirstSourceText - (_f.SourceTexts.Count - 1);
         }
         // From the last member back.
@@ -878,32 +882,37 @@ internal sealed partial class Compiler
 
     private string OwnText(Expression expression)
     {
-        if (expression is FunctionExpression or ClassExpression or NewExpression or SuperExpression)
+        if (OwnPlace(expression) is not { } place)
             return IntermediateValue;
+        string text = _source.Text[place.Start..place.End];
+        return HasBreaks(place) ? string.Join(' ', text.Split(Breaks, StringSplitOptions.RemoveEmptyEntries)).Trim() : text;
+    }
+
+    private static readonly char[] Breaks = ['\n', '\r', '\t'];
+
+    private bool HasBreaks((int Start, int End) place) =>
+        _source.Text.AsSpan(place.Start, place.End - place.Start).IndexOfAny('\n', '\r', '\t') >= 0;
+
+    // Where the source has the expression, when a message can show it as it stands there.
+    private (int Start, int End)? OwnPlace(Expression expression)
+    {
+        if (expression is FunctionExpression or ClassExpression or NewExpression or SuperExpression)
+            return null;
         string source = _source.Text;
         int start = expression.Start;
         int end = expression.End;
         // V8 shows an operator's result with its parentheses.
-        int before = start - 1;
-        while (before >= 0 && char.IsWhiteSpace(source[before]))
-            before--;
-        int after = end;
-        while (after < source.Length && char.IsWhiteSpace(source[after]))
-            after++;
-        if (
-            expression is not (Identifier or ThisExpression)
-            && before >= 0
-            && source[before] == '('
-            && after < source.Length
-            && source[after] == ')'
-        )
+        if (expression is not (Identifier or ThisExpression))
         {
-            start = before;
-            end = after + 1;
+            int before = start - 1;
+            while (before >= 0 && char.IsWhiteSpace(source[before]))
+                before--;
+            int after = end;
+            while (after < source.Length && char.IsWhiteSpace(source[after]))
+                after++;
+            if (before >= 0 && source[before] == '(' && after < source.Length && source[after] == ')')
+                (start, end) = (before, after + 1);
         }
-        if (end - start > MaxSourceText)
-            return IntermediateValue;
-        string text = source[start..end];
-        return string.Join(' ', text.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return end - start > MaxSourceText ? null : (start, end);
     }
 }
