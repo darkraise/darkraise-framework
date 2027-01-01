@@ -141,6 +141,14 @@ letter share one code. No part of a word is off the line or in an `ActualText`, 
   points backwards in a line that runs from left to right.
 - A font holds 16,384 composed glyphs. After that, and for a letter with more than 64 glyphs, an `ActualText` stands in.
 
+### Vertical text
+
+Letters that stand upright one below the other are written with a second font of the same file, for vertical writing (`Identity-V`,
+with the distances in `W2`), so that readers know a column for a line. This module and pdftotext read columns from right to
+left. What lies turned in them, as Latin words, is written as turned horizontal text: pdftotext gives a column that mixes the two
+in parts, and a column of one or two letters can come behind the first letters of the next one, here too. Letters
+of several sizes in one column can break its order in pdftotext.
+
 ## Forms
 
 ```csharp

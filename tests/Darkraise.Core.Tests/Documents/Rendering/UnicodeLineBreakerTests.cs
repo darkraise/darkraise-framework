@@ -3,7 +3,9 @@ using Darkraise.Layout.Text;
 
 namespace Darkraise.Tests.Documents.Rendering;
 
-/// <summary>Where the line breaker of pages differs from UAX #14: behind Hebrew letters, as measured in Chrome 150.</summary>
+/// <summary>
+/// Where the line breaker of pages differs from UAX #14: behind Hebrew letters and in front of small kana, as measured in Chrome 150.
+/// </summary>
 public sealed class UnicodeLineBreakerTests
 {
     [Theory]
@@ -57,5 +59,22 @@ public sealed class UnicodeLineBreakerTests
         UnicodeLineBreaker.Instance.FindBreaks(text, found);
 
         Assert.Equal(breaks ? LineBreakKind.Allowed : LineBreakKind.None, found[behind]);
+    }
+
+    // UAX #14 itself has the strict rule, by which none of them starts a line.
+    [Theory]
+    [InlineData("\u6F22\u3063", true)]
+    [InlineData("\u6F22\u30FC", true)]
+    [InlineData("\u6F22\u30E7", true)]
+    [InlineData("\u6F22\u3005", false)]
+    [InlineData("\u6F22\u3002", false)]
+    [InlineData("\u300C\u3063", false)]
+    public void Small_kana_start_a_line_as_in_Chrome(string text, bool breaks)
+    {
+        var found = new LineBreakKind[text.Length];
+
+        UnicodeLineBreaker.Instance.FindBreaks(text, found);
+
+        Assert.Equal(breaks ? LineBreakKind.Allowed : LineBreakKind.None, found[0]);
     }
 }

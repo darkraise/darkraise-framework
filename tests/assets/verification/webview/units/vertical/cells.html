@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vertical cells and items</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  section { height: 210px; }
+  table { border-spacing: 2px; background: #dde; }
+  td, th { padding: 1px; background: #cdc; font-weight: normal; }
+  .f { display: flex; background: #dde; }
+  .d { display: grid; background: #dde; }
+  .f > *, .d > * { background: #cdc; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section><table><tr><td class="v"><span>aa bb</span></td><td>cc</td><td class="v" style="width: 50px; vertical-align: top"><span>dd</span></td><td class="v" style="width: 50px; vertical-align: middle"><p>ee</p></td><td class="v" style="width: 50px; vertical-align: bottom">ff <span>gg</span></td><td class="v" style="width: 50px; vertical-align: baseline"><p>hh</p></td><td class="v" style="width: 50px; align-content: end"><span>ii</span></td></tr></table></section>
+  <section><table><tr><td class="lr"><span>aa bb</span></td><td>cc</td><td class="lr" style="width: 50px; vertical-align: top"><span>dd</span></td><td class="lr" style="width: 50px; vertical-align: middle"><p>ee</p></td><td class="lr" style="width: 50px; vertical-align: bottom">ff <span>gg</span></td><td class="lr" style="width: 50px; vertical-align: baseline"><p>hh</p></td><td class="lr" style="width: 50px; align-content: end"><span>ii</span></td></tr></table></section>
+  <section><table style="height: 120px"><tr><th class="v">aa<p>bb</p></th><td class="v" style="height: 60px">aa bb cc dd ee</td><td class="v" style="width: 50px">aa</td><td class="v"><div style="height: 50%">aa</div></td></tr><tr><td colspan="2" class="v">aa bb cc</td><td rowspan="1">a<br>b<br>c</td></tr></table></section>
+  <section><table style="height: 120px"><tr><th class="lr">aa<p>bb</p></th><td class="lr" style="height: 60px">aa bb cc dd ee</td><td class="lr" style="width: 50px">aa</td><td class="lr"><div style="height: 50%">aa</div></td></tr><tr><td colspan="2" class="lr">aa bb cc</td><td rowspan="1">a<br>b<br>c</td></tr></table></section>
+  <section><table style="border-collapse: collapse"><tr><td class="v" style="border: 1px solid; border-left: 5px solid; border-top: 3px solid">aa</td><td style="border: 3px solid">bb</td></tr></table><table><caption class="v">aa bb</caption><tr><td>cc dd</td></tr></table></section>
+  <section><table style="border-collapse: collapse"><tr><td class="lr" style="border: 1px solid; border-left: 5px solid; border-top: 3px solid">aa</td><td style="border: 3px solid">bb</td></tr></table><table><caption class="lr">aa bb</caption><tr><td>cc dd</td></tr></table></section>
+  <section><div class="f"><div class="v">aa bb</div><div>cc</div><div class="v" style="align-self: center">dd<p>ee</p></div><div class="v" style="flex: 1">ff</div><div class="v" style="height: 40px">aa bb cc</div></div></section>
+  <section><div class="f"><div class="lr">aa bb</div><div>cc</div><div class="lr" style="align-self: center">dd<p>ee</p></div><div class="lr" style="flex: 1">ff</div><div class="lr" style="height: 40px">aa bb cc</div></div></section>
+  <section><div class="f" style="height: 90px"><div class="v">aa bb cc dd ee ff</div><div class="v" style="align-self: flex-start">aa bb cc dd ee</div><div class="v" style="align-self: flex-end; max-height: 50px">aa bb cc</div><div class="v"><p style="height: 50%">aa</p></div></div></section>
+  <section><div class="f" style="height: 90px"><div class="lr">aa bb cc dd ee ff</div><div class="lr" style="align-self: flex-start">aa bb cc dd ee</div><div class="lr" style="align-self: flex-end; max-height: 50px">aa bb cc</div><div class="lr"><p style="height: 50%">aa</p></div></div></section>
+  <section><div class="f" style="flex-direction: column"><div class="v">aa bb cc</div><div class="v" style="align-self: flex-start">aa bb</div><div class="v" style="height: 30px">aa bb cc</div></div><div class="f" style="flex-direction: column; height: 200px"><div class="v" style="flex: 1">aa bb cc</div><div class="v" style="flex: 2">aa</div></div></section>
+  <section><div class="f" style="flex-direction: column"><div class="lr">aa bb cc</div><div class="lr" style="align-self: flex-start">aa bb</div><div class="lr" style="height: 30px">aa bb cc</div></div><div class="f" style="flex-direction: column; height: 200px"><div class="lr" style="flex: 1">aa bb cc</div><div class="lr" style="flex: 2">aa</div></div></section>
+  <section><div class="d" style="grid-template-columns: 100px auto 1fr; grid-template-rows: auto 50px; gap: 3px"><div class="v">aa bb</div><div class="v">aa bb cc dd</div><div class="v" style="justify-self: center; align-self: center">aa</div><div class="v">aa bb cc dd</div><div class="v" style="justify-self: start">aa bb cc dd</div><div class="v" style="height: 50%">aa</div></div></section>
+  <section><div class="d" style="grid-template-columns: 100px auto 1fr; grid-template-rows: auto 50px; gap: 3px"><div class="lr">aa bb</div><div class="lr">aa bb cc dd</div><div class="lr" style="justify-self: center; align-self: center">aa</div><div class="lr">aa bb cc dd</div><div class="lr" style="justify-self: start">aa bb cc dd</div><div class="lr" style="height: 50%">aa</div></div></section>
+  <section style="text-orientation: sideways"><table><tr><td class="v"><div class="h">aa bb</div></td><td class="v"><img src="../../assets/icons/potion-a.png" alt=""></td><td class="v">aa<i style="position: relative; top: 2px">b</i></td></tr></table></section>
+  <section style="text-orientation: sideways"><table><tr><td class="lr"><div class="h">aa bb</div></td><td class="lr"><img src="../../assets/icons/potion-a.png" alt=""></td><td class="lr">aa<i style="position: relative; top: 2px">b</i></td></tr></table></section>
+  <section><div class="d"><div class="d"><div class="v">aa</div></div></div><div class="d"><div class="v" style="height: 50%">aa bb</div></div><div class="d" style="height: 50px"><div class="v">aa bb cc</div></div></section>
+  <section><div class="d"><div class="d"><div class="lr">aa</div></div></div><div class="d"><div class="lr" style="height: 50%">aa bb</div></div><div class="d" style="height: 50px"><div class="lr">aa bb cc</div></div></section>
+  <section><div class="f"><div class="v" style="aspect-ratio: 2"><div class="h">aaa</div></div></div><table><tr><td style="height: 50px"><div class="v">aa bbbb cc</div></td></tr></table><div class="d" style="justify-items: start"><div class="v" style="min-width: max-content">aa</div></div></section>
+  <section><div class="f"><div class="lr" style="aspect-ratio: 2"><div class="h">aaa</div></div></div><table><tr><td style="height: 50px"><div class="lr">aa bbbb cc</div></td></tr></table><div class="d" style="justify-items: start"><div class="lr" style="min-width: max-content">aa</div></div></section>
+</body>
+</html>

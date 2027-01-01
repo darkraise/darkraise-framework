@@ -35,6 +35,42 @@ internal static class CssPropertyGrammars
         WebkitKeywords("isolate isolate-override plaintext")
     );
 
+    // The names of SVG 1.1 (CSS Writing Modes 4 §3.2.1) are read as what they mean.
+    internal static readonly Func<CssValueReader, CssValue?> RubyAlign = Keywords("space-around start center space-between");
+
+    internal static readonly Func<CssValueReader, CssValue?> RubyPosition = Keywords("over under");
+
+    internal static readonly Func<CssValueReader, CssValue?> WritingMode = Or(
+        Keywords("horizontal-tb vertical-rl vertical-lr"),
+        Renamed(("lr", "horizontal-tb"), ("lr-tb", "horizontal-tb"), ("rl", "horizontal-tb"), ("rl-tb", "horizontal-tb")),
+        Renamed(("tb", "vertical-rl"), ("tb-rl", "vertical-rl"))
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> PrefixedWritingMode = Keywords(
+        "horizontal-tb vertical-rl vertical-lr"
+    );
+
+    internal static readonly Func<CssValueReader, CssValue?> TextOrientation = Or(
+        Keywords("mixed upright sideways"),
+        Renamed(("sideways-right", "sideways"))
+    );
+
+    // As in Chrome, which does not take mixed by its own name here.
+    internal static readonly Func<CssValueReader, CssValue?> PrefixedTextOrientation = Or(
+        Keywords("upright sideways"),
+        Renamed(("sideways-right", "sideways"), ("vertical-right", "mixed"))
+    );
+
+    // Old names of keywords, each read as the one it stands for.
+    private static Func<CssValueReader, CssValue?> Renamed(params (string Name, string Keyword)[] names) =>
+        reader =>
+        {
+            foreach ((string name, string keyword) in names)
+                if (reader.TryKeyword(name))
+                    return CssKeyword.Of(keyword);
+            return null;
+        };
+
     internal static Func<CssValueReader, CssValue?> Or(params Func<CssValueReader, CssValue?>[] grammars) =>
         reader =>
         {
@@ -104,7 +140,7 @@ internal static class CssPropertyGrammars
     private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
         "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
             + "table-caption table-row-group table-header-group table-footer-group table-column table-column-group "
-            + "list-item none contents -webkit-box -webkit-inline-box"
+            + "list-item none contents ruby ruby-text -webkit-box -webkit-inline-box"
     );
 
     // One keyword, or CSS Display 3's two-keyword form (an outer and an inner type, in either order), read as the
@@ -136,6 +172,7 @@ internal static class CssPropertyGrammars
         {
             "flow" => outer,
             "flow-root" => inline ? "inline-block" : "flow-root",
+            "ruby" => inline ? "ruby" : "block ruby",
             "flex" => inline ? "inline-flex" : "flex",
             "grid" => inline ? "inline-grid" : "grid",
             "table" => inline ? "inline-table" : "table",

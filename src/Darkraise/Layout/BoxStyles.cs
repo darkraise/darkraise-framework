@@ -33,6 +33,8 @@ internal static class BoxStyles
     internal static readonly CssProperty TextWrapMode = P("text-wrap-mode");
     internal static readonly CssProperty TextWrapStyle = P("text-wrap-style");
     internal static readonly CssProperty TextAlign = P("text-align");
+    internal static readonly CssProperty RubyAlign = P("ruby-align");
+    internal static readonly CssProperty RubyPosition = P("ruby-position");
     internal static readonly CssProperty TextIndent = P("text-indent");
     internal static readonly CssProperty TextTransform = P("text-transform");
     internal static readonly CssProperty LetterSpacing = P("letter-spacing");
@@ -245,7 +247,11 @@ internal static class BoxStyles
         {
             double width = w.Resolve(style.Lengths, 0);
             double height = h.Resolve(style.Lengths, 0);
-            return width > 0 && height > 0 ? width / height : null;
+            // One no size can be multiplied with says as little as one of 0.
+            float ratioOfSides = (float)(width / height);
+            return width > 0 && height > 0 && float.IsNormal(ratioOfSides) && float.IsNormal(1 / ratioOfSides)
+                ? width / height
+                : null;
         }
         return null;
     }

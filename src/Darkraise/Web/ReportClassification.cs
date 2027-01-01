@@ -126,6 +126,7 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 "The page draws more than one frame may hold: the rest is not drawn."
             ),
+            LayoutIssueKind.WritingMode => (PageIssueKind.Css, $"Vertical writing is not applied to {subject}."),
             LayoutIssueKind.ContainerPasses => (
                 PageIssueKind.Limit,
                 string.Create(

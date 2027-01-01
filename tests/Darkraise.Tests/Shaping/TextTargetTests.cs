@@ -100,7 +100,7 @@ public sealed class TextTargetTests
         }
 
         Assert.Equal(
-            ["fuzz-worst.txt", "mixed.txt", "right-to-left.txt"],
+            ["fuzz-worst.txt", "mixed.txt", "right-to-left.txt", "vertical.txt"],
             Directory.GetFiles(Store("text-paragraph", "seeds")).Select(Path.GetFileName).Order(StringComparer.Ordinal)
         );
         Assert.True(

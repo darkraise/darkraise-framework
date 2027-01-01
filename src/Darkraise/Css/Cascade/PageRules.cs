@@ -17,8 +17,6 @@ internal sealed class PageRules
 {
     private static readonly string[] MarginNames = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
-    private static readonly StyleFlow[] Flows = [default, StyleFlow.RightToLeft];
-
     // Relative lengths are of the initial font, as in browsers.
     private static readonly CssLengthContext Lengths = new(16, 16, 8, 8, 0, 0);
 
@@ -82,15 +80,15 @@ internal sealed class PageRules
                     value is not CssNumeric length ? default
                     : length.HasPercent ? new PageValue(length.Resolve(Lengths, 100) / 100, IsPercent: true)
                     : new PageValue(length.Resolve(Lengths, 0));
-                foreach (StyleFlow flow in Flows)
+                foreach (StyleFlow flow in StyleFlow.All)
                     if (Array.IndexOf(MarginNames, property.In(flow).Name) is >= 0 and var side)
                         SetIn(flow, (PageProperty)side, margin);
-                UsesFlow |= property.In(default) != property.In(StyleFlow.RightToLeft);
+                UsesFlow |= property.IsLogical;
             }
 
             void Set(PageProperty property, PageValue value)
             {
-                foreach (StyleFlow flow in Flows)
+                foreach (StyleFlow flow in StyleFlow.All)
                     SetIn(flow, property, value);
             }
 

@@ -69,7 +69,7 @@ internal sealed class InlineContent
         Text = text;
         Source = source;
         Items = items;
-        Advance = advance;
+        Advance = RawAdvance = advance;
         Flags = flags;
         Breaks = breaks;
         ItemOf = itemOf;
@@ -90,8 +90,49 @@ internal sealed class InlineContent
 
     internal List<InlineItem> Items { get; }
 
-    // In CSS pixels; a tab's and an atomic inline's are set while lines are laid out.
+    // In CSS pixels; a tab's and an atomic inline's are set while lines are laid out. What annotations add to their bases is in
+    // them, and not in the raw ones.
     internal float[] Advance { get; }
+
+    internal float[] RawAdvance { get; private set; }
+
+    // The annotations with their bases, each behind those in its base; null without one.
+    internal List<RubyPair>? Pairs { get; private set; }
+
+    // For each pair the one whose base it is in; -1 for none.
+    internal int[] PairAround { get; private set; } = [];
+
+    private void Annotate(List<RubyPair> pairs, LayoutContext context)
+    {
+        Pairs = pairs;
+        PairAround = new int[pairs.Count];
+        for (int i = pairs.Count - 1; i >= 0; i--)
+        {
+            int around = i + 1 < pairs.Count ? i + 1 : -1;
+            while (around >= 0 && pairs[around].Start > pairs[i].Start)
+                around = PairAround[around];
+            PairAround[i] = around;
+        }
+        RawAdvance = (float[])Advance.Clone();
+        int[] pairOf = new int[Text.Length];
+        Array.Fill(pairOf, -1);
+        for (int i = pairs.Count - 1; i >= 0; i--)
+            pairOf.AsSpan(pairs[i].Start..pairs[i].End).Fill(i);
+        float[] lead = new float[Text.Length];
+        var rooms = new CharacterRooms[Text.Length];
+        foreach (RubyPair pair in pairs)
+        {
+            context.Step(pair.End - pair.Start);
+            pair.Measure(this, pairOf, context);
+            pair.Spread(this, pair.Start, pair.End, pair.AnnotationWidth, (true, true), Advance, lead, rooms);
+            if (pair.IsWhole)
+                for (int c = pair.Start; c < pair.End - 1; c++)
+                    if (Breaks[c] == LineBreakKind.Allowed)
+                        Breaks[c] = LineBreakKind.None;
+        }
+        for (int c = 0; c < lead.Length; c++)
+            Advance[c] += lead[c];
+    }
 
     internal CharFlags[] Flags { get; }
 
@@ -104,6 +145,11 @@ internal sealed class InlineContent
 
     // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
     internal byte[]? Levels { get; set; }
+
+    // Whether each character stands upright on a vertical line; null where none does. There are levels then too.
+    internal bool[]? Upright { get; private init; }
+
+    internal bool IsUpright(int c) => Upright is not null && Upright[c];
 
     // With levels: what the runs are measured and painted with.
     internal JoiningText? Joining { get; set; }
@@ -282,6 +328,8 @@ internal sealed class InlineContent
         // Whether the text gets levels.
         private bool _isOrdered;
 
+        private bool[]? _upright;
+
         // With levels, what of the text takes no letter spacing, once that is asked for.
         private bool[]? _kept;
         private bool _hasKept;
@@ -295,12 +343,26 @@ internal sealed class InlineContent
         // The characters of texts that do not wrap behind which a line may end all the same.
         private HashSet<int>? _breakable;
         private Dictionary<int, ComputedStyle>? _behind;
+        private List<RubyPair>? _pairs;
 
         // Element is the nearest one around the box, whose language its generated text has.
         internal void Walk(LayoutBox box, ComputedStyle parentStyle, HtmlElement? element)
         {
+            bool isRuby = box.Children.Exists(child => child.IsAnnotation);
+            (int firstItem, int start) = (_items.Count, _text.Length);
             foreach (LayoutBox child in box.Children)
             {
+                if (child.IsAnnotation)
+                {
+                    EndBase(start);
+                    // A base that shows nothing at its end has a place there for the annotation all the same.
+                    if (!HasPlace(start))
+                        AddText(new LayoutBox(BoxKind.Text, box.Style, null) { Text = "\u200B" }, element);
+                    (_pairs ??= []).Add(new RubyPair(child, box.Style, firstItem, _items.Count, start, _text.Length));
+                    (firstItem, start) = (_items.Count, _text.Length);
+                    _afterCollapsibleSpace = true;
+                    continue;
+                }
                 if (child.IsOutOfFlow)
                 {
                     AddMark(InlineItemKind.OutOfFlow, child);
@@ -334,6 +396,36 @@ internal sealed class InlineContent
                         break;
                 }
             }
+            if (isRuby && _text.Length == start)
+                _afterCollapsibleSpace = false;
+        }
+
+        // White space between a base and its annotation goes away (CSS Ruby 1 §3.2).
+        private void EndBase(int start)
+        {
+            if (_flags.Count <= start || _flags[^1] != CharFlags.CollapsibleSpace)
+                return;
+            int end = _text.Length;
+            RemoveLast();
+            for (int i = _items.Count - 1; i >= 0 && _items[i].End == end; i--)
+                _items[i] = _items[i] with { Start = Math.Min(_items[i].Start, end - 1), End = end - 1 };
+        }
+
+        // Whether a line can end a base with something it shows: a block has a line of its own.
+        private bool HasPlace(int start)
+        {
+            int item = _items.Count - 1;
+            for (int c = _flags.Count - 1; c >= start; c--)
+            {
+                context.Step(1);
+                while (_items[item].Start > c || _items[item].End <= c)
+                    item--;
+                if (_items[item].Kind == InlineItemKind.BlockInInline)
+                    return false;
+                if (_flags[c] != CharFlags.ForcedBreak && !InlineLayout.Hangs(_flags[c], _items[item].Style))
+                    return true;
+            }
+            return false;
         }
 
         // An item without a character.
@@ -471,12 +563,20 @@ internal sealed class InlineContent
                 {
                     int to = PieceEnd(text, from, item.End);
                     if (levels is null || RunsIn(levels, from, to) > Math.Max(MostRuns, (to - from) / CharactersPerRun))
-                        Measure(text, item.Style, element, font, from, to, null, null);
+                    {
+                        // Each orientation once, with spaces for the characters of the other.
+                        Measure(text, item.Style, element, font, from, to, null, null, isPart: _upright is not null);
+                        if (_upright is not null)
+                            Measure(text, item.Style, element, font, from, to, TextRunContext.Upright, null, isPart: true);
+                    }
                     else
                         for (int start = from; start < to; )
                         {
                             int end = RunEnd(levels, start, to);
-                            var around = joining!.ContextOf(start, end - start, (levels[start] & 1) != 0);
+                            TextRunContext? around =
+                                _upright?[start] == true
+                                    ? TextRunContext.Upright
+                                    : joining!.ContextOf(start, end - start, (levels[start] & 1) != 0);
                             Measure(text, item.Style, element, font, start, end, around, joining);
                             start = end;
                         }
@@ -494,13 +594,18 @@ internal sealed class InlineContent
             }
         }
 
-        // The end of the characters of one level from a place on. A tab or a line end is a run of its own, since letters would join
+        // The end of the characters of one level and one orientation from a place on. A tab or a line end is a run of its own, since letters would join
         // across it.
         private int RunEnd(byte[] levels, int start, int end)
         {
             int at = start + 1;
             if (!IsControl(start))
-                while (at < end && levels[at] == levels[start] && !IsControl(at))
+                while (
+                    at < end
+                    && levels[at] == levels[start]
+                    && !IsControl(at)
+                    && (_upright is null || _upright[at] == _upright[start])
+                )
                     at++;
             return at;
 
@@ -527,11 +632,23 @@ internal sealed class InlineContent
             int start,
             int end,
             TextRunContext? around,
-            JoiningText? joining
+            JoiningText? joining,
+            bool isPart = false
         )
         {
             context.Step(end - start);
             string run = text[start..end];
+            bool isUpright = around is { IsUpright: true };
+            if (isPart)
+                run = string.Create(
+                    run.Length,
+                    (run, _upright, start, isUpright),
+                    static (span, of) =>
+                    {
+                        for (int i = 0; i < span.Length; i++)
+                            span[i] = of._upright![of.start + i] == of.isUpright ? of.run[i] : ' ';
+                    }
+                );
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
                 SmallCaps.Measure(
@@ -558,6 +675,12 @@ internal sealed class InlineContent
             int next = 0;
             for (int i = 0; i < run.Length; i++)
             {
+                if (isPart && _upright![start + i] != isUpright)
+                {
+                    character = i;
+                    next = i + 1;
+                    continue;
+                }
                 if (i == next)
                 {
                     if (i > 0 && _flags[start + i] == CharFlags.None && Characters.SharesGlyph(run, carets, character, i))
@@ -591,11 +714,15 @@ internal sealed class InlineContent
             if (Characters.MayJoin(text))
                 JoinCharacters(text);
             _isOrdered = InlineLevels.AreNeeded(container, _hasRightToLeftBox, text);
+            if (container.Flow.IsVertical)
+                _upright = InlineOrientations.Resolve(text, _items, _flags, context);
             List<(int End, byte Level)>? own = null;
             byte[] itemLevels = [];
-            byte[]? levels = _isOrdered
-                ? InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own)
-                : null;
+            byte[]? levels = null;
+            if (_isOrdered)
+                levels = InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own);
+            else if (_upright is not null)
+                (levels, itemLevels, _isOrdered) = (new byte[text.Length], new byte[_items.Count], true);
             JoiningText? joining = levels is null ? null : new JoiningText(text, _items);
             MeasureTexts(text, levels, joining);
             context.Step(text.Length);
@@ -606,15 +733,19 @@ internal sealed class InlineContent
             for (int c = _items[i].Start; c < _items[i].End; c++)
                 itemOf[c] = i;
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
+            var content = new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
             {
                 HasFloats = _hasFloats,
                 Levels = levels,
+                Upright = _upright,
                 Joining = joining,
                 ItemLevels = itemLevels,
                 IsRightToLeft = container.Flow.IsRightToLeft,
                 OwnLevels = own,
             };
+            if (_pairs is not null)
+                content.Annotate(_pairs, context);
+            return content;
         }
 
         // Over the whole text, since a letter's marks may stand in another box. Marks on a space or an object do not hold on

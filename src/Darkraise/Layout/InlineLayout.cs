@@ -14,6 +14,9 @@ internal static partial class InlineLayout
     internal const float Epsilon = 1f / 128;
     private const float TextRounding = 1f / 64;
 
+    // To whole units of 1/64 px, whatever a sum of advances is off by.
+    internal static float RoundedUp(float width) => MathF.Ceiling(width / TextRounding - 1f / 64) * TextRounding;
+
     internal static InlineContent ContentOf(LayoutBox container, LayoutContext context)
     {
         if (container.Inline is null || container.InlinePass != context.Pass)
@@ -89,6 +92,7 @@ internal static partial class InlineLayout
         int textItem = -1;
         int styledItem = -1;
         bool anywhere = false;
+        // Whether a text is there whose width is rounded up: in Chrome that of letters which stand upright is not.
         bool lineText = false;
         bool pieceText = false;
         // The text's widest word and the edges behind the text's start; whether the piece began in this text, at 0.
@@ -165,7 +169,7 @@ internal static partial class InlineLayout
                 {
                     lineRounding += lineText ? TextRounding : 0;
                     pieceRounding += pieceText ? TextRounding : 0;
-                    lineText = pieceText = true;
+                    lineText = pieceText = !content.IsUpright(c);
                     widest = textEdges = 0;
                     isTextFirst = piece == 0;
                 }
@@ -177,7 +181,7 @@ internal static partial class InlineLayout
                     lineRounding += TextRounding;
                 if (pieceText)
                     pieceRounding += TextRounding;
-                lineText = pieceText = true;
+                lineText = pieceText = !content.IsUpright(c);
                 widest = textEdges = 0;
                 isTextFirst = piece == 0;
             }
@@ -227,7 +231,8 @@ internal static partial class InlineLayout
             // A text that goes on behind a break is a fragment of the new piece as well.
             if (item.Kind == InlineItemKind.Text)
             {
-                lineText = pieceText = true;
+                if (!content.IsUpright(c))
+                    lineText = pieceText = true;
                 if (isMixed && !hangs && minAdvance > 0)
                 {
                     if (solidEnd < 0)
@@ -261,7 +266,7 @@ internal static partial class InlineLayout
             bool isHyphenated = breaks && flags == CharFlags.SoftHyphen;
             float word = piece + pieceRounding - pieceTrailing + PartsOf(isHyphenated);
             if (isHyphenated)
-                word += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
+                word += HyphenOf(container, item.Style, context);
             edges = 0;
             if (c + 1 < item.End && !content.IsGone(c + 1))
             {
@@ -308,6 +313,9 @@ internal static partial class InlineLayout
         }
     }
 
+    private static float HyphenOf(LayoutBox container, ComputedStyle style, LayoutContext context) =>
+        context.AdvanceOf(context.FontOf(style), "\u2010", InlineOrientations.IsUpright(container, style));
+
     // Whether overflow-wrap: anywhere may end a line behind a character: not where the space behind it does.
     private static bool MayBreakWithin(InlineContent content, int c) =>
         c + 1 == content.Flags.Length
@@ -318,7 +326,7 @@ internal static partial class InlineLayout
     private static void Raise(ref float most, float width) =>
         most = Math.Max(most, (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64));
 
-    private static bool Hangs(CharFlags flags, ComputedStyle style) =>
+    internal static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
         || flags is CharFlags.PreservedSpace or CharFlags.Tab
             && style.WrapsText()
@@ -384,7 +392,7 @@ internal static partial class InlineLayout
     private static float RightEdge(ComputedStyle style, float? basis) =>
         (style.Margin(1, basis) ?? 0) + style.BorderWidths().Right + style.PaddingEdges(basis).Right;
 
-    private static float EdgeOf(InlineItem item) =>
+    internal static float EdgeOf(InlineItem item) =>
         item.Kind switch
         {
             InlineItemKind.Open => StartEdge(item.Style, null),
@@ -442,6 +450,9 @@ internal static partial class InlineLayout
         internal float Off;
         internal int Group;
         internal FontInfo Font;
+
+        // Whether it has text of another orientation than the line's.
+        internal bool HasOwnBaseline;
     }
 
     private sealed partial class Formatter(
@@ -452,7 +463,7 @@ internal static partial class InlineLayout
         LayoutContext context
     )
     {
-        private readonly float[] _advance = (float[])content.Advance.Clone();
+        private readonly float[] _advance = (float[])content.RawAdvance.Clone();
 
         // Each character's advance as placed (tabs, letter and word spacing, justification), for painting.
         private readonly float[] _placed = new float[content.Text.Length];
@@ -463,7 +474,10 @@ internal static partial class InlineLayout
         private readonly List<int> _open = [];
         private readonly List<int> _openEntries = [];
         private readonly List<Entry> _entries = [];
-        private readonly FontInfo _rootFont = context.FontOf(container.Style);
+        private readonly bool _isCentral = InlineOrientations.HasCentralBaseline(container);
+        private readonly FontInfo _rootFont = InlineOrientations.HasCentralBaseline(container)
+            ? context.FontOf(container.Style).Central
+            : context.FontOf(container.Style);
 
         // Whether the last line found overflows or ends within a word that is too long for it.
         private bool _isOverlong;
@@ -522,6 +536,7 @@ internal static partial class InlineLayout
                         break;
                 }
             }
+            SpreadPairs();
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -725,7 +740,12 @@ internal static partial class InlineLayout
             bool solid = false;
             bool overflowing = false;
             // Chrome rounds each text fragment's width up by 1/64 px: the fragments before the last one take it.
-            float rounding = -TextRounding;
+            // That of letters that stand upright, and of any beside annotations, is only what the width lacks to whole units of
+            // 1/64 px, and a line may be one unit too long.
+            bool isWhole = content.Upright is not null || content.Pairs is not null;
+            float rounding = isWhole ? -Epsilon : -TextRounding;
+            float owed = isWhole ? 0 : TextRounding;
+            float whole = 0;
             int textItem = -1;
             int styledItem = -1;
             bool breaksWhenNeeded = false;
@@ -809,7 +829,14 @@ internal static partial class InlineLayout
                 }
                 if (flags != CharFlags.Joined)
                     afterContent = solid;
-                float advance = flags == CharFlags.Tab ? TabAdvance(c, indent + w) : _advance[c];
+                float advance = flags == CharFlags.Tab ? TabAdvance(c, indent + w) : _advance[c] + LeadOf(c);
+                // An annotation lies over no text where the line starts or ends at its base.
+                float over = 0;
+                if (_raw is not null)
+                {
+                    advance += solid ? 0 : _overBefore[c];
+                    over = _overBehind[c];
+                }
                 // A text without an advance, as of a wbr, adds nothing; each part of one level of a text is a fragment.
                 if (
                     item.Kind == InlineItemKind.Text
@@ -819,11 +846,17 @@ internal static partial class InlineLayout
                 {
                     textItem = itemIndex;
                     textLevel = levels?[c] ?? 0;
-                    rounding += TextRounding;
+                    rounding += owed + RoundedUp(whole) - whole;
+                    whole = 0;
+                    if (isWhole)
+                        owed = 0;
                 }
+                if (content.Upright is not null && item.Kind == InlineItemKind.Text && advance > 0 && !content.IsUpright(c))
+                    owed = TextRounding;
+                whole = isWhole && owed == 0 ? whole + advance : 0;
                 bool hangs = Hangs(flags, item.Style);
                 bool takesRoom = !hangs && flags != CharFlags.ForcedBreak && advance > 0;
-                if (!overflowing && afterContent && (takesRoom ? w + rounding + advance : taken) > limit)
+                if (!overflowing && afterContent && (takesRoom ? w + rounding + advance + over : taken) > limit)
                 {
                     if (LastEvent(between, within) is >= 0 and int end)
                     {
@@ -842,7 +875,7 @@ internal static partial class InlineLayout
                 }
                 w += advance;
                 if (!hangs)
-                    taken = w + rounding;
+                    taken = w + rounding + over;
                 solid |= flags != CharFlags.CollapsibleSpace;
                 if (isMandatory)
                 {
@@ -988,10 +1021,13 @@ internal static partial class InlineLayout
             return end;
         }
 
-        private float Hyphen(int c) => context.AdvanceOf(context.FontOf(StyleAt(c)), "\u2010");
+        private float Hyphen(int c) => HyphenOf(container, StyleAt(c), context);
+
+        // The font of something on the line, with the baseline that the whole line goes by.
+        private FontInfo FontOf(ComputedStyle style) => _isCentral ? context.FontOf(style).Central : context.FontOf(style);
 
         // Places a line's content at a distance from the content box's top; blank when it holds none, or white space alone.
-        private LineBox Place(int start, int end, float indent, bool isLast, bool forced, float y, out bool blank)
+        private LineBox PlaceContent(int start, int end, float indent, bool isLast, bool forced, float y, out bool blank)
         {
             var events = content.Events;
             // Collapsible spaces at the line's start and end go away; preserved ones at its end hang.
@@ -1022,12 +1058,12 @@ internal static partial class InlineLayout
 
             bool Removed(int c) => content.Flags[c] == CharFlags.CollapsibleSpace && (c < firstSolid || c > lastContent);
             bool Hanging(int c) => c > lastContent && Hangs(content.Flags[c], StyleAt(c));
-            static bool Expands(char ch) => ch is ' ' or '\u00A0';
 
-            // The natural width and the justification opportunities.
+            FitPairs(firstSolid, lastContent);
+
+            // The natural width.
             float x = indent;
             float contentRight = indent;
-            int opportunities = 0;
             bool hung = false;
             for (int ev = start; ev <= end; ev++)
             {
@@ -1041,13 +1077,11 @@ internal static partial class InlineLayout
                 }
                 if (Removed(c))
                     continue;
-                x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
+                x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x) : _advance[c] + LeadOf(c);
                 if (Hanging(c))
                     hung = true;
                 else if (content.Flags[c] != CharFlags.ForcedBreak)
                     contentRight = x;
-                if (c > firstSolid && c < lastContent && Expands(content.Text[c]))
-                    opportunities++;
             }
             if (hyphenate)
                 contentRight += Hyphen(lastChar);
@@ -1059,11 +1093,22 @@ internal static partial class InlineLayout
             float offset = 0;
             float expansion = 0;
             string align = container.Style.Keyword(BoxStyles.TextAlign);
+            int opportunities =
+                free > 0 && (container.IsAnnotation || align == "justify" && !isLast && !forced)
+                    ? FindRooms(firstSolid, lastContent)
+                    : 0;
+            bool isSpread = container.IsAnnotation && free > 0 && lastContent >= 0;
+            float before = 0;
+            float behind = 0;
+            if (isSpread)
+                (before, expansion, behind) = RubyPair.Share(container.Style, free, opportunities, _rootFont.Size);
+            else if (opportunities > 0)
+                expansion = free / opportunities;
+            _spread = new LineSpread(firstSolid, lastContent, LastBase(firstSolid, lastContent), expansion, before, behind);
+            float contentWidth = contentRight - indent + expansion * opportunities + before + behind;
             _splits = 0;
             if (content.Levels is not null)
             {
-                if (align == "justify" && !isLast && !forced && opportunities > 0 && free > 0)
-                    expansion = free / opportunities;
                 bool isRightToLeft = content.IsRightToLeftAt(start);
                 var ordered = new OrderedLine
                 {
@@ -1071,17 +1116,19 @@ internal static partial class InlineLayout
                     End = end,
                     IsRightToLeft = isRightToLeft,
                     Indent = indent,
-                    Left = LeftOf(
-                        container.Style,
-                        isRightToLeft,
-                        expansion > 0,
-                        // Where floats leave a line no room, it ends at the right one's edge or the left one's, if that is farther.
-                        isRightToLeft && LineWidth < 0
-                            ? -contentRight
-                            : free,
-                        indent
-                    ),
-                    Width = contentRight - indent + expansion * opportunities,
+                    Left = isSpread
+                        ? indent
+                        : LeftOf(
+                            container.Style,
+                            isRightToLeft,
+                            expansion > 0,
+                            // Where floats leave a line no room, it ends at the right one's edge or the left one's, if that is farther.
+                            isRightToLeft && LineWidth < 0
+                                ? -contentRight
+                                : free,
+                            indent
+                        ),
+                    Width = contentWidth,
                     Hanging = hung ? x + (hyphenate ? Hyphen(lastChar) : 0) - contentRight : 0,
                     Expansion = expansion,
                     FirstSolid = firstSolid,
@@ -1090,17 +1137,18 @@ internal static partial class InlineLayout
                 };
                 return PlaceOrdered(ordered, y, hasContent, out blank);
             }
-            if (align == "justify" && !isLast && !forced && opportunities > 0 && free > 0)
-                expansion = free / opportunities;
-            else if (align is "center" or "-webkit-center")
-                offset = Math.Max(0, container.Style.Snap(free / 2));
-            else if (align is "right" or "end" or "-webkit-right")
-                offset = Math.Max(0, free);
+            if (!isSpread && expansion == 0)
+                offset = align switch
+                {
+                    "center" or "-webkit-center" => Math.Max(0, container.Style.Snap(free / 2)),
+                    "right" or "end" or "-webkit-right" => Math.Max(0, free),
+                    _ => 0,
+                };
 
             var line = new LineBox
             {
                 Left = container.ContentLeft + _lineLeft + indent + offset,
-                ContentWidth = contentRight - indent + expansion * opportunities,
+                ContentWidth = contentWidth,
                 Expansion = expansion,
                 StartEvent = start,
                 EndEvent = end,
@@ -1135,6 +1183,7 @@ internal static partial class InlineLayout
             int textStart = 0;
             float textX = 0;
             int textEntry = 0;
+            int lastBase = -1;
 
             void Flush(int upTo)
             {
@@ -1162,7 +1211,7 @@ internal static partial class InlineLayout
                     {
                         float marginLeft = item.Style.Margin(3, width) ?? 0;
                         x += marginLeft;
-                        Entry entry = NewEntry(itemIndex, item, current, x);
+                        Entry entry = NewEntry(itemIndex, item, current, x - OverBefore(itemIndex, item.Start));
                         _openEntries.Add(_entries.Count);
                         _entries.Add(entry);
                         _open.Add(itemIndex);
@@ -1173,7 +1222,7 @@ internal static partial class InlineLayout
                         float marginRight = item.Style.Margin(1, width) ?? 0;
                         x += _endEdge[itemIndex] - marginRight;
                         Entry entry = _entries[current];
-                        entry.EndX = x;
+                        entry.EndX = x + OverBehind(itemIndex, item.Start);
                         _entries[current] = entry;
                         x += marginRight;
                         _open.RemoveAt(_open.Count - 1);
@@ -1187,8 +1236,17 @@ internal static partial class InlineLayout
                     continue;
                 }
                 float advance = content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x - offset) : _advance[c];
-                if (expansion > 0 && c > firstSolid && c < lastContent && Expands(content.Text[c]))
-                    advance += expansion;
+                // The room in front of a character: behind the text it goes on, else before its own.
+                float lead = LeadOf(c);
+                SpreadOut(c, ref lead, ref advance);
+                if (lead != 0)
+                {
+                    if (textItem == itemIndex)
+                        _placed[lastBase] += lead;
+                    x += lead;
+                }
+                if (content.Flags[c] != CharFlags.Joined)
+                    lastBase = c;
                 switch (item.Kind)
                 {
                     case InlineItemKind.Text:
@@ -1237,6 +1295,42 @@ internal static partial class InlineLayout
             );
         }
 
+        // Where a line that is spread out gives room, by character; null until one is.
+        private CharacterRooms[]? _rooms;
+
+        private int FindRooms(int first, int last)
+        {
+            _rooms ??= new CharacterRooms[content.Text.Length];
+            context.Step(Math.Max(0, last - first) / 16);
+            return Ideographs.FindRooms(content, first, last, _rooms, _isSpread);
+        }
+
+        // What a line that is spread out adds: to each place for room among its content, in front of the first character, and behind
+        // the last one that is no part of another.
+        private readonly record struct LineSpread(int First, int Last, int LastBase, float Expansion, float Before, float Behind);
+
+        private LineSpread _spread;
+
+        private int LastBase(int first, int last)
+        {
+            while (last > first && content.Flags[last] == CharFlags.Joined)
+                last--;
+            return last;
+        }
+
+        private void SpreadOut(int c, ref float lead, ref float advance)
+        {
+            if (c < _spread.First || c > _spread.Last)
+                return;
+            if (_spread.Expansion > 0)
+            {
+                lead += _rooms![c].HasFlag(CharacterRooms.Before) ? _spread.Expansion : 0;
+                advance += _rooms[c].HasFlag(CharacterRooms.Behind) ? _spread.Expansion : 0;
+            }
+            lead += c == _spread.First ? _spread.Before : 0;
+            advance += c == _spread.LastBase ? _spread.Behind : 0;
+        }
+
         // What a line holds, each thing with its x, the inline boxes and atomic inlines being entries. Boxes: the fragments of the
         // inline boxes, where one can have several; null where each entry has the one it says.
         private sealed record PlacedLine(
@@ -1251,6 +1345,9 @@ internal static partial class InlineLayout
         {
             // The embedding level of each text; null where all are 0.
             internal List<byte>? Levels { get; init; }
+
+            // With levels: whether the characters of each text stand upright.
+            internal List<bool>? Upright { get; init; }
 
             internal List<BoxPiece>? Boxes { get; init; }
         }
@@ -1289,13 +1386,24 @@ internal static partial class InlineLayout
             }
 
             float lineHeight = 0;
-            float baseline = empty ? 0 : AlignVertically(out lineHeight);
+            float baseline = empty ? 0 : AlignVertically(texts, out lineHeight);
+            // The lines of vertical-lr follow each other from the left, with the tops of their letters at the right all the same.
+            bool isMirrored = container.Flow.Mode == WritingMode.VerticalLr;
+            if (_raw is not null && !empty)
+                FindAnnotations(line, texts, objects, placed.Levels, isMirrored, ref baseline, ref lineHeight);
             line.Top = lineTop;
             line.Height = empty ? 0 : lineHeight;
             line.Baseline = lineTop + baseline;
 
+            float mirror = lineTop + line.Height + lineTop;
+            if (isMirrored)
+                line.Baseline = mirror - line.Baseline;
+            LayoutRect OnLine(LayoutRect rect) => isMirrored ? rect with { Y = mirror - rect.Y - rect.Height } : rect;
+
             float left = container.ContentLeft + _lineLeft;
             SetStaticPositions(outOfFlow, lineTop, line.Height);
+            if (!empty)
+                PlaceAnnotations(left, lineTop + baseline, isMirrored ? mirror : null);
             if (placed.Boxes is { } pieces)
                 foreach (BoxPiece piece in pieces)
                 {
@@ -1318,22 +1426,43 @@ internal static partial class InlineLayout
                 float lower = empty ? 0 : border.Bottom + padding.Bottom;
                 AddFragment(
                     entry.Box,
-                    new LayoutRect(left + startX, top - upper, Math.Max(0, endX - startX), contentHeight + upper + lower)
+                    OnLine(new LayoutRect(left + startX, top - upper, Math.Max(0, endX - startX), contentHeight + upper + lower))
                 );
             }
             for (int index = 0; index < texts.Count; index++)
             {
                 (int itemIndex, int s, int e, float tx, float tw, int entryIndex) = texts[index];
                 InlineItem item = content.Items[itemIndex];
-                FontInfo font = context.FontOf(item.Style);
+                FontInfo font = FontOf(item.Style);
                 Entry entry = _entries[entryIndex];
                 float top = empty ? lineTop : lineTop + baseline + entry.Off - font.Ascent;
-                var rect = new LayoutRect(left + tx, top, tw, empty ? 0 : font.Ascent + font.Descent);
-                AddFragment(item.Box, rect);
+                LayoutRect rect = OnLine(new LayoutRect(left + tx, top, tw, empty ? 0 : font.Ascent + font.Descent));
+                if (content.Upright is not null && GoesOnWith(index))
+                    item.Box.Fragments![^1] = Across(item.Box.Fragments[^1], rect);
+                else
+                    AddFragment(item.Box, rect);
                 line.Fragments.Add(
-                    new LineFragment(LineFragmentKind.Text, item.Box, s, e, rect) { Level = placed.Levels?[index] ?? 0 }
+                    new LineFragment(LineFragmentKind.Text, item.Box, s, e, rect)
+                    {
+                        Level = placed.Levels?[index] ?? 0,
+                        IsUpright = placed.Upright?[index] ?? false,
+                    }
                 );
             }
+
+            // As in Chrome, a text has one rectangle for what is at one level, whether its letters stand upright or not.
+            bool GoesOnWith(int index) =>
+                index > 0
+                && texts[index - 1].Item == texts[index].Item
+                && texts[index - 1].End == texts[index].Start
+                && placed.Levels?[index - 1] == placed.Levels?[index];
+
+            static LayoutRect Across(LayoutRect one, LayoutRect other)
+            {
+                float start = Math.Min(one.X, other.X);
+                return one with { X = start, Width = Math.Max(one.Right, other.Right) - start };
+            }
+
             foreach ((int entryIndex, int c, float ox) in objects)
             {
                 InlineItem item = content.Items[content.ItemOf[c]];
@@ -1343,6 +1472,8 @@ internal static partial class InlineLayout
                     LayoutBox box = item.Box;
                     box.X = left + ox + box.Margin.Left;
                     box.Y = lineTop + baseline + entry.Off - entry.Above + box.Margin.Top;
+                    if (isMirrored)
+                        box.Y = mirror - box.Y - box.Height;
                     box.RunsToLeft =
                         placed.Levels is not null && (content.Levels is { } levels ? (levels[c] & 1) != 0 : line.IsRightToLeft);
                     line.Fragments.Add(
@@ -1357,16 +1488,17 @@ internal static partial class InlineLayout
                 }
                 else
                 {
-                    FontInfo font = context.FontOf(item.Style);
+                    FontInfo font = FontOf(item.Style);
                     Entry parent = _entries[entryIndex];
                     float top = empty ? lineTop : lineTop + baseline + parent.Off - font.Ascent;
-                    AddFragment(item.Box, new LayoutRect(left + ox, top, 0, empty ? 0 : font.Ascent + font.Descent));
+                    AddFragment(item.Box, OnLine(new LayoutRect(left + ox, top, 0, empty ? 0 : font.Ascent + font.Descent)));
                 }
             }
             if (lastChar >= 0 && texts.Count > 0)
             {
                 (int itemIndex, _, _, _, _, int entryIndex) = texts[^1];
-                FontInfo font = context.FontOf(content.Items[itemIndex].Style);
+                ComputedStyle style = content.Items[itemIndex].Style;
+                FontInfo font = FontOf(style);
                 float top = lineTop + baseline + _entries[entryIndex].Off - font.Ascent;
                 line.Fragments.Add(
                     new LineFragment(
@@ -1374,10 +1506,11 @@ internal static partial class InlineLayout
                         content.Items[itemIndex].Box,
                         lastChar,
                         lastChar + 1,
-                        new LayoutRect(left + hyphenX, top, Hyphen(lastChar), font.Ascent + font.Descent)
+                        OnLine(new LayoutRect(left + hyphenX, top, Hyphen(lastChar), font.Ascent + font.Descent))
                     )
                     {
                         Level = placed.Levels?[^1] ?? 0,
+                        IsUpright = InlineOrientations.IsUpright(container, style),
                     }
                 );
             }
@@ -1415,14 +1548,17 @@ internal static partial class InlineLayout
                 Parent = parent,
                 StartX = startX,
                 EndX = startX,
-                Font = context.FontOf(item.Style),
+                Font = FontOf(item.Style),
             };
 
         private Entry AtomicEntry(int itemIndex, InlineItem item, int parent)
         {
             LayoutBox box = item.Box;
             float marginHeight = box.Height + box.Margin.Vertical;
-            float above = box.Baseline is { } b ? box.Margin.Top + b : marginHeight;
+            float above =
+                box.Baseline is { } b && box.Flow.Mode == container.Flow.Mode ? box.Margin.Top + b
+                : _isCentral ? marginHeight - MathF.Truncate(marginHeight / 2 * 64) / 64
+                : marginHeight;
             return new Entry
             {
                 Item = itemIndex,
@@ -1432,25 +1568,32 @@ internal static partial class InlineLayout
                 Atomic = true,
                 Above = above,
                 Below = marginHeight - above,
-                Font = context.FontOf(box.Style),
+                Font = FontOf(box.Style),
             };
         }
 
         // Places every inline box and atomic inline of the line around the root's baseline (CSS 2.1 §10.8.1); returns
         // the baseline's distance from the line's top.
-        private float AlignVertically(out float lineHeight)
+        private float AlignVertically(
+            List<(int Item, int Start, int End, float X, float Width, int Entry)> texts,
+            out float lineHeight
+        )
         {
             (float rootAbove, float rootBelow) = Leading(_rootFont);
             Entry root = _entries[0];
             root.Above = rootAbove;
             root.Below = rootBelow;
             _entries[0] = root;
+            if (container.Flow.IsVertical)
+                FindOwnBaselines(texts);
             bool grouped = false;
             for (int i = 1; i < _entries.Count; i++)
             {
                 Entry entry = _entries[i];
                 if (!entry.Atomic)
                     (entry.Above, entry.Below) = Leading(entry.Font);
+                if (entry.HasOwnBaseline)
+                    CountOwnBaseline(ref entry);
                 Entry parent = _entries[entry.Parent];
                 CssValue align = entry.Style.Get(BoxStyles.VerticalAlign);
                 if (align is CssKeyword { Name: "top" or "bottom" })
@@ -1515,24 +1658,51 @@ internal static partial class InlineLayout
             return maxAbove;
         }
 
+        // As in Chrome, a text with a normal line height counts its font by the baseline of its own orientation too.
+        private void FindOwnBaselines(List<(int Item, int Start, int End, float X, float Width, int Entry)> texts)
+        {
+            foreach ((_, _, _, _, _, int index) in texts)
+            {
+                Entry entry = _entries[index];
+                entry.HasOwnBaseline =
+                    InlineOrientations.IsCentral(entry.Style) != _isCentral
+                    && entry.Style.Get(BoxStyles.LineHeight) is CssKeyword { Name: "normal" };
+                _entries[index] = entry;
+            }
+        }
+
+        private void CountOwnBaseline(ref Entry entry)
+        {
+            FontInfo font = context.FontOf(entry.Style);
+            (float above, float below) = Leading(_isCentral ? font : font.Central);
+            entry.Above = Math.Max(entry.Above, above);
+            entry.Below = Math.Max(entry.Below, below);
+        }
+
         private bool IsTop(int g) => _entries[g].Style.Get(BoxStyles.VerticalAlign) is CssKeyword { Name: "top" };
 
         // Half the leading above the ascent, the rest below the descent.
-        private static (float Above, float Below) Leading(FontInfo font)
+        private (float Above, float Below) Leading(FontInfo font)
         {
+            // As in Chrome, an annotation is as high as its letters whatever its line height.
+            if (container.IsAnnotation)
+                return (font.Ascent, font.Descent);
             float above = font.Ascent + font.HalfLeading(font.LineHeight);
             return (above, font.LineHeight - above);
         }
 
         // How far below its parent's baseline vertical-align puts a box's baseline. Chrome lowers and raises sub and super by a
         // device pixel more than their part of the font size.
-        private static float Shift(CssValue align, Entry parent, Entry entry)
+        private float Shift(CssValue align, Entry parent, Entry entry)
         {
             return align switch
             {
                 CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.Above,
+                // The middle of letters with an odd number of pixels is between two.
+                CssKeyword { Name: "text-bottom" } when _isCentral => (parent.Font.Ascent + parent.Font.Descent) / 2
+                    - entry.Below,
                 CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.Below,
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
                     -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2
@@ -1552,7 +1722,7 @@ internal static partial class InlineLayout
                 SetOrderedEllipsis(line, start);
                 return;
             }
-            float limit = start + LineWidth - context.AdvanceOf(_rootFont, "\u2026") - TextRounding + Epsilon;
+            float limit = start + LineWidth - EllipsisAdvance - TextRounding + Epsilon;
             foreach (LineFragment fragment in line.Fragments.OrderBy(f => f.Start))
             {
                 bool isFirst = line.EllipsisAt < 0;
@@ -1583,6 +1753,9 @@ internal static partial class InlineLayout
             if (x <= limit || line.EllipsisAt < 0)
                 (line.EllipsisAt, line.EllipsisX) = (lineBreak.End, x);
         }
+
+        private float EllipsisAdvance =>
+            context.AdvanceOf(_rootFont, "\u2026", InlineOrientations.IsUpright(container, container.Style));
 
         // The br that ends a line; null without one.
         private InlineItem? BreakAtEnd(LineBox line)

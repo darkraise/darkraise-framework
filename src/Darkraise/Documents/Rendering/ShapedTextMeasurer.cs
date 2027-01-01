@@ -35,6 +35,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     private readonly Dictionary<(string Family, int Weight, bool IsItalic), IReadOnlyList<PageFont>> _own = [];
     private readonly Dictionary<string, List<OwnFont>> _ownFamilies = new(StringComparer.OrdinalIgnoreCase);
 
+    bool ITextMeasurer.ShapesVertically => true;
+
     /// <summary>Creates a measurer.</summary>
     /// <param name="fonts">The fonts; null for the system's.</param>
     /// <param name="language">The text's language as a BCP 47 tag, which picks letter forms and Chinese, Japanese or Korean fonts.</param>
@@ -141,9 +143,14 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         carets.Fill(float.NaN);
         foreach (GlyphRun run in Shape(entry, text.ToString(), context).Select(piece => piece.Run))
         {
-            float scale = entry.Size / run.Font.Face.UnitsPerEm;
+            bool isDown = run.Direction == ShapingDirection.TopToBottom;
+            // As in Chrome, in whole hundredths of a pixel: a column of 28em holds 28 letters at a size of 14pt too.
+            float size = isDown && run.Font.Face.HasVerticalMetrics ? MathF.Floor(entry.Size * 100) / 100 : entry.Size;
+            float scale = size / run.Font.Face.UnitsPerEm;
             foreach (ShapedGlyph glyph in run.Glyphs.Span)
-                carets[glyph.Cluster] = (float.IsNaN(carets[glyph.Cluster]) ? 0 : carets[glyph.Cluster]) + glyph.XAdvance * scale;
+                carets[glyph.Cluster] =
+                    (float.IsNaN(carets[glyph.Cluster]) ? 0 : carets[glyph.Cluster])
+                    + (isDown ? -glyph.YAdvance : glyph.XAdvance) * scale;
         }
 
         double x = 0,
@@ -188,14 +195,24 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         {
             double scale = placed.Size / placed.Font.UnitsPerEm,
                 x = placed.X;
+            bool isDown = placed.Run.Direction == ShapingDirection.TopToBottom;
             foreach (ShapedGlyph glyph in placed.Run.Glyphs.Span)
             {
                 WriteOutline(
                     placed.Font.Painter.GetOutline(glyph.GlyphId, _cancellationToken),
-                    new Matrix3x2D(placed.Size, 0, 0, placed.Size, x + glyph.XOffset * scale, -glyph.YOffset * scale),
+                    isDown
+                        ? new Matrix3x2D(
+                            0,
+                            placed.Size,
+                            -placed.Size,
+                            0,
+                            x - glyph.YOffset * scale,
+                            placed.Across - glyph.XOffset * scale
+                        )
+                        : new Matrix3x2D(placed.Size, 0, 0, placed.Size, x + glyph.XOffset * scale, -glyph.YOffset * scale),
                     sink
                 );
-                x += glyph.XAdvance * scale;
+                x += (isDown ? -glyph.YAdvance : glyph.XAdvance) * scale;
             }
         }
 
@@ -204,7 +221,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
 
     /// <summary>
     /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters. What that adds is to
-    /// the right of the cluster, as in Chrome, in a run from right to left too.
+    /// the right of the cluster, as in Chrome, in a run from right to left too. Upright letters follow each other downwards, and
+    /// what the layout adds is below them.
     /// </summary>
     internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, TextRunContext? context, IReadOnlyList<float> advances)
     {
@@ -212,11 +230,13 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         if (text.Length == 0 || entry.Size == 0)
             return [];
         var placed = new List<PlacedRun>();
+        double across = context is { IsUpright: true } ? entry.Fonts[0].GetMiddle(entry.Size) : 0;
         double x = 0;
         foreach ((GlyphRun run, PageFont used) in Shape(entry, text, context))
         {
             double scale = entry.Size / used.UnitsPerEm;
             ShapedGlyph[] glyphs = run.Glyphs.ToArray();
+            bool isDown = run.Direction == ShapingDirection.TopToBottom;
             double left = x;
             // The ends of the clusters, in the order of the text.
             int[] starts = [.. glyphs.Select(glyph => glyph.Cluster).Distinct().Order(), run.Start + run.Length];
@@ -226,15 +246,21 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                     next = i;
                 double shaped = 0;
                 for (; next < glyphs.Length && glyphs[next].Cluster == cluster; next++)
-                    shaped += glyphs[next].XAdvance;
+                    shaped += isDown ? -glyphs[next].YAdvance : glyphs[next].XAdvance;
                 double wanted = 0;
                 for (int unit = cluster; unit < starts[Array.BinarySearch(starts, cluster) + 1]; unit++)
                     wanted += advances[unit];
                 x += wanted;
-                glyphs[next - 1] = glyphs[next - 1] with
-                {
-                    XAdvance = (float)(glyphs[next - 1].XAdvance + wanted / scale - shaped),
-                };
+                ShapedGlyph last = glyphs[next - 1];
+                glyphs[next - 1] = isDown
+                    ? last with
+                    {
+                        YAdvance = (float)(last.YAdvance - wanted / scale + shaped),
+                    }
+                    : last with
+                    {
+                        XAdvance = (float)(last.XAdvance + wanted / scale - shaped),
+                    };
                 i = next;
             }
 
@@ -243,7 +269,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
                     new GlyphRun(run.Font, run.Direction, run.Script, run.Start, run.Length, glyphs),
                     used,
                     left,
-                    entry.Size
+                    entry.Size,
+                    across
                 )
             );
         }
@@ -273,6 +300,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         }
 
         Close(shown.Length);
+        if (context is { IsUpright: true })
+            return ShapeUpright(entry, shown, styles, fonts);
         if (context is not null)
             return ShapeWithin(shown, styles, context).Select(run => (run, fonts[run.Font]));
         TextBlock block = TextBlock.Create(shown, styles, BidiDirection.LeftToRight, _cancellationToken);
@@ -286,6 +315,70 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             fonts[current!.Shaping] = current;
             styles.Add(new TextStyleRun(start, end - start, current.Fallback, entry.Size, [], _language));
             start = end;
+        }
+    }
+
+    // The runs of letters that stand one below the other, each letter in its form for vertical text. As in Chrome, one of a font
+    // that does not say how high its letters are takes the height of a line, in whole pixels.
+    private IEnumerable<(GlyphRun Run, PageFont Font)> ShapeUpright(
+        Entry entry,
+        string text,
+        List<TextStyleRun> styles,
+        Dictionary<ShapingFont, PageFont> fonts
+    )
+    {
+        var scripts = new List<ScriptRun>();
+        foreach (ScriptRun script in ScriptRuns.Enumerate(text, _cancellationToken))
+            scripts.Add(script);
+        ShapingBudget budget = ShapingBudget.For(fonts.Keys, text, _cancellationToken);
+        int next = 0;
+        foreach (TextStyleRun style in styles)
+        {
+            PageFont font = fonts[style.Fonts.Fonts[0]];
+            budget.MetricsFor(font.Shaping).UprightLine = font.GetLine(entry.Size);
+            int end = style.Start + style.Length;
+            var runs = new List<GlyphRun>();
+            for (int start = style.Start; start < end; )
+            {
+                while (scripts[next].End <= start)
+                    next++;
+                int stop = Math.Min(end, scripts[next].End);
+                runs.Add(
+                    TextShaper.ShapeWithin(
+                        font.Shaping,
+                        text,
+                        new TextRange(0, text.Length),
+                        start,
+                        stop - start,
+                        new ShapingOptions
+                        {
+                            Direction = ShapingDirection.TopToBottom,
+                            Script = scripts[next].Script,
+                            Language = _language,
+                        },
+                        [],
+                        budget,
+                        _cancellationToken
+                    )
+                );
+                start = stop;
+            }
+
+            // In one run again: who reads a PDF file does not see from single letters, as Japanese text with its scripts has
+            // them, that they run down the page.
+            yield return (
+                runs is [var only]
+                    ? only
+                    : new GlyphRun(
+                        font.Shaping,
+                        ShapingDirection.TopToBottom,
+                        runs[0].Script,
+                        style.Start,
+                        style.Length,
+                        [.. runs.SelectMany(run => run.Glyphs.ToArray())]
+                    ),
+                font
+            );
         }
     }
 
@@ -524,12 +617,38 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             };
         }
 
+        /// <summary>How far letters reach over and, below zero, under the baseline: whole pixels at a size, in font units.</summary>
+        internal (float Ascender, float Descender) GetLine(float size)
+        {
+            (float ascent, float descent) = WholeOf(size);
+            float units = (float)UnitsPerEm / size;
+            return (ascent * units, -descent * units);
+        }
+
+        /// <summary>How far below the baseline the middle of the letters is, on which upright ones stand: mostly above it.</summary>
+        internal double GetMiddle(float size)
+        {
+            (float ascent, float descent) = WholeOf(size);
+            return Math.Ceiling((ascent + descent) / 2) - ascent;
+        }
+
+        private (float Ascent, float Descent) WholeOf(float size)
+        {
+            FontLineMetrics metrics = GetMetrics(size);
+            return (Whole(metrics.Ascent), Whole(metrics.Descent));
+        }
+
+        private static float Whole(float length) => MathF.Floor(length + 0.5f);
+
         private float AdvanceOf(int codePoint) =>
             Shaping.Face.CharacterMap is { } map && map.TryGetGlyph(codePoint, out ushort glyph)
                 ? Shaping.Instance.GetAdvanceWidth(glyph)
                 : (float)UnitsPerEm / 2;
     }
 
-    /// <summary>Glyphs on one baseline, from <paramref name="X"/> on.</summary>
-    internal readonly record struct PlacedRun(GlyphRun Run, PageFont Font, double X, float Size);
+    /// <summary>
+    /// Glyphs on one baseline, from <paramref name="X"/> on. Those of a run from top to bottom stand upright on a line of their
+    /// own, <paramref name="Across"/> below the baseline where the line of text is laid out from left to right.
+    /// </summary>
+    internal readonly record struct PlacedRun(GlyphRun Run, PageFont Font, double X, float Size, double Across = 0);
 }

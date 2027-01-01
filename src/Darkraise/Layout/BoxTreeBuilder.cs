@@ -37,6 +37,7 @@ internal sealed class BoxTreeBuilder(
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
     private ItemScope _around;
+    private int _annotationsAround;
 
     // The root's style and the flow of the page, once a style has one.
     private (ComputedStyle? Style, StyleFlow Flow) _page;
@@ -46,6 +47,9 @@ internal sealed class BoxTreeBuilder(
     // The boxes of the top layer (the modal dialogs), the lowest first, each after its backdrop: outside the root's tree,
     // whose clips, transforms and stacking do not reach them.
     internal IReadOnlyList<LayoutBox> TopLayer => _top;
+
+    // Whether a box of the page lays its content out vertically, and the boxes have the styles of their frames.
+    internal bool IsVertical { get; private set; }
 
     internal LayoutBox? Build(HtmlDocument document)
     {
@@ -63,7 +67,13 @@ internal sealed class BoxTreeBuilder(
         if (_top.Count > 0)
             OrderTopLayer();
         if (styles.HasFlow)
-            new BoxFlows(_budget).Assign(box, _top);
+        {
+            var flows = new BoxFlows(_budget, Report);
+            flows.Assign(box, _top);
+            IsVertical = flows.IsVertical;
+        }
+        if (styles is { AllowsVertical: false, UsesVertical: true })
+            Report(LayoutIssueKind.WritingMode, "text of this page");
         return box;
     }
 
@@ -284,17 +294,19 @@ internal sealed class BoxTreeBuilder(
             replaced = ReplacedKind.None;
         string? label = ReplacedLayout.ButtonLabel(element);
         bool button = name == "button" || label is not null;
+        bool isAnnotation = display == "ruby-text" && into.IsRuby && _annotationsAround < LayoutLimits.MaxAnnotationDepth;
         // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
         BoxKind kind =
             name == "legend"
                 ? BoxKind.Block
-                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
+                : KindOf(display, atomic: button || isAnnotation || name == "fieldset" || replaced != ReplacedKind.None);
         var box = new LayoutBox(kind, style, element)
         {
             // A button's content is laid out in a box of its own, so a table display gives it no grid.
             Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
             Replaced = replaced,
             IsButton = button,
+            IsAnnotation = isAnnotation,
             IsOutOfFlow = IsOutOfFlow(style),
             IsFloat = IsFloat(style, into),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
@@ -316,7 +328,9 @@ internal sealed class BoxTreeBuilder(
         }
         ItemScope around = _around;
         _around = around.Inside(box);
+        _annotationsAround += isAnnotation ? 1 : 0;
         AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
+        _annotationsAround -= isAnnotation ? 1 : 0;
         _around = around;
         into.HoldsFloats |= box.HoldsFloats;
         if (
@@ -679,7 +693,7 @@ internal sealed class BoxTreeBuilder(
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch
         {
-            "inline" => atomic ? BoxKind.Atomic : BoxKind.Inline,
+            "inline" or "ruby" or "ruby-text" => atomic ? BoxKind.Atomic : BoxKind.Inline,
             "inline-block" or "inline-flex" or "inline-grid" or "inline-table" or "-webkit-inline-box" => BoxKind.Atomic,
             _ => BoxKind.Block,
         };

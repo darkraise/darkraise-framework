@@ -99,6 +99,8 @@ internal static class BlockLayout
         float? room = null
     )
     {
+        if (box.Crossing is { IsInside: false } crossing)
+            return crossing.Layout(box, cbWidth, cbHeight, context, shrinkToFit, contentWidth, contentHeight, heightUse, room);
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
         Sizing sizing = Size(
@@ -183,6 +185,11 @@ internal static class BlockLayout
     // The border-box width a formatting context root takes in the room beside floats.
     internal static float WidthIn(LayoutBox box, float cbWidth, float? cbHeight, float room, LayoutContext context)
     {
+        if (box.Crossing is { IsInside: false })
+        {
+            Layout(box, cbWidth, cbHeight, context, room: room);
+            return box.Width;
+        }
         Size(box, cbWidth, cbHeight, context, false, true, null, null, HeightUse.Definite, room);
         return box.Width;
     }
@@ -206,14 +213,15 @@ internal static class BlockLayout
         bool anonymous = box.IsAnonymous;
         bool ofContent = heightUse == HeightUse.None;
         StyledHeights.Give(box, cbHeight, heightUse == HeightUse.Definite ? contentHeight : null, context);
+        float edgeBasis = box.Crossing?.EdgeBasis ?? cbWidth;
         BoxEdges border = TableLayout.BorderOf(box);
-        BoxEdges padding = TableLayout.PaddingOf(box, cbWidth);
+        BoxEdges padding = TableLayout.PaddingOf(box, edgeBasis);
         // Table-internal boxes have no margins.
         bool noMargins = anonymous || box.Part is TablePart.Cell or TablePart.Row or TablePart.RowGroup;
-        float? marginLeft = noMargins ? 0 : style.Margin(3, cbWidth);
-        float? marginRight = noMargins ? 0 : style.Margin(1, cbWidth);
-        float marginTop = noMargins ? 0 : style.Margin(0, cbWidth) ?? 0;
-        float marginBottom = noMargins ? 0 : style.Margin(2, cbWidth) ?? 0;
+        float? marginLeft = noMargins ? 0 : style.Margin(3, edgeBasis);
+        float? marginRight = noMargins ? 0 : style.Margin(1, edgeBasis);
+        float marginTop = noMargins ? 0 : style.Margin(0, edgeBasis) ?? 0;
+        float marginBottom = noMargins ? 0 : style.Margin(2, edgeBasis) ?? 0;
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = !anonymous && style.IsBorderBox();
@@ -412,7 +420,20 @@ internal static class BlockLayout
         return (least, Limit(BoxStyles.MaxHeight) ?? float.PositiveInfinity);
     }
 
-    private static float ClampHeight(ComputedStyle style, float height, float? cbHeight, float bpHeight)
+    // The same for the lines of a vertical box, whose length is its height: what the min and max widths make of it.
+    internal static (float Min, float Max) RatioLineLimits(LayoutBox box, float cbWidth, float bpWidth, float bpHeight)
+    {
+        ComputedStyle style = box.Style;
+        double ratio = 1 / style.Ratio()!.Value;
+        float? Limit(CssProperty property) =>
+            Adjust(style.LengthOrNull(property, cbWidth), style.IsBorderBox(), bpWidth) is { } width
+                ? style.Transfer(width, ratio, bpHeight, bpWidth)
+                : null;
+        float least = Limit(BoxStyles.MinWidth) ?? style.Transfer(0, ratio, bpHeight, bpWidth);
+        return (least, Limit(BoxStyles.MaxWidth) ?? float.PositiveInfinity);
+    }
+
+    internal static float ClampHeight(ComputedStyle style, float height, float? cbHeight, float bpHeight)
     {
         bool borderBox = style.IsBorderBox();
         height = Math.Min(height, Adjust(style.LengthOrNull(BoxStyles.MaxHeight, cbHeight), borderBox, bpHeight) ?? height);
@@ -704,6 +725,8 @@ internal static class BlockLayout
     // A block formatting context root: margins do not collapse through its edges.
     internal static bool EstablishesFormattingContext(LayoutBox box)
     {
+        if (box.Crossing is not null)
+            return true;
         if (box.IsAnonymous)
             return box.HidesContent;
         ComputedStyle style = box.Style;
@@ -758,6 +781,11 @@ internal static class BlockLayout
     internal static void LayoutAtomic(LayoutBox box, float cbWidth, float? cbHeight, LayoutContext context)
     {
         Layout(box, cbWidth, cbHeight, context, shrinkToFit: true);
+        if (box.Crossing is { } crossing)
+        {
+            box.Baseline = crossing.Baseline(box, isFirst: false, context);
+            return;
+        }
         if (box.Replaced == ReplacedKind.MarkerSymbol)
             box.Margin = ListMarkers.InsideSymbolMargins(box);
         // A button with no line of text sits on its content box's bottom edge.
@@ -781,12 +809,13 @@ internal static class BlockLayout
         LayoutContext context,
         float? width = null,
         CssProperty? leftOut = null,
-        float? height = null
+        float? height = null,
+        float? availableDown = null
     )
     {
         ComputedStyle style = box.Style;
         BoxEdges border = style.BorderWidths();
-        BoxEdges padding = style.PaddingEdges(cbWidth);
+        BoxEdges padding = style.PaddingEdges(box.Crossing?.EdgeBasis ?? cbWidth);
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = style.IsBorderBox();
@@ -806,7 +835,8 @@ internal static class BlockLayout
             available,
             (Across(BoxStyles.MinWidth) ?? 0, Across(BoxStyles.MaxWidth) ?? float.PositiveInfinity),
             (Down(BoxStyles.MinHeight) ?? 0, Down(BoxStyles.MaxHeight) ?? float.PositiveInfinity),
-            (bpWidth, bpHeight)
+            (bpWidth, bpHeight),
+            availableDown
         );
     }
 
@@ -816,6 +846,8 @@ internal static class BlockLayout
     {
         if (box.IsStale)
             return box.Item!.MeasuredBaseline;
+        if (box.Crossing is { IsInside: false } crossing)
+            return crossing.Baseline(box, isFirst: true, context);
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: true, context);
         float? baseline = box.HasContainerBaseline ? box.ContainerBaseline : FirstLineBaseline(box, context);
@@ -847,6 +879,8 @@ internal static class BlockLayout
     // edge, and a table none.
     internal static float? LastBaseline(LayoutBox box, LayoutContext context)
     {
+        if (box.Crossing is { IsInside: false } crossing)
+            return crossing.Baseline(box, isFirst: false, context);
         if (box.Replaced != ReplacedKind.None)
             return ReplacedLayout.BlockBaseline(box, first: false, context);
         if (box.HasContainerBaseline)
@@ -896,6 +930,12 @@ internal static class BlockLayout
     {
         if (box.IntrinsicPass == context.Pass)
             return box.Intrinsic;
+        if (box.Crossing is { IsInside: false } crossing)
+        {
+            box.Intrinsic = crossing.Intrinsic(box, context);
+            box.IntrinsicPass = context.Pass;
+            return box.Intrinsic;
+        }
         context.Step(StepsPerLayout);
         ComputedStyle style = box.Style;
         bool anonymous = box.IsAnonymous;
@@ -999,6 +1039,8 @@ internal static class BlockLayout
     // The min-content and max-content widths of a box's content box.
     internal static (float Min, float Max) ContentIntrinsic(LayoutBox box, LayoutContext context)
     {
+        if (box.Crossing is { IsInside: false } crossing)
+            return crossing.ContentIntrinsic(box, context);
         if (box.Replaced != ReplacedKind.None)
             return Same(ReplacedWidth(box, BoxStyles.Width, context));
         if (box.ContainsWidth())

@@ -19,6 +19,34 @@ begin, and which of two insets wins; a box's own flow says so for what it holds 
 With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
 pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
 
+A vertical box lays its content out in a frame of its own by the same code: the lines run along x and follow each other down,
+with the sides of the styles exchanged to match (`ComputedStyle.In`, `FrameTop`). `LayoutBox.Style` and a box's own numbers are in
+the frame of the container, and what it holds is in its own; where the two differ, `FlowCrossing` lays the box out. Then
+`VerticalFlow` turns the finished tree to where it is on the page and gives every box the style of its element again, before the
+positioned boxes, whose insets are of the page, are laid out. So everything after layout sees places on the page, and a line says
+`IsVertical`. Flex boxes, grids, tables and form fields stay horizontal in vertical text and are reported, as is all of it
+where `ITextMeasurer.ShapesVertically` is false; a cell, a caption or an item can be vertical. Its lines are as long as the
+height it gets, which a cell has from its row: it is laid out again at that height, and `vertical-align` moves its content
+across. Of two insets that cannot both hold the one wins at whose side the lines or the blocks of the containing block begin,
+and percentages of an out-of-flow box's margins and paddings are of the length of those lines. More than eight changes of the writing mode inside each
+other are laid out as if there were eight.
+
+`InlineOrientations` says which letters of a vertical container stand upright: by `text-orientation`, and with `mixed` by UAX #50,
+where quotation marks are upright as in Chrome, and so are brackets whose font has no form for vertical text. Such text always has
+levels, all 0 where nothing runs from right to left, so that `InlineBidi.cs` cuts a line into fragments of one level and one
+orientation. Upright runs are measured with `TextRunContext.Upright`, which gives vertical forms and the distances from letter to
+letter down the page; an upright run that would go up the page is a fragment for each letter. The baseline of a line goes through
+the middle of its letters (`FontInfo.Central`), with `text-orientation: sideways` at their foot, and pictures and boxes of another
+writing mode stand on it with their middle. With a normal `line-height`, a text of another orientation than the line's counts by its own
+baseline too, as in Chrome, and makes the line wider.
+
+Vertical text is painted in groups that turn by 90 degrees (`TurnedText`, a `PushTransformItem` for each text box), in which a run,
+its shadows, decorations and highlights are those of a horizontal line. A letter that stands upright is turned back by who draws
+the run, whose `TextRunItem.Context` says so; boxes, borders and bullets are painted where they are on the page. `mixed` and
+`upright` text has its underline at the left of the letters, in Japanese and Korean at their right, where the nearest `lang`
+decides, and an overline then on the other side. How thick such a line is goes by the size of the letters beside it, and not by
+that of the element that draws it, as on a horizontal one.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
@@ -76,6 +104,18 @@ The unit pages under `tests/assets/verification/webview/units/` hold Chrome's bo
 `text-wrap: balance` lays the lines up to the first forced break, at most six, in the narrowest width that takes no more
 of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
 too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
+
+## Justified ideographs and ruby
+
+`text-align: justify` spreads a line at its spaces and on both sides of its ideographs and kana, as Chrome does; Hangul keeps its
+places. `Ideographs` finds the rooms, which full-width punctuation shares.
+
+`display: ruby` and `ruby-text` put an annotation over its base, or under it by `ruby-position`, and on the right or the left of a
+vertical line. `RubyPair` is a base with its annotation: where the annotation is wider, the base is spread (`ruby-align`), and the
+annotation lies over the text beside it by up to half its own font size, but not over larger letters, another ruby, or the edges
+of the line. `InlineRuby` places them: a base may break, and each line then takes of what is left of the annotation
+as much as it has of what is left of the base, but at least up to the first place to break. A line grows
+for its annotations only by what the line before it leaves free.
 
 ## Floats
 
@@ -311,6 +351,12 @@ that a page's end would cut move down with all after them, and boxes that go on 
 only, so no text is broken into lines again. It honours `break-before`, `break-after`, `orphans` and `widows`; a table's head is
 not repeated.
 
+The pages of a vertical document lie beside each other, those of `vertical-rl` towards the left, and differ in width. `PageAxis` is the
+one place that turns a place on the way from page to page into a rectangle and back. To be parted, the boxes are turned into the frame they were
+laid out in and back again. No break is in a box whose lines run across those of the document, as a table in vertical text, and
+an absolute box that is put far to the left or to the right (`left: -9999px`) is put out of sight above the pages instead, because it
+would make pages there.
+
 ## Compared with Chrome
 
 `tools/webview/layout_fuzz.mjs` makes random documents (nested blocks, inline content, positions, flex and grid
@@ -349,12 +395,41 @@ document in eight of every kind and one in twenty-five without tables:
 - From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
   them to the right by the width of its left border.
 - A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
-  Chrome `scrollLeft` goes below 0 for that.
+  Chrome `scrollLeft` goes below 0 for that. The same holds for the left of a `vertical-rl` container, and for the top of a
+  vertical one whose lines run from the bottom up: its `scrollWidth` or `scrollHeight` counts nothing there.
+- Two punctuation marks side by side, in lines of either mode, keep their full room, which Chrome trims where the font allows it
+  (`text-spacing-trim`).
+- A justified line that is cut back to an earlier place behind or in front of a ruby base ends flush here. Chrome forgets there
+  what the annotations of the line lie over their neighbours, and the line ends short.
+- An annotation on several lines has the background and the border of its `rt` on the first of them alone, and one inside more
+  than eight others stands in its line (`LayoutLimits.MaxAnnotationDepth`).
+- White space between a base and its `rt` is gone before lines are broken; in Chrome it still takes room there, and a pair that
+  would fit without it goes to the next line. A `<br>` in a base ends the line, which Chrome does in some bases only. The last
+  four characters of a long base may be parted here, where Chrome lets them run out of a narrow box.
+- `line-break` is not read: a small kana and a prolonged sound mark may start a line, as by Chrome's `auto`, when the host breaks
+  lines with `UnicodeLineBreaker`. For text in Chinese, Chrome lets a line start with a few other marks too.
+- A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.
+- An SVG picture with a ratio and no size that is given vertical lines of its own in horizontal text is as wide as the room; in
+  Chrome it is as high as it. In vertical text both are.
+- Vertical boxes in rare places: percentage margins and paddings of one that is absolutely positioned inside vertical text (Chrome
+  takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
+  by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
+  vertical text that has vertical text in it; list items with `text-orientation: sideways` in `vertical-lr`; and positioned
+  boxes without insets in an inline block of `vertical-lr`, which Chrome places as if that stood at the other side of its line.
+- Vertical text in two ways on purpose: upright letters of a font that stands in for missing ones have their middle on the
+  baseline of the line, as the others have, where Chrome moves them aside by what the ascents and descents of the two fonts
+  differ; and a `text-shadow` falls the same way from all letters, where Chrome turns that of turned ones with them. With
+  `text-orientation: upright`, `ch` is the width of a zero, where Chrome takes its room down the line.
+
+`tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
+`flex`, `grid` or `table`. Of 300 with blocks, text and floats one to five differ from Chrome, with the other kinds up to eighteen.
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
-more. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
-element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
+more. In a vertical Japanese novel of 10,482 blocks with its ruby, 9,918 lie at a font size of 18px as in Chrome or are only moved; without ruby all but 56
+do, and its emphasis marks are left out on both sides. Both sides need a font that has the book's
+letters: here a line with `line-height: normal` is as high as the font of its element asks for, and in Chrome a higher font that
+stands in for missing letters makes it higher, whichever way the text runs.
 Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 
 ## Painting

@@ -48,7 +48,8 @@ public class RestylingTests
 
     private const string Body = """
         <div id=root class=lines>
-        <p id=p1>one <b id=b1>two <i id=i1>three</i></b> <a id=a1 href="#x">four<wbr id=w1>five</a><br id=br1>six</p>
+        <p id=p1>one <b id=b1>two <i id=i1>three</i></b> <a id=a1 href="#x">four<wbr id=w1>five</a><br id=br1>six
+        <ruby id=ru1>base<rt id=rt1>over <b id=rt2>it</b></rt></ruby></p>
         <ul id=u1><li id=l1>x</li><li id=l2 class=lines>y<ol id=o1><li id=l3>z</li><li id=l4>w</li></ol></li></ul>
         <table id=t1 class=lines><caption id=c1>cap</caption><colgroup id=g1><col id=k1><col id=k2 class=lines></colgroup>
         <tbody id=y1><tr id=r1><td id=d1 class=lines>1</td><td id=d2>2</td></tr><tr id=r2><td id=d3>3</td><td id=d4>4</td></tr></tbody></table>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Upright and turned letters in both directions</title>
+<style>
+  body { margin: 8px; font-size: 23.4px; }
+  section { writing-mode: vertical-rl; height: 250px; margin-bottom: 6px; background: #eee; }
+  .up { text-orientation: upright; }
+</style>
+</head>
+<body>
+  <section><span>漢שלוםa字</span><br><span>אב漢גד</span><br><bdo dir="rtl">漢字ab漢</bdo><br><span>a(אב)漢</span></section>
+  <section dir="rtl"><span>漢字ab漢字</span><br><span>אב漢גד</span><br><span>אב <b>גד 漢a</b> הו</span><br><span>漢</span></section>
+  <section class="up"><span>aשלוםb</span><br><span>אב漢גד</span><br><bdo dir="rtl">漢字ab</bdo></section>
+  <section class="up" dir="rtl"><span>漢字ab</span><br><span>אב漢גד</span></section>
+  <section style="writing-mode: vertical-lr"><span>漢<b>שלוםa</b>字</span><br>אב<bdi>漢גד</bdi><i>ab</i></section>
+  <section>a<span class="up">aשלb</span>אב</section>
+</body>
+</html>

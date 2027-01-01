@@ -133,6 +133,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // position is and which side inline-start is of. An out-of-flow box's insets go by its ContainingBlock instead.
     internal StyleFlow OuterFlow { get; set; }
 
+    // The border of flows the box is, for one whose lines lie another way than those of its container; null for any other box.
+    internal FlowCrossing? Crossing { get; set; }
+
     // Whether an atomic inline stands on its line at a level (UAX #9) from right to left; null for a box that is on no line.
     internal bool? RunsToLeft { get; set; }
 
@@ -225,6 +228,20 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
             };
     }
 
+    // The static position as the page has it, or as the frame it was noted in: that of a vertical container so wide (VerticalFlow).
+    internal void TurnStaticPosition(WritingMode mode, float across, bool isBack)
+    {
+        bool isFromRight = mode == WritingMode.VerticalRl;
+        if (isBack)
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (StaticY, across - StaticX, StaticEdgeY, StaticEdgeX.Opposite())
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
+        else
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (across - StaticY, StaticX, StaticEdgeY.Opposite(), StaticEdgeX)
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
+    }
+
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
     // viewport.
     internal LayoutBox? ContainingBlock { get; set; }
@@ -290,6 +307,21 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
+
+    // A box that takes annotations.
+    internal bool IsRuby =>
+        Style.Keyword(BoxStyles.Display) is var display
+        && (Kind == BoxKind.Inline && display == "ruby" || Kind == BoxKind.Block && display == "block ruby");
+
+    // The annotation of a ruby element, which stands beside the line that holds its base.
+    internal bool IsAnnotation { get; init; }
+
+    // Where the parts of an annotation are on the page whose base is on several lines: its box is the first one.
+    internal IEnumerable<LayoutRect> AnnotationParts =>
+        IsAnnotation && Fragments is { } parts ? parts.Select(part => part.Offset(PaintX - X, PaintY - Y)) : [];
+
+    // How far below the top of an annotation its base's line is.
+    internal float AnnotationAnchor { get; set; }
 
     // A marker box: a list item's outside marker, or its inside marker among the item's inline content.
     internal bool IsMarker { get; init; }
@@ -430,7 +462,8 @@ internal enum LineFragmentKind : byte
     Hyphen,
 }
 
-// The edges of an inline box that a fragment of it shows with their margin, border and padding.
+// The edges of an inline box that a fragment of it shows with their margin, border and padding. On a vertical line Left is its
+// edge at the top, and Right the one at the bottom.
 [Flags]
 internal enum BoxSides : byte
 {
@@ -441,8 +474,8 @@ internal enum BoxSides : byte
 }
 
 /// <summary>
-/// A piece of a line: a text box's characters of one bidi level, an atomic inline, or the hyphen a soft hyphen shows. The
-/// fragments of a line stand in the order of the text; only their rectangles say where each one lies.
+/// A piece of a line: a text box's characters of one bidi level and one orientation, an atomic inline, or the hyphen a soft
+/// hyphen shows. The fragments of a line stand in the order of the text; only their rectangles say where each one lies.
 /// </summary>
 internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect)
 {
@@ -450,11 +483,18 @@ internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Bo
     internal byte Level { get; init; }
 
     internal bool IsRightToLeft => (Level & 1) != 0;
+
+    // Whether the characters stand upright on a vertical line, each below the one before; the others lie on it, turned to the right.
+    internal bool IsUpright { get; init; }
 }
 
 /// <summary>One line of a block container, relative to the container's border box.</summary>
 internal sealed class LineBox
 {
+    // Whether the line runs down the page. Top, Height and Baseline are then x, and Left and ContentWidth, like EllipsisX, y:
+    // the line lies between Top and Top + Height from left to right, with the tops of its letters at the right.
+    internal bool IsVertical { get; set; }
+
     internal float Top { get; set; }
 
     internal float Height { get; set; }
@@ -474,6 +514,9 @@ internal sealed class LineBox
 
     // The extra advance each justification opportunity takes.
     internal float Expansion { get; set; }
+
+    // How far annotations lie over the line before it and the one behind it, which have the room for them.
+    internal (float Before, float Behind) Beyond { get; set; }
 
     // The ranges of the container's inline content the line holds.
     internal int StartEvent { get; set; }

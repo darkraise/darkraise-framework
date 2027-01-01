@@ -63,10 +63,16 @@ internal static partial class InlineLayout
         internal int Start;
         internal int End;
 
+        // Whether the characters of a text stand upright on a vertical line.
+        internal bool IsUpright;
+
         // The innermost inline box it is in, and the entry an atomic inline has itself.
         internal int Entry;
         internal int Own;
         internal float Width;
+
+        // What the line leaves free in front of it.
+        internal float Lead;
 
         // In a piece that is not placed yet, its place in the order of the text.
         internal float X;
@@ -205,6 +211,7 @@ internal static partial class InlineLayout
         {
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var levels = new List<byte>();
+            List<bool>? upright = content.Upright is null ? null : [];
             var objects = new List<(int Entry, int Char, float X)>();
             float hyphenX = 0;
             int mark = 0;
@@ -214,6 +221,7 @@ internal static partial class InlineLayout
                     case PieceKind.Text:
                         texts.Add((piece.Item, piece.Start, piece.End, piece.X, piece.Width, piece.Entry));
                         levels.Add(piece.Level);
+                        upright?.Add(piece.IsUpright);
                         break;
                     case PieceKind.Hyphen:
                         hyphenX = piece.X;
@@ -237,6 +245,7 @@ internal static partial class InlineLayout
                 new PlacedLine(texts, objects, outOfFlow, null, 0, ordered.Hyphenated, hyphenX)
                 {
                     Levels = levels,
+                    Upright = upright,
                     Boxes = boxes,
                 },
                 hasContent,
@@ -288,8 +297,9 @@ internal static partial class InlineLayout
                         break;
                     trailing = last;
                 }
-            // Whether the last piece is a text that goes on.
+            // Whether the last piece is a text that goes on, and where its last character starts.
             bool goesOn = false;
+            int lastBase = -1;
             for (int ev = line.Start; ev <= line.End; ev++)
             {
                 if (_pieces.Count > most)
@@ -368,8 +378,9 @@ internal static partial class InlineLayout
             {
                 CharFlags flags = content.Flags[c];
                 float advance = flags == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
-                if (line.Expansion > 0 && c > line.FirstSolid && c < line.LastContent && content.Text[c] is ' ' or '\u00A0')
-                    advance += line.Expansion;
+                // The room before a character: behind the text it goes on, else in front of its own piece.
+                float lead = LeadOf(c);
+                SpreadOut(c, ref lead, ref advance);
                 byte level = !isSplit || c >= trailing ? lineLevel : levels[c];
                 switch (item.Kind)
                 {
@@ -377,11 +388,30 @@ internal static partial class InlineLayout
                         _placed[c] = advance;
                         // Letters would join over a tab where a run is drawn with it in one.
                         bool isAlone = flags == CharFlags.Tab && (level & 1) != 0;
+                        // A line that is not split is set as its first letters are. Upright letters that go up the page are
+                        // pieces of their own, since a run of them always goes down.
+                        bool isUpright = content.IsUpright(c);
                         Span<Piece> pieces = CollectionsMarshal.AsSpan(_pieces);
-                        if (goesOn && !isAlone && (pieces[^1].Level == level || flags == CharFlags.ForcedBreak))
+                        if (
+                            goesOn
+                            && pieces[^1].Item == index
+                            && !isAlone
+                            && (
+                                flags == CharFlags.ForcedBreak
+                                || pieces[^1].Level == level
+                                    && (
+                                        content.Upright is null
+                                        || !isSplit
+                                        || flags == CharFlags.Joined
+                                        || pieces[^1].IsUpright == isUpright && !(isUpright && (level & 1) != 0)
+                                    )
+                            )
+                        )
                         {
                             pieces[^1].End = c + 1;
-                            pieces[^1].Width += advance;
+                            pieces[^1].Width += advance + lead;
+                            if (lead != 0)
+                                _placed[lastBase] += lead;
                         }
                         else
                             Add(
@@ -389,12 +419,16 @@ internal static partial class InlineLayout
                                 {
                                     Kind = PieceKind.Text,
                                     Level = level,
+                                    IsUpright = isUpright,
                                     Item = index,
                                     Start = c,
                                     End = c + 1,
                                     Width = advance,
+                                    Lead = lead,
                                 }
                             );
+                        if (flags != CharFlags.Joined)
+                            lastBase = c;
                         goesOn = !isAlone;
                         if (c == line.Hyphenated)
                         {
@@ -419,6 +453,7 @@ internal static partial class InlineLayout
                                 Start = c,
                                 Own = _entries.Count,
                                 Width = advance,
+                                Lead = lead,
                             }
                         );
                         _entries.Add(AtomicEntry(index, item, _pieces[^1].Entry));
@@ -436,7 +471,7 @@ internal static partial class InlineLayout
                         );
                         break;
                 }
-                x += advance;
+                x += lead + advance;
             }
 
             void AddEmpty()
@@ -474,6 +509,16 @@ internal static partial class InlineLayout
             _entries[entry].Style.Flow.IsRightToLeft == isLeft
                 ? _endEdge[_boxes[entry].EndItem!.Value]
                 : _startEdge[_entries[entry].Item];
+
+        // What a box in a base goes beyond the pair at its left or its right, as its annotation does.
+        private float OverAt(int entry, bool isLeft)
+        {
+            if (_raw is null)
+                return 0;
+            bool isStart = _entries[entry].Style.Flow.IsRightToLeft != isLeft;
+            int item = isStart ? _entries[entry].Item : _boxes[entry].EndItem!.Value;
+            return isStart ? OverBefore(item, content.Items[item].Start) : OverBehind(item, content.Items[item].Start);
+        }
 
         // Puts the pieces in the order they are read in (rule L2) and gives them their places from the left on; gives the
         // fragments of the inline boxes around them, each as wide as the pieces of the box that lie side by side, or null when there
@@ -518,8 +563,9 @@ internal static partial class InlineLayout
                         return null;
                     if (around.Count > 0)
                         around[^1] = around[^1] with { Pieces = around[^1].Pieces + 1 };
-                    piece.X = x;
-                    x += piece.Width;
+                    // What is in front of a text from right to left is at its right.
+                    piece.X = x + ((piece.Level & 1) == 0 ? piece.Lead : 0);
+                    x += piece.Lead + piece.Width;
                     if (piece.Kind == PieceKind.Float)
                         _floatsInOrder.Add(content.Items[piece.Item].Box);
                 }
@@ -533,7 +579,7 @@ internal static partial class InlineLayout
                 if (boxes[entry].Placed == 0 && HasLeft(entry))
                 {
                     sides = BoxSides.Left;
-                    startX += _entries[entry].Style.Margin(3, width) ?? 0;
+                    startX += (_entries[entry].Style.Margin(3, width) ?? 0) - OverAt(entry, isLeft: true);
                     x += EdgeAt(entry, isLeft: true);
                 }
                 around.Add((entry, startX, 0, sides));
@@ -551,7 +597,7 @@ internal static partial class InlineLayout
                     {
                         sides |= BoxSides.Right;
                         x += EdgeAt(entry, isLeft: false);
-                        endX = x - (_entries[entry].Style.Margin(1, width) ?? 0);
+                        endX = x - (_entries[entry].Style.Margin(1, width) ?? 0) + OverAt(entry, isLeft: false);
                     }
                     fragments.Add(new BoxPiece(entry, startX, endX, sides));
                     if (around.Count > 0)
@@ -565,7 +611,7 @@ internal static partial class InlineLayout
         private void SetOrderedEllipsis(LineBox line, float start)
         {
             bool isRightToLeft = line.IsRightToLeft;
-            float ellipsis = context.AdvanceOf(_rootFont, "\u2026") + TextRounding;
+            float ellipsis = EllipsisAdvance + TextRounding;
             float limit = LineWidth - ellipsis + Epsilon;
             float end = start + LineWidth;
             line.Shown = [.. line.Fragments.Select(fragment => (fragment.Start, fragment.Start))];

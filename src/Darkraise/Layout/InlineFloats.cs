@@ -307,6 +307,7 @@ internal static partial class InlineLayout
                         box.Fragments!.RemoveAt(box.Fragments.Count - 1);
                         box.FragmentSides?.RemoveAt(box.FragmentSides.Count - 1);
                     }
+                    DropAnnotations();
                     _onLine = null;
                     _open.Clear();
                     _open.AddRange(opened!);

@@ -2,9 +2,9 @@ namespace Darkraise.Layout.Paging;
 
 /// <summary>
 /// The pages of a document as strips of one tall sheet, each right below the one before it: a page's height is asked for when
-/// something first reaches it.
+/// something first reaches it. For vertical lines the sheet is a wide one, and everything here goes along <see cref="Axis"/>.
 /// </summary>
-/// <param name="heightOf">How high a page is.</param>
+/// <param name="heightOf">How high a page is, or how wide where its lines are vertical.</param>
 /// <param name="startsVerso">Whether the first page is the back of a leaf.</param>
 /// <param name="isRightToLeft">
 /// Whether the pages follow each other from right to left, so that the front of a leaf lies at the left.
@@ -15,6 +15,9 @@ internal sealed class PageStack(Func<int, float> heightOf, bool startsVerso = fa
     internal const int MaxPages = 20_000;
 
     private readonly List<float> _tops = [0];
+
+    /// <summary>Which way the pages follow each other, set before the first one is asked for.</summary>
+    internal PageAxis Axis { get; set; }
 
     internal int Count { get; private set; } = 1;
 
