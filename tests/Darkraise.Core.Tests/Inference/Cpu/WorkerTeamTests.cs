@@ -68,13 +68,19 @@ public sealed unsafe class WorkerTeamTests
     public void Run_AMillionEmptyJobs_EndsWithoutAllocating()
     {
         using WorkerTeam team = new(4);
-        team.Run(4, 4, &Nothing, null);
+        // The runtime makes tables of its own, once, on the thread of whoever first needs them.
+        RunAMillion();
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (int i = 0; i < 1_000_000; i++)
-            team.Run(4, 4, &Nothing, null);
+        RunAMillion();
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        void RunAMillion()
+        {
+            for (int i = 0; i < 1_000_000; i++)
+                team.Run(4, 4, &Nothing, null);
+        }
     }
 
     [Fact]
