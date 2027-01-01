@@ -641,6 +641,100 @@ public sealed class FuzzedLayoutTests
     public void The_normal_gap_of_columns_is_the_font_size_in_whole_pixels(string html, string expected) =>
         MatchesChrome(html, expected);
 
+    [Theory]
+    [InlineData(
+        "<div style=\"display:inline-grid\"><div style=\"aspect-ratio:3 / 2\">x</div></div>",
+        "0 0 800 16, 0 0 24 16, 0 0 24 16"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-grid;grid-template-columns:auto auto\"><div style=\"aspect-ratio:1\"></div><div style=\"height:50px\">x</div></div>",
+        "0 0 800 53, 0 0 66.02 50, 0 0 50 50, 50 0 16.02 50"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;height:2.5em\"><table style=\"aspect-ratio:3 / 2\"><tbody><tr><td>x</td></tr></tbody></table></div>",
+        "0 0 800 40, 0 0 60 40, 0 0 60 40, 2 2 56 36, 2 2 56 36, 2 2 56 36"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td><table style=\"height:82px;aspect-ratio:1\"><tbody><tr><td>x</td></tr></tbody></table></td></tr></tbody></table>",
+        "0 0 800 88, 0 0 88 88, 2 2 84 84, 2 2 84 84, 2 2 84 84, 3 3 82 82, 5 5 78 78, 5 5 78 78, 5 5 78 78"
+    )]
+    [InlineData(
+        "<table style=\"max-height:79px;aspect-ratio:1\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 79, 0 0 86 79, 2 2 82 75, 2 2 82 75, 2 2 82 75"
+    )]
+    [InlineData(
+        "<table style=\"min-height:79px;aspect-ratio:1\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 118.02, 0 0 118.02 118.02, 2 2 114.02 114.02, 2 2 114.02 114.02, 2 2 114.02 114.02"
+    )]
+    [InlineData(
+        "<table style=\"height:90px;aspect-ratio:2\"><tbody><tr><td>x xxxxx</td></tr></tbody></table>",
+        "0 0 800 90, 0 0 180 90, 2 2 176 86, 2 2 176 86, 2 2 176 86"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;flex-direction:column\"><div style=\"display:table;width:35%;aspect-ratio:1\">xxxx</div></div>",
+        "0 0 800 64.02, 0 0 64.02 64.02, 0 0 64.02 64.02"
+    )]
+    [InlineData(
+        "<div style=\"display:inline-flex;flex-direction:column-reverse;align-items:baseline\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 32 32, 0 0 32 32"
+    )]
+    [InlineData(
+        "<div style=\"display:flex;flex-direction:column;align-items:flex-start\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 800 32, 0 0 32 32"
+    )]
+    [InlineData(
+        "<div style=\"display:flex;flex-direction:column;align-items:baseline\"><span style=\"max-height:2em;aspect-ratio:1\">xx xxxxxx</span></div>",
+        "0 0 800 32, 0 0 800 32, 0 0 32 32"
+    )]
+    public void A_ratio_follows_the_size_around_it(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;justify-self:end;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 87.98 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:fixed;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;padding:9px 0 0 4px;width:100px\"><div style=\"position:fixed;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 9 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 0 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-row:2;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 0 25 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;grid-column:1 / 3;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 4 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:9px 0 0 4px;width:100px\"><div style=\"position:absolute;justify-self:end;\">x</div><div>x</div></div>",
+        "0 0 800 25, 0 0 104 25, 87.98 0 16.02 16, 4 9 100 16"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:5px;width:200px;grid-template:30px 40px / 50px 60px;gap:3px\"><div style=\"position:absolute;grid-area:2 / 2;inset:0\">x</div><div style=\"position:absolute;grid-area:1 / 2 / 3 / 3;left:0;bottom:0\">x</div><div style=\"position:absolute;grid-column:2;right:0;width:50%\">x</div><div style=\"position:absolute;grid-row:-2 / -1;height:100%\">x</div></div>",
+        "0 0 800 83, 0 0 210 83, 58 38 152 45, 58 62 16.02 16, 134 0 76 16, 0 38 16.02 40"
+    )]
+    [InlineData(
+        "<div style=\"display:grid;position:relative;padding:5px;width:200px;grid-template:30px 40px / [a] 50px [b] 60px;\"><div style=\"position:absolute;grid-column:b;inset:0\">x</div><div style=\"position:absolute;grid-column:7 / 9;inset:0\">x</div><div style=\"position:absolute;grid-column:span 2 / 2;inset:0\">x</div><div style=\"position:absolute;grid-column:1 / span 2;inset:0\">x</div><div style=\"position:absolute;grid-area:2 / 2;place-self:center\">x</div><div style=\"grid-row:4\">y</div><div style=\"position:absolute;grid-row:4;inset:0\">x</div></div>",
+        "0 0 800 96, 0 0 210 96, 55 0 60 96, 0 0 210 96, 0 0 55 96, 5 0 110 96, 124.48 57.5 16.02 16, 5 75 50 16, 0 75 210 21"
+    )]
+    public void What_leaves_the_flow_of_a_grid_has_an_area(string html, string expected) => MatchesChrome(html, expected);
+
     internal static void MatchesChrome(string html, string expected)
     {
         const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";

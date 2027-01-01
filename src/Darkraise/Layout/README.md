@@ -262,9 +262,11 @@ the row by the shift. The container's baseline is its first item in row-major or
 columns sized under a min-content and a max-content constraint. Lines past `LayoutLimits.MaxGridTracks` (10,000 tracks
 on each axis) are clamped to it, placement keeps a bit for each cell taken and starts a dense search where the last item
 of the same size and lines went, so its cost follows what it places, and items measured and laid out again
-count against the pass's box layout budget as flex items do. An absolutely positioned child is placed as the only item
-would be, and its containing block is the container's padding box, never a grid area. An `auto-fill` or `auto-fit`
-repetition counted against a minimum size makes the fewest tracks that fill it.
+count against the pass's box layout budget as flex items do. An out-of-flow child whose containing block the grid is has the area its lines
+name for it, up to the padding edge where one is `auto` or none of the grid's (`LayoutBox.AreaInContainer`); any other stands where
+the only item would. An `auto-fill` or `auto-fit`
+repetition counted against a minimum size makes the fewest tracks that fill it. A grid that fits its content sizes its rows for it
+where the width of an item follows them through a ratio, in two grids around each other at most.
 
 A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
 names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid
@@ -355,10 +357,10 @@ not repeated.
 containers, tables) from a seed, asks Chrome and `darkraise-webpage` for every element's border box, and prints the documents that
 differ by more than a tolerance (0.3 px), each shrunk to the smallest that still does and sorted by what it holds. What it finds and
 is mended is held by `FuzzedLayoutTests`. What it still finds, in about one
-document in eight of every kind and one in twenty-five without tables:
+document in twenty:
 
 - `min-height`, `max-height`, `min-width`, `max-width` and `flex-basis` as sizing keywords on a box with an `aspect-ratio` or a
-  definite height, and the width a box with a ratio gives a container that fits its content.
+  definite height.
 - The rectangle of an inline box without edges of its own around another with padding, a border or an offset: Chrome's takes in the
   inner one's.
 - `vertical-align: top` and `bottom` in a box that is itself shifted, or on a line lower than what stands on it, and pixels of
@@ -369,7 +371,8 @@ document in eight of every kind and one in twenty-five without tables:
 - In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
-- A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
+- A wrapping flex column whose items are stretched, inside a grid.
+- A fixed child of a positioned grid, which Chrome 150 places from the padding edge and Chrome 159 as here.
 - A table of collapsed borders whose last columns have none: Chrome takes the first border of the next row for the last one of
   a row, and is right once any cell of the last column has a border. That is not copied.
 
@@ -420,15 +423,15 @@ it, as a transform does, on an inline box too but not on the root. The root's fi
 A mask image that failed to load, or `none` beside another layer, covers nothing, as in Chrome. A hit counts what a mask or a
 filter hides.
 
-The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
-`FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
-`GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
-background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
 A `border-image` takes the place of the `BorderItem` once its picture's size is known, whatever the border's style: each of its
 nine parts, and each repetition of one, is the whole picture as an `ImageItem` or a `GradientItem` in a clip and a transform, so
 a host needs nothing for it. A repetition starts and ends on whole device pixels, and past 2,048 pictures a part is stretched.
 It has no effect on a collapsed table's borders and on a field that keeps Chrome's frame.
 
+The items: the canvas (the `Canvas` colour, then the root's background, or the body's when the root has none),
+`FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
+`GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
+background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text; `SkippedInk` is the text whose letters a line leaves gaps around, by `text-decoration-skip-ink`),
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,

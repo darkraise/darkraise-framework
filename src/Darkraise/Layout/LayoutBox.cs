@@ -168,6 +168,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal StaticEdge StaticEdgeY { get; private set; }
 
+    // The grid area an out-of-flow box is contained by, from its container's padding box; null where that is all of it.
+    internal LayoutRect? AreaInContainer { get; set; }
+
     // The static position of a child aligned in a rectangle of its container.
     internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
     {
