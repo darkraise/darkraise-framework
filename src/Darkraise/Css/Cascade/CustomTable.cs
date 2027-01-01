@@ -61,6 +61,30 @@ internal sealed class CustomTable : IReadOnlyDictionary<string, CustomValue>
     internal static IReadOnlyCollection<string> Changed(IReadOnlyDictionary<string, CustomValue> table) =>
         table is CustomTable changed ? changed._own.Keys : [];
 
+    // What a table takes with the one it shares and their values, but for what was seen: it keeps that one after the style that
+    // made it is gone.
+    internal static long Held(IReadOnlyDictionary<string, CustomValue> table, HashSet<object> seen)
+    {
+        long bytes = 0;
+        if (table is CustomTable changed)
+        {
+            Count(changed._own);
+            table = changed._shared;
+        }
+        Count(table!);
+        return bytes;
+
+        void Count(IReadOnlyCollection<KeyValuePair<string, CustomValue?>> entries)
+        {
+            if (!seen.Add(entries))
+                return;
+            bytes += (long)entries.Count * CssMemory.Entry;
+            foreach ((_, CustomValue? value) in entries)
+                if (value is not null && seen.Add(value.Values))
+                    bytes += CssMemory.Object + value.Bytes;
+        }
+    }
+
     public bool TryGetValue(string key, [MaybeNullWhen(false)] out CustomValue value)
     {
         if (_own.TryGetValue(key, out value))

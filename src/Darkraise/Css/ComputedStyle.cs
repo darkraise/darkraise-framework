@@ -76,8 +76,6 @@ public sealed class ComputedStyle
     // The table of custom properties this style made rather than took from its parent, as VarResolver measures it.
     internal long CustomBytes { get; init; }
 
-    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeCustomValues { get; init; } = [];
-
     // The values this style has to itself, apart from the large ones that elements of one style attribute share.
     internal long ValueBytes { get; init; }
 

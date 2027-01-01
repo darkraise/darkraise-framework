@@ -1555,10 +1555,9 @@ public sealed partial class StyleEngine : IDisposable
         {
             if (!seen.Add(style))
                 return;
-            bytes += style.Bytes;
-            foreach (IReadOnlyList<CssComponentValue> value in style.LargeCustomValues)
-                if (seen.Add(value))
-                    bytes += CssMemory.Of(value);
+            bytes += style.Bytes - style.CustomBytes + CustomTable.Held(style.CustomProperties, seen);
+            if (!ReferenceEquals(style.PassedCustomProperties, style.CustomProperties))
+                bytes += CustomTable.Held(style.PassedCustomProperties, seen);
             foreach (CssValue value in style.LargeValues)
                 if (seen.Add(value))
                     bytes += CssMemory.Of(value);

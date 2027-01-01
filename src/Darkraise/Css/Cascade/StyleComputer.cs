@@ -258,7 +258,6 @@ internal static class StyleComputer
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
-            LargeCustomValues = variables.LargeValues,
         };
     }
 

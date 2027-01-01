@@ -281,10 +281,7 @@ internal sealed class VarResolver(
         TableBytes = (long)written * CssMemory.Entry;
         foreach (CustomValue value in resolved.Values)
             if (value.Bytes > CssMemory.Shared)
-            {
-                (_large ??= []).Add(value.Values);
                 LargeBytes += value.Shared is null ? value.Bytes : 0;
-            }
             else
                 TableBytes += CssMemory.Object + value.Bytes;
         Passed = PassOn(result);
@@ -323,11 +320,7 @@ internal sealed class VarResolver(
     // sum over the elements would count once for each.
     internal long TableBytes { get; private set; }
 
-    internal IReadOnlyList<IReadOnlyList<CssComponentValue>> LargeValues => _large ?? [];
-
     internal long LargeBytes { get; private set; }
-
-    private List<IReadOnlyList<CssComponentValue>>? _large;
 
     /// <summary>The value with every <c>var()</c> substituted, or null when the value is invalid at computed-value time.</summary>
     internal IReadOnlyList<CssComponentValue>? Substitute(IReadOnlyList<CssComponentValue> values)
