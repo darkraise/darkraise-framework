@@ -999,7 +999,7 @@ internal sealed class DocumentLayout
 
     // As in Chrome, an inline box that shows nothing of its own, and whose text is on the line of the boxes in it, is as high as
     // they are.
-    private static bool HasOwnBox(LayoutBox box)
+    private bool HasOwnBox(LayoutBox box)
     {
         ComputedStyle style = box.Style;
         return box.IsAnonymous
@@ -1030,16 +1030,29 @@ internal sealed class DocumentLayout
         return false;
     }
 
-    private static bool HoldsApart(LayoutBox box)
+    private bool HoldsApart(LayoutBox box)
     {
         foreach (LayoutBox child in box.Children)
             if (
                 child.Kind == BoxKind.Atomic
                 || child.Kind == BoxKind.Inline
-                    && (child.Style.FontSize != box.Style.FontSize || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
+                    && (!IsSetAlike(child.Style, box.Style) || child.Style.Keyword(BoxStyles.VerticalAlign) != "baseline")
             )
                 return true;
         return false;
+    }
+
+    private bool IsSetAlike(ComputedStyle one, ComputedStyle other)
+    {
+        if (ReferenceEquals(one, other))
+            return true;
+        if (one.FontSize != other.FontSize || Context is not { } context)
+            return false;
+        (FontInfo first, FontInfo second) = (context.FontOf(one), context.FontOf(other));
+        return first.Ascent == second.Ascent
+            && first.Descent == second.Descent
+            && first.Metrics.LineGap == second.Metrics.LineGap
+            && first.LineHeight == second.LineHeight;
     }
 
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the

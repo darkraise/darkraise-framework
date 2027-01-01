@@ -10,13 +10,15 @@ namespace Darkraise.Layout.Text;
 /// <param name="Angle">The angle of <c>oblique</c>, in degrees; null where the style names none.</param>
 /// <param name="Features">The OpenType features (<see cref="Setting"/>).</param>
 /// <param name="Variations">The places on the font's axes (<see cref="Setting"/>).</param>
-internal sealed record FontTraits(float Stretch, float? Angle, string Features, string Variations)
+/// <param name="IsSizedOptically">Whether a font that is drawn for sizes takes the text's.</param>
+internal sealed record FontTraits(float Stretch, float? Angle, string Features, string Variations, bool IsSizedOptically = true)
 {
     internal const float NormalStretch = 100;
 
     private static readonly CssProperty FontStretch = CssProperties.Find("font-stretch")!;
     private static readonly CssProperty FeatureSettings = CssProperties.Find("font-feature-settings")!;
     private static readonly CssProperty VariationSettings = CssProperties.Find("font-variation-settings")!;
+    private static readonly CssProperty OpticalSizing = CssProperties.Find("font-optical-sizing")!;
     private static readonly CssProperty Ligatures = CssProperties.Find("font-variant-ligatures")!;
     private static readonly CssProperty Numeric = CssProperties.Find("font-variant-numeric")!;
 
@@ -51,9 +53,10 @@ internal sealed record FontTraits(float Stretch, float? Angle, string Features, 
         string features =
             spacing + Words(style.Get(Ligatures)) + Words(style.Get(Numeric)) + Settings(style.Get(FeatureSettings));
         string variations = Settings(style.Get(VariationSettings));
-        return stretch == NormalStretch && angle is null && features.Length == 0 && variations.Length == 0
+        bool isSizedOptically = style.Keyword(OpticalSizing) != "none";
+        return stretch == NormalStretch && angle is null && features.Length == 0 && variations.Length == 0 && isSizedOptically
             ? null
-            : new FontTraits(stretch, angle, features, variations);
+            : new FontTraits(stretch, angle, features, variations, isSizedOptically);
     }
 
     /// <summary>A tag's four characters with its value, and a semicolon: the settings of a font are some of these in a row.</summary>
