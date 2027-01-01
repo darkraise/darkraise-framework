@@ -59,6 +59,13 @@ public sealed class RenderedTextTests
     [InlineData("a <div>b</div>", "a\nb")]
     [InlineData("<select><optgroup label=g><option>o1</optgroup><option hidden>o2</select>", "o1\no2")]
     [InlineData("\n<span>\n a\n</span>\n", "a")]
+    [InlineData("c <p style=\"display:inline-table\"></p>h", "c \n\nh")]
+    [InlineData("x<p style=\"display:inline\">a</p>b", "x\n\na\n\nb")]
+    [InlineData("a<select><option>o1<option>o2</select> b", "a\no1\no2\n b")]
+    [InlineData("a <b style=\"display:table-cell\"></b> b", "ab")]
+    [InlineData("<pre style=\"display:table-row\"> </pre>", "")]
+    [InlineData("a<p style=\"display:table-row\"></p><div>b</div>", "a\nb")]
+    [InlineData("<pre style=\"display:flex\"> <b>a</b> <b>b</b></pre>", "a\nb")]
     public void A_text_is_the_one_shown(string html, string expected) => Assert.Equal(expected, Read(html, "h.innerText"));
 
     [Theory]

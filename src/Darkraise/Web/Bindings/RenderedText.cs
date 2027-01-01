@@ -136,14 +136,17 @@ internal sealed class RenderedText
     {
         if (!style.IsVisible())
             return;
-        if (LinesAround(element, style) is > 0 and var lines)
-            Break(lines);
-        else if (!IsInline(element, style))
+        int lines = LinesAround(element, style);
+        if (IsBoxInLine(element, style))
         {
-            // A box in the line, with lines of its own inside.
+            // It has lines of its own inside.
             FlushSpace();
             _isInLine = false;
         }
+        else if (IsTablePart(Display(style)))
+            (_hasSpace, _isInLine) = (false, false);
+        if (lines > 0)
+            Break(lines);
     }
 
     private void Leave(HtmlElement element)
@@ -157,21 +160,31 @@ internal sealed class RenderedText
         else if (Display(style) is "table-row" && HasNext(element, "table-row"))
             Mark('\n');
         else if (!IsInline(element, style))
-            (_hasSpace, _isInLine) = (false, true);
+            (_hasSpace, _isInLine) = (false, !IsTablePart(Display(style)));
     }
+
+    private static bool IsBoxInLine(HtmlElement element, ComputedStyle style) =>
+        IsAtomic(element)
+            ? !IsBlock(Display(style))
+            : Display(style) is "inline-block" or "inline-table" or "inline-flex" or "inline-grid";
+
+    private static bool IsBlock(string display) =>
+        display is "block" or "flow-root" or "flex" or "grid" or "table" or "list-item" or "table-caption" or "-webkit-box";
+
+    // The box of a table that is not written stands around it, which begins no line of the text.
+    private static bool IsTablePart(string display) =>
+        display is "table-cell" or "table-row" or "table-column" or "table-column-group" || IsRowGroup(display);
 
     private static bool IsInline(HtmlElement element, ComputedStyle style) =>
         Display(style) is "inline" or "contents" or "none" && !IsAtomic(element);
 
     private static int LinesAround(HtmlElement element, ComputedStyle style) =>
-        IsListed(element) || element is { IsSvg: true, LocalName: "text" }
-            ? 1
-            : Display(style) switch
-            {
-                "block" or "flow-root" or "flex" or "grid" or "table" or "list-item" or "table-caption" or "-webkit-box" =>
-                    element is { LocalName: "p", IsSvg: false } ? 2 : 1,
-                _ => 0,
-            };
+        element is { LocalName: "p", IsSvg: false }
+        && Display(style) is not ("none" or "contents")
+        && !IsTablePart(Display(style))
+            ? 2
+        : IsListed(element) || element is { IsSvg: true, LocalName: "text" } || IsBlock(Display(style)) ? 1
+        : 0;
 
     // Whether another cell of the row, or row of the table, comes after one.
     private bool HasNext(HtmlElement element, string display)
@@ -219,6 +232,9 @@ internal sealed class RenderedText
             return;
         Heap.Allocate(4L * text.Length);
         Heap.StepText(text.Length);
+        // Between the boxes of a table or a flex container no space has a box.
+        if (text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0 && HasNoSpaces(Display(style)))
+            return;
         text = Transformed(text, parent, style);
         bool collapses = style.CollapsesSpaces() || IsListed(parent);
         bool keepsLines = style.KeepsNewlines() && !IsListed(parent);
@@ -241,6 +257,10 @@ internal sealed class RenderedText
         }
     }
 
+    private static bool HasNoSpaces(string display) =>
+        display is "flex" or "inline-flex" or "grid" or "inline-grid" or "table" or "inline-table" or "table-row"
+        || IsRowGroup(display);
+
     private static string Transformed(string text, HtmlElement element, ComputedStyle style)
     {
         string transform = style.Keyword(BoxStyles.TextTransform);
@@ -262,8 +282,8 @@ internal sealed class RenderedText
 
     private void Put(ReadOnlySpan<char> text)
     {
-        FlushSpace();
         FlushLines();
+        FlushSpace();
         _text.Append(text);
         _isInLine = true;
     }
@@ -280,6 +300,7 @@ internal sealed class RenderedText
         if (!_hasSpace)
             return;
         _hasSpace = false;
+        FlushLines();
         _text.Append(' ');
     }
 
