@@ -18,8 +18,11 @@ public sealed class WebLayeringTests
         "Darkraise.Css",
         "Darkraise.Layout",
         "Darkraise.Graphics.Svg",
+        "Darkraise.Graphics.Text",
         "Darkraise.Scripting",
+        "Darkraise.Text.Fonts",
         "Darkraise.Text.Html",
+        "Darkraise.Text.Shaping",
         "Darkraise.Imaging.Codecs",
         "Darkraise.Imaging.Color",
         "Darkraise.Imaging.Resampling",
@@ -34,9 +37,17 @@ public sealed class WebLayeringTests
 
     private static readonly HashSet<string?> AllowedTypes =
     [
-        "Darkraise.Text.Fonts.IGlyphOutlineSink",
+        "Darkraise.Graphics.GraphicsLimits",
+        "Darkraise.Graphics.GraphicsPath",
+        "Darkraise.Graphics.PathVerb",
         "Darkraise.Text.Unicode.BidiClass",
+        "Darkraise.Text.Unicode.BidiDirection",
+        "Darkraise.Text.Unicode.GraphemeEnumerator",
+        "Darkraise.Text.Unicode.Graphemes",
+        "Darkraise.Text.Unicode.TextRange",
         "Darkraise.Text.Unicode.UnicodeProperties",
+        "Darkraise.Text.Unicode.UnicodeScript",
+        "Darkraise.Text.Unicode.Utf16",
     ];
 
     // The codec module's documented failures, which live in the imaging root namespace.

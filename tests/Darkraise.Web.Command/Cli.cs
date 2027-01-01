@@ -73,6 +73,7 @@ internal static class Cli
             {
                 TextMeasurer = measurer,
                 Network = network,
+                LoadsFonts = options.LoadsFonts,
                 ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
                 WallClock = () => host.WallClock,
                 RandomNumbers = network is null ? null : RecordedRandom.Numbers,

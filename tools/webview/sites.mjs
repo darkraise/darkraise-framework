@@ -9,7 +9,8 @@
 //   Time limits of pages hold in `ours` too, and the start of a program that is compiled as it runs is many times slower than
 //   the browser: give --command one that was published (dotnet publish tests/Darkraise.Web.Command -r linux-x64
 //   -p:PublishAot=true), or pages with much script lose parts that they have in the browser.
-//   options: --chrome PATH, --command PATH, --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120)
+//   options: --chrome PATH, --command PATH, --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120),
+//   --page-fonts (chrome and ours: the page's own fonts count too, and the box font is for all other text)
 //
 // DATA holds other people's pages, so a folder that git would take is refused. Boxes, texts and errors are those of a
 // viewport of 1280x800 with the box font for all text; the .real and ours pictures have the system's fonts and are for the
@@ -56,7 +57,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 function usage(message) {
   if (message) console.error(`sites.mjs: ${message}`);
   console.error("usage: node tools/webview/sites.mjs record|chrome|ours|compare DATA [--list FILE] [--chrome PATH] [--command PATH]\n"
-    + "                                    [--wait MS] [--limit SECONDS] [NAME...]");
+    + "                                    [--wait MS] [--limit SECONDS] [--page-fonts] [NAME...]");
   process.exit(2);
 }
 
@@ -69,6 +70,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].slice(2);
     if (!argv[i].startsWith("--")) words.push(argv[i]);
+    else if (name === "page-fonts") args.pageFonts = true;
     else if (["chrome", "command", "list", "wait", "limit"].includes(name) && i + 1 < argv.length) args[name] = argv[++i];
     else usage(`unknown or unfinished argument ${argv[i]}`);
   }
@@ -408,7 +410,7 @@ async function chrome(args) {
           if (type === "error") said.push(values.map((v) => v.description ?? String(v.value ?? "")).join(" "));
         });
         await tab.send("Runtime.enable");
-        const missing = await answerFrom(tab, listen, folder, index, BOX_FONT);
+        const missing = await answerFrom(tab, listen, folder, index, args.pageFonts ? OWN_FONTS : BOX_FONT);
         await open(tab, index.address);
         await sleep(args.wait);
         await look(tab, SETTLE);
@@ -462,7 +464,7 @@ async function ours(args) {
   for (const { name, folder, index } of recordings(args)) {
     for (const file of readdirSync(folder)) if (file.startsWith("ours.") || file === "pair.png") rmSync(join(folder, file));
     const boxes = run(args, folder, index.address, "boxes",
-      ["--fonts", fonts, "--also", `text=${join(folder, "ours.text")}`, "--also", `report=${join(folder, "ours.report")}`]);
+      ["--fonts", fonts, ...(args.pageFonts ? [] : ["--no-page-fonts"]), "--also", `text=${join(folder, "ours.text")}`, "--also", `report=${join(folder, "ours.report")}`]);
     const picture = run(args, folder, index.address, "picture", ["--picture-height", `${PICTURE_HEIGHT}`]);
     writeFileSync(join(folder, "ours.run.json"), JSON.stringify({ boxes, picture }, null, 1));
     let drawn = "";

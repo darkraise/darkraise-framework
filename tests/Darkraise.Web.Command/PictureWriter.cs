@@ -1,16 +1,18 @@
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
+using Darkraise.Text.Fonts;
 
 namespace Darkraise.Web.Command;
 
 // What a page shows from its top down to a height, as one HTML file of its own that a browser draws: a box for each step of the
-// display list, and its text with the fonts it was measured with. It is for the eye and not exact.
+// display list, and its text with the fonts it was measured with, that in a font of the page as outlines. It is for the eye and not exact.
 internal sealed class PictureWriter
 {
     // How far the page is scrolled at once, and how long it then has, so that images that wait to be seen are asked for.
@@ -415,8 +417,9 @@ internal sealed class PictureWriter
         (string family, FontQuery asked) = _measurer.NameOf(run.Font);
         string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
         string families = string.Join(',', asked.Families.Prepend(family).Select(Family).Where(name => name.Length > 0));
-        string style =
-            $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};fill:{Color(run.Color)}";
+        string style = $"fill:{Color(run.Color)}";
+        if (run.PageFont is null)
+            style += $";font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families}";
         if (run.Shadows.Count > 0)
             style +=
                 ";filter:"
@@ -426,8 +429,40 @@ internal sealed class PictureWriter
                         $"drop-shadow({Px(shadow.OffsetX)} {Px(shadow.OffsetY)} {Px(shadow.Blur)} {Color(shadow.Color)})"
                     )
                 );
+        if (run.PageFont is { } font)
+        {
+            var outline = new OutlineText();
+            font.WriteOutline(run.Text, run.Advances, outline);
+            return $"<path transform=\"translate({Number(run.X)} {Number(run.Baseline)})\" d=\"{outline}\" style=\"{style}\"/>";
+        }
         return $"<text x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\" textLength=\"{Number(run.Width)}\" style=\"{style}\">"
             + $"{Shown(run.Text)}</text>";
+    }
+
+    // An outline as the data of an SVG path.
+    private sealed class OutlineText : IGlyphOutlineSink
+    {
+        private readonly StringBuilder _data = new();
+
+        public void MoveTo(float x, float y) => Write('M', x, y);
+
+        public void LineTo(float x, float y) => Write('L', x, y);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) => Write('Q', controlX, controlY, x, y);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            Write('C', control1X, control1Y, control2X, control2Y, x, y);
+
+        public void Close() => _data.Append('Z');
+
+        public override string ToString() => _data.ToString();
+
+        private void Write(char command, params ReadOnlySpan<float> places)
+        {
+            _data.Append(command);
+            foreach (float place in places)
+                _data.Append(CultureInfo.InvariantCulture, $"{place:0.###} ");
+        }
     }
 
     private static string Family(string name) =>
