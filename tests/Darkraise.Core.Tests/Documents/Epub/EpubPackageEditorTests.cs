@@ -520,6 +520,35 @@ public sealed class EpubPackageEditorTests : IDisposable
             $"""<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>{body}</body></html>""";
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplaceDocumentsAsync_takes_a_path_as_it_is(bool hasOther)
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(
+            source,
+            EpubPackageFixture.Create(archive =>
+            {
+                EpubPackageFixture.Write(archive, "OEBPS/a%2541.xhtml", [1]);
+                if (hasOther)
+                    EpubPackageFixture.Write(archive, "OEBPS/aA.xhtml", [2]);
+            })
+        );
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { ["OEBPS/a%41.xhtml"] = [3] }
+        );
+
+        Assert.True(result.Success, result.Message);
+        Dictionary<string, byte[]> after = ReadAll(_output);
+        Assert.Equal([3], after["OEBPS/a%2541.xhtml"]);
+        if (hasOther)
+            Assert.Equal([2], after["OEBPS/aA.xhtml"]);
+    }
+
     [Fact]
     public async Task ReplaceDocumentsAsync_without_documents_copies_the_book()
     {

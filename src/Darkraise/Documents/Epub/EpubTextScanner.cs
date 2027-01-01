@@ -162,9 +162,10 @@ internal sealed class EpubTextScanner(string source)
 
     private static bool IsNameStart(char one) => char.IsAsciiLetter(one) || one is '_' or ':' || one > '\u007F';
 
-    // A tag with a "<" in it is none: the sign before it was meant as text.
+    // A tag with a "<" in it is none, because the sign before it was meant as text, unless the "<" is in the value of an attribute.
     private int FindTagEnd(int position)
     {
+        int start = position;
         while (true)
         {
             int length = source.AsSpan(position).IndexOfAny("<>\"'");
@@ -174,10 +175,14 @@ internal sealed class EpubTextScanner(string source)
             char one = source[position];
             if (one == '>')
                 return position;
-            length = source.AsSpan(++position).IndexOfAny(one, '<');
-            if (length < 0 || source[position + length] == '<')
+            bool isValue = source.AsSpan(start, position - start).TrimEnd(" \t\r\n\f").EndsWith("=");
+            length = source.AsSpan(++position).IndexOf(one);
+            if (length < 0)
                 return -1;
+            bool hasSign = source.AsSpan(position, length).Contains('<');
             position += length + 1;
+            if (hasSign && !(isValue && position < source.Length && s_nameEnds.Contains(source[position])))
+                return -1;
         }
     }
 
@@ -284,7 +289,13 @@ internal sealed class EpubTextScanner(string source)
         ReadOnlySpan<char> name = source.AsSpan(_position, end - _position);
         if (end >= source.Length || source[end] != ';' || !TryDecode(name, out string? text))
         {
-            AddCharacters(EpubTextPartKind.Bare, "&", start, 1);
+            // As HTML readers show it, which take the old names without the ";".
+            text = NamedReferences.Match(source.AsSpan(_position), inAttributeValue: false, out int length);
+            _position += length;
+            if (text is not null && text[0] == SoftHyphen)
+                AddHidden(EpubTextPartKind.SoftHyphen, start, _position - start, isInCData: false);
+            else
+                AddCharacters(EpubTextPartKind.Bare, text ?? "&", start, _position - start);
             return;
         }
 

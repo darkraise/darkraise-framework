@@ -73,7 +73,10 @@ public sealed class EpubProofreader
     /// <param name="accepted">Issues of a report of this book, in any order. Their replacements may be other ones.</param>
     /// <param name="cancellationToken">Ends the work.</param>
     /// <returns>A failure, without a file, when the book is protected or not the one that the issues are of.</returns>
-    /// <exception cref="ArgumentException">Two issues overlap, which those of one report never do, or lie outside of their text.</exception>
+    /// <exception cref="ArgumentException">
+    /// Two issues overlap, which those of one report never do, or lie outside of their text, or a replacement has the character
+    /// U+FFFC, which stands for a picture and other things that are no text.
+    /// </exception>
     /// <exception cref="IOException">The book is missing, or there is a file at the target.</exception>
     /// <exception cref="EpubException">The file is no EPUB book, or is damaged.</exception>
     /// <exception cref="InvalidDataException">The book is damaged or over a limit of <see cref="EpubPackageProbeOptions"/>.</exception>
@@ -177,7 +180,7 @@ public sealed class EpubProofreader
                         $"Passage {wrong.Passage} of '{issues.Key}' is not the one that was checked, so the book is another one."
                     );
                 documents.Add(
-                    EscapePath(issues.Key),
+                    issues.Key,
                     map.Apply([
                         .. issues.Select(one => new EpubTextEdit(
                             one.Passage,
@@ -201,9 +204,6 @@ public sealed class EpubProofreader
 
     private static bool IsPassageOf(EpubIssue issue, EpubTextMap map) =>
         issue.Passage >= 0 && issue.Passage < map.Passages.Count && map.Passages[issue.Passage].Text == issue.Text;
-
-    // The path of an item is decoded, and the editor takes one that is not.
-    private static string EscapePath(string path) => Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal);
 
     private static string PrimaryLanguage(string language) => language.Split('-')[0].Trim().ToLowerInvariant();
 

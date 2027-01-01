@@ -68,7 +68,7 @@ public sealed class EpubPassage
         foreach (EpubTextPart part in _parts)
         {
             if (part.Kind == EpubTextPartKind.Bare)
-                splices.Add(new(part.SourceStart, 1, Text.Substring(part.TextStart, 1), false));
+                splices.Add(new(part.SourceStart, part.SourceLength, Text.Substring(part.TextStart, part.TextLength), false));
         }
     }
 

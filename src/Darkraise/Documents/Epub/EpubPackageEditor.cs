@@ -335,13 +335,12 @@ public sealed class EpubPackageEditor
         foreach (var (path, content) in documents)
         {
             ArgumentNullException.ThrowIfNull(content, nameof(documents));
-            var normalized = EpubPackage.NormalizeLookupPath(path);
-            if (!names.TryGetValue(normalized, out var name))
+            if (!names.TryGetValue(path, out var name))
             {
                 throw new RefusedEditException($"The book has no file '{path}'.");
             }
 
-            if (encrypted.Contains(normalized))
+            if (encrypted.Contains(path))
             {
                 throw new RefusedEditException($"The file '{path}' is encrypted.");
             }

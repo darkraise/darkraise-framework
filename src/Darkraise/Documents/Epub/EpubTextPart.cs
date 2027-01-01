@@ -5,7 +5,7 @@ internal enum EpubTextPartKind : byte
     /// <summary>Characters that are written as they are; white space may be written as another one.</summary>
     Literal,
 
-    /// <summary>A <c>&amp;</c> or <c>&lt;</c> that is not escaped.</summary>
+    /// <summary>A <c>&amp;</c> or <c>&lt;</c> that is not escaped, or a reference without its <c>;</c>.</summary>
     Bare,
 
     /// <summary>One character that is written as a reference.</summary>

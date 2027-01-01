@@ -60,7 +60,8 @@ public sealed class EpubTextMap
     /// </summary>
     /// <param name="edits">The changes in any order. Their places are those of <see cref="Passages"/>, before any edit.</param>
     /// <exception cref="ArgumentException">
-    /// An edit lies outside of its passage, cuts a surrogate pair or overlaps another edit.
+    /// An edit lies outside of its passage, cuts a surrogate pair, overlaps another edit or has U+FFFC in its replacement: what
+    /// that character stands for stays where it is, and an edit cannot move it.
     /// </exception>
     public byte[] Apply(IReadOnlyList<EpubTextEdit> edits)
     {
@@ -102,6 +103,11 @@ public sealed class EpubTextMap
             throw new ArgumentException($"An edit cuts a surrogate pair of passage {edit.Passage}.", nameof(edit));
         if (edit.Replacement is null)
             throw new ArgumentException($"An edit of passage {edit.Passage} has no replacement.", nameof(edit));
+        if (edit.Replacement.Contains(EpubPassage.Object))
+            throw new ArgumentException(
+                $"The replacement of an edit of passage {edit.Passage} has the character U+FFFC, which stands for something that is no text.",
+                nameof(edit)
+            );
     }
 
     private static bool CutsPair(string text, int index) =>

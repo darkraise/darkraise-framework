@@ -45,6 +45,9 @@ public sealed class EpubTextMapTests
     [InlineData("<p>One<", "One<")]
     [InlineData("<p>One</", "One</")]
     [InlineData("<p>One &#x; &; &#", "One &#x; &; &#")]
+    [InlineData("<p>He <a title=\"a<b\" href='x>y<z'>goes</a>.</p>", "He goes.")]
+    [InlineData("<p>One <a href=\"x>two</a> \"three\"</p>", "One <a href=\"x>two \"three\"")]
+    [InlineData("<p>He&nbsp goes&shy, AT&amp;T&copy.</p>", "He\u00A0 goes, AT&T\u00A9.")]
     public void A_document_need_not_be_well_formed(string body, string expected)
     {
         byte[] document = Encoding.UTF8.GetBytes(body);
@@ -101,6 +104,14 @@ public sealed class EpubTextMapTests
     [InlineData("<p>a & am;p b", "am;", "a", "<p>a &amp; ap b")]
     [InlineData("<p>a < b & c", " b", "b", "<p>a &lt;b &amp; c")]
     [InlineData("<p>a & b</p>", "&", "and", "<p>a and b</p>")]
+    [InlineData(
+        "<p>He go <a title=\"a<b\" href=\"x\">home</a>.</p>",
+        "go",
+        "goes",
+        "<p>He goes <a title=\"a<b\" href=\"x\">home</a>.</p>"
+    )]
+    [InlineData("<p>He&nbsp go &copy.</p>", "go", "goes", "<p>He\u00A0 goes \u00A9.</p>")]
+    [InlineData("<p>He&nbsp go</p>", "\u00A0 ", " ", "<p>He go</p>")]
     // A character that XML does not allow
     [InlineData("<p>one</p>", "one", "t\u0001w\uD800o", "<p>two</p>")]
     public void An_edit_changes_only_characters_of_the_text(string body, string find, string replacement, string expected)
@@ -161,6 +172,7 @@ public sealed class EpubTextMapTests
             [new(0, 0, 2, "x"), new(0, 1, 1, "y")],
             [new(0, 0, 2, "x"), new(0, 1, 0, "y")],
             [new(0, 0, 1, null!)],
+            [new(0, 0, 1, "\uFFFC")],
         ];
 
         Assert.All(wrong, edits => Assert.Throws<ArgumentException>(() => map.Apply(edits)));
@@ -308,6 +320,8 @@ public sealed class EpubTextMapTests
     [InlineData("blocks in lines", "<b><p>a</p>")]
     [InlineData("languages", "<b lang=\"en\">a<p/>")]
     [InlineData("signs", "&a<a \"")]
+    [InlineData("quoted signs", "<a b='<a b=\"")]
+    [InlineData("quoted signs that end", "<a b=\" <a b=\" '")]
     [InlineData("white space", " &#32;\u00AD")]
     [InlineData("breaks", "a<br/><img/>")]
     public void A_long_document_takes_time_in_step_with_its_length(string kind, string piece)
