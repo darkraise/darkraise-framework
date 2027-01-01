@@ -140,6 +140,94 @@ SETS = {
             GITHUB,
         ),
     ],
+    "tokenizers": [
+        Model(
+            "Qwen3-0.6B",
+            "Qwen/Qwen3-0.6B",
+            "c1899de289a04d12100db370d81485cdf75e47ca",
+            "",
+            "Apache-2.0",
+            {
+                "merges.txt": (1671853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+                "tokenizer.json": (11422654, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+                "tokenizer_config.json": (9732, "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"),
+                "vocab.json": (2776833, "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+            },
+        ),
+        Model(
+            "Hy-MT3-1.8B",
+            "tencent/Hy-MT3-1.8B",
+            "3e6f986e50bc409f31168973183bf653b236174d",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer.json": (9527287, "b475bbef1b0b2fd57dcb865332b546475bd1ede2deb3bb91bafd0c047a8a530a"),
+            },
+        ),
+        # A copy, for the same reason as above.
+        Model(
+            "Llama-3.2-1B-Instruct",
+            "unsloth/Llama-3.2-1B-Instruct",
+            "5a8abab4a5d6f164389b1079fb721cfab8d7126c",
+            "",
+            "Llama 3.2",
+            {
+                "tokenizer.json": (17209920, "6b9e4e7fb171f92fd137b777cc2714bf87d11576700a1dcd7a399e7bbe39537b"),
+            },
+        ),
+        Model(
+            "SmolLM2-135M-Instruct",
+            "HuggingFaceTB/SmolLM2-135M-Instruct",
+            "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer.json": (2104556, "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"),
+            },
+        ),
+        Model(
+            "xlm-roberta-base",
+            "FacebookAI/xlm-roberta-base",
+            "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
+            "",
+            "MIT",
+            {
+                "tokenizer.json": (9096718, "a898ea75433890f6610f4e470b8ebeb0c21dce5c8dd61f892eb09eb5919d2e2c"),
+            },
+        ),
+        Model(
+            "bert-base-multilingual-cased",
+            "google-bert/bert-base-multilingual-cased",
+            "3f076fdb1ab68d5b2880cb87a0886f315b8146f8",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer.json": (1961828, "f4a4d5bf7301717e261fafbe26e1eb967f6ba4cb3ae0ab7a29f4642ec229f386"),
+                "tokenizer_config.json": (49, "0f6d13e6f4da6f9e24f22ada6bc3be571123d858d7c0c05a8a7cd55a9c23c2e8"),
+                "vocab.txt": (995526, "fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c"),
+            },
+        ),
+        Model(
+            "bert_uncased_L-2_H-128_A-2",
+            "google/bert_uncased_L-2_H-128_A-2",
+            "30b0a37ccaaa32f332884b96992754e246e48c5f",
+            "",
+            "Apache-2.0",
+            {
+                "vocab.txt": (231508, "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"),
+            },
+        ),
+        Model(
+            "Mistral-7B-Instruct-v0.3",
+            "mistralai/Mistral-7B-Instruct-v0.3",
+            "c170c708c41dac9275d15a8fff4eca08d52bab71",
+            "",
+            "Apache-2.0",
+            {
+                "tokenizer.json": (1961548, "e553af6fff7d7ad76e830608b218c5c0b0822998d5a1a96099a74cd3c1cb1a49"),
+            },
+        ),
+    ],
 }
 
 
