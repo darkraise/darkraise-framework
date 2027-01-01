@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabs and preserved spaces</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+</style>
+</head>
+<body>
+  <div dir="ltr" style="white-space: pre"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: pre"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="ltr" style="white-space: pre"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="rtl" style="white-space: pre"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="ltr" style="white-space: pre"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="rtl" style="white-space: pre"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="ltr" style="white-space: pre">	<b>ab</b> <b>אב</b></div>
+  <div dir="rtl" style="white-space: pre">	<b>ab</b> <b>אב</b></div>
+  <div dir="ltr" style="white-space: pre"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="rtl" style="white-space: pre"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="ltr" style="white-space: pre-wrap"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: pre-wrap"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="ltr" style="white-space: pre-wrap"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="rtl" style="white-space: pre-wrap"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="ltr" style="white-space: pre-wrap"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="rtl" style="white-space: pre-wrap"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="ltr" style="white-space: pre-wrap">	<b>ab</b> <b>אב</b></div>
+  <div dir="rtl" style="white-space: pre-wrap">	<b>ab</b> <b>אב</b></div>
+  <div dir="ltr" style="white-space: pre-wrap"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="rtl" style="white-space: pre-wrap"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="ltr" style="white-space: break-spaces"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: break-spaces"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="ltr" style="white-space: break-spaces"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="rtl" style="white-space: break-spaces"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="ltr" style="white-space: break-spaces"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="rtl" style="white-space: break-spaces"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="ltr" style="white-space: break-spaces">	<b>ab</b> <b>אב</b></div>
+  <div dir="rtl" style="white-space: break-spaces">	<b>ab</b> <b>אב</b></div>
+  <div dir="ltr" style="white-space: break-spaces"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="rtl" style="white-space: break-spaces"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="ltr" style="white-space: pre-line"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: pre-line"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="ltr" style="white-space: pre-line"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="rtl" style="white-space: pre-line"><b>אב</b>  <b>ab</b>   </div>
+  <div dir="ltr" style="white-space: pre-line"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="rtl" style="white-space: pre-line"><b>אבג</b>		<b>גד</b>  
+<b>ab</b>	<b>cd</b> 
+
+  <b>הו</b> <b>ef</b></div>
+  <div dir="ltr" style="white-space: pre-line">	<b>ab</b> <b>אב</b></div>
+  <div dir="rtl" style="white-space: pre-line">	<b>ab</b> <b>אב</b></div>
+  <div dir="ltr" style="white-space: pre-line"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="rtl" style="white-space: pre-line"><b>אב</b> 	 <b>גד</b></div>
+  <div dir="ltr" style="white-space: pre; tab-size: 3"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: pre; tab-size: 3"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="ltr" style="white-space: pre; tab-size: 50px; text-align: center"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div dir="rtl" style="white-space: pre; tab-size: 50px; text-align: center"><b>ab</b>	<b>אב</b>	<b>cd</b></div>
+  <div style="width: 120px">
+    <div dir="ltr" style="white-space: pre-wrap; text-align: start"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: start"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="ltr" style="white-space: pre-wrap; text-align: end"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: end"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="ltr" style="white-space: pre-wrap; text-align: center"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: center"><b>ab</b>    <b>אב</b>       <b>cd</b></div>
+    <div dir="ltr" style="white-space: pre-wrap; text-align: start"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: start"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+    <div dir="ltr" style="white-space: pre-wrap; text-align: end"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: end"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+    <div dir="ltr" style="white-space: pre-wrap; text-align: center"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+    <div dir="rtl" style="white-space: pre-wrap; text-align: center"><b>אב</b>    <b>ab</b>       <b>גד</b>   </div>
+  </div>
+</body>
+</html>

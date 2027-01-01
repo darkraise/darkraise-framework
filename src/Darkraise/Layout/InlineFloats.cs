@@ -118,12 +118,16 @@ internal static partial class InlineLayout
                 if (clamp > 0 && container.Lines.Count == clamp && ev < content.Events.Length)
                 {
                     clampHeight = space.Edge - (level.Top ?? space.Edge) - container.ContentTop;
-                    SetEllipsis(line, line.Left - indent);
+                    SetEllipsis(line, RoomStart(line, indent));
                 }
                 else if (
                     style.Keyword(BoxStyles.TextOverflow) == "ellipsis"
                     && style.IsScrollContainer()
-                    && line.Left - container.ContentLeft - _lineLeft + line.ContentWidth > LineWidth + Epsilon
+                    && (
+                        line.IsRightToLeft
+                            ? container.ContentLeft + _lineLeft - line.Left > Epsilon
+                            : line.Left - container.ContentLeft - _lineLeft + line.ContentWidth > LineWidth + Epsilon
+                    )
                 )
                     SetEllipsis(line, container.ContentLeft + _lineLeft);
                 indent = forced || isBlock ? indentAfterBreak : indentWithin;
@@ -298,7 +302,10 @@ internal static partial class InlineLayout
                 if (isTrial && line.Height > 0 && space.Band(_lineTop, line.Height, left, right) != (from, to))
                 {
                     foreach (LayoutBox box in _onLine!)
+                    {
                         box.Fragments!.RemoveAt(box.Fragments.Count - 1);
+                        box.FragmentSides?.RemoveAt(box.FragmentSides.Count - 1);
+                    }
                     _onLine = null;
                     _open.Clear();
                     _open.AddRange(opened!);

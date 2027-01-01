@@ -466,6 +466,9 @@ internal sealed class LineBox
 
     internal float ContentWidth { get; set; }
 
+    // Whether the line begins at its right, as the paragraph it is of does.
+    internal bool IsRightToLeft { get; init; }
+
     // The extra advance each justification opportunity takes.
     internal float Expansion { get; set; }
 
@@ -480,4 +483,17 @@ internal sealed class LineBox
     internal int EllipsisAt { get; set; } = -1;
 
     internal float EllipsisX { get; set; }
+
+    // The characters an ellipsis leaves of each of the Fragments, an empty range for one it hides: set only for a line that is
+    // not in the order of its text, where it hides what is seen last. EllipsisAt is then the end of what it stands beside.
+    internal List<(int Start, int End)>? Shown { get; set; }
+
+    // The characters of one of the line's fragments that are painted.
+    internal (int Start, int End) ShownOf(int fragment)
+    {
+        if (Shown is not null)
+            return Shown[fragment];
+        LineFragment whole = Fragments[fragment];
+        return (whole.Start, EllipsisAt >= 0 ? Math.Min(whole.End, EllipsisAt) : whole.End);
+    }
 }

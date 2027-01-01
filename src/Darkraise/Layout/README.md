@@ -14,6 +14,10 @@ from the start of its lines and turns a place round where it sets X. The contain
 of `inline-start`, static positions, columns, tracks and items begin, and which of two insets wins; a box's own flow says so
 for what it holds and for `self-start` and `self-end`. `left` and `right` stay what they are.
 
+`InlineLevels.AreNeeded` decides whether a paragraph gets embedding levels (UAX #9). Without them a line is placed as it is read.
+With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
+pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
@@ -322,6 +326,8 @@ document in eight of every kind and one in twenty-five without tables:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- Ligatures across the border of an inline box, and, in paragraphs with embedding levels, where a line ends at a width that is
+  almost exactly that of its words.
 - `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
   Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.

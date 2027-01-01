@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lines that fill their room to a sixty-fourth of a pixel</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .fit { display: inline-block; }
+</style>
+</head>
+<body>
+  <div style="width: 128px">
+    <div dir="ltr">aa בב cc</div>
+    <div dir="rtl">aa בב cc</div>
+  </div>
+  <div style="width: 128.016px">
+    <div dir="ltr">aa בב cc</div>
+    <div dir="rtl">aa בב cc</div>
+  </div>
+  <div style="width: 128.031px">
+    <div dir="ltr">aa בב cc</div>
+    <div dir="rtl">aa בב cc</div>
+  </div>
+  <div style="width: 128.047px">
+    <div dir="ltr">aa בב cc</div>
+    <div dir="rtl">aa בב cc</div>
+  </div>
+  <div style="width: 128px">
+    <div dir="ltr">אא bb גג</div>
+    <div dir="rtl">אא bb גג</div>
+  </div>
+  <div style="width: 128.016px">
+    <div dir="ltr">אא bb גג</div>
+    <div dir="rtl">אא bb גג</div>
+  </div>
+  <div style="width: 128.031px">
+    <div dir="ltr">אא bb גג</div>
+    <div dir="rtl">אא bb גג</div>
+  </div>
+  <div style="width: 128.047px">
+    <div dir="ltr">אא bb גג</div>
+    <div dir="rtl">אא bb גג</div>
+  </div>
+  <div style="width: 80.0312px">
+    <div dir="ltr">a<b>א</b> bב</div>
+    <div dir="rtl">a<b>א</b> bב</div>
+  </div>
+  <div style="width: 80.0469px">
+    <div dir="ltr">a<b>א</b> bב</div>
+    <div dir="rtl">a<b>א</b> bב</div>
+  </div>
+  <div style="width: 80.0625px">
+    <div dir="ltr">a<b>א</b> bב</div>
+    <div dir="rtl">a<b>א</b> bב</div>
+  </div>
+  <div style="width: 79.9844px">
+    <div dir="ltr">aa bb</div>
+    <div dir="rtl">aa bb</div>
+  </div>
+  <div style="width: 80px">
+    <div dir="ltr">aa bb</div>
+    <div dir="rtl">aa bb</div>
+  </div>
+  <div style="width: 79.9844px">
+    <div dir="ltr">אא בב</div>
+    <div dir="rtl">אא בב</div>
+  </div>
+  <div style="width: 80px">
+    <div dir="ltr">אא בב</div>
+    <div dir="rtl">אא בב</div>
+  </div>
+  <div><div dir="ltr" style="float: left; clear: both"><i>aa בב cc</i></div></div>
+  <div><div dir="ltr" style="float: left; clear: both"><i>אא bb גג</i></div></div>
+  <div><div dir="ltr" style="float: left; clear: both"><i>a<b>א</b> bב</i></div></div>
+  <div><div dir="ltr" style="float: left; clear: both"><i>אב 12 גד</i></div></div>
+  <div><div dir="ltr" style="float: left; clear: both"><i>ab	אב</i></div></div>
+  <div><div dir="rtl" style="float: left; clear: both"><i>aa בב cc</i></div></div>
+  <div><div dir="rtl" style="float: left; clear: both"><i>אא bb גג</i></div></div>
+  <div><div dir="rtl" style="float: left; clear: both"><i>a<b>א</b> bב</i></div></div>
+  <div><div dir="rtl" style="float: left; clear: both"><i>אב 12 גד</i></div></div>
+  <div><div dir="rtl" style="float: left; clear: both"><i>ab	אב</i></div></div>
+</body>
+</html>
