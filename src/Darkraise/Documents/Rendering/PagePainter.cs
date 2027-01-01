@@ -582,8 +582,17 @@ internal sealed partial class PagePainter
     private GraphicsPath ShapeOf(IReadOnlyList<DisplayItem> shapes)
     {
         var path = new PathBuilder();
+        PathBuilder? page = null;
+        Matrix3x2 turn = default;
         foreach (DisplayItem shape in shapes)
-            if (shape is DecorationItem decoration)
+            if (shape is PushTransformItem turned)
+                (page, path, turn) = (path, new PathBuilder(), turned.Transform);
+            else if (shape is PopItem && page is not null)
+            {
+                path = page.AddPath(path.ToPath(), MatrixOf(turn));
+                page = null;
+            }
+            else if (shape is DecorationItem decoration)
                 foreach ((float from, float to) in PartsOf(decoration))
                     path.AddRectangle(new RectD(from, decoration.Bounds.Y, to - from, decoration.Bounds.Height));
             else if (shape is TextRunItem run && run.Advances.Count >= run.Text.Length)
