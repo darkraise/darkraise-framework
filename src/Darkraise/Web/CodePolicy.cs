@@ -20,6 +20,8 @@ internal sealed class CodePolicy
 
     // The `trusted-types` directives, which say what policies for its texts the page may make.
     private readonly List<string> _namesOfPolicies = [];
+    private readonly HashSet<string> _knownNames = new(StringComparer.Ordinal);
+    private int _sizeOfNames;
 
     // Scripts can add policies without end: a directive that has no room lets no name through.
     private const int MostNames = 64 * 1024;
@@ -92,8 +94,14 @@ internal sealed class CodePolicy
     /// <summary>Makes the policies of a page whose markup this page gives.</summary>
     public CodePolicy Copy()
     {
-        var copy = new CodePolicy { _refusing = _refusing, RequiresTrustedTypes = RequiresTrustedTypes };
+        var copy = new CodePolicy
+        {
+            _refusing = _refusing,
+            RequiresTrustedTypes = RequiresTrustedTypes,
+            _sizeOfNames = _sizeOfNames,
+        };
         copy._namesOfPolicies.AddRange(_namesOfPolicies);
+        copy._knownNames.UnionWith(_knownNames);
         foreach ((_, string policies) in _ahead)
             copy.AddPolicies(policies);
         return copy;
@@ -117,10 +125,13 @@ internal sealed class CodePolicy
             RequiresTrustedTypes = true;
         if (ContentPolicies.DirectiveOf(policy, "trusted-types") is { } names)
         {
-            if (_namesOfPolicies.Sum(static known => known.Length + 16) + names.Length > MostNames)
+            if (_sizeOfNames + names.Length > MostNames)
                 names = "trusted-types";
-            if (!_namesOfPolicies.Contains(names))
+            if (_knownNames.Add(names))
+            {
                 _namesOfPolicies.Add(names);
+                _sizeOfNames += names.Length + 16;
+            }
         }
         if (
             (ContentPolicies.DirectiveOf(policy, "script-src") ?? ContentPolicies.DirectiveOf(policy, "default-src"))
