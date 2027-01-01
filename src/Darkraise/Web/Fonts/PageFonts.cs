@@ -440,7 +440,10 @@ internal sealed class PageFonts
                 return;
             }
             if (UrlOf(face.Sources[at]) is not { } url)
+            {
+                wasTried |= face.Sources[at] is CssFunctionValue;
                 continue;
+            }
             string? sheet = url.Sheet ?? face.Rule?.Source;
             WebReference resolved = _page.Resolve(url.Address, sheet);
             wasTried = true;

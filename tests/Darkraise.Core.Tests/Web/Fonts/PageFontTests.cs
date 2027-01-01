@@ -9,7 +9,8 @@ public sealed class PageFontTests
     private static readonly string Narrow = Url(TestFont.Of("abc ", 300));
     private static readonly string Middle = Url(TestFont.Of("abc ", 600));
     private static readonly string Wide = Url(TestFont.Of("abc ", 900));
-    private static readonly string Variable = Url(new TestFont { HasWeights = true }.With("abc ", 400));
+    private static readonly string Variable = Url(new TestFont { Axis = "wght" }.With("abc ", 400));
+    private static readonly string Sized = Url(new TestFont { Axis = "opsz" }.With("abc ", 400));
     private static readonly string Ligated = Url(new TestFont { Ligature = "fi" }.With("abfi ", 500));
     private static readonly string WithoutA = Url(TestFont.Of("bc", 600));
     private static readonly string Tall = Url(
@@ -37,6 +38,7 @@ public sealed class PageFontTests
         @font-face{font-family:VA;src:{{Variable}}}
         @font-face{font-family:V4;src:{{Variable}};font-weight:400}
         @font-face{font-family:VS;src:{{Variable}};font-weight:100 900;font-variation-settings:'wght' 900}
+        @font-face{font-family:OP;src:{{Sized}}}
         @font-face{font-family:T;src:{{Tall}}}
         @font-face{font-family:O;src:{{Tall}};ascent-override:100%;descent-override:50%;line-gap-override:0%}
         @font-face{font-family:OZ;src:{{Tall}};ascent-override:100%;descent-override:50%;line-gap-override:0%;size-adjust:50%}
@@ -101,6 +103,11 @@ public sealed class PageFontTests
     [InlineData("font-family:VS;font-weight:400;font-variation-settings:'wght' 650", 50)]
     [InlineData("font-family:V;font-weight:400;font-variation-settings:'wght' 2000", 60)]
     [InlineData("font-family:V;font-weight:400;font-variation-settings:'wdth' 50", 40)]
+    [InlineData("font:650px OP", 325)]
+    [InlineData("font:637.5px OP", 315.56)]
+    [InlineData("font:650px OP;font-optical-sizing:none", 260)]
+    [InlineData("font:400px OP;font-variation-settings:'opsz' 900", 240)]
+    [InlineData("font:650px OP;font-optical-sizing:none;font-variation-settings:'opsz' 900", 390)]
     public void A_variable_font_is_set_to_the_style(string style, double width) =>
         Assert.Equal(width, Measure(style, "a").Width, tolerance: 0.02);
 
@@ -137,4 +144,22 @@ public sealed class PageFontTests
     }
 
     private static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+    // An inline box around one whose font has other heights has the box of its own font.
+    [Theory]
+    [InlineData("a <span id=x><code>ab</code></span> b", 10, 20)]
+    [InlineData("a <span id=x>a<code>ab</code></span>", 10, 20)]
+    [InlineData("<span id=x><code><code>ab</code></code></span>", 10, 20)]
+    [InlineData("<span id=x><b>ab</b><code>a</code></span>", 10, 20)]
+    public void An_inline_box_is_as_high_as_its_own_font(string text, int top, int height)
+    {
+        using Scripted.Page page = Scripted.OpenHtml(
+            $"<!doctype html><style>{Faces} body{{margin:0;font:20px/1.6 W6}} code{{font-family:T}}</style><p id=p>{text}</p><script></script>"
+        );
+        page.Settle();
+        Assert.Equal(
+            $"{top} {height}",
+            page.Eval("`${x.getBoundingClientRect().y - p.getBoundingClientRect().y} ${x.getBoundingClientRect().height}`")
+        );
+    }
 }

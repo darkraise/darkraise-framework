@@ -417,9 +417,8 @@ internal sealed class PictureWriter
         (string family, FontQuery asked) = _measurer.NameOf(run.Font);
         string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
         string families = string.Join(',', asked.Families.Prepend(family).Select(Family).Where(name => name.Length > 0));
-        string style = $"fill:{Color(run.Color)}";
-        if (run.PageFont is null)
-            style += $";font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families}";
+        string font = $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};";
+        string style = (run.PageFont is null ? font : "") + $"fill:{Color(run.Color)}";
         if (run.Shadows.Count > 0)
             style +=
                 ";filter:"
@@ -429,10 +428,10 @@ internal sealed class PictureWriter
                         $"drop-shadow({Px(shadow.OffsetX)} {Px(shadow.OffsetY)} {Px(shadow.Blur)} {Color(shadow.Color)})"
                     )
                 );
-        if (run.PageFont is { } font)
+        if (run.PageFont is { } own)
         {
             var outline = new OutlineText();
-            font.WriteOutline(run.Text, run.Advances, outline);
+            own.WriteOutline(run.Text, run.Advances, outline);
             return $"<path transform=\"translate({Number(run.X)} {Number(run.Baseline)})\" d=\"{outline}\" style=\"{style}\"/>";
         }
         return $"<text x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\" textLength=\"{Number(run.Width)}\" style=\"{style}\">"

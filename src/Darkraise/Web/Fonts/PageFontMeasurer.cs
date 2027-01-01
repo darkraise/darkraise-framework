@@ -379,7 +379,7 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
             file.Face.Axes.Count == 0
                 ? ""
                 : file.OnAxes(
-                    FontTraits.Setting("opsz", MathF.Round(size))
+                    (entry.Query.Traits?.IsSizedOptically == false ? "" : FontTraits.Setting("opsz", size))
                         + FontTraits.Setting("wght", face.HasWeight ? face.Weight.Nearest(request.Weight) : request.Weight)
                         + FontTraits.Setting("wdth", face.HasStretch ? face.Stretch.Nearest(request.Stretch) : request.Stretch)
                         + FontTraits.Setting("slnt", -(face.HasStyle ? face.Slope.Nearest(request.Slope) : request.Slope))

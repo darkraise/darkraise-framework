@@ -17,8 +17,8 @@ internal sealed class TestFont
 
     public short LineGap { get; init; }
 
-    /// <summary>Makes every advance 200 units wider at weight 900 than at 400, from 100 on.</summary>
-    public bool HasWeights { get; init; }
+    /// <summary>An axis from 100 over 400 to 900, at whose end every advance is 200 units wider.</summary>
+    public string? Axis { get; init; }
 
     /// <summary>Two characters that <c>liga</c> puts one glyph of 700 units for.</summary>
     public string? Ligature { get; init; }
@@ -72,8 +72,8 @@ internal sealed class TestFont
                 .U32(1, 0)
                 .I16(500, 700, 0, 32, 2),
         };
-        if (HasWeights)
-            AddWeights(tables, advances.Length);
+        if (Axis is not null)
+            AddAxis(tables, advances.Length);
         if (Ligature is { } pair)
             tables["GSUB"] = Ligatures(
                 Array.IndexOf(characters, pair[0]) + 1,
@@ -107,11 +107,11 @@ internal sealed class TestFont
             .Raw(wide.ToArray());
     }
 
-    private static void AddWeights(SortedDictionary<string, Data> tables, int glyphs)
+    private void AddAxis(SortedDictionary<string, Data> tables, int glyphs)
     {
         tables["fvar"] = new Data()
             .I16(1, 0, 16, 2, 1, 20, 0, 8)
-            .Raw("wght"u8.ToArray())
+            .Raw(Encoding.ASCII.GetBytes(Axis!))
             .U32(100 << 16, 400 << 16, 900 << 16)
             .I16(0, 1);
         Data region = new Data().I16(1, 1, 0, 0x4000, 0x4000);

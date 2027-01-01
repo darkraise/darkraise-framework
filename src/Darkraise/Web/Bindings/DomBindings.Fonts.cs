@@ -58,7 +58,7 @@ internal sealed partial class DomBindings
         Interface("FontFaceSet", p, (JsObject)EventTargetPrototype.Get("constructor").ObjectOrNull!, null);
         var fonts = new DomFontSet(p);
         Getter(p, "ready", (_, self, _) => FontsReady(FontsThis(self)).AsValue());
-        Getter(p, "status", (_, _, _) => Page.Fonts.IsLoading ? "loading" : "loaded");
+        Getter(p, "status", (_, _, _) => _hasToldLoading || Page.Fonts.IsLoading ? "loading" : "loaded");
         Getter(p, "size", (_, self, _) => FacesThis(self).Count);
         Method(
             p,
