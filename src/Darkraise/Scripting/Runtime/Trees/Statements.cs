@@ -310,7 +310,7 @@ internal sealed class CallEnding(
         self.Eval(vm, f, s, out JsValue receiver);
         if (_holds)
             vm.Release();
-        if (called.Ref is ScriptFunction script && script.Template.IsPlain)
+        if (called.Ref is ScriptFunction script && script.Template.IsPlain && script.Realm == vm.Realm)
         {
             Frame callee = vm.PrepareFrame(script, receiver);
             // The heap walk finds it there while its arguments are evaluated.
@@ -351,7 +351,7 @@ internal sealed class CallEnding(
             s[slot] = vm.CallNative(direct, receiver, given);
             vm.Step();
         }
-        else if (called.Ref is ScriptFunction other)
+        else if (called.Ref is ScriptFunction other && other.Realm == vm.Realm)
             forwarded = vm.NewFrame(other, receiver, given, null);
         else
             forwarded = vm.CallOther(called, receiver, given, t, text, out s[slot]);

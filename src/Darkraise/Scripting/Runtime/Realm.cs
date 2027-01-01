@@ -18,10 +18,20 @@ internal sealed partial class Realm
         ScriptLimits limits,
         Func<TimeSpan> clock,
         Action<ScriptConsoleLevel, string>? console,
-        Func<JsException?>? codeFromText = null
+        Func<JsException?>? codeFromText = null,
+        Realm? sibling = null
     )
     {
         Limits = limits;
+        Root = new RealmRoot(this);
+        _registry = sibling?._registry ?? new(StringComparer.Ordinal);
+        SymbolIterator = sibling?.SymbolIterator ?? new("Symbol.iterator");
+        SymbolAsyncIterator = sibling?.SymbolAsyncIterator ?? new("Symbol.asyncIterator");
+        SymbolUnscopables = sibling?.SymbolUnscopables ?? new("Symbol.unscopables");
+        SymbolToPrimitive = sibling?.SymbolToPrimitive ?? new("Symbol.toPrimitive");
+        SymbolHasInstance = sibling?.SymbolHasInstance ?? new("Symbol.hasInstance");
+        SymbolToStringTag = sibling?.SymbolToStringTag ?? new("Symbol.toStringTag");
+        SymbolSpecies = sibling?.SymbolSpecies ?? new("Symbol.species");
         CodeFromText = codeFromText;
         Clock = clock;
         Console = console;
@@ -43,8 +53,10 @@ internal sealed partial class Realm
         AsyncIteratorPrototype = new JsObject(ObjectPrototype);
         AsyncGeneratorPrototype = new JsObject(AsyncIteratorPrototype);
         GlobalObject = new JsObject(ObjectPrototype);
+        GlobalThis = GlobalObject;
+        Agent = sibling?.Agent ?? new Agent(this);
         Interpreter = new Interpreter(this);
-        Heap = new Heap(this);
+        Agent.Join(this);
         AddIntrinsics();
     }
 
@@ -56,7 +68,11 @@ internal sealed partial class Realm
 
     public Interpreter Interpreter { get; }
 
-    public Heap Heap { get; }
+    public Agent Agent { get; }
+
+    public Heap Heap => Agent.Heap;
+
+    public RealmRoot Root { get; }
 
     public JsObject ObjectPrototype { get; }
 
@@ -78,31 +94,41 @@ internal sealed partial class Realm
 
     public JsObject GlobalObject { get; }
 
+    // What scripts have as the global object: the object itself, or what stands for it in a window that can show other pages.
+    public JsObject GlobalThis { get; private set; }
+
+    public void StandFor(JsObject global)
+    {
+        GlobalThis = global;
+        GlobalObject.DefineOwnProperty("globalThis", PropertyDescriptor.Data(global.AsValue(), PropertyFlags.Hidden));
+    }
+
     // What the program the engine runs in keeps here (a page's bindings), and how the heap walk reaches the script
     // objects it holds (a document's wrappers, its timers).
     public object? Host { get; set; }
 
     public Action<HeapTracer>? TraceHost { get; set; }
 
-    public JsSymbol SymbolIterator { get; } = new("Symbol.iterator");
+    public JsSymbol SymbolIterator { get; }
 
-    public JsSymbol SymbolAsyncIterator { get; } = new("Symbol.asyncIterator");
-    public JsSymbol SymbolUnscopables { get; } = new("Symbol.unscopables");
+    public JsSymbol SymbolAsyncIterator { get; }
+    public JsSymbol SymbolUnscopables { get; }
 
-    public JsSymbol SymbolToPrimitive { get; } = new("Symbol.toPrimitive");
+    public JsSymbol SymbolToPrimitive { get; }
 
-    public JsSymbol SymbolHasInstance { get; } = new("Symbol.hasInstance");
+    public JsSymbol SymbolHasInstance { get; }
 
-    public JsSymbol SymbolToStringTag { get; } = new("Symbol.toStringTag");
+    public JsSymbol SymbolToStringTag { get; }
 
-    public JsSymbol SymbolSpecies { get; } = new("Symbol.species");
+    public JsSymbol SymbolSpecies { get; }
 
     public JsObject ErrorPrototype(ErrorType type) => _errorPrototypes[(int)type];
 
-    // Visits everything the engine's scripts can reach: the globals, the intrinsics and the running frames.
+    // Visits everything the realm's scripts can reach: the globals, the intrinsics and the running frames.
     public void Trace(HeapTracer tracer)
     {
         tracer.Visit(GlobalObject);
+        tracer.Visit(GlobalThis);
         foreach (GlobalLexical lexical in _lexicals.Values)
             tracer.Visit(lexical.Value);
         tracer.Visit(ObjectPrototype);
@@ -274,14 +300,14 @@ internal sealed partial class Realm
         }
         if (strict && !GlobalObject.HasProperty(name))
             throw JsException.Reference($"{name} is not defined");
-        if (!GlobalObject.Set(name, value, GlobalObject.AsValue()) && strict)
+        if (!GlobalObject.Set(name, value, GlobalThis.AsValue()) && strict)
             throw JsException.Type($"Cannot assign to read only property '{name}' of object '#<Object>'");
     }
 
     public void SetGlobalVar(string name, JsValue value)
     {
         if (!_lexicals.ContainsKey(name))
-            GlobalObject.Set(name, value, GlobalObject.AsValue());
+            GlobalObject.Set(name, value, GlobalThis.AsValue());
     }
 
     public void InitializeGlobalLexical(string name, JsValue value) => _lexicals[name].Value = value;

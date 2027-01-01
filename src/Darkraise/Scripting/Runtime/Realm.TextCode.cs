@@ -164,7 +164,7 @@ internal sealed partial class Realm
             );
         }
         else
-            GlobalObject.Set(name, function, GlobalObject.AsValue());
+            GlobalObject.Set(name, function, GlobalThis.AsValue());
     }
 
     // A variable that a direct eval makes in the function around it: a property of an object that no script sees.

@@ -30,13 +30,13 @@ internal sealed partial class Interpreter
         if (function.IsForwarder)
         {
             function = Forward(function, ref thisValue, ref arguments);
-            if (function is ScriptFunction script)
+            if (function is ScriptFunction script && script.Realm == _realm)
                 return NewFrame(script, thisValue, arguments, null);
         }
         if (function is NativeFunction { IsResumption: true } native)
         {
             JsValue value = arguments.Length > 0 ? arguments[0] : JsValue.Undefined;
-            if (native.Resumes is { } mode && thisValue.ObjectOrNull is JsGenerator generator)
+            if (native.Resumes is { } mode && thisValue.ObjectOrNull is JsGenerator generator && IsOwn(generator.Frame))
             {
                 Frame? frame = Resume(generator, mode, value, Delivery.Result, out JsValue last);
                 if (frame is null)
@@ -46,7 +46,11 @@ internal sealed partial class Interpreter
                 }
                 return frame;
             }
-            if (native.ResumesAsync is { } asyncMode && thisValue.ObjectOrNull is JsAsyncGenerator asyncGenerator)
+            if (
+                native.ResumesAsync is { } asyncMode
+                && thisValue.ObjectOrNull is JsAsyncGenerator asyncGenerator
+                && IsOwn(asyncGenerator.Frame)
+            )
             {
                 Step();
                 return Request(asyncGenerator, asyncMode, value, out result);

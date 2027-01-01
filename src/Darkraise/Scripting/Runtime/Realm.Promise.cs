@@ -3,36 +3,34 @@ namespace Darkraise.Scripting.Runtime;
 // Promise, the job queue and the rejections no handler took.
 internal sealed partial class Realm
 {
-    private readonly Queue<Microtask> _microtasks = new();
-    private readonly List<JsPromise> _rejected = [];
     private JsObject? _promisePrototype;
     private NativeFunction? _promiseConstructor;
 
     public JsObject PromisePrototype => _promisePrototype!;
 
-    public int PendingMicrotasks => _microtasks.Count;
+    public int PendingMicrotasks => Agent.Microtasks.Count;
 
-    public bool HasRejections => _rejected.Count > 0;
+    public bool HasRejections => Agent.Rejected.Count > 0;
 
     public void Enqueue(Microtask job)
     {
         Heap.Allocate(IntPtr.Size);
-        _microtasks.Enqueue(job);
+        Agent.Microtasks.Enqueue(job);
     }
 
     public JsValue DrainMicrotasks()
     {
         try
         {
-            while (_microtasks.TryDequeue(out Microtask? job))
+            while (Agent.Microtasks.TryDequeue(out Microtask? job))
             {
-                Interpreter.JobOrigin = job.Origin;
+                Agent.JobOrigin = job.Origin;
                 job.Run(this);
             }
         }
         finally
         {
-            Interpreter.JobOrigin = null;
+            Agent.JobOrigin = null;
         }
         return JsValue.Undefined;
     }
@@ -40,8 +38,8 @@ internal sealed partial class Realm
     // HostPromiseRejectionTracker's list: the promises rejected while they had no reaction and still have none.
     public List<JsPromise> TakeUnhandledRejections(int most)
     {
-        List<JsPromise> unhandled = [.. _rejected.Where(static promise => !promise.IsHandled).Take(most)];
-        _rejected.Clear();
+        List<JsPromise> unhandled = [.. Agent.Rejected.Where(static promise => !promise.IsHandled).Take(most)];
+        Agent.Rejected.Clear();
         return unhandled;
     }
 
@@ -52,11 +50,6 @@ internal sealed partial class Realm
     {
         tracer.Visit(_promisePrototype);
         tracer.Visit(_promiseConstructor);
-        tracer.Add((long)(_microtasks.Count + _rejected.Capacity) * IntPtr.Size);
-        foreach (Microtask job in _microtasks)
-            tracer.Visit(job);
-        foreach (JsPromise promise in _rejected)
-            tracer.Visit(promise);
     }
 
     private void AddPromise()
@@ -253,7 +246,7 @@ internal sealed partial class Realm
         {
             Heap.Allocate(IntPtr.Size);
             promise.RejectedBy = by ?? Interpreter.CurrentOrigin;
-            _rejected.Add(promise);
+            Agent.Rejected.Add(promise);
         }
         Trigger(reactions, rejected: true, reason);
     }

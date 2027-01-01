@@ -210,14 +210,10 @@ internal sealed partial class Interpreter(Realm realm)
 
     private readonly EndedFrames[] _ended = new EndedFrames[MaxEndedSlots + 1];
     private int _frames;
-    private int _reentry;
-    private int _nativeCalls;
+    private readonly Agent _agent = realm.Agent;
     private Frame? _current;
 
-    public TimeSpan Deadline { get; set; } = TimeSpan.MaxValue;
-
-    // What the running task was given.
-    public TimeSpan TaskTime { get; set; } = realm.Limits.TaskTimeout;
+    public TimeSpan Deadline => _agent.Deadline;
 
     // The native stack a built-in starts with at least, besides what .NET needs: a host whose built-ins parse, restyle or
     // lay out asks for more.
@@ -228,17 +224,14 @@ internal sealed partial class Interpreter(Realm realm)
     public TimeSpan TimeLeft => Deadline == TimeSpan.MaxValue ? TimeSpan.MaxValue : Deadline - _realm.Clock();
 
     // Where the running code is: the instruction the innermost frame executes.
-    public SourcePosition CurrentPosition => _current is { } f ? f.Template.PositionAt(f.Pc) : default;
+    public SourcePosition CurrentPosition => _agent.Running._current is { } f ? f.Template.PositionAt(f.Pc) : default;
 
-    public object? CurrentOrigin => _current is { } frame ? frame.Template.Source.Origin : JobOrigin;
+    public object? CurrentOrigin => _agent.Running._current is { } frame ? frame.Template.Source.Origin : _agent.JobOrigin;
 
-    // Of the script that left the promise job that runs: built-in functions a job calls act for that script.
-    public object? JobOrigin { get; set; }
-
-    public bool IsRunning => _reentry > 0;
+    public bool IsRunning => _agent.Reentry > 0;
 
     // Whether script alone runs, all of whose values the heap walk finds.
-    public bool HidesNothing => _reentry == 1 && _nativeCalls == 0;
+    public bool HidesNothing => _agent.Reentry == 1 && _agent.NativeCalls == 0;
 
     // Measures the heap when enough was allocated since the last time, then reads the clock.
     private void Check()
@@ -252,7 +245,7 @@ internal sealed partial class Interpreter(Realm realm)
     }
 
     public ScriptStoppedException TimedOut() =>
-        new(ScriptErrorKind.Timeout, $"The script ran longer than {TaskTime.TotalMilliseconds:0} ms", CurrentPosition);
+        new(ScriptErrorKind.Timeout, $"The script ran longer than {_agent.TaskTime.TotalMilliseconds:0} ms", CurrentPosition);
 
     // Makes the next instruction or step check.
     public void RequestCheck() => _budget = 0;
@@ -298,7 +291,7 @@ internal sealed partial class Interpreter(Realm realm)
 
     public JsValue RunProgram(FunctionTemplate code)
     {
-        var frame = new Frame(code, null, null) { This = _realm.GlobalObject.AsValue() };
+        var frame = new Frame(code, null, null) { This = _realm.GlobalThis.AsValue() };
         PushFrameCount();
         return Run(frame);
     }
@@ -350,7 +343,7 @@ internal sealed partial class Interpreter(Realm realm)
         }
         finally
         {
-            _nativeCalls--;
+            _agent.NativeCalls--;
             // The heap is measured before the task ends for things that the built-in let go of.
             if (_realm.Heap.ForgetDue)
                 RequestCheck();
@@ -366,7 +359,7 @@ internal sealed partial class Interpreter(Realm realm)
         }
         finally
         {
-            _nativeCalls--;
+            _agent.NativeCalls--;
             if (_realm.Heap.ForgetDue)
                 RequestCheck();
         }
@@ -375,14 +368,14 @@ internal sealed partial class Interpreter(Realm realm)
     // For work of an instruction that holds what the heap walk does not find, as a built-in does.
     public T Hiding<T>(Func<T> work)
     {
-        _nativeCalls++;
+        _agent.NativeCalls++;
         try
         {
             return work();
         }
         finally
         {
-            _nativeCalls--;
+            _agent.NativeCalls--;
             if (_realm.Heap.ForgetDue)
                 RequestCheck();
         }
@@ -390,9 +383,9 @@ internal sealed partial class Interpreter(Realm realm)
 
     private void EnterNative()
     {
-        if (_nativeCalls >= MaxNativeCalls || !NativeStack.Has(StackReserve))
+        if (_agent.NativeCalls >= MaxNativeCalls || !NativeStack.Has(StackReserve))
             throw JsException.Range("Maximum call stack size exceeded");
-        _nativeCalls++;
+        _agent.NativeCalls++;
     }
 
     // For what recurses over a script's data or its text.
@@ -478,8 +471,8 @@ internal sealed partial class Interpreter(Realm realm)
             frame.This = value;
         else if (!value.IsNullish)
             frame.This = Operations.ToObject(_realm, value).AsValue();
-        else if (frame.This.Ref != _realm.GlobalObject)
-            frame.This = _realm.GlobalObject.AsValue();
+        else if (frame.This.Ref != _realm.GlobalThis)
+            frame.This = _realm.GlobalThis.AsValue();
     }
 
     // Leaves a frame that returned with its caller, for the next call of the same function, and the one it replaces to
@@ -546,7 +539,7 @@ internal sealed partial class Interpreter(Realm realm)
         result = default;
         if (constructor is BoundFunction bound)
             constructor = bound.Forward(ref arguments);
-        if (constructor is ScriptFunction function)
+        if (constructor is ScriptFunction function && function.Realm == _realm)
             return NewConstructFrame(function, arguments, function);
         result = constructor.Construct(arguments, constructor);
         Step();
@@ -566,16 +559,19 @@ internal sealed partial class Interpreter(Realm realm)
 
     private JsValue Run(Frame entry)
     {
-        if (_reentry >= MaxNativeReentry || !NativeStack.Has(0))
+        if (_agent.Reentry >= MaxNativeReentry || !NativeStack.Has(0))
         {
             _frames--;
             throw JsException.Range("Maximum call stack size exceeded");
         }
-        _reentry++;
+        _agent.Reentry++;
         Frame? saved = _current;
         Frame? savedEntry = _entry;
         int savedFrames = _frames - 1;
         int savedHeld = _heldCount;
+        Interpreter outer = _agent.Running;
+        if (outer != this)
+            _agent.Enter(_realm);
         // Never returned to; the heap walk follows it to the frames outside this loop.
         entry.Caller = saved;
         _current = entry;
@@ -622,7 +618,9 @@ internal sealed partial class Interpreter(Realm realm)
             _current = saved;
             _frames = savedFrames;
             ReleaseTo(savedHeld);
-            _reentry--;
+            if (outer != this)
+                _agent.Exit(outer);
+            _agent.Reentry--;
         }
     }
 
@@ -1220,7 +1218,7 @@ internal sealed partial class Interpreter(Realm realm)
                     pc += 2;
                     sp -= count + 2;
                     ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 2, count);
-                    if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function)
+                    if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function && function.Realm == _realm)
                     {
                         callee = NewFrame(function, s[sp + 1], arguments, null);
                         goto EnterCallee;
@@ -1736,7 +1734,7 @@ internal sealed partial class Interpreter(Realm realm)
                         return pc;
                     }
                 }
-                else if (s[sp].Ref is ScriptFunction function)
+                else if (s[sp].Ref is ScriptFunction function && function.Realm == _realm)
                 {
                     callee = NewFrame(function, s[sp + 1], arguments, null);
                     return pc;
@@ -1755,7 +1753,7 @@ internal sealed partial class Interpreter(Realm realm)
                 s[sp++] = f.Function!.AsValue();
                 break;
             case OpCode.LoadGlobalObject:
-                s[sp++] = realm.GlobalObject.AsValue();
+                s[sp++] = realm.GlobalThis.AsValue();
                 break;
             case OpCode.BindThis:
                 if (!f.This.IsEmpty)
@@ -2015,7 +2013,7 @@ internal sealed partial class Interpreter(Realm realm)
                 int text = code[pc++];
                 sp -= 3;
                 ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 2].AsObject).DenseElements;
-                if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function)
+                if (s[sp].Tag == JsTag.Object && s[sp].Ref is ScriptFunction function && function.Realm == _realm)
                 {
                     callee = NewFrame(function, s[sp + 1], arguments, null);
                     return pc;
@@ -2036,7 +2034,7 @@ internal sealed partial class Interpreter(Realm realm)
                 ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 1].AsObject).DenseElements;
                 if (constructor is BoundFunction bound)
                     constructor = bound.Forward(ref arguments);
-                if (constructor is ScriptFunction function)
+                if (constructor is ScriptFunction function && function.Realm == _realm)
                 {
                     callee = NewConstructFrame(function, arguments, function);
                     return pc;
@@ -2052,7 +2050,7 @@ internal sealed partial class Interpreter(Realm realm)
                 sp -= count + 2;
                 JsFunction constructor = SuperConstructorAt(s[sp], t, name);
                 ReadOnlySpan<JsValue> arguments = s.AsSpan(sp + 2, count);
-                if (constructor is ScriptFunction function)
+                if (constructor is ScriptFunction function && function.Realm == _realm)
                 {
                     callee = NewConstructFrame(function, arguments, s[sp + 1].AsObject);
                     return pc;
@@ -2067,7 +2065,7 @@ internal sealed partial class Interpreter(Realm realm)
                 sp -= 3;
                 JsFunction constructor = SuperConstructorAt(s[sp], t, name);
                 ReadOnlySpan<JsValue> arguments = ((JsArray)s[sp + 2].AsObject).DenseElements;
-                if (constructor is ScriptFunction function)
+                if (constructor is ScriptFunction function && function.Realm == _realm)
                 {
                     callee = NewConstructFrame(function, arguments, s[sp + 1].AsObject);
                     return pc;

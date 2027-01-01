@@ -31,16 +31,23 @@ public sealed partial class ScriptEngine
     private readonly Realm _realm;
     private readonly Action<ScriptError>? _unhandledRejection;
     private readonly bool _containsFaults;
-    private int _tasks;
-    private TimeSpan _taskStart;
+    private readonly Agent _agent;
 
     /// <summary>Creates an engine with a fresh global environment.</summary>
     public ScriptEngine(ScriptEngineOptions? options = null)
+        : this(options, null) { }
+
+    // An engine whose scripts share objects with those of another: what they do counts as its, for every limit.
+    internal ScriptEngine(ScriptEngineOptions? options, ScriptEngine? sibling)
     {
         options ??= new ScriptEngineOptions();
-        Limits = options.Limits;
-        Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
-        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText) { OriginOfUnasked = options.OriginOfUnasked };
+        Limits = sibling?.Limits ?? options.Limits;
+        Func<TimeSpan> clock = sibling?._realm.Clock ?? options.Clock ?? StopwatchClock();
+        _realm = new Realm(Limits, clock, options.Console, options.CodeFromText, sibling?._realm)
+        {
+            OriginOfUnasked = options.OriginOfUnasked,
+        };
+        _agent = _realm.Agent;
         _unhandledRejection = options.UnhandledRejection;
         _containsFaults = options.ContainsFaults ?? ContainsFaultsByDefault;
         _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
@@ -58,7 +65,11 @@ public sealed partial class ScriptEngine
     /// <see cref="ScriptLimits.MaxLiveBytes"/> or a fault that is no script's ended one, or null while it runs scripts.
     /// Every later task gives this error.
     /// </summary>
-    public ScriptError? StoppedBy { get; private set; }
+    public ScriptError? StoppedBy
+    {
+        get => _agent.StoppedBy;
+        private set => _agent.StoppedBy = value;
+    }
 
     internal Realm Realm => _realm;
 
@@ -70,7 +81,10 @@ public sealed partial class ScriptEngine
     internal Action<TimeSpan, TimeSpan, ScriptError?>? TaskEnded { get; set; }
 
     // Whether a task is running, whatever called us from it.
-    internal bool IsBusy => _tasks > 0;
+    internal bool IsBusy => _agent.Tasks > 0;
+
+    // Its page is gone, and another's scripts of the same agent go on.
+    internal void LeaveAgent() => _agent.Leave(_realm);
 
     // Runs nothing more.
     internal void Stop(ScriptError error) => StoppedBy ??= error;
@@ -78,10 +92,10 @@ public sealed partial class ScriptEngine
     // The running task waited this long in a dialog of the host: it counts neither for its deadline nor for its time.
     internal void Exclude(TimeSpan time)
     {
-        if (_tasks == 0)
+        if (_agent.Tasks == 0)
             return;
-        _taskStart += time;
-        _realm.Interpreter.Deadline += time;
+        _agent.TaskStart += time;
+        _agent.Deadline += time;
     }
 
     /// <summary>
@@ -247,16 +261,16 @@ public sealed partial class ScriptEngine
     {
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        bool outermost = _tasks++ == 0;
+        bool outermost = _agent.Tasks++ == 0;
         Heap? outer = null;
         ScriptError? error = null;
         SourcePosition at = default;
         if (outermost)
         {
-            _taskStart = _realm.Clock();
+            _agent.TaskStart = _realm.Clock();
             TimeSpan given = TaskTime?.Invoke() ?? Limits.TaskTimeout;
-            _realm.Interpreter.TaskTime = given;
-            _realm.Interpreter.Deadline = _taskStart + given;
+            _agent.TaskTime = given;
+            _agent.Deadline = _agent.TaskStart + given;
             outer = _realm.Heap.Enter();
         }
         try
@@ -287,13 +301,13 @@ public sealed partial class ScriptEngine
         }
         finally
         {
-            _tasks--;
+            _agent.Tasks--;
             if (outermost)
             {
-                _realm.Interpreter.Deadline = TimeSpan.MaxValue;
+                _agent.Deadline = TimeSpan.MaxValue;
                 Heap.Leave(outer);
                 if (TaskEnded is { } ended && _realm.Clock() is var now)
-                    ended(now, now - _taskStart, error);
+                    ended(now, now - _agent.TaskStart, error);
             }
         }
     }

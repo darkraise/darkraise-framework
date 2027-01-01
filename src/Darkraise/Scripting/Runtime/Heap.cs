@@ -20,7 +20,7 @@ internal abstract class HeapItem
 /// 64-bit process; each time half of what the live cap leaves has been allocated, and an eighth of the cap at least, the
 /// interpreter's next check walks what the scripts can still reach. The .NET collector frees the rest.
 /// </summary>
-internal sealed class Heap(Realm realm)
+internal sealed class Heap(Agent agent)
 {
     public const int ObjectBytes = 72;
     public const int ValueBytes = 24;
@@ -38,15 +38,15 @@ internal sealed class Heap(Realm realm)
 
     // Engines that share their memory are measured sooner, as many of them can be near their next measurement at once; one that
     // holds much is not walked for every little it adds. One alone holds no more than was found and what was allocated since.
-    private readonly long _measureLeast = Math.Max(realm.Limits.MaxLiveBytes / (realm.Limits.Share is null ? 8 : 128), 1);
+    private readonly long _measureLeast = Math.Max(agent.Limits.MaxLiveBytes / (agent.Limits.Share is null ? 8 : 128), 1);
 
     private long MeasureAfter =>
-        Math.Max(_measureLeast, realm.Limits.Share is null ? (realm.Limits.MaxLiveBytes - _live) / 2 : _live / 4);
+        Math.Max(_measureLeast, agent.Limits.Share is null ? (agent.Limits.MaxLiveBytes - _live) / 2 : _live / 4);
 
     // How many times the cap a task may allocate in all: one without an end has an end, whatever its clock says.
     private const int MaxTaskRounds = 8;
 
-    private readonly long _maxTaskBytes = realm.Limits.MaxTaskAllocation;
+    private readonly long _maxTaskBytes = agent.Limits.MaxTaskAllocation;
     private long _taskBytes;
     private long _forgotten;
     private long _unmeasuredBytes;
@@ -66,7 +66,7 @@ internal sealed class Heap(Realm realm)
     public long TaskBytes => _taskBytes;
 
     // What the running task may still allocate.
-    public long TaskBytesLeft => Math.Max(0, realm.Limits.MaxTaskAllocation - _taskBytes);
+    public long TaskBytesLeft => Math.Max(0, agent.Limits.MaxTaskAllocation - _taskBytes);
 
     // Starts a task; Leave takes back what it returns.
     public Heap? Enter()
@@ -132,7 +132,7 @@ internal sealed class Heap(Realm realm)
 
     public static long StringBytes(long length) => HeaderBytes + 2 * length;
 
-    private Interpreter Interpreter => realm.Interpreter;
+    private Interpreter Interpreter => agent.Running;
 
     private void Count(long bytes)
     {
@@ -141,7 +141,7 @@ internal sealed class Heap(Realm realm)
         {
             throw new ScriptStoppedException(
                 ScriptErrorKind.Limit,
-                $"The script allocated more than {Megabytes(realm.Limits.MaxTaskAllocation)} in one task",
+                $"The script allocated more than {Megabytes(agent.Limits.MaxTaskAllocation)} in one task",
                 Interpreter.CurrentPosition
             );
         }
@@ -168,10 +168,10 @@ internal sealed class Heap(Realm realm)
     public void Measure()
     {
         _unmeasuredBytes = 0;
-        long live = LiveBytes(realm.Limits.MaxLiveBytes);
-        bool fits = realm.Limits.Share?.Change(_live, live) ?? true;
+        long live = LiveBytes(agent.Limits.MaxLiveBytes);
+        bool fits = agent.Limits.Share?.Change(_live, live) ?? true;
         _live = live;
-        if (live <= realm.Limits.MaxLiveBytes && fits)
+        if (live <= agent.Limits.MaxLiveBytes && fits)
         {
             // What the task made and let go of is gone, and what it holds was counted; only a built-in that runs, or what an
             // instruction does as it calls another function, can hold what the walk does not see.
@@ -187,8 +187,8 @@ internal sealed class Heap(Realm realm)
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
             fits
-                ? $"The scripts hold more than {Megabytes(realm.Limits.MaxLiveBytes)}"
-                : $"The scripts of the frames hold more than {Megabytes(realm.Limits.Share!.Max)} together",
+                ? $"The scripts hold more than {Megabytes(agent.Limits.MaxLiveBytes)}"
+                : $"The scripts of the frames hold more than {Megabytes(agent.Limits.Share!.Max)} together",
             Interpreter.CurrentPosition
         )
         {
@@ -199,7 +199,7 @@ internal sealed class Heap(Realm realm)
     // The page of the engine is gone: others may have what it held.
     public void LeaveShare()
     {
-        realm.Limits.Share?.Change(_live, 0);
+        agent.Limits.Share?.Change(_live, 0);
         _live = 0;
     }
 
@@ -207,7 +207,7 @@ internal sealed class Heap(Realm realm)
     public long LiveBytes(long cap = long.MaxValue)
     {
         var tracer = new HeapTracer(++_mark);
-        realm.Trace(tracer);
+        agent.Trace(tracer);
         return tracer.Run(cap);
     }
 

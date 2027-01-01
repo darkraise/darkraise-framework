@@ -210,7 +210,7 @@ internal sealed class PromiseReactionJob(PromiseReaction reaction, bool rejected
     {
         if (reaction.Resume is { } frame)
         {
-            realm.Interpreter.Resume(frame, argument, rejected);
+            (frame.Function?.Realm ?? realm).Interpreter.Resume(frame, argument, rejected);
             return;
         }
         JsValue handler = rejected ? reaction.OnRejected : reaction.OnFulfilled;
