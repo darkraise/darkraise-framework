@@ -19,11 +19,18 @@ internal static class BackendSelector
 {
     /// <summary>Opens what <see cref="ModelLoadOptions.Device"/> asks for.</summary>
     /// <inheritdoc cref="Select"/>
-    internal static BackendChoice Open(ModelLoadOptions options, Func<IComputeBackend, bool, ModelMemory> memory) =>
+    /// <param name="options">The caller's options.</param>
+    /// <param name="memory">What the model needs on a backend, with its weights as 8-bit rows or as they are.</param>
+    /// <param name="generationThreads">The threads of the processor for plans with a few rows; 0 for four at most.</param>
+    internal static BackendChoice Open(
+        ModelLoadOptions options,
+        Func<IComputeBackend, bool, ModelMemory> memory,
+        int generationThreads = 0
+    ) =>
         Select(
             options,
             memory,
-            reason => new CpuBackend(options.Threads, fallbackReason: reason),
+            reason => new CpuBackend(options.Threads, generationThreads, reason),
             () =>
             {
                 OperationResult<VulkanBackend> opened = VulkanBackend.Open(

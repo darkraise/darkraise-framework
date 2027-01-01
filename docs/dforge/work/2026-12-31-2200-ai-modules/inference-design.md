@@ -755,7 +755,7 @@ When a sentence is finished, its beams leave the batch at the next step.
 
 ### 13.5 Cache and scheduler of a language model
 
-`KeyValueCache` holds two states a layer in F16, `[slots * ContextLength, keyValueHeads * headWidth]`, and for each slot its tokens. When `WhyTooLarge` refuses, the loader halves `MaxSequences` until it does not and names that number in the reason.
+`GenerationModel` holds two states a layer in F16, `[slots * ContextLength, keyValueHeads * headWidth]`, and `KeyValueCache` the tokens of each slot. When `WhyTooLarge` refuses, the loader halves `MaxSequences` until it does not and names that number in `ComputeDevice.FallbackReason`.
 
 | Model | Bytes a token | Slots x tokens | Cache |
 |---|---|---|---|
@@ -763,16 +763,16 @@ When a sentence is finished, its beams leave the batch at the next step.
 | Qwen3-1.7B | 112 KiB | 4 x 4096 | 1.75 GiB |
 | Qwen3-4B | 144 KiB | 32 x 512; 32 x 4096 | 2.25; 18 GiB, refused |
 
-**Prefix reuse:** a free slot keeps its tokens. A new request takes the free slot with the longest common beginning of at least 16 tokens, or forks a busy slot that has it; otherwise the slot unused for longest.
+**Prefix reuse:** a free slot keeps its tokens. A new request takes the free slot with the longest common beginning of at least 16 tokens, or forks a busy slot that has it; otherwise the slot unused for longest. The last token of a prompt is always read, because its logits are wanted. A slot whose text failed forgets its tokens.
 
-`GenerationScheduler` owns one background thread, which repeats: drop cancelled requests and admit waiting ones; fill the batch with one row for each generating sequence and then prompt rows, oldest first (at most 128 of them a step on the CPU while something generates); run; sample, push text to each request's channel, end sequences.
+`GenerationScheduler` owns one background thread, which repeats: drop cancelled requests and admit waiting ones; fill the batch with one row for each generating sequence and then prompt rows, oldest first (a step has at most 512 rows, and at most 128 rows of prompts on the CPU and 256 on a graphics card while something generates); run; sample, push text to each request's channel, end sequences.
 `Dispose` cancels what runs, joins the thread and frees the backend.
 
 ### 13.6 Sampling
 
 Order: repetition penalty (prompt and answer, the last 256 tokens), banned tokens, constraint, then temperature, top-k, top-p, min-p with the definitions of [M] 8.1.
-Defaults come from `generation_config.json` or `general.sampling.*`; without them the temperature is 0, which takes the largest logit, the lowest id on a tie. Randomness is `new Random(seed)` for each request.
-Ends: the union of all EOS ids, `eot`/`eom` of GGUF, stop texts (held back while a suffix could still become one), the token limit, a full context.
+Defaults come from `generation_config.json` or `general.sampling.*`; without them the temperature is 0, which takes the largest logit, the lowest id on a tie. A `generation_config.json` without `do_sample: true` asks for that too. Randomness is `new Random(seed)` for each request.
+Ends: the union of all EOS ids (`generation_config.json`, `config.json`, the `eos_token` of `tokenizer_config.json`), `eot`/`eom` of GGUF, stop texts (held back while a suffix could still become one), the token limit, a full context.
 
 ## 14. JSON answers
 
