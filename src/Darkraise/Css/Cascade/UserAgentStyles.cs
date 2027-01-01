@@ -75,6 +75,8 @@ internal static class UserAgentStyles
         center { text-align: -webkit-center }
         bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate }
         bdo, bdo[dir] { unicode-bidi: isolate-override }
+        input:is([type=search i], [type=tel i], [type=url i], [type=email i])[dir=auto i], textarea[dir=auto i],
+        pre[dir=auto i] { unicode-bidi: plaintext }
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
@@ -101,7 +103,7 @@ internal static class UserAgentStyles
           margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default
         }
         input:is([type=date i], [type=time i], [type=datetime-local i], [type=month i], [type=week i]) {
-          padding: 0 0 0 1px; cursor: default
+          padding: 0; padding-inline-start: 1px; cursor: default
         }
         input[type=image i] {
           padding: initial; border: initial; background-color: initial; cursor: pointer; appearance: none

@@ -123,7 +123,7 @@ public sealed class ComputedStyle
     /// layout: lengths in pixels (<c>16px</c>), colours as <c>rgb()</c> or <c>rgba()</c>, a numeric
     /// <c>line-height</c> in pixels; a custom property (<c>--name</c>) as its substituted tokens.
     /// </summary>
-    /// <param name="propertyName">A longhand, <c>white-space</c>, a logical alias or a custom property name.</param>
+    /// <param name="propertyName">A longhand, physical or logical, <c>white-space</c> or a custom property name.</param>
     /// <returns>The value, or an empty string for any other shorthand, an unknown property or an unset custom property.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="propertyName"/> is null.</exception>
     public string GetPropertyValue(string propertyName)
@@ -135,7 +135,7 @@ public sealed class ComputedStyle
                 : "";
         return CssProperties.Find(propertyName.ToLowerInvariant()) switch
         {
-            { IsShorthand: false } property => CssValueWriter.Write(property, Get(property), this),
+            { IsShorthand: false } property => CssValueWriter.Write(property, Get(property.In(Flow)), this),
             { Name: "white-space" } shorthand => CssShorthandWriter.Write(shorthand, Get, this),
             _ => "",
         };
