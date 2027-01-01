@@ -11,8 +11,9 @@ public static class TranslationChecks
     private const int MaximumGroup = 64;
 
     /// <summary>
-    /// Finds protected parts that differ, Cyrillic letters left in English, a length far from that of the source, a group of words that
-    /// repeats itself without end, and terms whose translation is missing.
+    /// Finds protected parts and numbers that differ, Cyrillic letters left in English, a length far from that of the source, a group of words that
+    /// repeats itself without end, and terms whose translation is missing. A number that one of the two texts writes as a word is
+    /// a sign too, though nothing may be wrong.
     /// </summary>
     /// <param name="input">The languages and the text that was translated.</param>
     /// <param name="translation">Its translation.</param>
@@ -44,6 +45,8 @@ public static class TranslationChecks
 
         var plainSource = ProtectedParts.Remove(protectedText, input.SourceText);
         var plainTranslation = ProtectedParts.Remove(protectedText, translation);
+        if (ProtectedParts.FindDifference(PlainNumbers.Find(plainSource), PlainNumbers.Find(plainTranslation)) is { } numbers)
+            problems.Add($"The numbers differ from those of the text. {numbers}");
         if (input.TargetLanguage == Languages.English && plainTranslation.Any(IsCyrillicLetter))
             problems.Add("Cyrillic letters are left.");
 

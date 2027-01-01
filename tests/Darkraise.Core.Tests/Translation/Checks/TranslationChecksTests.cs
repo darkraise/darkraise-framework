@@ -9,12 +9,26 @@ public sealed class TranslationChecksTests
     [Theory]
     [InlineData("У вас [p3] кредитов", "You have [p3] credits", null)]
     [InlineData("С <A> на <B>", "To <B> from <A>", null)]
-    [InlineData("У вас [p3] кредитов", "You have 3 credits", "Missing: [p3].")]
+    [InlineData("У вас [p3] кредитов", "You have some credits", "Missing: [p3].")]
     [InlineData("<A> и <A>", "Both are <A>", "Missing: <A>.")]
     [InlineData("У вас [p3]", "You have [p4]<br>", "Missing: [p3]. Not in the text: [p4], <br>.")]
     public void Protected_parts_stay(string text, string translation, string? difference) =>
         Assert.Equal(
             difference is null ? [] : [$"The tags and placeholders differ from those of the text. {difference}"],
+            Find(text, translation)
+        );
+
+    [Theory]
+    [InlineData("Ещё 59 дней", "39 days more", "Missing: 59. Not in the text: 39.")]
+    [InlineData("Ещё 2 и 2", "Another 2", "Missing: 2.")]
+    [InlineData("Пять дней", "5 days", "Not in the text: 5.")]
+    [InlineData("10 000 кр., 1.500 т и 2,5 %", "2.5 %, 1,500 t and 10,000 cr", null)]
+    [InlineData("Рейс 007 в 10:45", "At 10:45 flight 7", null)]
+    [InlineData("2026 100", "100 2026", null)]
+    [InlineData("У вас 5 [p3]", "You have [p3] 5", null)]
+    public void Numbers_stay(string text, string translation, string? difference) =>
+        Assert.Equal(
+            difference is null ? [] : [$"The numbers differ from those of the text. {difference}"],
             Find(text, translation)
         );
 
@@ -104,7 +118,7 @@ public sealed class TranslationChecksTests
     [Fact]
     public void Without_a_pattern_no_part_is_protected()
     {
-        Assert.Empty(TranslationChecks.Find(new(Languages.Russian, Languages.English, "Дом [p1]"), "House"));
+        Assert.Empty(TranslationChecks.Find(new(Languages.Russian, Languages.English, "Дом [p]"), "House"));
         Assert.Empty(TranslationChecks.Find(new(Languages.Russian, Languages.English, "Дом 1"), "House 1", new Regex("[0-9]*")));
     }
 
