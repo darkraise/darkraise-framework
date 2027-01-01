@@ -60,7 +60,14 @@ internal sealed class CharacterMap
     }
 
     /// <summary>The length of the longest rule that the text begins with, or 0, and what stands in its place.</summary>
-    internal int LongestPrefix(ReadOnlySpan<byte> text, out ReadOnlySpan<byte> replacement)
+    internal int LongestPrefix(ReadOnlySpan<byte> text, out ReadOnlySpan<byte> replacement) =>
+        FindPrefix(text, takesFirst: false, out replacement);
+
+    /// <summary>Whether the text begins with a rule, and what stands in the place of the shortest one.</summary>
+    internal bool StartsWithRule(ReadOnlySpan<byte> text, out ReadOnlySpan<byte> replacement) =>
+        FindPrefix(text, takesFirst: true, out replacement) > 0;
+
+    private int FindPrefix(ReadOnlySpan<byte> text, bool takesFirst, out ReadOnlySpan<byte> replacement)
     {
         int length = 0;
         uint found = 0;
@@ -80,6 +87,8 @@ internal sealed class CharacterMap
                 break;
             length = i + 1;
             found = _units[position] & 0x7FFFFFFF;
+            if (takesFirst)
+                break;
         }
 
         replacement = default;

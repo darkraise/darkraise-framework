@@ -130,22 +130,24 @@ internal sealed class MarianTokenizer
     {
         SentencePieceModel source = ReadModel("source.spm");
         SentencePieceModel target = ReadModel("target.spm");
-        SentencePieceNormalizer normalizer = Named("source.spm", () => new SentencePieceNormalizer(source, cancellationToken));
-        UnigramModel cutter = Named("source.spm", () => new UnigramModel(source, cancellationToken));
+        SentencePieceNormalizer normalizer = TokenizerFile.Named("source.spm", () =>
+            new SentencePieceNormalizer(source, cancellationToken)
+        );
+        UnigramModel cutter = TokenizerFile.Named("source.spm", () => new UnigramModel(source, cancellationToken));
         Vocabulary vocabulary = new(limits, cancellationToken);
         if (read("vocab.json") is { } numbers)
-            Named("vocab.json", () => vocabulary.ReadNumbers(numbers));
+            TokenizerFile.Named("vocab.json", () => vocabulary.ReadNumbers(numbers));
         else
         {
             byte[] list = Require("shared_vocabulary.json", "vocab.json or shared_vocabulary.json");
-            Named("shared_vocabulary.json", () => vocabulary.ReadList(list));
+            TokenizerFile.Named("shared_vocabulary.json", () => vocabulary.ReadList(list));
         }
 
         if (read("added_tokens.json") is { } added)
-            Named("added_tokens.json", () => vocabulary.ReadMarkers(added));
+            TokenizerFile.Named("added_tokens.json", () => vocabulary.ReadMarkers(added));
         vocabulary.Check();
         (string?, string?) languages = read("tokenizer_config.json") is { } settings
-            ? Named("tokenizer_config.json", () => ReadLanguages(settings))
+            ? TokenizerFile.Named("tokenizer_config.json", () => ReadLanguages(settings))
             : default;
         return new MarianTokenizer(source, normalizer, cutter, target, vocabulary, languages);
 
@@ -155,7 +157,7 @@ internal sealed class MarianTokenizer
         SentencePieceModel ReadModel(string name)
         {
             byte[] file = Require(name, name);
-            return Named(name, () => SentencePieceModel.Read(file, limits, cancellationToken));
+            return TokenizerFile.Named(name, () => SentencePieceModel.Read(file, limits, cancellationToken));
         }
     }
 
@@ -170,7 +172,7 @@ internal sealed class MarianTokenizer
     internal int[] Encode(ReadOnlySpan<MarianPart> parts, CancellationToken cancellationToken = default)
     {
         List<int> tokens = [];
-        List<int> pieces = [];
+        List<TokenPiece> pieces = [];
         foreach (MarianPart part in parts)
         {
             if (part.IsMarker)
@@ -183,8 +185,8 @@ internal sealed class MarianTokenizer
 
             pieces.Clear();
             _cutter.Encode(_normalizer.Normalize(part.Text, cancellationToken), pieces, cancellationToken);
-            foreach (int piece in pieces)
-                tokens.Add(_tokens[piece]);
+            foreach (TokenPiece piece in pieces)
+                tokens.Add(_tokens[piece.Token]);
         }
 
         tokens.Add(EndToken);
@@ -247,38 +249,6 @@ internal sealed class MarianTokenizer
                 : null;
     }
 
-    /// <summary>Puts the name of the file before what is wrong with it.</summary>
-    private static void Named(string name, Action read) => Named(name, () =>
-        {
-            read();
-            return true;
-        });
-
-    private static T Named<T>(string name, Func<T> read)
-    {
-        try
-        {
-            return read();
-        }
-        catch (MalformedFileException e)
-        {
-            throw new MalformedFileException($"{name}: {e.Message}", e);
-        }
-        catch (UnsupportedFormatException e)
-        {
-            throw new UnsupportedFormatException($"{name}: {e.Message}");
-        }
-        catch (InferenceLimitExceededException e)
-        {
-            throw new InferenceLimitExceededException($"{name}: {e.Message}");
-        }
-        // The reader of JSON throws the last one for a text with half of a surrogate pair.
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            throw new MalformedFileException($"{name}: The JSON data is damaged: {e.Message}", e);
-        }
-    }
-
     /// <summary>The numbers of all pieces and markers.</summary>
     private sealed class Vocabulary(InferenceLimits limits, CancellationToken cancellationToken)
     {
@@ -291,9 +261,9 @@ internal sealed class MarianTokenizer
                 ? token
                 : throw new MalformedFileException($"The vocabulary is damaged: it has no {text}.");
 
-        internal void ReadNumbers(byte[] file) => ReadObject(file, Add);
+        internal void ReadNumbers(byte[] file) => TokenizerFile.ReadNumbers(file, Add);
 
-        internal void ReadMarkers(byte[] file) => ReadObject(file, (text, token) =>
+        internal void ReadMarkers(byte[] file) => TokenizerFile.ReadNumbers(file, (text, token) =>
             {
                 if (!Numbers.TryGetValue(text, out int known))
                     Add(text, token);
@@ -306,14 +276,14 @@ internal sealed class MarianTokenizer
         internal void ReadList(byte[] file)
         {
             Utf8JsonReader reader = new(file);
-            Expect(reader.Read() && reader.TokenType == JsonTokenType.StartArray, "a list of tokens");
+            TokenizerFile.Expect(reader.Read() && reader.TokenType == JsonTokenType.StartArray, "a list of tokens");
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
-                Expect(reader.TokenType == JsonTokenType.String, "a list of tokens");
+                TokenizerFile.Expect(reader.TokenType == JsonTokenType.String, "a list of tokens");
                 Add(reader.GetString()!, Numbers.Count);
             }
 
-            ExpectEnd(ref reader);
+            TokenizerFile.ExpectEnd(ref reader);
         }
 
         /// <summary>Holds that the numbers are those from 0 up, each once.</summary>
@@ -331,24 +301,6 @@ internal sealed class MarianTokenizer
             }
         }
 
-        private static void ReadObject(byte[] file, Action<string, int> add)
-        {
-            Utf8JsonReader reader = new(file);
-            Expect(reader.Read() && reader.TokenType == JsonTokenType.StartObject, "an object of tokens and their numbers");
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-            {
-                string text = reader.GetString()!;
-                int token = 0;
-                Expect(
-                    reader.Read() && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out token),
-                    "an object of tokens and their numbers"
-                );
-                add(text, token);
-            }
-
-            ExpectEnd(ref reader);
-        }
-
         private void Add(string text, int token)
         {
             if (Numbers.Count % 4096 == 0)
@@ -357,15 +309,6 @@ internal sealed class MarianTokenizer
                 throw new InferenceLimitExceededException($"The vocabulary has more than {limits.MaxVocabulary} tokens.");
             if (!Numbers.TryAdd(text, token))
                 throw new MalformedFileException($"The vocabulary is damaged: it has the token {text} twice.");
-        }
-
-        // The reader itself refuses what is cut off, and what follows the end of the value.
-        private static void ExpectEnd(ref Utf8JsonReader reader) => reader.Read();
-
-        private static void Expect(bool condition, string wanted)
-        {
-            if (!condition)
-                throw new MalformedFileException($"The JSON data is not {wanted}.");
         }
     }
 }

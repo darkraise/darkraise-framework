@@ -74,18 +74,33 @@ internal sealed class ByteTrie
     /// <summary>The value of the entry that ends at the node, or -1.</summary>
     internal int Value(int node) => _values[node];
 
+    /// <summary>The value of the entry that is equal to the text, or -1.</summary>
+    internal int Find(ReadOnlySpan<byte> text)
+    {
+        int node = Root;
+        for (int i = 0; i < text.Length && node >= 0; i++)
+            node = Next(node, text[i]);
+        return node < 0 ? -1 : _values[node];
+    }
+
     /// <summary>The length of the longest entry that the text begins with, or 0.</summary>
-    internal int LongestPrefix(ReadOnlySpan<byte> text)
+    internal int LongestPrefix(ReadOnlySpan<byte> text) => LongestPrefix(text, out _);
+
+    /// <summary>The length of the longest entry that the text begins with, or 0, and its value, or -1.</summary>
+    internal int LongestPrefix(ReadOnlySpan<byte> text, out int value)
     {
         int length = 0;
+        value = -1;
         int node = Root;
         for (int i = 0; i < text.Length; i++)
         {
             node = Next(node, text[i]);
             if (node < 0)
                 break;
-            if (_values[node] >= 0)
-                length = i + 1;
+            if (_values[node] < 0)
+                continue;
+            length = i + 1;
+            value = _values[node];
         }
 
         return length;

@@ -50,10 +50,10 @@ public sealed class MarianTokenizerTests
                 JsonElement wanted = line.GetProperty(side);
                 SentencePieceModel model = SentencePieceFile.Read(Read(side + ".spm")!);
                 ReadOnlySpan<byte> normalized = new SentencePieceNormalizer(model).Normalize(text);
-                List<int> pieces = [];
-                new UnigramModel(model).Encode(normalized, pieces);
+                List<TokenPiece> pieces = [];
+                new UnigramModel(model).Encode(normalized, pieces, default);
                 Assert.Equal(wanted.GetProperty("normalized").GetString(), Encoding.UTF8.GetString(normalized));
-                Assert.Equal(Integers(wanted.GetProperty("pieces")), pieces);
+                Assert.Equal(Integers(wanted.GetProperty("pieces")), pieces.Select(piece => piece.Token));
 
                 int[] tokens = encodes.Encode(text);
                 Assert.Equal([.. Integers(wanted.GetProperty("ids")), encodes.EndToken], tokens);
@@ -75,16 +75,20 @@ public sealed class MarianTokenizerTests
         using JsonDocument lines = Json(Path.Combine(Corpus, "neutral.json"));
         string all = string.Join(' ', lines.RootElement.GetProperty("russian").EnumerateArray().Select(line => line.GetString()));
         SentencePieceModel model = SentencePieceFile.Read(Read("source.spm")!);
-        List<int> pieces = [];
+        List<TokenPiece> pieces = [];
 
         new UnigramModel(model).Encode(
             new SentencePieceNormalizer(model).Normalize(string.Concat(Enumerable.Repeat(all, 20))),
-            pieces
+            pieces,
+            default
         );
 
         // The scores add up to -436,758, far beyond where 32 bits still tell two pieces apart.
         Assert.Equal(84_541, pieces.Count);
-        Assert.Equal("b9a4f15248eab32975b389766cacad359b5b68167136c130cf88c9e3fd0fe47f", Hash(string.Join(' ', pieces)));
+        Assert.Equal(
+            "b9a4f15248eab32975b389766cacad359b5b68167136c130cf88c9e3fd0fe47f",
+            Hash(string.Join(' ', pieces.Select(piece => piece.Token)))
+        );
     }
 
     [Theory]

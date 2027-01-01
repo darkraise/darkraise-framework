@@ -44,22 +44,23 @@ public sealed class SentencePieceTests
             )
         );
         ReadOnlySpan<byte> written = new SentencePieceNormalizer(model).Normalize(text);
-        List<int> numbers = [];
-        new UnigramModel(model).Encode(written, numbers);
+        List<TokenPiece> found = [];
+        new UnigramModel(model).Encode(written, found, default);
 
         Assert.Equal(normalized, Encoding.UTF8.GetString(written));
-        Assert.Equal(pieces, string.Join(' ', numbers));
+        Assert.Equal(pieces, string.Join(' ', found.Select(piece => piece.Token)));
+        Assert.Equal(written.Length, found.Sum(piece => piece.Length));
     }
 
     [Fact]
     public void Encode_HalfASurrogatePairIsAnUnknownCharacter()
     {
         SentencePieceModel model = Read(Write());
-        List<int> numbers = [];
+        List<TokenPiece> found = [];
 
-        new UnigramModel(model).Encode(new SentencePieceNormalizer(model).Normalize("a\uD83Db"), numbers);
+        new UnigramModel(model).Encode(new SentencePieceNormalizer(model).Normalize("a\uD83Db"), found, default);
 
-        Assert.Equal([3, 4, 0, 5], numbers);
+        Assert.Equal([3, 4, 0, 5], found.Select(piece => piece.Token));
     }
 
     [Fact]
