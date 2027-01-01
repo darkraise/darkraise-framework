@@ -31,6 +31,20 @@ public sealed class FlexLayoutTests
         Assert.Equal(60, Rect(document, layout, "d").X);
     }
 
+    // The inner column is measured after the outer one laid it out to find its own width. Chrome's widths.
+    [Fact]
+    public void A_column_that_is_measured_late_still_breaks_its_text()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>.c { display: flex; flex-flow: column wrap; height: 90px } p { margin: 0 }</style><fieldset><div class=c>"
+                + "<div style='display: flex; width: 200px'><div class=c><p id=at>words that go on for a while</p><i>x</i></div></div>"
+                + "<i>x</i></div></fieldset>"
+        );
+        LayoutBox text = BoxOf(layout, document.GetElementById("at")!);
+        Assert.Equal(200, text.Width);
+        Assert.Equal(3, text.Lines!.Count);
+    }
+
     // 800 px are no whole number of 1/64 px for each of the items.
     [Theory]
     [InlineData("flex:1", 1)]

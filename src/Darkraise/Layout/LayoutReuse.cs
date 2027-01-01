@@ -95,6 +95,7 @@ internal sealed class KeptLayout
     );
 
     private int _pass;
+    private int _overwrites;
     private Asked _asked;
     private LayoutResult _result;
     private CollapsedMargins _margins;
@@ -127,7 +128,7 @@ internal sealed class KeptLayout
         margins = default;
         if (
             box.Kept is not { } kept
-            || !context.Holds(box, kept._pass)
+            || !context.Holds(box, kept._pass, kept._overwrites)
             || kept._asked
                 != new Asked(
                     cbWidth,
@@ -173,7 +174,7 @@ internal sealed class KeptLayout
             return;
         }
         KeptLayout kept = box.Kept ??= new KeptLayout();
-        kept._pass = context.Pass;
+        (kept._pass, kept._overwrites) = (context.Pass, context.Overwrites);
         kept._asked = new Asked(
             cbWidth,
             cbHeight,

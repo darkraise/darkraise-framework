@@ -24,17 +24,29 @@ internal static class ItemLayout
         internal int Pass = -1;
         internal Sizes Sizes;
         internal float? Baseline;
+        private int _overwrites;
         private LayoutResult _result;
         private (int Depth, int Cuts) _columns;
 
         internal void Save(LayoutBox box, in Sizes sizes, LayoutContext context) =>
-            (Pass, Sizes, _result, _columns) = (context.Pass, sizes, LayoutResult.Of(box), (context.ColumnDepth, context.Cuts));
+            (Pass, _overwrites, Sizes, _result, _columns) = (
+                context.Pass,
+                context.Overwrites,
+                sizes,
+                LayoutResult.Of(box),
+                (context.ColumnDepth, context.Cuts)
+            );
+
+        internal void Renew(LayoutContext context) => (Pass, _overwrites) = (context.Pass, context.Overwrites);
+
+        // Whether this pass laid the content out so and a measure changed it since.
+        internal bool IsOverwritten(LayoutContext context) => Pass == context.Pass && _overwrites != context.Overwrites;
 
         // Whether the content of the box is still as this layout left it: a flow of columns that is cut moves it.
         internal bool Holds(LayoutBox box, LayoutContext context) =>
             _columns.Depth == 0 && context.ColumnDepth == 0
-                ? context.Holds(box, Pass)
-                : Pass == context.Pass && _columns == (context.ColumnDepth, context.Cuts);
+                ? context.Holds(box, Pass, _overwrites)
+                : Pass == context.Pass && _overwrites == context.Overwrites && _columns == (context.ColumnDepth, context.Cuts);
 
         // Whether the height it found is that of a layout now: columns in columns are given fewer tries at theirs.
         internal bool IsTrue(LayoutContext context) => Pass >= context.Since && _columns.Depth == context.ColumnDepth;
@@ -61,10 +73,12 @@ internal static class ItemLayout
                 return false;
             Result kept = held ? _content : _measure;
             kept.Restore(box);
-            kept.Pass = context.Pass;
+            kept.Renew(context);
             IsStale = !held;
             return true;
         }
+
+        internal bool IsOverwritten(LayoutContext context) => _content.IsOverwritten(context);
 
         // What is in the box was laid out without it.
         internal void Forget() => _content.Pass = -1;
@@ -86,6 +100,8 @@ internal static class ItemLayout
     // other layout of it yet, it is laid out so now, as it would be had this one measured it.
     internal static bool IsAsMeasured(LayoutBox box, LayoutContext context)
     {
+        if (box.Item is { } item && item.IsOverwritten(context))
+            return false;
         if (!box.IsStale)
             return true;
         if (box.Item!.SizesToMeasureAgain(context) is not { } sizes)

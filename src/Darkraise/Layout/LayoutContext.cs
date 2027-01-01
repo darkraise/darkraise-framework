@@ -148,6 +148,10 @@ internal sealed class LayoutContext
     // neither the work nor the stack grows with each level.
     internal bool MeasuresColumns { get; set; }
 
+    // How often such a measure left what is in a box other than this pass had laid it out: what was remembered of a layout in this
+    // pass before then may not stand.
+    internal int Overwrites { get; set; }
+
     // The floats of the block formatting context being laid out; null where it has none.
     internal FloatSpace? Floats { get; set; }
 
@@ -194,7 +198,8 @@ internal sealed class LayoutContext
         };
 
     // Whether the content of a box is laid out as a pass left it: in an earlier one only where it was placed for good as well.
-    internal bool Holds(LayoutBox box, int pass) => pass == Pass || pass >= Since && box.IsSettled;
+    internal bool Holds(LayoutBox box, int pass, int overwrites) =>
+        pass == Pass ? overwrites == Overwrites : pass >= Since && box.IsSettled;
 
     internal ImageSize? ImageSizeOf(HtmlElement element)
     {
