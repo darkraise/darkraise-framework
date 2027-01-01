@@ -206,8 +206,10 @@ internal static class MediaFeature
     private static bool IsRange(string name) =>
         name is "width" or "height" or "device-width" or "device-height" or "aspect-ratio" or "color" or "resolution";
 
-    private static Func<CssMedia, bool?> Range(string name, Op op, IReadOnlyList<CssComponentValue> value) =>
-        m =>
+    private static Func<CssMedia, bool?> Range(string name, Op op, IReadOnlyList<CssComponentValue> value)
+    {
+        CssNumeric? length = LengthOf(value);
+        return m =>
         {
             double? actual = name switch
             {
@@ -224,7 +226,7 @@ internal static class MediaFeature
                 "aspect-ratio" => Ratio(value),
                 "color" => value is [CssToken { Kind: CssTokenKind.Number } n] ? n.NumericValue : null,
                 "resolution" => (float?)Resolution(value),
-                _ => Length(value, m),
+                _ => Length(length, m),
             };
             if (actual is not { } a || expected is not { } e)
                 return null;
@@ -243,6 +245,7 @@ internal static class MediaFeature
                 _ => a >= e,
             };
         };
+    }
 
     private static bool? Discrete(string name, string? value, CssMedia media)
     {
@@ -288,20 +291,14 @@ internal static class MediaFeature
         return Array.IndexOf(allowed, value) < 0 ? null : actual == value;
     }
 
-    private static double? Length(IReadOnlyList<CssComponentValue> value, CssMedia media)
+    // Relative units in a media query use the initial font size (Media Queries 4 §1.3).
+    private static double? Length(CssNumeric? length, CssMedia media) =>
+        length?.Resolve(new CssLengthContext(16, 16, 8, 8, media.ViewportWidth, media.ViewportHeight), 0);
+
+    private static CssNumeric? LengthOf(IReadOnlyList<CssComponentValue> value)
     {
-        if (value is [CssToken { Kind: CssTokenKind.Number, NumericValue: 0 }])
-            return 0;
-        if (
-            value is not [CssToken { Kind: CssTokenKind.Dimension } dimension]
-            || !CssUnits.TryParse(dimension.Unit, out CssUnit unit)
-        )
-            return null;
-        if (CssUnits.KindOf(unit) != CssNumericKind.Length)
-            return null;
-        // Relative units in a media query use the initial font size (Media Queries 4 §1.3).
-        var context = new CssLengthContext(16, 16, 8, 8, media.ViewportWidth, media.ViewportHeight);
-        return new CssNumericLiteral(dimension.NumericValue, unit).Resolve(context, 0);
+        var reader = new CssValueReader(value);
+        return CssGrammar.Length(reader) is { } length && reader.AtEnd ? length : null;
     }
 
     private static double? Ratio(IReadOnlyList<CssComponentValue> value) =>
