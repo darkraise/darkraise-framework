@@ -16,6 +16,9 @@ internal static class VocabularyFiles
     private const string NumbersFile = "vocab.json";
     private const string MergesFile = "merges.txt";
     private const string SettingsFile = "tokenizer_config.json";
+    private const string AddedTokens = "added_tokens_decoder";
+    private const string AddedFile = "added_tokens.json";
+    private const string SignsFile = "special_tokens_map.json";
     private const string ModelFile = "config.json";
 
     private enum Kind
@@ -33,7 +36,9 @@ internal static class VocabularyFiles
         if (read(ListFile) is { } list)
         {
             TokenizerFile.Named(ListFile, () => ReadList(list, vocabulary));
-            return TokenizerFile.Named(SettingsFile, () => CreateWordPieces(ReadObject(read(SettingsFile)), vocabulary));
+            JsonElement words = TokenizerFile.Named(SettingsFile, () => ReadObject(read(SettingsFile)));
+            ReadAddedTokens(read, words, [], vocabulary);
+            return TokenizerFile.Named(SettingsFile, () => CreateWordPieces(words, vocabulary));
         }
 
         byte[] numbers = read(NumbersFile)
@@ -44,13 +49,24 @@ internal static class VocabularyFiles
         byte[] lines = read(MergesFile) ?? throw new FileNotFoundException($"The model has no {MergesFile}.", MergesFile);
         TokenizerFile.Named(NumbersFile, () => TokenizerFile.ReadNumbers(numbers, vocabulary.Add));
         JsonElement model = TokenizerFile.Named(ModelFile, () => ReadObject(read(ModelFile)));
-        (Kind kind, bool addsSpace) = TokenizerFile.Named(SettingsFile, () =>
+        (JsonElement settings, Kind kind, bool addsSpace) = TokenizerFile.Named(SettingsFile, () =>
         {
-            JsonElement settings = ReadObject(read(SettingsFile));
-            Kind found = KindOf(Text(settings, "tokenizer_class") ?? Text(model, "model_type"));
-            ReadSpecialTokens(found, settings, vocabulary);
-            return (found, Flag(settings, "add_prefix_space") ?? false);
+            JsonElement found = ReadObject(read(SettingsFile));
+            return (
+                found,
+                KindOf(Text(found, "tokenizer_class") ?? Text(model, "model_type")),
+                Flag(found, "add_prefix_space") ?? false
+            );
         });
+        string[] signs = kind switch
+        {
+            Kind.Gpt2 => ["<|endoftext|>"],
+            Kind.Roberta => ["<s>", "<pad>", "</s>", "<unk>", "<mask>"],
+            _ => [],
+        };
+        ReadAddedTokens(read, settings, signs, vocabulary);
+        if (!settings.TryGetProperty(AddedTokens, out _))
+            TokenizerFile.Named(SettingsFile, () => AddSigns(signs, vocabulary));
         MergeTable merges = new(vocabulary, limits);
         TokenizerFile.Named(MergesFile, () => ReadMerges(lines, merges));
         PatternSplitter pattern = new(kind == Kind.Qwen ? WordPatterns.Qwen2 : WordPatterns.Gpt2);
@@ -117,33 +133,85 @@ internal static class VocabularyFiles
             ),
         };
 
-    private static void ReadSpecialTokens(Kind kind, JsonElement settings, TokenVocabulary vocabulary)
+    /// <summary>Reads the tokens that were added to the vocabulary: from the settings, or else from a file of their own.</summary>
+    private static void ReadAddedTokens(
+        Func<string, byte[]?> read,
+        JsonElement settings,
+        string[] known,
+        TokenVocabulary vocabulary
+    )
     {
-        if (settings.TryGetProperty("added_tokens_decoder", out JsonElement added))
+        if (settings.TryGetProperty(AddedTokens, out JsonElement added))
         {
-            foreach (JsonProperty item in added.EnumerateObject())
+            TokenizerFile.Named(SettingsFile, () =>
             {
-                if (!int.TryParse(item.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int token))
-                    throw new MalformedFileException($"The special token {FileCursor.Quote(item.Name)} has no number.");
-                TokenizerJson.AddSpecialToken(vocabulary, item.Value, token);
-            }
-
-            return;
+                foreach (JsonProperty item in added.EnumerateObject())
+                {
+                    if (!int.TryParse(item.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int token))
+                        throw new MalformedFileException($"The special token {FileCursor.Quote(item.Name)} has no number.");
+                    if (!vocabulary.IsSpecial(item.Value.GetProperty("content").GetString() ?? "", token))
+                        TokenizerJson.AddSpecialToken(vocabulary, item.Value, token);
+                }
+            });
         }
-
-        string[] signs = kind switch
+        else if (read(AddedFile) is { } file)
         {
-            Kind.Gpt2 => ["<|endoftext|>"],
-            Kind.Roberta => ["<s>", "<pad>", "</s>", "<unk>", "<mask>"],
-            _ => throw new MalformedFileException("The file names no special tokens."),
-        };
-        foreach (string sign in signs)
-        {
-            vocabulary.Add(
-                new SpecialToken(sign, vocabulary.Required(sign), IsControl: true) { TakesSpaceBefore = sign == "<mask>" }
+            // This file does not say which of its tokens steer the model.
+            HashSet<string> signs = new(known, StringComparer.Ordinal);
+            TokenizerFile.Named(SettingsFile, () => FindSigns(settings, signs));
+            TokenizerFile.Named(SignsFile, () => FindSigns(ReadObject(read(SignsFile)), signs));
+            TokenizerFile.Named(AddedFile, () =>
+                TokenizerFile.ReadNumbers(file, (text, token) =>
+                {
+                    if (!vocabulary.IsSpecial(text, token))
+                        vocabulary.Add(
+                            signs.Contains(text)
+                                ? Sign(text, token)
+                                : new SpecialToken(text, token, IsControl: false) { IsWord = true, IsNormalized = true }
+                        );
+                })
             );
         }
     }
+
+    private static void FindSigns(JsonElement settings, HashSet<string> signs)
+    {
+        foreach (JsonProperty item in settings.EnumerateObject())
+        {
+            if (item.Name == "additional_special_tokens" && item.Value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement sign in item.Value.EnumerateArray())
+                    Add(sign);
+            }
+            else if (item.Name.EndsWith("_token", StringComparison.Ordinal))
+                Add(item.Value);
+        }
+
+        void Add(JsonElement sign)
+        {
+            if (sign.ValueKind == JsonValueKind.Object && sign.TryGetProperty("content", out JsonElement content))
+                sign = content;
+            if (sign.ValueKind == JsonValueKind.String)
+                signs.Add(sign.GetString()!);
+        }
+    }
+
+    /// <summary>Adds the special tokens that files without a list of them leave to the class of the tokenizer.</summary>
+    private static void AddSigns(string[] signs, TokenVocabulary vocabulary)
+    {
+        foreach (string sign in signs)
+        {
+            int token = vocabulary.Required(sign);
+            if (!vocabulary.IsSpecial(sign, token))
+                vocabulary.Add(Sign(sign, token));
+        }
+
+        if (vocabulary.Special.Count == 0)
+            throw new MalformedFileException("The file names no special tokens.");
+    }
+
+    private static SpecialToken Sign(string text, int token) =>
+        new(text, token, IsControl: true) { TakesSpaceBefore = text == "<mask>" };
 
     private static void ReadMerges(byte[] file, MergeTable merges)
     {

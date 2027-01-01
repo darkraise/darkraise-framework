@@ -359,6 +359,14 @@ public sealed class TokenizerReaderTests
             string.Join(' ', tokenizer.Encode(" 12", [], isFramed: true).Select(token => token.Token))
         );
         Assert.Equal([261, 304], tokenizer.Encode("hello <mask>", [Range.All]).Select(token => token.Token));
+
+        vocabulary.AsObject().Remove("<mask>");
+        files["vocab.json"] = Write(vocabulary);
+        files["added_tokens.json"] = """{"<mask>": 304, "covid": 305}"""u8.ToArray();
+        tokenizer = Open(files);
+        Assert.Equal([261, 304], tokenizer.Encode("hello <mask>", [Range.All]).Select(token => token.Token));
+        Assert.Equal([261, 305], tokenizer.EncodeWithAddedWords("hellocovid").Select(token => token.Token));
+        Assert.DoesNotContain(tokenizer.EncodeWithAddedWords("<mask><s>"), token => token.Token >= 300);
     }
 
     [Fact]
@@ -386,6 +394,54 @@ public sealed class TokenizerReaderTests
 
         Assert.Equal(Open(Unigram()).Encode("ab a"), Open(json).Encode("a\u093Eb a\u20DD\u0301"));
         Assert.Empty(Open(json).Encode("\u093E"));
+    }
+
+    [Fact]
+    public void Files_OfBertHaveAddedTokens()
+    {
+        Dictionary<string, byte[]> files = new()
+        {
+            ["vocab.txt"] = "[PAD]\n[UNK]\n[CLS]\n[SEP]\n[MASK]\nthe\ntest"u8.ToArray(),
+            ["tokenizer_config.json"] =
+                """
+                {"added_tokens_decoder": {
+                  "1": {"content": "[UNK]", "special": true},
+                  "7": {"content": "covid19", "normalized": true, "special": false},
+                  "8": {"content": "[NAME]", "special": true}}}
+                """u8.ToArray(),
+        };
+        Check();
+
+        files["tokenizer_config.json"] = """{"do_lower_case": true}"""u8.ToArray();
+        files["added_tokens.json"] = """{"[NAME]": 8, "covid19": 7}"""u8.ToArray();
+        files["special_tokens_map.json"] =
+            """{"unk_token": "[UNK]", "additional_special_tokens": [{"content": "[NAME]"}]}"""u8.ToArray();
+        Check();
+
+        files["added_tokens.json"] = "[]"u8.ToArray();
+        Assert.StartsWith("added_tokens.json: ", Assert.Throws<MalformedFileException>(() => Open(files)).Message);
+
+        void Check()
+        {
+            TextTokenizer tokenizer = Open(files);
+            Assert.Equal(9, tokenizer.VocabularySize);
+            Assert.Equal([5, 7, 6], tokenizer.EncodeWithAddedWords("the COVID19 test").Select(token => token.Token));
+            Assert.DoesNotContain(tokenizer.EncodeWithAddedWords("[NAME]"), token => token.Token == 8);
+            Assert.Equal("covid19", tokenizer.Decode([7, 8]));
+        }
+    }
+
+    [Fact]
+    public void Files_OfQwenHaveAddedTokensInAFileOfTheirOwn()
+    {
+        Dictionary<string, byte[]> files = VocabularyFiles();
+        files["tokenizer_config.json"] = """{"tokenizer_class": "Qwen2Tokenizer", "eos_token": "<|im_end|>"}"""u8.ToArray();
+        files["added_tokens.json"] = """{"<|im_start|>": 272, "<|im_end|>": 273, "<think>": 274}"""u8.ToArray();
+        files["special_tokens_map.json"] = """{"additional_special_tokens": ["<|im_start|>"]}"""u8.ToArray();
+
+        TextTokenizer tokenizer = Open(files);
+        Assert.Equal(Think + 1, tokenizer.VocabularySize);
+        Assert.Equal("<think>", tokenizer.Decode([ImStart, Think, ImEnd]));
     }
 
     private static byte[][] Change(Dictionary<string, byte[]> notes, string key, byte[]? note)
