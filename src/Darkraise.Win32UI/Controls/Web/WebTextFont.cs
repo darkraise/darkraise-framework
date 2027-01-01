@@ -93,8 +93,6 @@ internal static class WebTextMeasurers
             out FontLineMetrics metrics
         ) => inner.MeasureRun(Entry(font).Inner, text, context, caretOffsets, out metrics);
 
-        public bool ShapesVertically => inner.ShapesVertically;
-
         public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
             inner.TryWriteOutline(Entry(font).Inner, text, advances, sink);
 
