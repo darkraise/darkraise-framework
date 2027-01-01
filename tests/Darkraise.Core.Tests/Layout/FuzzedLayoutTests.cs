@@ -800,6 +800,14 @@ public sealed class FuzzedLayoutTests
         Assert.Equal(50, layout.BorderBox(document.Body!)!.Value.Height);
     }
 
+    // Chrome 150: U+2028 and U+2029 are where a line may end, not where it must.
+    [Theory]
+    [InlineData("<p style='width:70px'><i>a&#x2028;b</i></p>", "0 16 800 16, 0 16 70 16, 0 16 48.02 16")]
+    [InlineData("<p style='width:20px'><i>a&#x2028;b</i></p>", "0 16 800 32, 0 16 20 32, 0 16 32.02 32")]
+    [InlineData("<p style='width:20px;white-space:pre'><i>a&#x2029;b</i></p>", "0 16 800 16, 0 16 20 16, 0 16 48.02 16")]
+    [InlineData("<div style='float:left;width:min-content'><i>a&#x2029;b</i></div>", "0 0 800 0, 0 0 32.02 32, 0 0 32.02 32")]
+    public void A_line_separator_only_allows_a_break(string html, string expected) => MatchesChrome(html, expected);
+
     internal static void MatchesChrome(string html, string expected, ImageSize? picture = null)
     {
         const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";

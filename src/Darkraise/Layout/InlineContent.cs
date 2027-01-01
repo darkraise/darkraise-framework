@@ -507,8 +507,9 @@ internal sealed class InlineContent
                     breaks[i] = LineBreakKind.Mandatory;
                     continue;
                 }
+                // U+2028 and its like let a line end and do not end it (Chrome).
                 if (breaks[i] == LineBreakKind.Mandatory)
-                    continue;
+                    breaks[i] = LineBreakKind.Allowed;
                 ComputedStyle style = item.Style;
                 if (
                     !InlineLayout.Wraps(style) && _breakable?.Contains(i) != true
