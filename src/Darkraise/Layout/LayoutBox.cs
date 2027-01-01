@@ -308,6 +308,19 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
+    // An inline box that takes annotations.
+    internal bool IsRuby => Kind == BoxKind.Inline && Style.Keyword(BoxStyles.Display) == "ruby";
+
+    // The annotation of a ruby element, which stands beside the line that holds its base.
+    internal bool IsAnnotation { get; init; }
+
+    // Where the parts of an annotation are on the page whose base is on several lines: its box is the first one.
+    internal IEnumerable<LayoutRect> AnnotationParts =>
+        IsAnnotation && Fragments is { } parts ? parts.Select(part => part.Offset(PaintX - X, PaintY - Y)) : [];
+
+    // How far below the top of an annotation its base's line is.
+    internal float AnnotationAnchor { get; set; }
+
     // A marker box: a list item's outside marker, or its inside marker among the item's inline content.
     internal bool IsMarker { get; init; }
 

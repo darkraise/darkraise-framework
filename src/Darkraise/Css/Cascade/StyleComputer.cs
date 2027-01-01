@@ -575,7 +575,9 @@ internal static class StyleComputer
             or "table-cell"
             or "table-column-group"
             or "table-column"
-            or "table-caption" => "block",
+            or "table-caption"
+            or "ruby"
+            or "ruby-text" => "block",
             "inline-flex" => "flex",
             "inline-grid" => "grid",
             "inline-table" => "table",

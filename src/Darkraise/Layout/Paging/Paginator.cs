@@ -451,10 +451,41 @@ internal sealed class Paginator
                             rect = rect.Offset(0, ShiftAt(rect.Y + rect.Height / 2));
                     Move(child.Children);
                 }
+                else if (child.IsAnnotation)
+                    MoveAnnotation(child);
                 else if (!child.IsOutOfFlow)
                     child.Y += ShiftAt(child.IsFloat ? child.Y : child.Y + Math.Min(child.Height, 1) / 2);
                 else if (child.Style.PositionScheme() != "fixed")
                     child.Y += ShiftAt(child.Y);
+            }
+        }
+
+        // With the line of its base, which it can stand above; its other parts with theirs.
+        void MoveAnnotation(LayoutBox box)
+        {
+            bool isAbove = box.AnnotationAnchor > 0;
+            float top = box.Y;
+            float shift = ShiftOf(new LayoutRect(0, 0, 0, box.Height));
+            if (box.Fragments is { } parts)
+            {
+                foreach (LineBox line in box.Lines!)
+                    InlineLayout.MoveLine(line, 0, ShiftOf(new LayoutRect(0, line.Top, 0, line.Height)) - shift);
+                MoveParts(box.Children);
+                foreach (ref LayoutRect part in CollectionsMarshal.AsSpan(parts))
+                    part = part.Offset(0, ShiftOf(part.Offset(0, -top)));
+            }
+            box.Y += shift;
+
+            float ShiftOf(LayoutRect rect) => ShiftAt(top + rect.Y + (isAbove ? rect.Height : 0));
+
+            void MoveParts(List<LayoutBox> children)
+            {
+                foreach (LayoutBox child in children)
+                {
+                    foreach (ref LayoutRect rect in CollectionsMarshal.AsSpan(child.Fragments))
+                        rect = rect.Offset(0, ShiftOf(rect) - shift);
+                    MoveParts(child.Children);
+                }
             }
         }
 

@@ -366,6 +366,7 @@ internal sealed class DocumentLayout
         BoxOf(element) switch
         {
             { Kind: BoxKind.Inline } inline => (inline.Fragments ?? []).Select(rect => rect.Offset(inline.PaintX, inline.PaintY)),
+            { IsAnnotation: true, Fragments: not null } annotation => annotation.AnnotationParts,
             { } => UntransformedBox(element) is { } rect ? [rect] : [],
             null => [],
         };
@@ -553,6 +554,8 @@ internal sealed class DocumentLayout
         }
         Add(box.Element, rect);
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
+        foreach (LayoutRect part in box.AnnotationParts)
+            Add(box.Element, part);
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
         if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))

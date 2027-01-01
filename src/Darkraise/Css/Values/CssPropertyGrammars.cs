@@ -36,6 +36,10 @@ internal static class CssPropertyGrammars
     );
 
     // The names of SVG 1.1 (CSS Writing Modes 4 §3.2.1) are read as what they mean.
+    internal static readonly Func<CssValueReader, CssValue?> RubyAlign = Keywords("space-around start center space-between");
+
+    internal static readonly Func<CssValueReader, CssValue?> RubyPosition = Keywords("over under");
+
     internal static readonly Func<CssValueReader, CssValue?> WritingMode = Or(
         Keywords("horizontal-tb vertical-rl vertical-lr"),
         Renamed(("lr", "horizontal-tb"), ("lr-tb", "horizontal-tb"), ("rl", "horizontal-tb"), ("rl-tb", "horizontal-tb")),
@@ -136,7 +140,7 @@ internal static class CssPropertyGrammars
     private static readonly Func<CssValueReader, CssValue?> DisplayKeyword = Keywords(
         "block inline inline-block flex inline-flex grid inline-grid flow-root table inline-table table-row table-cell "
             + "table-caption table-row-group table-header-group table-footer-group table-column table-column-group "
-            + "list-item none contents -webkit-box -webkit-inline-box"
+            + "list-item none contents ruby ruby-text -webkit-box -webkit-inline-box"
     );
 
     // One keyword, or CSS Display 3's two-keyword form (an outer and an inner type, in either order), read as the
@@ -168,6 +172,7 @@ internal static class CssPropertyGrammars
         {
             "flow" => outer,
             "flow-root" => inline ? "inline-block" : "flow-root",
+            "ruby" => inline ? "ruby" : null,
             "flex" => inline ? "inline-flex" : "flex",
             "grid" => inline ? "inline-grid" : "grid",
             "table" => inline ? "inline-table" : "table",

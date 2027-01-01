@@ -69,7 +69,7 @@ internal sealed class InlineContent
         Text = text;
         Source = source;
         Items = items;
-        Advance = advance;
+        Advance = RawAdvance = advance;
         Flags = flags;
         Breaks = breaks;
         ItemOf = itemOf;
@@ -90,8 +90,38 @@ internal sealed class InlineContent
 
     internal List<InlineItem> Items { get; }
 
-    // In CSS pixels; a tab's and an atomic inline's are set while lines are laid out.
+    // In CSS pixels; a tab's and an atomic inline's are set while lines are laid out. What annotations add to their bases is in
+    // them, and not in the raw ones.
     internal float[] Advance { get; }
+
+    internal float[] RawAdvance { get; private set; }
+
+    // The annotations with their bases, each behind those in its base; null without one.
+    internal List<RubyPair>? Pairs { get; private set; }
+
+    private void Annotate(List<RubyPair> pairs, LayoutContext context)
+    {
+        Pairs = pairs;
+        RawAdvance = (float[])Advance.Clone();
+        int[] pairOf = new int[Text.Length];
+        Array.Fill(pairOf, -1);
+        for (int i = pairs.Count - 1; i >= 0; i--)
+            pairOf.AsSpan(pairs[i].Start..pairs[i].End).Fill(i);
+        float[] lead = new float[Text.Length];
+        var rooms = new CharacterRooms[Text.Length];
+        foreach (RubyPair pair in pairs)
+        {
+            context.Step(pair.End - pair.Start);
+            pair.Measure(this, pairOf, context);
+            pair.Spread(this, pair.Start, pair.End, pair.AnnotationWidth, (true, true), Advance, lead, rooms);
+            if (pair.IsWhole)
+                for (int c = pair.Start; c < pair.End - 1; c++)
+                    if (Breaks[c] == LineBreakKind.Allowed)
+                        Breaks[c] = LineBreakKind.None;
+        }
+        for (int c = 0; c < lead.Length; c++)
+            Advance[c] += lead[c];
+    }
 
     internal CharFlags[] Flags { get; }
 
@@ -302,12 +332,24 @@ internal sealed class InlineContent
         // The characters of texts that do not wrap behind which a line may end all the same.
         private HashSet<int>? _breakable;
         private Dictionary<int, ComputedStyle>? _behind;
+        private List<RubyPair>? _pairs;
 
         // Element is the nearest one around the box, whose language its generated text has.
         internal void Walk(LayoutBox box, ComputedStyle parentStyle, HtmlElement? element)
         {
+            bool isRuby = box.Kind == BoxKind.Inline && box.Children.Exists(child => child.IsAnnotation);
+            (int firstItem, int start) = (_items.Count, _text.Length);
             foreach (LayoutBox child in box.Children)
             {
+                if (child.IsAnnotation)
+                {
+                    EndBase();
+                    if (_text.Length > start)
+                        (_pairs ??= []).Add(new RubyPair(child, box.Style, firstItem, _items.Count, start, _text.Length));
+                    (firstItem, start) = (_items.Count, _text.Length);
+                    _afterCollapsibleSpace = true;
+                    continue;
+                }
                 if (child.IsOutOfFlow)
                 {
                     AddMark(InlineItemKind.OutOfFlow, child);
@@ -341,6 +383,19 @@ internal sealed class InlineContent
                         break;
                 }
             }
+            if (isRuby && _text.Length == start)
+                _afterCollapsibleSpace = false;
+        }
+
+        // White space between a base and its annotation goes away (CSS Ruby 1 §3.2).
+        private void EndBase()
+        {
+            if (_flags.Count == 0 || _flags[^1] != CharFlags.CollapsibleSpace)
+                return;
+            int end = _text.Length;
+            RemoveLast();
+            for (int i = _items.Count - 1; i >= 0 && _items[i].End == end; i--)
+                _items[i] = _items[i] with { Start = Math.Min(_items[i].Start, end - 1), End = end - 1 };
         }
 
         // An item without a character.
@@ -648,7 +703,7 @@ internal sealed class InlineContent
             for (int c = _items[i].Start; c < _items[i].End; c++)
                 itemOf[c] = i;
             ApplyCss(text, breaks, itemOf);
-            return new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
+            var content = new InlineContent(text, _items, [.. _advance], [.. _flags], breaks, itemOf, [.. _source], _behind)
             {
                 HasFloats = _hasFloats,
                 Levels = levels,
@@ -658,6 +713,9 @@ internal sealed class InlineContent
                 IsRightToLeft = container.Flow.IsRightToLeft,
                 OwnLevels = own,
             };
+            if (_pairs is not null)
+                content.Annotate(_pairs, context);
+            return content;
         }
 
         // Over the whole text, since a letter's marks may stand in another box. Marks on a space or an object do not hold on

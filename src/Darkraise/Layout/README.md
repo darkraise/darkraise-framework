@@ -105,6 +105,17 @@ The unit pages under `tests/assets/verification/webview/units/` hold Chrome's bo
 of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
 too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
 
+## Justified ideographs and ruby
+
+`text-align: justify` spreads a line at its spaces and on both sides of its ideographs and kana, as Chrome does; Hangul keeps its
+places. `Ideographs` finds the rooms, which full-width punctuation shares.
+
+`display: ruby` and `ruby-text` put an annotation over its base, or under it by `ruby-position`, and on the right or the left of a
+vertical line. `RubyPair` is a base with its annotation: where the annotation is wider, the base is spread (`ruby-align`), and the
+annotation lies over the text beside it by up to half its own font size, but not over larger letters, another ruby, or the edges
+of the line. `InlineRuby` places them: a base may break, and its annotation is then shared out by width. A line grows
+for its annotations only by what the line before it leaves free.
+
 ## Floats
 
 `float` (`left`, `right`, `inline-start`, `inline-end`) and `clear` lay out as Chrome 150 does. A block formatting context
@@ -385,8 +396,14 @@ document in eight of every kind and one in twenty-five without tables:
 - A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
   Chrome `scrollLeft` goes below 0 for that. The same holds for the left of a `vertical-rl` container, and for the top of a
   vertical one whose lines run from the bottom up: its `scrollWidth` or `scrollHeight` counts nothing there.
-- Ideographs, in lines of either mode: `text-align: justify` widens spaces alone, where Chrome spreads the ideographs too, and two
-  punctuation marks side by side keep their full room, which Chrome trims where the font allows it (`text-spacing-trim`).
+- Two punctuation marks side by side, in lines of either mode, keep their full room, which Chrome trims where the font allows it
+  (`text-spacing-trim`).
+- A justified line that is cut back to an earlier place behind or in front of a ruby base ends flush here. Chrome forgets there
+  what the annotations of the line lie over their neighbours, and the line ends short.
+- An annotation on several lines has the background and the border of its `rt` on the first of them alone, and one inside more
+  than eight others stands in its line (`LayoutLimits.MaxAnnotationDepth`).
+- `line-break` is not read: a small kana and a prolonged sound mark may start a line, as by Chrome's `auto`, when the host breaks
+  lines with `UnicodeLineBreaker`. For text in Chinese, Chrome lets a line start with a few other marks too.
 - A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.
 - An SVG picture with a ratio and no size that is given vertical lines of its own in horizontal text is as wide as the room; in
   Chrome it is as high as it. In vertical text both are.
@@ -405,8 +422,8 @@ document in eight of every kind and one in twenty-five without tables:
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
-more. A vertical Japanese novel of 5,879 blocks has all its lines as in Chrome but those of two web addresses, when its ruby and its
-emphasis marks are left out on both sides; each line can be 1/64 px narrower here. Both sides need a font that has the book's
+more. In a vertical Japanese novel of 10,482 blocks with its ruby, 9,918 lie at a font size of 18px as in Chrome or are only moved; without ruby all but 56
+do, and its emphasis marks are left out on both sides. Both sides need a font that has the book's
 letters: here a line with `line-height: normal` is as high as the font of its element asks for, and in Chrome a higher font that
 stands in for missing letters makes it higher, whichever way the text runs.
 Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.

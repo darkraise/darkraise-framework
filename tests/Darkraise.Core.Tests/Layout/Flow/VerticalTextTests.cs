@@ -15,6 +15,9 @@ public sealed class VerticalTextTests
     [InlineData("normal-lines")]
     [InlineData("text-baselines")]
     [InlineData("text-breaks")]
+    [InlineData("justify-ideographs")]
+    [InlineData("ruby")]
+    [InlineData("ruby-lr")]
     [InlineData("text-order")]
     [InlineData("text-orientation")]
     public void Page_matches_Chrome(string page)

@@ -58,6 +58,10 @@ internal static class LayoutLimits
     // layout of its content more, and a deeper stack.
     internal const int MaxFlowChanges = 8;
 
+    // Annotations inside each other that stand beside their bases: one in more of them is text of its line. Each takes a deeper
+    // stack than a box does.
+    internal const int MaxAnnotationDepth = 8;
+
     // Layouts one update may make for the rules that ask for the size of a container: one for each level of containers
     // whose answers change.
     internal const int MaxContainerPasses = 32;

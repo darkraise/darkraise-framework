@@ -19,7 +19,7 @@
 ## Part 3: right-to-left, then vertical pages
 - **Today:** CSS has no `direction` or `writing-mode`, "start" always means left, and every paragraph is laid out left to right. The shaping engine already handles both directions and vertical glyphs.
 - **Right-to-left:** `dir`, `direction`, `unicode-bidi`, logical margins, and mixed text across elements; then lists, tables, flex, grid, page order, links and PDF text.
-- **Vertical:** `writing-mode` and `text-orientation` for blocks, text, lists and pictures. Flex, grid and tables stay horizontal and are reported. Ruby and columns are left out.
+- **Vertical:** `writing-mode` and `text-orientation` for blocks, text, lists and pictures. Flex, grid and tables stay horizontal and are reported. Columns are left out. Ruby and justified Chinese and Japanese text were added on 2027-01-01.
 - **Proof:** page comparisons with Chrome on free Arabic, Hebrew, Japanese and Chinese books, copying text out of the PDF, and fuzzing. Existing left-to-right pages must not change by a pixel.
 - **Risk:** web pages use the same layout engine, and `feat/webview-browser` is changing it now. Agree with that session who merges first.
 

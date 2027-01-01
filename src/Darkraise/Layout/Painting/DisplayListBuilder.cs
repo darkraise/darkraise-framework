@@ -812,7 +812,11 @@ internal sealed class DisplayListBuilder
             && style.TakesPointer()
             && box.Part is not (TablePart.Row or TablePart.RowGroup or TablePart.Column or TablePart.ColumnGroup)
         )
+        {
             AddHit(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
+            foreach (LayoutRect part in box.AnnotationParts.Skip(1))
+                AddHit(new HitRegion(_items.Count, new DisplayRect(part.X, part.Y, part.Width, part.Height), default, element));
+        }
         // A shape may take the pointer where the svg itself lets it through.
         if (box is { Replaced: ReplacedKind.Svg, Element: { } svg })
         {

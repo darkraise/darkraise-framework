@@ -65,8 +65,9 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Vertical text in a PDF file** is found and copied as the page is read, a column a line; upright letters have a font of their own
   for that (`Identity-V`). In some programs columns of one or two letters can change places, and a long column with both upright
   and turned letters comes in parts.
-- **Not supported:** columns, ruby (its text stands in the line) and emphasis marks, `text-combine-upright`, repeated heads of tables, boxes in the margins of a page, masks and blur, and
-  `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
+- **Readings over a text** (ruby) stand beside their bases, and copied from a PDF file they come behind them.
+- **Not supported:** columns, emphasis marks, `text-combine-upright`, repeated heads of tables, boxes in the margins of a page,
+  masks and blur, and `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)
 

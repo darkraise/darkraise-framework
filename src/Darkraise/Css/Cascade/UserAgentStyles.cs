@@ -32,6 +32,8 @@ internal static class UserAgentStyles
         small, sub, sup { font-size: smaller }
         sub { vertical-align: sub }
         sup { vertical-align: super }
+        ruby { display: ruby }
+        ruby > rt { display: ruby-text; font-size: 50%; line-height: normal; text-align: start; text-indent: 0 }
         s, strike, del { text-decoration: line-through }
         u, ins { text-decoration: underline }
         abbr[title], acronym[title] { text-decoration: dotted underline }

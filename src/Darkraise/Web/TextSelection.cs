@@ -615,7 +615,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
 
     private static bool IsInline(ComputedStyle style) =>
         style.GetPropertyValue("display") is var display
-        && (display.StartsWith("inline", StringComparison.Ordinal) || display is "contents" or "ruby" or "none");
+        && (display.StartsWith("inline", StringComparison.Ordinal) || display is "contents" or "ruby" or "ruby-text" or "none");
 
     // user-select is not inherited, but auto under none is none (CSS UI 4 §6.1): the nearest value that is not auto
     // decides.
