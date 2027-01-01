@@ -32,7 +32,10 @@ public sealed record GenerationOptions
     /// <summary>Texts that end the answer and are not part of it. The reasoning may have them.</summary>
     public IReadOnlyList<string> StopTexts { get; init; } = [];
 
-    /// <summary>Whether a model that can think first does so; null for what its template does.</summary>
+    /// <summary>
+    /// Whether a model that can think first does so; null for what its template does. It changes nothing when the template has no
+    /// switch for it, nor for a text that goes on without a template.
+    /// </summary>
     public bool? Thinking { get; init; }
 
     /// <summary>What the answer must look like; null for anything.</summary>

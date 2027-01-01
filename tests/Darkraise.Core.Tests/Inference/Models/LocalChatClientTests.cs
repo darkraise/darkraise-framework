@@ -60,6 +60,8 @@ public sealed class LocalChatClientTests
     [InlineData("file")]
     [InlineData("extra body")]
     [InlineData("schema")]
+    [InlineData("schema with half a pair of surrogates")]
+    [InlineData("schema that is too deep")]
     public async Task What_it_cannot_do_is_an_error_and_not_left_out(string what)
     {
         Script script = new("Blue.$");
@@ -71,6 +73,14 @@ public sealed class LocalChatClientTests
             "tool choice" => new() { ToolChoice = ChatToolChoice.Required },
             "extra body" => new() { ExtraBody = new JsonObject { ["top_a"] = 1 } },
             "schema" => new() { OutputFormat = new ChatOutputFormat("a", new JsonObject { ["not"] = new JsonObject() }) },
+            "schema with half a pair of surrogates" => new()
+            {
+                OutputFormat = new ChatOutputFormat(
+                    "a",
+                    JsonNode.Parse("""{"type":"object","properties":{},"title":"\ud800"}""")!.AsObject()
+                ),
+            },
+            "schema that is too deep" => new() { OutputFormat = new ChatOutputFormat("a", DeepSchema(2_000)) },
             _ => new(),
         };
         ChatMessage[] messages = what switch
@@ -93,6 +103,14 @@ public sealed class LocalChatClientTests
 
         static Task<ToolOutput> LookAsync(JsonElement arguments, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        static JsonObject DeepSchema(int levels)
+        {
+            JsonObject schema = new() { ["type"] = "string" };
+            for (int i = 0; i < levels; i++)
+                schema = new JsonObject { ["type"] = "array", ["items"] = schema };
+            return schema;
+        }
     }
 
     [Fact]
@@ -160,6 +178,9 @@ public sealed class LocalChatClientTests
     [Theory]
     [InlineData(ReasoningEffort.None, true, true, false)]
     [InlineData(ReasoningEffort.High, true, false, false)]
+    [InlineData(ReasoningEffort.Maximum, true, false, false)]
+    [InlineData(ReasoningEffort.Minimal, true, false, true)]
+    [InlineData(ReasoningEffort.Medium, true, false, true)]
     [InlineData(ReasoningEffort.None, false, false, true)]
     [InlineData(ReasoningEffort.High, false, false, true)]
     public async Task Reasoning_goes_through_the_switch_of_the_template(
@@ -179,6 +200,30 @@ public sealed class LocalChatClientTests
         int[] asked = [.. TinyLanguage.Tokenizer.Encode("U:a;")];
         Assert.Equal(isSwitchedOff ? [.. asked, TinyLanguage.ReasoningStart, TinyLanguage.ReasoningEnd] : asked, script.Prompt);
         Assert.Equal(warns, response.Warnings.Count > 0);
+    }
+
+    [Theory]
+    [InlineData(null, "TopP, TopK, MinP, Seed")]
+    [InlineData(0.0, null)]
+    [InlineData(1.0, null)]
+    public async Task Sampling_that_the_usual_temperature_leaves_out_is_named(double? temperature, string? named)
+    {
+        using LanguageModel model = new Script("Blue.$").Model();
+        using IChatClient client = model.AsChatClient();
+        ChatOptions options = new()
+        {
+            Temperature = temperature,
+            TopP = 0.9,
+            TopK = 50,
+            MinP = 0.1,
+            Seed = 1,
+        };
+
+        ChatResponse response = await client.CompleteAsync("a", options, Token);
+
+        Assert.Equal(named is null ? 0 : 1, response.Warnings.Count);
+        Assert.Contains(named ?? "", string.Concat(response.Warnings));
+        Assert.Empty((await client.CompleteAsync("a", new ChatOptions { RepetitionPenalty = 1.1 }, Token)).Warnings);
     }
 
     [Fact]

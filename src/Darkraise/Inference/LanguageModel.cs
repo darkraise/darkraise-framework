@@ -54,6 +54,9 @@ public sealed class LanguageModel : IDisposable
     /// <summary>Whether the model knows marks around its reasoning.</summary>
     internal bool MarksReasoning => _marksReasoning;
 
+    /// <summary>Whether chance has a part in an answer whose request names no temperature.</summary>
+    internal bool SamplesByDefault => _runner.SamplesByDefault;
+
     /// <summary>
     /// Loads a <c>.gguf</c> file, or a folder with a model of transformers: its <c>.safetensors</c> files, <c>config.json</c> and
     /// the files of its tokenizer.

@@ -114,40 +114,61 @@ internal sealed class LocalChatClient(LanguageModel model) : IChatClient
             Constraint = constraint,
         };
 
-    private string[] FindWarnings(ChatOptions options)
+    private List<string> FindWarnings(ChatOptions options)
     {
-        bool isIgnored =
-            options.Reasoning is { } effort
-            && !model.HasThinkingSwitch
-            && (effort != ReasoningEffort.None || model.MarksReasoning);
-        return isIgnored
-            ?
+        List<string> warnings = [];
+        if (options.Reasoning is { } effort)
+        {
+            if (!model.HasThinkingSwitch && (effort != ReasoningEffort.None || model.MarksReasoning))
+                warnings.Add(
+                    $"The chat template of '{Model}' has no switch for its reasoning, so the level {effort} changes nothing."
+                );
+            else if (model.HasThinkingSwitch && effort is > ReasoningEffort.None and < ReasoningEffort.High)
+                warnings.Add($"'{Model}' reasons in full or not at all, so the level {effort} does not shorten it.");
+        }
+
+        if (options.Temperature is null && !model.SamplesByDefault)
+        {
+            string[] unused =
             [
-                $"The chat template of '{Model}' has no switch for its reasoning, so the level {options.Reasoning} changes nothing.",
-            ]
-            : [];
+                .. new[]
+                {
+                    options.TopP is null ? null : nameof(options.TopP),
+                    options.TopK is null ? null : nameof(options.TopK),
+                    options.MinP is null ? null : nameof(options.MinP),
+                    options.Seed is null ? null : nameof(options.Seed),
+                }.OfType<string>(),
+            ];
+            if (unused.Length > 0)
+                warnings.Add(
+                    $"'{Model}' takes the likeliest token when no temperature is given, so this changes nothing: {string.Join(", ", unused)}."
+                );
+        }
+
+        return warnings;
     }
 
     // Masks are remembered in a constraint, and a typed answer brings a new copy of its schema each time.
     private (OutputConstraint?, LlmError?) ConstraintFor(JsonObject schema)
     {
-        string key = schema.ToJsonString();
-        if (_constraints.TryGetValue(key, out OutputConstraint? known))
-            return (known, null);
         try
         {
+            string key = schema.ToJsonString();
+            if (_constraints.TryGetValue(key, out OutputConstraint? known))
+                return (known, null);
             OutputConstraint made = OutputConstraint.FromJsonSchema(schema);
             if (_constraints.Count >= MostConstraints)
                 _constraints.Clear();
             return (_constraints.GetOrAdd(key, made), null);
         }
-        catch (ArgumentException e)
+        // The second one is for a schema that cannot be written: it is too deep or has half a pair of surrogates.
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             return (null, new LlmError(LlmErrorKind.Unsupported, $"The schema of the answer cannot be held: {e.Message}"));
         }
     }
 
-    private ChatResponse ToResponse(GenerationResult result, string[] warnings)
+    private ChatResponse ToResponse(GenerationResult result, IReadOnlyList<string> warnings)
     {
         List<ChatPart> parts = [];
         if (!string.IsNullOrEmpty(result.Reasoning))

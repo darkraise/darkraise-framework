@@ -59,6 +59,9 @@ internal sealed class GenerationRunner : IDisposable
     /// <summary>What the model runs on, which a loss can change.</summary>
     internal ComputeDevice Device => _device;
 
+    /// <summary>Whether the model's own temperature is above 0.</summary>
+    internal bool SamplesByDefault => _settings.Sampling.Temperature > 0;
+
     /// <summary>The most tokens of a prompt and its answer together.</summary>
     internal int ContextLength { get; }
 
