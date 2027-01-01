@@ -69,6 +69,9 @@ internal static partial class InlineLayout
         // The width that balances the lines, up to the first forced break.
         private float? _balanced;
 
+        // What the last lines are given, by where each starts.
+        private Dictionary<int, float>? _pretty;
+
         // The boxes that took a fragment on the line being placed, noted while it may have to be placed anew.
         private List<LayoutBox>? _onLine;
 
@@ -96,14 +99,12 @@ internal static partial class InlineLayout
             int ev = 0;
             if (_blockMargins is null && IsShown(0))
                 space.Resolve();
-            if (
-                clamp == 0
-                && !content.HasFloats
-                && space.IsEmpty
-                && _blockMargins is null
-                && style.Keyword(BoxStyles.TextWrapStyle) == "balance"
-            )
-                _balanced = BalancedWidth(indent, indentWithin);
+            if (clamp == 0 && !content.HasFloats && space.IsClearFrom(space.Edge) && _blockMargins is null)
+            {
+                string wrap = style.Keyword(BoxStyles.TextWrapStyle);
+                _balanced = wrap == "balance" ? BalancedWidth(indent, indentWithin) : null;
+                _pretty = wrap == "pretty" ? PrettyRooms(indent, indentAfterBreak, indentWithin) : null;
+            }
             while (ev < content.Events.Length)
             {
                 bool isBlock = false;
@@ -136,6 +137,9 @@ internal static partial class InlineLayout
             pending = default;
             return clampHeight.Value;
         }
+
+        private float RoomOf(int start, float room) =>
+            _pretty is not null && _pretty.TryGetValue(start, out float given) ? Math.Min(room, given) : room;
 
         // The item of the block inside an inline that a line starting at an event is; null for any other line.
         private int? BlockOf(int ev)
@@ -267,7 +271,7 @@ internal static partial class InlineLayout
                 _beside.Clear();
                 _floatsUpTo = upTo;
                 (float from, float to) = space.Band(_lineTop, _lineReach, left, right);
-                int end = FindEnd(first, Math.Min(to - from, _balanced ?? width) - indent, indent);
+                int end = FindEnd(first, RoomOf(first, Math.Min(to - from, _balanced ?? width) - indent), indent);
                 DropFloatsBehind(end, space);
                 if ((_overflows || to < from) && Wraps(container.Style) && width > 0 && (from > left || to < right))
                 {

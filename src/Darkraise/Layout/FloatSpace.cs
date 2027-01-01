@@ -169,6 +169,8 @@ internal sealed class FloatSpace(LayoutContext context)
 
     internal bool IsEmpty => _placed.Count == 0 && _waiting.Count == 0;
 
+    internal bool IsClearFrom(float y) => IsEmpty || _waiting.Count == 0 && NextBottom(y) is null;
+
     internal bool HasUnresolved => _unresolved.Count > 0;
 
     internal readonly record struct Attempt(

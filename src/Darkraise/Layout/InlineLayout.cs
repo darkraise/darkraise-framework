@@ -506,7 +506,15 @@ internal static partial class InlineLayout
                 clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "balance" ? BalancedWidth(indent, indentWithin) : width;
             while (ev < events.Length)
             {
-                int end = FindEnd(ev, balanced - indent, indent);
+            Dictionary<int, float>? pretty =
+                clamp == 0 && style.Keyword(BoxStyles.TextWrapStyle) == "pretty"
+                    ? PrettyRooms(indent, indentAfterBreak, indentWithin)
+                    : null;
+                int end = FindEnd(
+                    ev,
+                    pretty is not null && pretty.TryGetValue(ev, out float room) ? room : balanced - indent,
+                    indent
+                );
                 bool forced = EndsWithForcedBreak(end);
                 CollapsedMargins? block = BlockMargins(ev, end);
                 MarginSet before = pending;
@@ -604,6 +612,104 @@ internal static partial class InlineLayout
         private void CountLine(LineBox line)
         {
             int parts = _entries.Count + line.Fragments.Count;
+        // What the last lines of each paragraph are given, by where each starts, so that its last one is not a single short word
+        // (text-wrap: pretty). As Chrome has it: the last four of at least three lines are broken again so that the squares of
+        // what the others leave empty add up to the least. Null where the lines stay.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private Dictionary<int, float>? PrettyRooms(float firstIndent, float indentAfterBreak, float indentWithin)
+        {
+            int length = content.Events.Length;
+            Dictionary<int, float>? rooms = null;
+            var starts = new List<int>();
+            float indent = firstIndent;
+            for (int ev = 0; ev < length; )
+            {
+                int end = FindEnd(ev, width - indent, indent);
+                context.Step(end + 1 - ev);
+                bool isBlock = BlockMargins(ev, end) is not null;
+                // A word that is too long starts anew what may be broken again.
+                if (_isOverlong || isBlock)
+                    starts.Clear();
+                else
+                    starts.Add(ev);
+                bool isForced = isBlock || EndsWithForcedBreak(end);
+                if (isForced || end + 1 >= length)
+                {
+                    if (!isBlock && starts.Count >= 3)
+                        rooms = BreakAgain(starts, end, starts[0] == 0 ? firstIndent : indentWithin, indentWithin, rooms);
+                    starts.Clear();
+                }
+                indent = isForced ? indentAfterBreak : indentWithin;
+                ev = end + 1;
+            }
+            return rooms;
+        }
+
+        private Dictionary<int, float>? BreakAgain(
+            List<int> starts,
+            int finish,
+            float firstIndent,
+            float indentWithin,
+            Dictionary<int, float>? rooms
+        )
+        {
+            const int MostLines = 4;
+            const int MostEvents = 2000;
+            List<(int End, float Used)> ends = EndsFrom(starts[^1]);
+            if (ends is not [var word] || word.End != finish || word.Used >= width / 3)
+                return rooms;
+            int lines = Math.Min(MostLines, starts.Count);
+            int first = starts[^lines];
+            if (finish - first > MostEvents)
+                return rooms;
+
+            // The places a line may start at, each with the best lines before it.
+            var best = new Dictionary<int, (double Cost, int Lines, int From, float Used)> { [first] = (0, 0, -1, 0) };
+            var open = new SortedSet<int> { first };
+            while (open.Count > 0)
+            {
+                int start = open.Min;
+                open.Remove(start);
+                (double cost, int count, _, _) = best[start];
+                ends = EndsFrom(start);
+                foreach ((int end, float used) in ends)
+                {
+                    bool isLast = end >= finish;
+                    if (isLast && ends.Count == 1)
+                        continue;
+                    double left = isLast ? 0 : Math.Max(0, width - IndentAt(start) - used);
+                    double sum = cost + left * left;
+                    if (best.TryGetValue(end + 1, out var known) && known.Cost < sum)
+                        continue;
+                    best[end + 1] = (sum, count + 1, start, used);
+                    if (!isLast)
+                        open.Add(end + 1);
+                }
+            }
+            if (!best.TryGetValue(finish + 1, out var last) || last.Lines > lines)
+                return rooms;
+            rooms ??= [];
+            for (; last.From >= 0; last = best[last.From])
+                rooms[last.From] = last.Used;
+            return rooms;
+
+            float IndentAt(int start) => start == starts[0] ? firstIndent : indentWithin;
+
+            List<(int End, float Used)> EndsFrom(int start)
+            {
+                _ends = [];
+                float indent = IndentAt(start);
+                int end = FindEnd(start, width - indent, indent);
+                List<(int End, float Used)> found = _isOverlong ? [] : _ends;
+                _ends = null;
+                context.Step(end + 1 - start);
+                return found;
+            }
+        }
+
+        // The places between words where the line being measured may end, and how much of it each takes; null unless asked for.
+        private List<(int End, float Used)>? _ends;
+
             context.Step(parts);
             long bytes = LayoutLimits.BytesPerLine + (long)parts * LayoutLimits.BytesPerFragment;
             context.Budget.TakeLines(bytes);
@@ -625,6 +731,14 @@ internal static partial class InlineLayout
         {
             for (int e = end; e >= 0; e--)
             {
+        private bool HasText(int from, int to)
+        {
+            for (int ev = from; ev <= to; ev++)
+                if (content.Events[ev].Char is >= 0 and var c && !content.IsGone(c) && content.Flags[c] != CharFlags.ForcedBreak)
+                    return true;
+            return false;
+        }
+
                 (_, int c) = content.Events[e];
                 if (c >= 0)
                     return content.Breaks[c] == LineBreakKind.Mandatory && content.Flags[c] == CharFlags.ForcedBreak;
@@ -694,18 +808,32 @@ internal static partial class InlineLayout
             bool isWithin = false;
             bool spills = false;
 
-            void Offer(int at, bool fits)
+            void Offer(int at, float used, float most)
             {
                 if (isBetween)
                     between.Offer(at, fits, spills);
                 if (isWithin)
                     within.Offer(at, fits, spills);
+                bool fits = used <= most;
+                if (isBetween && fits)
+                    _ends?.Add((content.LineEnd(at, spills), used));
             }
 
             for (int ev = start; ev < events.Length; ev++)
             {
                 _walkedTo = ev;
                 (int itemIndex, int c) = events[ev];
+            // All there is up to a forced break or the end is one place, though its last character offered itself before the boxes
+            // that end behind it.
+            void OfferAll(int end)
+            {
+                if (_ends is not { } ends)
+                    return;
+                if (ends.Count > 0 && !HasText(ends[^1].End + 1, end))
+                    ends.RemoveAt(ends.Count - 1);
+                ends.Add((end, taken));
+            }
+
                 InlineItem item = content.Items[itemIndex];
                 if (item.Kind == InlineItemKind.Close)
                 {
@@ -727,7 +855,7 @@ internal static partial class InlineLayout
                 {
                     if (overflowing)
                         return content.LineEnd(waiting, spills: true);
-                    Offer(waiting, taken + hyphen <= limit);
+                    Offer(waiting, taken + hyphen, limit);
                     waiting = -1;
                 }
                 if (item.Kind == InlineItemKind.Open)
@@ -805,7 +933,7 @@ internal static partial class InlineLayout
                 if (isMandatory)
                 {
                     (_used, _room) = (indent + w, limit + indent);
-                    return ForcedEnd(
+                    int forced = ForcedEnd(
                         ev,
                         // A text that is too long already keeps them (Chrome).
                         Wraps(item.Style) && (item.Kind == InlineItemKind.Atomic || taken <= limit)
@@ -816,6 +944,9 @@ internal static partial class InlineLayout
                 isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
                 isWithin =
                     (
+                    if (taken <= limit)
+                        OfferAll(forced);
+                    return forced;
                         breaksWhenNeeded
                         || item.Kind == InlineItemKind.Text && c + 1 == item.End && BreaksWhenNeeded(content.StyleBehind(c))
                     )
@@ -827,7 +958,7 @@ internal static partial class InlineLayout
                 // A collapsible space that does not wrap takes its room where a line ends behind it.
                 bool isUnwrappedSpace = flags == CharFlags.CollapsibleSpace && !Wraps(item.Style);
                 if (hangs && !overflowing && !isUnwrappedSpace)
-                    Offer(ev, taken <= limit);
+                    Offer(ev, taken, limit);
                 else
                 {
                     if (isUnwrappedSpace)
@@ -840,12 +971,14 @@ internal static partial class InlineLayout
             {
                 if (overflowing)
                     return content.LineEnd(waiting, spills: true);
-                Offer(waiting, taken + hyphen <= limit);
+                Offer(waiting, taken + hyphen, limit);
             }
             return !overflowing && solid && taken > limit && LastEvent(between, within) is >= 0 and int last
                 ? last
                 : events.Length - 1;
         }
+            if (!overflowing && taken <= limit)
+                OfferAll(events.Length - 1);
 
         // One that is a whole number of units goes up as well: in Chrome the sum of its advances is a little more.
         private static float RoundingOf(double text) => text > 0 ? (float)((Math.Floor(text * 64) + 1) / 64 - text) : 0;

@@ -63,7 +63,18 @@ The unit pages under `tests/assets/verification/webview/units/` hold Chrome's bo
 
 `text-wrap: balance` lays the lines up to the first forced break, at most six, in the narrowest width that takes no more
 of them, found by halving as Chrome finds it; a line clamp, a line that overflows and one that ends within a word that is
-too long for it leave the lines as they are. `pretty` and `stable` wrap normally.
+too long for it leave the lines as they are. `text-wrap: pretty` looks at a last line that is one word under a third of the
+width: the last four lines, of three at least, are broken again so that the squares of what they leave empty, the last one's
+aside, add up to the least in no more lines. Chrome's own rule lets a few of such words stand, and it
+holds beside floats too, where the lines stay here. `stable` wraps normally.
+
+`::first-letter` is cut out of the first text of a block container (`FirstLetter`): the white space and punctuation before a
+letter, the letter with its marks, and the punctuation right behind it, looked for through inline boxes, in-flow blocks,
+`display: contents` and the text of `::before`, past floats and what is absolutely positioned, and never in a marker, a flex
+or grid container or a table. The innermost block with a rule has it. It is an inline box, or a float, that no element owns, its
+text box knows where in the node it starts (`LayoutBox.NodeStart`), and a change of the text before or behind it builds the
+boxes of the block again. Unlike Chrome it is not looked for in a legend that stands behind other text, and `initial-letter` is
+not known.
 
 ## Floats
 
@@ -413,6 +424,11 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
 `GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
 background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
+A `border-image` takes the place of the `BorderItem` once its picture's size is known, whatever the border's style: each of its
+nine parts, and each repetition of one, is the whole picture as an `ImageItem` or a `GradientItem` in a clip and a transform, so
+a host needs nothing for it. A repetition starts and ends on whole device pixels, and past 2,048 pictures a part is stretched.
+It has no effect on a collapsed table's borders and on a field that keeps Chrome's frame.
+
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text; `SkippedInk` is the text whose letters a line leaves gaps around, by `text-decoration-skip-ink`),
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
@@ -426,11 +442,6 @@ A `PushClipItem` clips to a rounded rectangle, which the circles and ellipses of
 of a polygon or path: closed outlines of straight lines, at most 100,000 points, filled by `IsEvenOdd`.
 A `background-clip: text` layer stands in a `PushTextClipItem`, whose `Shapes` are the runs and lines of the box's own
 content; as in Chrome, those of descendants painted apart (positioned, transformed or translucent ones) let nothing
-A `border-image` takes the place of the `BorderItem` once its picture's size is known, whatever the border's style: each of its
-nine parts, and each repetition of one, is the whole picture as an `ImageItem` or a `GradientItem` in a clip and a transform, so
-a host needs nothing for it. A repetition starts and ends on whole device pixels, and past 2,048 pictures a part is stretched.
-It has no effect on a collapsed table's borders and on a field that keeps Chrome's frame.
-
 through. `DisplayList.HitTest` answers the
 element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
 and `pointer-events: none`.

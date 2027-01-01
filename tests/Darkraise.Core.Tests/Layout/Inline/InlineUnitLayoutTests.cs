@@ -8,6 +8,7 @@ public sealed class InlineUnitLayoutTests
     [InlineData("lines")]
     [InlineData("white-space")]
     [InlineData("balance")]
+    [InlineData("pretty")]
     [InlineData("first-letter")]
     [InlineData("inline-block")]
     [InlineData("clamp")]
