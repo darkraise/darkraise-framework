@@ -291,6 +291,7 @@ internal static partial class SimdChecks
                 "PixelConverter.Shuffle128",
                 "PixelConverter.Shuffle256",
                 "PixelConverter.ShufflePattern",
+                "PixelConverter.ShuffleTail",
                 "PixelConverter.Widen128",
                 "PixelConverter.Widen256",
                 "SimdOps.ShuffleIsa",
