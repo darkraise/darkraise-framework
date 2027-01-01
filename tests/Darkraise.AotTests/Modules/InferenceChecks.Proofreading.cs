@@ -59,8 +59,10 @@ internal static partial class InferenceChecks
         OperationResult result = EpubProofreader.ApplyAsync(book, target, report.Issues).GetAwaiter().GetResult();
         context.Require(result.Success, $"the book was not written: {result.Message}");
         using ZipArchive corrected = ZipFile.OpenRead(target);
-        using StreamReader reader = new(corrected.GetEntry("ch1.xhtml")!.Open());
-        string text = reader.ReadToEnd();
+        using Stream entry = corrected.GetEntry("ch1.xhtml")!.Open();
+        using MemoryStream bytes = new();
+        entry.CopyTo(bytes);
+        string text = Encoding.UTF8.GetString(bytes.ToArray());
         context.Require(
             text == chapter.Replace("стр<i>оит</i>", "строят<i></i>").Replace("щфхгом", "грибами"),
             $"the chapter is {text}"
