@@ -469,6 +469,7 @@ public sealed class FetchTests
         var limits = new WebLimits
         {
             Scripts = new ScriptLimits { MaxTaskAllocation = 8_000_000, TaskTimeout = TimeSpan.FromSeconds(1) },
+            LoadingTaskTimeout = TimeSpan.FromSeconds(1),
         };
         using NetworkPage page = new FakeNetwork().Html("https://site.test/", "<script></script>").Page(limits: limits);
         page.Load(new WebNavigation { Address = "https://site.test/" });

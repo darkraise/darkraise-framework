@@ -60,7 +60,10 @@ public sealed class DocumentLimitTests
     [InlineData("var s = 'a,'.repeat(40000) + 'a';", "matchMedia(s);")]
     public void Walks_over_the_document_read_the_clock(string setup, string work)
     {
-        using Scripted.Page page = Scripted.Open($"<p class='{string.Concat(Enumerable.Repeat("a ", 600_000))}'></p>");
+        using Scripted.Page page = Scripted.Open(
+            $"<p class='{string.Concat(Enumerable.Repeat("a ", 600_000))}'></p>",
+            limits: new WebLimits { LoadingTaskTimeout = TimeSpan.FromSeconds(1) }
+        );
         ScriptEngine engine = page.View.Dom!.Engine;
         Assert.Null(engine.Evaluate(setup).Error);
         engine.Evaluate("var n = 0;");

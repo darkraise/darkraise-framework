@@ -90,6 +90,7 @@ public sealed class XPathLimitTests
         using Scripted.Page page = Scripted.OpenHtml(
             $"<!doctype html><script></script><p>{new string('a', 200_000)}</p><q>{new string('a', 100_000)}b</q>"
                 + $"{string.Concat(Enumerable.Repeat("<b></b>", 300))}<u>{string.Concat(Enumerable.Repeat("<i></i>", 300))}</u>",
+            limits: new WebLimits { LoadingTaskTimeout = TimeSpan.FromSeconds(1) },
             host: host
         );
         host.AdvancePerCheck = TimeSpan.FromMilliseconds(100);

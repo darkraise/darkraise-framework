@@ -31,7 +31,7 @@ public sealed class WindowLimitTests
     )]
     public void Searches_of_the_windows_lists_read_the_clock(string setup, string work)
     {
-        using Scripted.Page page = Scripted.Open("");
+        using Scripted.Page page = Scripted.Open("", limits: new WebLimits { LoadingTaskTimeout = TimeSpan.FromSeconds(1) });
         ScriptEngine engine = page.View.Dom!.Engine;
         Assert.Null(engine.Evaluate(setup).Error);
         engine.Evaluate("var n = 0;");

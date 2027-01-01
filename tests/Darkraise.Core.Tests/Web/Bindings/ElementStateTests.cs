@@ -264,6 +264,7 @@ public sealed class ElementStateTests
             "",
             limits: new WebLimits
             {
+                LoadingTaskTimeout = TimeSpan.FromSeconds(1),
                 Scripts = new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = long.MaxValue },
             }
         );
