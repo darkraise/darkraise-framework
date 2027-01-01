@@ -351,6 +351,48 @@ public sealed class VulkanBackendTests
     }
 
     [Fact]
+    public void APlanThatIsDisposedWhileTheCardHangs_IsFreedWithTheBackend()
+    {
+        using FakeDriver driver = new(new FakeCard("card"));
+        VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        AddProduct(model, out GraphAxis axis, out _);
+        VulkanPlan plan = model.Compile();
+        driver.Results["vkWaitSemaphores"] = VkResult.VK_TIMEOUT;
+        Assert.Throws<ComputeDeviceException>(() => plan.Run([new(axis, 2)], default));
+
+        plan.Dispose();
+        plan.Dispose();
+        driver.Results.Clear();
+        model.Dispose();
+
+        Assert.Equal((0, 0, 0, 0), (driver.LiveBuffers, driver.LiveAllocations, driver.LiveDevices, driver.LiveInstances));
+    }
+
+    [Fact]
+    public void AWeightOrStateOfAPlanThatIsBeingMade_IsNotGivenUp()
+    {
+        using FakeDriver driver = new(new FakeCard("card"));
+        using VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        AddProduct(model, out _, out _);
+        model.State("s", TensorType.F32, 5, 5);
+        foreach (IDisposable used in new IDisposable[] { model.Weights["w"], model.States["s"] })
+        {
+            Thread other = new(used.Dispose);
+            lock (model.Backend.Card.Gate)
+            {
+                other.Start();
+                Assert.True(SpinWait.SpinUntil(() => other.ThreadState.HasFlag(ThreadState.WaitSleepJoin), 10_000));
+                Assert.False(IsDisposed(used));
+            }
+
+            Assert.True(other.Join(10_000));
+            Assert.True(IsDisposed(used));
+        }
+
+        static bool IsDisposed(IDisposable used) => used is VulkanWeight { IsDisposed: true } or VulkanState { IsDisposed: true };
+    }
+
+    [Fact]
     public void WhyTooLarge_CountsTheWeightsTheStatesAndTheResults()
     {
         FakeCard card = new("card") { MemoryBytes = 1UL << 30, Budget = 1UL << 30 };

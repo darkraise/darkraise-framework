@@ -22,6 +22,9 @@ internal sealed unsafe class VulkanMemory(VulkanDevice device) : IDisposable
     private Staging? _readback;
     private int _nextUpload;
 
+    /// <summary>The lock of the card.</summary>
+    internal Lock Gate => device.Gate;
+
     /// <summary>Null when so many bytes fit into the memory that is free now, else the reason with both numbers.</summary>
     internal string? WhyTooLarge(Int128 bytes)
     {

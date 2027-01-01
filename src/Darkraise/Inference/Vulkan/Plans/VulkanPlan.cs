@@ -153,19 +153,18 @@ internal sealed unsafe class VulkanPlan : IComputePlan
         {
             if (_isDisposed)
                 return;
+            _isDisposed = true;
+            // What a hanging card may still use is freed with the backend.
+            if (!_card.TryFinish())
+                return;
             _backend.Forget(this);
-            if (_card.TryFinish())
-                Free();
-            else
-                _isDisposed = true;
+            Free();
         }
     }
 
     /// <summary>Frees everything of the plan. The caller holds the lock of the card, and nothing runs on it any more.</summary>
     internal void Free()
     {
-        if (_isDisposed)
-            return;
         _isDisposed = true;
         FreeOwn();
         foreach (SharedRegion region in _kept)

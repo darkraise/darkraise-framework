@@ -122,7 +122,7 @@ internal sealed class VulkanBackend : IComputeBackend
                 VulkanRows.BytesOf(request.Type, request.Rows, request.Columns),
                 $"the state '{request.Name}'"
             );
-            var state = new VulkanState(request, region);
+            var state = new VulkanState(request, region, Card.Gate);
             _states.Add(state);
             Card.Memory.Clear(region);
             return state;

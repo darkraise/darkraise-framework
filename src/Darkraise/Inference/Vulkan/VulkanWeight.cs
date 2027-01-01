@@ -14,12 +14,14 @@ internal sealed class VulkanWeight : IComputeWeight
     // The sums of so many blocks still fit into the memory that the groups of a shader have on every card.
     private const int MostGroupedColumns = 1024 * 256;
 
+    private readonly Lock _gate;
     private readonly SharedRegion _rows;
     private readonly SharedRegion? _scales;
 
-    private VulkanWeight(WeightRequest request, SharedRegion rows, SharedRegion? scales)
+    private VulkanWeight(WeightRequest request, Lock gate, SharedRegion rows, SharedRegion? scales)
     {
         Request = request;
+        _gate = gate;
         _rows = rows;
         _scales = scales;
     }
@@ -71,14 +73,14 @@ internal sealed class VulkanWeight : IComputeWeight
                 ReadRows(request, source, piece, (int)(offset / rowBytes), (int)rowBytes, factors)
             );
             if (isGrouped)
-                return new VulkanWeight(request, new SharedRegion(rows), null);
+                return new VulkanWeight(request, memory.Gate, new SharedRegion(rows), null);
             if (request.Type == TensorType.I8Row)
                 ReadScales(request, source, factors);
             scales = memory.Allocate((Int128)request.Rows * sizeof(float), purpose);
             memory.Upload(scales, sizeof(float), (piece, offset) =>
                 MemoryMarshal.AsBytes(factors.AsSpan((int)(offset / sizeof(float)), piece.Length / sizeof(float))).CopyTo(piece)
             );
-            return new VulkanWeight(request, new SharedRegion(rows), new SharedRegion(scales));
+            return new VulkanWeight(request, memory.Gate, new SharedRegion(rows), new SharedRegion(scales));
         }
         catch
         {
@@ -90,11 +92,15 @@ internal sealed class VulkanWeight : IComputeWeight
 
     public void Dispose()
     {
-        if (IsDisposed)
-            return;
-        IsDisposed = true;
-        foreach (SharedRegion region in Regions)
-            region.Release();
+        // A plan that is being made must not take memory that is given up at the same time.
+        lock (_gate)
+        {
+            if (IsDisposed)
+                return;
+            IsDisposed = true;
+            foreach (SharedRegion region in Regions)
+                region.Release();
+        }
     }
 
     private static long RowBytesOf(WeightRequest request) =>
@@ -126,23 +132,23 @@ internal sealed class VulkanWeight : IComputeWeight
                     Span<byte> target = piece.Slice((i + row) * rowBytes, rowBytes);
                     if (!VulkanRows.Arrange(request.Type, numbers, target))
                         throw new MalformedFileException(
+                    int number = first + i + row;
                             $"Row {number} of the weight '{request.Name}' has a scale that is not finite."
                         );
                     if (request.Type is TensorType.F32 or TensorType.F16 or TensorType.BF16)
                         factors[number] = FactorOf(request.Type, numbers)
+                    // The processor's backend cannot multiply it, and a file is damaged on every device or on none.
+                    if (request.Type == TensorType.I8Row && numbers.Contains((byte)0x80))
+                        throw new MalformedFileException($"Row {number} of the weight '{request.Name}' has the value -128.");
                             ?? throw new MalformedFileException(
                                 $"Row {number} of the weight '{request.Name}' has a number that is not finite."
                             );
                 }
             }
-                    int number = first + i + row;
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(read);
-                    // The processor's backend cannot multiply it, and a file is damaged on every device or on none.
-                    if (request.Type == TensorType.I8Row && numbers.Contains((byte)0x80))
-                        throw new MalformedFileException($"Row {number} of the weight '{request.Name}' has the value -128.");
         }
     }
 
@@ -184,7 +190,10 @@ internal sealed class VulkanWeight : IComputeWeight
 }
 
 /// <summary>Rows that live between runs. They are zeros at first.</summary>
-internal sealed class VulkanState(StateRequest request, VulkanRegion region) : IComputeState
+/// <param name="request">What was asked for.</param>
+/// <param name="region">Their memory.</param>
+/// <param name="gate">The lock of the card, under which plans take the memory.</param>
+internal sealed class VulkanState(StateRequest request, VulkanRegion region, Lock gate) : IComputeState
 {
     public StateRequest Request { get; } = request;
 
@@ -198,9 +207,12 @@ internal sealed class VulkanState(StateRequest request, VulkanRegion region) : I
 
     public void Dispose()
     {
-        if (IsDisposed)
-            return;
-        IsDisposed = true;
-        Rows.Release();
+        lock (gate)
+        {
+            if (IsDisposed)
+                return;
+            IsDisposed = true;
+            Rows.Release();
+        }
     }
 }
