@@ -308,8 +308,10 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
-    // An inline box that takes annotations.
-    internal bool IsRuby => Kind == BoxKind.Inline && Style.Keyword(BoxStyles.Display) == "ruby";
+    // A box that takes annotations.
+    internal bool IsRuby =>
+        Style.Keyword(BoxStyles.Display) is var display
+        && (Kind == BoxKind.Inline && display == "ruby" || Kind == BoxKind.Block && display == "block ruby");
 
     // The annotation of a ruby element, which stands beside the line that holds its base.
     internal bool IsAnnotation { get; init; }
@@ -512,6 +514,9 @@ internal sealed class LineBox
 
     // The extra advance each justification opportunity takes.
     internal float Expansion { get; set; }
+
+    // How far annotations lie over the line before it and the one behind it, which have the room for them.
+    internal (float Before, float Behind) Beyond { get; set; }
 
     // The ranges of the container's inline content the line holds.
     internal int StartEvent { get; set; }

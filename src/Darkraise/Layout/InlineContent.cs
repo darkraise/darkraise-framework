@@ -99,9 +99,20 @@ internal sealed class InlineContent
     // The annotations with their bases, each behind those in its base; null without one.
     internal List<RubyPair>? Pairs { get; private set; }
 
+    // For each pair the one whose base it is in; -1 for none.
+    internal int[] PairAround { get; private set; } = [];
+
     private void Annotate(List<RubyPair> pairs, LayoutContext context)
     {
         Pairs = pairs;
+        PairAround = new int[pairs.Count];
+        for (int i = pairs.Count - 1; i >= 0; i--)
+        {
+            int around = i + 1 < pairs.Count ? i + 1 : -1;
+            while (around >= 0 && pairs[around].Start > pairs[i].Start)
+                around = PairAround[around];
+            PairAround[i] = around;
+        }
         RawAdvance = (float[])Advance.Clone();
         int[] pairOf = new int[Text.Length];
         Array.Fill(pairOf, -1);
@@ -337,15 +348,17 @@ internal sealed class InlineContent
         // Element is the nearest one around the box, whose language its generated text has.
         internal void Walk(LayoutBox box, ComputedStyle parentStyle, HtmlElement? element)
         {
-            bool isRuby = box.Kind == BoxKind.Inline && box.Children.Exists(child => child.IsAnnotation);
+            bool isRuby = box.Children.Exists(child => child.IsAnnotation);
             (int firstItem, int start) = (_items.Count, _text.Length);
             foreach (LayoutBox child in box.Children)
             {
                 if (child.IsAnnotation)
                 {
-                    EndBase();
-                    if (_text.Length > start)
-                        (_pairs ??= []).Add(new RubyPair(child, box.Style, firstItem, _items.Count, start, _text.Length));
+                    EndBase(start);
+                    // A base that shows nothing at its end has a place there for the annotation all the same.
+                    if (!HasPlace(start))
+                        AddText(new LayoutBox(BoxKind.Text, box.Style, null) { Text = "\u200B" }, element);
+                    (_pairs ??= []).Add(new RubyPair(child, box.Style, firstItem, _items.Count, start, _text.Length));
                     (firstItem, start) = (_items.Count, _text.Length);
                     _afterCollapsibleSpace = true;
                     continue;
@@ -388,14 +401,31 @@ internal sealed class InlineContent
         }
 
         // White space between a base and its annotation goes away (CSS Ruby 1 §3.2).
-        private void EndBase()
+        private void EndBase(int start)
         {
-            if (_flags.Count == 0 || _flags[^1] != CharFlags.CollapsibleSpace)
+            if (_flags.Count <= start || _flags[^1] != CharFlags.CollapsibleSpace)
                 return;
             int end = _text.Length;
             RemoveLast();
             for (int i = _items.Count - 1; i >= 0 && _items[i].End == end; i--)
                 _items[i] = _items[i] with { Start = Math.Min(_items[i].Start, end - 1), End = end - 1 };
+        }
+
+        // Whether a line can end a base with something it shows: a block has a line of its own.
+        private bool HasPlace(int start)
+        {
+            int item = _items.Count - 1;
+            for (int c = _flags.Count - 1; c >= start; c--)
+            {
+                context.Step(1);
+                while (_items[item].Start > c || _items[item].End <= c)
+                    item--;
+                if (_items[item].Kind == InlineItemKind.BlockInInline)
+                    return false;
+                if (_flags[c] != CharFlags.ForcedBreak && !InlineLayout.Hangs(_flags[c], _items[item].Style))
+                    return true;
+            }
+            return false;
         }
 
         // An item without a character.

@@ -306,7 +306,9 @@ internal sealed class Paginator
             float y = top + line.Top + extra;
             int page = _pages.PageAt(y);
             float room = _pages.HeightOf(page + 1),
-                needed = line.Block is { } inner ? Math.Min(line.Height, NeededBy(inner, room)) : ShownHeight(line);
+                needed = line.Block is { } inner
+                    ? Math.Min(line.Height, NeededBy(inner, room))
+                    : ShownHeight(line) + line.Beyond.Behind;
             for (; nextFloat < floats.Length && (i + 1 == lines.Count || floats[nextFloat].Y < lines[i + 1].Top); nextFloat++)
                 if (floats[nextFloat].Y + floats[nextFloat].Height - line.Top is var beside && beside <= room)
                     needed = Math.Max(needed, beside);
@@ -319,7 +321,9 @@ internal sealed class Paginator
                     at = lines.Count - widows;
                 float by = Math.Max(
                     0,
-                    _pages.TopOf(isCut ? page + 1 : page) - (top + lines[at].Top + (at == i ? extra : shifts[at]))
+                    _pages.TopOf(isCut ? page + 1 : page)
+                        + lines[at].Beyond.Before
+                        - (top + lines[at].Top + (at == i ? extra : shifts[at]))
                 );
                 for (int moved = at; moved < i; moved++)
                     shifts[moved] += by;
@@ -427,7 +431,7 @@ internal sealed class Paginator
         return bottom > line.Top ? Math.Min(line.Height, bottom - line.Top) : line.Height;
     }
 
-    private static void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
+    private void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
     {
         for (int i = 0; i < lines.Count; i++)
         {
@@ -452,7 +456,7 @@ internal sealed class Paginator
                     Move(child.Children);
                 }
                 else if (child.IsAnnotation)
-                    MoveAnnotation(child);
+                    MoveAnnotation(child, ShiftAt, 0);
                 else if (!child.IsOutOfFlow)
                     child.Y += ShiftAt(child.IsFloat ? child.Y : child.Y + Math.Min(child.Height, 1) / 2);
                 else if (child.Style.PositionScheme() != "fixed")
@@ -460,30 +464,40 @@ internal sealed class Paginator
             }
         }
 
-        // With the line of its base, which it can stand above; its other parts with theirs.
-        void MoveAnnotation(LayoutBox box)
+        // With the line of its base, which it can stand above; its other parts with theirs. Around is how far the box it is in moves.
+        void MoveAnnotation(LayoutBox box, Func<float, float> shiftAt, float around)
         {
             bool isAbove = box.AnnotationAnchor > 0;
             float top = box.Y;
-            float shift = ShiftOf(new LayoutRect(0, 0, 0, box.Height));
-            if (box.Fragments is { } parts)
-            {
-                foreach (LineBox line in box.Lines!)
-                    InlineLayout.MoveLine(line, 0, ShiftOf(new LayoutRect(0, line.Top, 0, line.Height)) - shift);
-                MoveParts(box.Children);
-                foreach (ref LayoutRect part in CollectionsMarshal.AsSpan(parts))
-                    part = part.Offset(0, ShiftOf(part.Offset(0, -top)));
-            }
-            box.Y += shift;
+            float shift = shiftAt(top + (isAbove ? box.Height : 0));
+            box.Y += shift - around;
+            if (box.Fragments is not { } parts)
+                return;
+            float[] bottoms = [.. parts.Select(part => part.Bottom - top)];
+            float[] moves = [.. parts.Select(part => shiftAt(isAbove ? part.Bottom : part.Y))];
+            foreach (LineBox line in box.Lines!)
+                InlineLayout.MoveLine(line, 0, ShiftWithin(line.Top + line.Height) - shift);
+            MoveParts(box.Children);
+            for (int i = 0; i < parts.Count; i++)
+                parts[i] = parts[i].Offset(0, moves[i] - around);
 
-            float ShiftOf(LayoutRect rect) => ShiftAt(top + rect.Y + (isAbove ? rect.Height : 0));
+            float ShiftWithin(float y)
+            {
+                int at = Array.BinarySearch(bottoms, y - Give);
+                return moves[Math.Min(at >= 0 ? at : ~at, moves.Length - 1)];
+            }
 
             void MoveParts(List<LayoutBox> children)
             {
                 foreach (LayoutBox child in children)
                 {
+                    if (child.IsAnnotation)
+                    {
+                        MoveAnnotation(child, ShiftWithin, shift);
+                        continue;
+                    }
                     foreach (ref LayoutRect rect in CollectionsMarshal.AsSpan(child.Fragments))
-                        rect = rect.Offset(0, ShiftOf(rect) - shift);
+                        rect = rect.Offset(0, ShiftWithin(rect.Y + rect.Height / 2) - shift);
                     MoveParts(child.Children);
                 }
             }

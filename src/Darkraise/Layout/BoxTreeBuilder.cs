@@ -312,12 +312,6 @@ internal sealed class BoxTreeBuilder(
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
         box.IsInItem = _around.OfItem(box, into);
-        // An annotation without a base of its own has an empty one.
-        if (
-            isAnnotation
-            && into.Children.FindLast(child => !child.IsOutOfFlow && !IsWhiteSpaceText(child)) is null or { IsAnnotation: true }
-        )
-            into.Children.Add(new LayoutBox(BoxKind.Text, into.Style, null) { Text = "\u200B" });
         into.Children.Add(box);
         into.HoldsFloats |= box.IsFloat;
         if (display == "list-item")
@@ -695,9 +689,6 @@ internal sealed class BoxTreeBuilder(
         else
             item.Marker = marker;
     }
-
-    private static bool IsWhiteSpaceText(LayoutBox box) =>
-        box.Kind == BoxKind.Text && box.Style.CollapsesSpaces() && box.Text.AsSpan().Trim(" \t\n\r\f").IsEmpty;
 
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch

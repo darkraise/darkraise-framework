@@ -394,6 +394,7 @@ internal static partial class InlineLayout
                         Span<Piece> pieces = CollectionsMarshal.AsSpan(_pieces);
                         if (
                             goesOn
+                            && pieces[^1].Item == index
                             && !isAlone
                             && (
                                 flags == CharFlags.ForcedBreak
