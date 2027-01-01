@@ -21,6 +21,10 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
   only behind a letter or digit (`2024-01-15`, not `a -5`), never after a slash. No break comes inside a flag or an emoji
   sequence. It is not UAX #14 and has no dictionary: Thai and Lao break at their spaces alone. `FontFileTextMeasurer`
   measures from one font face's advances with no shaping, exact for the box font the tests use.
+- `IPageTextMeasurer` is a measurer that also knows the fonts of a page. Its handles for them are negative, and only layout
+  sees them. It says which parts of a run are in which font (`PartsOf`), and after a font came which queries moved
+  (`IsMoved`): `DocumentLayout` then lays out the boxes of those alone again. `ITextMeasurer.HasCharacter` and
+  `ResolveInstalled` are what it asks of the host's measurer to go through a family list and for `local()`.
 
 ```csharp
 var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
@@ -443,7 +447,8 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `FillItem`, `BorderItem` (outlines too), `BoxShadowItem` (outer ones under the background, inset ones over it),
 `GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
 background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
-`TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
+`TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows, and
+[the page's font](#text-in-a-font-of-the-page)),
 `DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text; `SkippedInk` is the text whose letters a line leaves gaps around, by `text-decoration-skip-ink`),
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
 spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
@@ -511,3 +516,30 @@ foreach (DisplayItem item in list.Items)
 }
 HtmlElement? target = list.HitTest(10, 10);
 ```
+
+### Text in a font of the page
+
+A `TextRunItem` whose `PageFont` is set is painted from that font's glyphs and never by the system: no file of a page is given
+to it. `Font` is then the host's font that stands in, for a painter that cannot do more. A line in several fonts is several
+items, each of one font and with its own place; text that still waits for its font (`font-display`) has none.
+
+```csharp
+foreach (PageGlyph glyph in run.PageFont.Place(run.Text, run.Advances))
+{
+    // Kept by (run.PageFont.Outlines, glyph.Glyph); of an em of 1, y down, filled by the nonzero rule.
+    run.PageFont.WriteGlyph(glyph.Glyph, sink);
+    // Drawn at run.X + glyph.X, run.Baseline + glyph.Y, scaled by run.PageFont.Size.
+}
+```
+
+- `Outlines` is the same object for all sizes of a face with the same axes, boldness and slant, and another one otherwise, so
+  it is the key of a cache together with the glyph's number. It lives as long as the page uses the face: a cache holds it
+  weakly or is emptied with the page, and is bounded, since a page can use any number of them.
+- What makes a face bold or slanted whose family has none is in the outlines already. An optical size makes another `Outlines`
+  for each size.
+- `WriteOutline` gives a whole run at once in CSS pixels, for a painter without a cache. Both end early and give what there is
+  where a font's outlines take too long, and a damaged glyph shows nothing.
+- The ink that `DecorationItem.SkippedInk` leaves gaps for has its `Parts` where it is in several fonts.
+- Glyphs that have colours or are pictures have no outline that says so: inside the framework `ShapedPageFont.Painter` draws
+  them as it does those of a book.
+
