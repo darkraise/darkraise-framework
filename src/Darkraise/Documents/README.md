@@ -52,8 +52,8 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Places:** `FindPage` finds the page of an `id`, and `GetLinks` gives what a page leads to.
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
   The languages, authors and subjects of the book are kept.
-- **Not supported:** paragraphs from right to left, vertical writing, columns, ruby, repeated heads of tables, boxes in the margins
-  of a page, masks and blur. A section past a limit of the layout is told by `IsComplete`.
+- **Not supported:** vertical writing, left and right pages in the order of a book that is read from right to left, columns, ruby,
+  repeated heads of tables, boxes in the margins of a page, masks and blur. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)
 
