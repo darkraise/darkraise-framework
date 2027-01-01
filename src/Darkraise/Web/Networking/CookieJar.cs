@@ -350,7 +350,6 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         && CookieText.Fits(cookie.Name, cookie.Value)
         && !cookie.Name.AsSpan().ContainsAny('=', ';')
         && !cookie.Value.Contains(';')
-        && !cookie.Path.Contains(';')
         && !CookieText.HasControl(cookie.Name)
         && !CookieText.HasControl(cookie.Value)
         && !CookieText.HasControl(cookie.Path)

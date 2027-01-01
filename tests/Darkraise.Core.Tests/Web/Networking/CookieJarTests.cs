@@ -446,6 +446,16 @@ public sealed class CookieJarTests
     }
 
     [Fact]
+    public void A_cookie_of_an_address_with_a_semicolon_is_saved_too()
+    {
+        _jar.Take("https://example.com/app;v=1/page", "a=1; Max-Age=60", CookieRelation.SameSite);
+        var other = new CookieJar(_clock);
+        other.Import(_jar.Export());
+        Assert.Equal("/app;v=1", Assert.Single(other.Export()).Path);
+        Assert.Equal("a=1", other.HeaderFor("https://example.com/app;v=1/next", CookieRelation.SameSite));
+    }
+
+    [Fact]
     public void A_damaged_saved_cookie_is_left_out()
     {
         var good = new WebCookie("a", "1", "example.com", false, "/", At(60), At(0), At(0), true, false, CookieSameSite.Lax);
