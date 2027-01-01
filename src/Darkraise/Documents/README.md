@@ -53,12 +53,16 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Books that are read from right to left** (`IBook.IsRightToLeft`): the first page is a left one, `recto` is the left page and
   `verso` the right one, for breaks and for `@page`. The order of the pages says nothing about the direction of the text, which
   the documents say, and the other way round.
+- **Vertical lines** (`writing-mode` and its older names): the pages are parted from right to left or from left to right as the
+  lines follow each other, and the lines of all pages are as long as the lowest page is high. Where the body is horizontal and
+  everything in it is vertical in one way, as in books whose styles are all on classes, the pages are vertical too, which a browser would
+  not do. Tables, flex boxes, grids and form fields stay horizontal, for which `IsComplete` is false.
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
   The languages, authors and subjects of the book are kept. The file of a book that is read from right to left says so (`/Direction
   /R2L`), and programs show its pages in pairs that way. It does not when most letters of the book run from left to right, as in a
   Japanese book for vertical writing, whose lines are set from left to right here: readers take every line of such a file for one
   from right to left, which would put those lines in a wrong order.
-- **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
+- **Not supported:** columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
   `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)

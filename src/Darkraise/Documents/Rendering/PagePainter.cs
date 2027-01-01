@@ -4,6 +4,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.Layout.Paging;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
@@ -50,6 +51,10 @@ internal sealed partial class PagePainter
     private readonly DisplayRect _part;
     private readonly bool _isPaper;
 
+    // Where the page begins and ends on the way from page to page.
+    private readonly PageAxis _axis;
+    private readonly (float From, float To) _ends;
+
     // From where the items are now to the list.
     private Matrix3x2 _matrix = Matrix3x2.Identity;
     private int _layerCount;
@@ -60,6 +65,7 @@ internal sealed partial class PagePainter
 
     private PagePainter(
         PageItems items,
+        int page,
         DisplayRect part,
         bool isPaper,
         PageSurface surface,
@@ -72,6 +78,9 @@ internal sealed partial class PagePainter
         _items = items;
         _part = part;
         _isPaper = isPaper;
+        _axis = items.Axis;
+        // Far from the first page a rectangle is a rounder one than its ends.
+        _ends = _axis.IsVertical ? items.EndsOf(page) : (part.Y, part.Bottom);
         _surface = surface;
         _measurer = measurer;
         _images = images;
@@ -105,7 +114,7 @@ internal sealed partial class PagePainter
         CancellationToken cancellationToken
     )
     {
-        var painter = new PagePainter(items, part, isPaper, surface, measurer, images, scale, cancellationToken);
+        var painter = new PagePainter(items, page, part, isPaper, surface, measurer, images, scale, cancellationToken);
         surface.Save();
         surface.Transform(Matrix3x2D.Translation(-part.X, -part.Y));
         if (isPaper)
@@ -310,7 +319,8 @@ internal sealed partial class PagePainter
         if (!Shows(bounds))
             return;
         DisplayRect placed = Placed(bounds, _matrix);
-        if (_isPaper || (placed.Y >= _part.Y - Hair && placed.Bottom <= _part.Bottom + Hair))
+        (float from, float to) = _axis.SpanOf(placed);
+        if (_isPaper || (from >= _ends.From - Hair && to <= _ends.To + Hair))
         {
             paint();
             return;
@@ -369,8 +379,12 @@ internal sealed partial class PagePainter
     private bool Shows(DisplayRect rect)
     {
         rect = Placed(rect, _matrix);
-        float hair = _isPaper ? 0 : Math.Min(Hair, rect.Height / 2);
-        return rect.X < _part.Right && rect.Right > _part.X && rect.Y + hair < _part.Bottom && rect.Bottom - hair > _part.Y;
+        float hair = _isPaper ? 0 : Math.Min(Hair, (_axis.IsVertical ? rect.Width : rect.Height) / 2);
+        (float across, float down) = _axis.IsVertical ? (hair, 0f) : (0f, hair);
+        return rect.X + across < _part.Right
+            && rect.Right - across > _part.X
+            && rect.Y + down < _part.Bottom
+            && rect.Bottom - down > _part.Y;
     }
 
     // The end of a page belongs to the next one.
@@ -378,8 +392,8 @@ internal sealed partial class PagePainter
     {
         if (_isPaper)
             return true;
-        float y = Vector2.Transform(middle, _matrix).Y;
-        return y >= _part.Y && y < _part.Bottom;
+        float place = _axis.PlaceOf(Vector2.Transform(middle, _matrix));
+        return place >= _ends.From && place < _ends.To;
     }
 
     private static DisplayRect Grown(DisplayRect rect, float by) =>
