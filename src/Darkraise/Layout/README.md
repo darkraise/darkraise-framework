@@ -537,7 +537,8 @@ foreach (PageGlyph glyph in run.PageFont.Place(run.Text, run.Advances))
   weakly or is emptied with the page, and is bounded, since a page can use any number of them.
 - What makes a face bold or slanted whose family has none is in the outlines already. An optical size makes another `Outlines`
   for each size.
-- `WriteOutline` gives a whole run at once in CSS pixels, for a painter without a cache. Both end early and give what there is
+- `WriteOutline` gives a whole run at once in CSS pixels, for a painter without a cache, up to two million
+  points. Both end early and give what there is
   where a font's outlines take too long, and a damaged glyph shows nothing.
 - The ink that `DecorationItem.SkippedInk` leaves gaps for has its `Parts` where it is in several fonts.
 - A glyph that has colours or is a picture (`IsPicture`) has no outline that says so: `DrawGlyph` gives it as pixels for a

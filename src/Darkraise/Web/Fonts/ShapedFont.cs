@@ -16,14 +16,14 @@ internal sealed class ShapedFont
     internal ShapedFont(FontInstance instance, GlyphStyle style, CancellationToken cancellationToken = default)
         : this(ShapingFont.Create(instance, cancellationToken: cancellationToken), style) { }
 
-    internal ShapedFont(ShapingFont shaping, GlyphStyle style, int keptPoints = GlyphPainter.KeptPoints)
+    internal ShapedFont(ShapingFont shaping, GlyphStyle style, OutlineStock? outlines = null)
     {
         FontInstance instance = shaping.Instance;
         Shaping = shaping;
         Fallback = new FontFallback([Shaping]);
         Style = style;
-        Painter = new GlyphPainter(instance, style, null, keptPoints);
-        Plain = style == GlyphStyle.Regular ? Painter : new GlyphPainter(instance, null, null, keptPoints);
+        Painter = new GlyphPainter(instance, style, null, outlines);
+        Plain = style == GlyphStyle.Regular ? Painter : new GlyphPainter(instance, null, null, outlines);
         UnitsPerEm = instance.Face.UnitsPerEm;
         FontMetrics metrics = instance.Metrics;
         _xHeight = metrics.XHeight is { } height and > 0 ? height : metrics.Ascender / 2f;

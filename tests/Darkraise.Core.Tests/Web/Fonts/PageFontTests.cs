@@ -212,6 +212,21 @@ public sealed class PageFontTests
         Assert.Equal(width, Number(page.Eval("s.getBoundingClientRect().width")), tolerance: 0.02);
     }
 
+    // Fonts of connected scripts take more than a thousand steps for a letter; a long paragraph is set in them too.
+    [Fact]
+    public void A_long_text_is_set_in_a_font_with_many_rules()
+    {
+        string font = Url(new TestFont { Ligature = "fi", Lookups = 1000 }.With("fi ", 500));
+        string letters = new('f', 999);
+        using Scripted.Page page = Scripted.OpenHtml(
+            $"<style>@font-face{{font-family:N;src:{font}}}</style>"
+                + $"<span id=s style='font:10px N;white-space:nowrap'>{letters}fi</span><script></script>"
+        );
+        page.Settle();
+
+        Assert.Equal(999 * 5 + 7, Number(page.Eval("s.getBoundingClientRect().width")), tolerance: 0.1);
+    }
+
     // ex and ch are parts of the element's own font: "0" is 70 wide in A, 30 in A's bold and in B, and missing in N.
     [Theory]
     [InlineData("<p id=s style='font:100px A;width:2ch'></p>", 139.98)]

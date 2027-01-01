@@ -23,6 +23,9 @@ internal sealed record FontTraits(
 {
     internal const float NormalStretch = 100;
 
+    // Of the features, and of the axes, that a style or a face sets, those that are kept: the last ones.
+    private const int MostSettings = 256;
+
     private const char Named = '\u0001';
     private const char Ended = '\u0002';
 
@@ -114,7 +117,7 @@ internal sealed record FontTraits(
         if (value is not CssValueList list)
             return "";
         var settings = new StringBuilder();
-        foreach (CssValue item in list.Items)
+        foreach (CssValue item in list.Items.Skip(list.Items.Count - MostSettings))
             if (item is CssValueList { Items: [CssString tag, CssNumeric number] } && number.IsLiteral(out double set, out _))
                 settings.Append(Setting(tag.Text, set));
         return settings.ToString();

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
+using Darkraise.Graphics;
+using Darkraise.Graphics.Text;
 using Darkraise.Imaging;
 using Darkraise.Layout.Text;
 using Darkraise.Web.Networking;
@@ -22,6 +24,13 @@ internal sealed class PageFonts
     // What reading a file may take, and all of a page's.
     private static readonly TimeSpan FileTime = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan PageTime = TimeSpan.FromSeconds(20);
+
+    // What making the outline of one glyph may take; what one takes that is no slow glyph.
+    private static readonly TimeSpan GlyphTime = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan UsualGlyphTime = TimeSpan.FromMilliseconds(5);
+
+    // 64 MiB.
+    private const long KeptPoints = 1 << 22;
 
     private readonly WebPageOptions _options;
     private readonly IWebHost _host;
@@ -45,6 +54,7 @@ internal sealed class PageFonts
     private IReadOnlyList<CssFontFace> _seenRules = [];
     private Dictionary<string, List<PageFontFace>> _next = new(StringComparer.OrdinalIgnoreCase);
     private TimeSpan _spent;
+    private TimeSpan _spentOnGlyphs;
     private bool _isReading;
     private bool _isClosed;
 
@@ -78,6 +88,9 @@ internal sealed class PageFonts
         public bool HasFailed { get; set; }
     }
 
+    /// <summary>The outlines that are kept, of all the page's fonts together.</summary>
+    internal OutlineStock Outlines { get; } = new(KeptPoints);
+
     /// <summary>The page's text, in its own fonts and the host's.</summary>
     internal ITextMeasurer Measurer { get; }
 
@@ -86,6 +99,8 @@ internal sealed class PageFonts
 
     /// <summary>Hears of a face that began to load or ended it.</summary>
     internal Action<PageFontFace>? StatusMoved { get; set; }
+
+    internal int Version { get; private set; }
 
     internal bool IsLoading => _loading.Count > 0;
 
@@ -140,6 +155,7 @@ internal sealed class PageFonts
         foreach (PageFontFace face in _movedFaces)
             face.InUse = face.IsReady;
         _movedFaces.Clear();
+        Version++;
         _movedFamilies.Clear();
         Families = _next;
     }
@@ -161,6 +177,40 @@ internal sealed class PageFonts
         Report(PageIssueKind.File, $"Font {face.Family} is not shown: {reason}", face);
         face.Status = FontFaceStatus.Error;
         Move(face);
+    }
+
+    /// <summary>
+    /// Makes an outline, or null for a glyph that cannot be drawn. A face whose glyphs take the page's time is shown no longer.
+    /// </summary>
+    internal GraphicsPath? OutlineOf(PageFontFace face, ShapedFont font, ushort glyph)
+    {
+        if (font.Damaged.Contains(glyph))
+            return null;
+        long start = Stopwatch.GetTimestamp();
+        TimeSpan left = _options.MostSlowGlyphs - _spentOnGlyphs;
+        try
+        {
+            using var late = new CancellationTokenSource(
+                left > GlyphTime ? GlyphTime
+                : left > UsualGlyphTime ? left
+                : UsualGlyphTime
+            );
+            return font.Painter.GetOutline(glyph, late.Token);
+        }
+        catch (Exception e) when (e is FileFormatException or OperationCanceledException)
+        {
+            font.Damaged.Add(glyph);
+            return null;
+        }
+        finally
+        {
+            if (Stopwatch.GetElapsedTime(start) is var spent && spent > UsualGlyphTime)
+            {
+                _spentOnGlyphs += spent;
+                if (left <= TimeSpan.Zero)
+                    Break(face, "Its glyphs take too long to draw.");
+            }
+        }
     }
 
     /// <summary>Makes a look of a face's font, or null when it cannot be made.</summary>
@@ -280,6 +330,8 @@ internal sealed class PageFonts
                 Move(face);
             }
         }
+        if (isOther)
+            Version++;
         return isOther;
     }
 

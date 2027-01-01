@@ -16,11 +16,10 @@ internal sealed class PageFontFile
     private const uint WoffSignature = 0x774F4646; // 'wOFF'
     private const uint Woff2Signature = 0x774F4632; // 'wOF2'
 
-    private static readonly ShapingLimits Shaping = new() { MaxOperationFactor = 256, MaxMetricWork = 2_000_000 };
+    private static readonly ShapingLimits Shaping = new() { MaxMetricWork = 2_000_000 };
 
     // The looks of a variable font, or sizes of a bold that is made, which are kept at once.
     private const int MaxKept = 64;
-    private const int KeptPoints = 1 << 16;
 
     private readonly Dictionary<string, ShapingFont> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Variations, GlyphStyle Style), ShapedFont> _fonts = [];
@@ -79,8 +78,8 @@ internal sealed class PageFontFile
         }
     }
 
-    /// <summary>The font at a place on its axes (<see cref="FontTraits.Setting"/>) and in a style.</summary>
-    internal ShapedFont Get(string variations, GlyphStyle style)
+    /// <summary>The font at a place on its axes (<see cref="FontTraits.Setting"/>) and in a style, whose outlines count to a stock.</summary>
+    internal ShapedFont Get(string variations, GlyphStyle style, OutlineStock outlines)
     {
         if (_fonts.TryGetValue((variations, style), out ShapedFont? known))
             return known;
@@ -100,7 +99,7 @@ internal sealed class PageFontFile
             shaping = ReferenceEquals(instance, Plain.Instance) ? Plain : ShapingFont.Create(instance, Shaping);
             _instances[variations] = shaping;
         }
-        return _fonts[(variations, style)] = new ShapedFont(shaping, style, KeptPoints);
+        return _fonts[(variations, style)] = new ShapedFont(shaping, style, outlines);
     }
 
     /// <summary>The settings among some that the font has an axis for, the last one of each.</summary>

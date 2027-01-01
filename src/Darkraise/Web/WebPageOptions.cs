@@ -85,6 +85,9 @@ public sealed class WebPageOptions
     // And of the size their characters' widths are measured at.
     internal Func<float, float>? PageFontSize { get; init; }
 
+    // What the slow ones of a page's own glyphs may take together until their fonts are shown no longer.
+    internal TimeSpan MostSlowGlyphs { get; init; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 

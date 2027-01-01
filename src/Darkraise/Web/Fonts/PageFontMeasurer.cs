@@ -81,6 +81,8 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
 
     public bool HasMoved => fonts.HasMoved || _entries.Count > MaxEntries;
 
+    public int Version => fonts.Version;
+
     public bool IsMoved(FontQuery query)
     {
         if (_entries.Count > MaxEntries)
@@ -171,9 +173,10 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         metrics = GetMetrics(font);
         caretOffsets[..(text.Length + 1)].Clear();
         float left = 0;
+        bool isPlain = IsPlain(text);
         for (int start = 0; start < text.Length; )
         {
-            Choice choice = NextPart(entry, text, start, out int end);
+            Choice choice = NextPart(entry, text, start, isPlain, out int end);
             ReadOnlySpan<char> part = text[start..end];
             Span<float> offsets = caretOffsets[start..(end + 1)];
             if (choice.Font?.TryMeasure(part, offsets) != true)
@@ -191,13 +194,14 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
             return host.TryWriteOutline(HostFontOf(font), text, advances, sink);
         bool isWhole = true;
         float left = 0;
+        int room = PageTextFont.MostPoints;
         foreach (TextPart part in PartsOf(font, text))
         {
             string shown = text[part.Start..part.End];
             float[] own = [.. advances.Skip(part.Start).Take(part.End - part.Start)];
             if (part.IsHidden) { }
             else if (part.Font is { } page)
-                page.WriteOutline(shown, own, sink, left);
+                room -= page.WriteOutline(shown, own, sink, left, room);
             else
                 isWhole &= host.TryWriteOutline(part.Host, shown, own, new PlacedGlyphSink(sink, 1, left, 0));
             left += own.Sum();
@@ -210,9 +214,10 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         if (EntryOf(font) is not { } entry)
             return [new TextPart(0, text.Length, HostFontOf(font), null, false)];
         var parts = new List<TextPart>();
+        bool isPlain = IsPlain(text);
         for (int start = 0; start < text.Length; )
         {
-            Choice choice = NextPart(entry, text, start, out int end);
+            Choice choice = NextPart(entry, text, start, isPlain, out int end);
             parts.Add(new TextPart(start, end, choice.Host, choice.Font, choice.Awaited is { Period: FontPeriod.Block }));
             start = end;
         }
@@ -277,11 +282,13 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         return entry.Hosts[from] = host.ResolveFont(ForHost(entry.Query, families));
     }
 
-    private Choice NextPart(Entry entry, ReadOnlySpan<char> text, int start, out int end)
+    // Text without marks, each of whose characters is a cluster.
+    private static bool IsPlain(ReadOnlySpan<char> text) => text.IndexOfAnyExceptInRange('\0', (char)(FirstMark - 1)) < 0;
+
+    private Choice NextPart(Entry entry, ReadOnlySpan<char> text, int start, bool isPlain, out int end)
     {
         end = start;
         Choice? first = null;
-        bool isPlain = text[start..].IndexOfAnyExceptInRange('\0', (char)(FirstMark - 1)) < 0;
         while (end < text.Length)
         {
             int length = 1;
@@ -375,7 +382,8 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         if (entry.Fonts.TryGetValue(face, out ShapedPageFont? known))
             return known;
         float size = SizeOf(entry, face);
-        ShapedFont? font = size > 0 && face.File is not null ? fonts.Open(face, file => Make(file, entry, face, size)) : null;
+        ShapedFont? font =
+            size > 0 && face.File is not null ? fonts.Open(face, file => Make(file, entry, face, size, fonts.Outlines)) : null;
         return entry.Fonts[face] = font is null
             ? null
             : new ShapedPageFont(
@@ -387,7 +395,7 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
             );
     }
 
-    private static ShapedFont Make(PageFontFile file, Entry entry, PageFontFace face, float size)
+    private static ShapedFont Make(PageFontFile file, Entry entry, PageFontFace face, float size, OutlineStock outlines)
     {
         FaceRequest request = entry.Request;
         string variations =
@@ -410,7 +418,7 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
                     : 0,
             Slant = FontMatching.IsMadeSlanted(face, request) && (face.HasStyle || !file.HasAxis("slnt")) ? MadeSlant : 0,
         };
-        return file.Get(variations, style);
+        return file.Get(variations, style, outlines);
     }
 
     private static double BoldOf(float size) =>

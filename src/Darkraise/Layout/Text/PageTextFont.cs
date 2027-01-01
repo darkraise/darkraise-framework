@@ -65,14 +65,26 @@ public abstract class PageTextFont
     /// <summary>Writes the outlines of a whole run, in CSS pixels from the start of its baseline, with y pointing down.</summary>
     /// <param name="text">The run's text.</param>
     /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
-    /// <param name="sink">Receives the outlines.</param>
+    /// <param name="sink">Receives the outlines; those past two million points, which no line of a real font has, are left out.</param>
     public void WriteOutline(string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
-        WriteOutline(text, advances, sink, 0);
+        WriteOutline(text, advances, sink, 0, MostPoints);
 
-    internal void WriteOutline(string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink, float left)
+    // A font may give each of its glyphs as many points as one may have.
+    internal const int MostPoints = 1 << 21;
+
+    /// <summary>Writes the outlines until they have a number of points, and gives how many they have.</summary>
+    internal int WriteOutline(string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink, float left, int most)
     {
+        int points = 0;
         foreach (PageGlyph glyph in Place(text, advances))
-            WriteGlyph(glyph.Glyph, new PlacedGlyphSink(sink, Size, left + glyph.X, glyph.Y));
+        {
+            if (points >= most)
+                break;
+            var placed = new PlacedGlyphSink(sink, Size, left + glyph.X, glyph.Y);
+            WriteGlyph(glyph.Glyph, placed);
+            points += placed.Points;
+        }
+        return points;
     }
 }
 
@@ -92,14 +104,29 @@ public readonly record struct PageTextPicture(DisplayRect Bounds, int Width, int
 /// <summary>Scales an outline and moves it to its place.</summary>
 internal sealed class PlacedGlyphSink(IGlyphOutlineSink sink, float scale, float left, float top) : IGlyphOutlineSink
 {
-    public void MoveTo(float x, float y) => sink.MoveTo(left + x * scale, top + y * scale);
+    internal int Points { get; private set; }
 
-    public void LineTo(float x, float y) => sink.LineTo(left + x * scale, top + y * scale);
+    public void MoveTo(float x, float y)
+    {
+        Points++;
+        sink.MoveTo(left + x * scale, top + y * scale);
+    }
 
-    public void QuadraticTo(float controlX, float controlY, float x, float y) =>
+    public void LineTo(float x, float y)
+    {
+        Points++;
+        sink.LineTo(left + x * scale, top + y * scale);
+    }
+
+    public void QuadraticTo(float controlX, float controlY, float x, float y)
+    {
+        Points += 2;
         sink.QuadraticTo(left + controlX * scale, top + controlY * scale, left + x * scale, top + y * scale);
+    }
 
-    public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+    public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y)
+    {
+        Points += 3;
         sink.CubicTo(
             left + control1X * scale,
             top + control1Y * scale,
@@ -108,6 +135,7 @@ internal sealed class PlacedGlyphSink(IGlyphOutlineSink sink, float scale, float
             left + x * scale,
             top + y * scale
         );
+    }
 
     public void Close() => sink.Close();
 }
@@ -131,6 +159,9 @@ internal interface IPageTextMeasurer : ITextMeasurer
 
     /// <summary>Whether text of a query may be set in a font that did.</summary>
     bool IsMoved(FontQuery query);
+
+    /// <summary>Another number once text may look other than before in a font that a handle stands for.</summary>
+    int Version { get; }
 
     /// <summary>A layout begins that measures with the fonts there are now.</summary>
     void Settle();

@@ -376,6 +376,9 @@ file says it is). `WebPageOptions.LoadsFonts` turns all of it off.
 - `WebLimits.MaxFontBytes` holds one file, which may be three times as large unpacked, and `FontMemoryBudget` all of a page's
   together (a frame has a sixteenth); a page has at most 4,096 faces and 1,024 files. Reading a file off the page's thread may
   take 5 s and all of them 20 s. A file past a limit or that cannot be read is reported, and the next source is tried.
+- The glyph outlines that are kept hold four million points for all fonts of a page together. An outline may take 250 ms, and
+  those that take more than 5 ms may take 2 s together; the next slow one ends its font (`PageFonts.OutlineOf`). A style uses
+  the first 256 families of its list and the last 256 of its `font-feature-settings` and `font-variation-settings`.
 - A frame has the faces of its own document. Text in a shadow tree uses the document's, and an `@font-face` in the tree's own
   sheets is none, both as in Chrome.
 - How a painter draws the text: "Text in a font of the page" in the layout module's README.

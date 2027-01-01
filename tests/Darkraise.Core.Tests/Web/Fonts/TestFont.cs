@@ -26,11 +26,20 @@ internal sealed class TestFont
     /// <summary>The feature that the ligature belongs to.</summary>
     public string LigatureFeature { get; init; } = "liga";
 
+    /// <summary>How many times the feature looks for the ligature.</summary>
+    public int Lookups { get; init; } = 1;
+
     /// <summary>A character whose glyph is the first character's bar in red under the second one's in the text's colour.</summary>
     public char? Colored { get; init; }
 
     /// <summary>Two characters that stand 200 units nearer to each other.</summary>
     public string? Kerned { get; init; }
+
+    /// <summary>Whether the bars' outlines turn the other way.</summary>
+    public bool IsTurned { get; init; }
+
+    /// <summary>The points of a zigzag over the bar's place, in the place of the bar; 0 for the bar.</summary>
+    public int Zigzag { get; init; }
 
     public static TestFont Of(string characters, int advance) => new TestFont().With(characters, advance);
 
@@ -51,8 +60,14 @@ internal sealed class TestFont
         var places = new Data().U32(0);
         foreach (int advance in advances)
         {
-            glyphs.I16(1, 50, 0, advance - 50, 700).I16(3, 0).Raw(1, 1, 1, 1);
-            glyphs.I16(50, 0, advance - 100, 0).I16(0, 700, 0, -700);
+            if (Zigzag > 0)
+                AddZigzag(glyphs, advance);
+            else
+                glyphs.I16(1, 50, 0, advance - 50, 700).I16(3, 0).Raw(1, 1, 1, 1);
+            if (Zigzag == 0 && IsTurned)
+                glyphs.I16(50, advance - 100, 0, 100 - advance).I16(0, 0, 700, 0);
+            else if (Zigzag == 0)
+                glyphs.I16(50, 0, advance - 100, 0).I16(0, 700, 0, -700);
             places.U32((uint)glyphs.Length);
         }
         int widest = advances.Max();
@@ -102,9 +117,22 @@ internal sealed class TestFont
                 Array.IndexOf(characters, pair[0]) + 1,
                 Array.IndexOf(characters, pair[1]) + 1,
                 advances.Length - 1,
-                LigatureFeature
+                LigatureFeature,
+                Lookups
             );
         return File(tables);
+    }
+
+    private void AddZigzag(Data glyphs, int advance)
+    {
+        glyphs.I16(1, 50, 0, advance - 50, 700).I16(Zigzag - 1, 0).Raw([.. Enumerable.Repeat((byte)1, Zigzag)]);
+        (int X, int Y)[] points =
+        [
+            .. Enumerable.Range(0, Zigzag).Select(i => (50 + i * 137 % (advance - 100), (int)(i * 271L % 700))),
+        ];
+        (int X, int Y)[] before = [(0, 0), .. points];
+        glyphs.I16([.. points.Select((point, i) => point.X - before[i].X)]);
+        glyphs.I16([.. points.Select((point, i) => point.Y - before[i].Y)]);
     }
 
     private static Data CharacterMap(int[] characters)
@@ -156,17 +184,20 @@ internal sealed class TestFont
             .I16(new int[glyphs + 1]);
     }
 
-    private static Data Ligatures(int first, int second, int made, string feature) =>
+    private static Data Ligatures(int first, int second, int made, string feature, int lookups) =>
         new Data()
             .U32(0x10000)
-            .I16(10, 30, 44)
+            .I16(10, 30, 42 + 2 * lookups)
             .I16(1)
             .Raw("DFLT"u8.ToArray())
             .I16(8, 4, 0, 0, 0xFFFF, 1, 0)
             .I16(1)
             .Raw(Encoding.ASCII.GetBytes(feature))
-            .I16(8, 0, 1, 0)
-            .I16(1, 4, 4, 0, 1, 8)
+            .I16(8, 0, lookups)
+            .I16([.. Enumerable.Range(0, lookups)])
+            .I16(lookups)
+            .I16([.. Enumerable.Repeat(2 + 2 * lookups, lookups)])
+            .I16(4, 0, 1, 8)
             .I16(1, 8, 1, 14, 1, 1, first, 1, 4, made, 2, second);
 
     private static byte[] File(SortedDictionary<string, Data> tables)

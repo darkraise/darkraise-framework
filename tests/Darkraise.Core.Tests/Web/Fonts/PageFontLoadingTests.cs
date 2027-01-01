@@ -1,4 +1,5 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Web.Images;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
 using Darkraise.Web.Networking;
@@ -190,6 +191,30 @@ public sealed class PageFontLoadingTests
         page.Eval(
             "[...document.querySelectorAll('#w, #w *')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, r.x, r.y, r.width, r.height].join(' '); }).join('\\n')"
         );
+
+    // An inline svg writes its text as outlines, which are kept by the handle of the font.
+    [Fact]
+    public void The_text_of_an_inline_svg_goes_over_to_a_font_that_comes()
+    {
+        FakeNetwork network = new FakeNetwork().Give(Site + "a", "font/ttf", Narrow).Hold(Site + "a");
+        network.Html(
+            Site + "page.html",
+            Page(Face("url(a)", "font-display:swap"), "<svg width=300 height=100><text y=90>aa</text></svg>")
+        );
+        var drawn = new InlineSvgTests.RecordingRasterizer();
+        using NetworkPage page = network.Page(rasterizer: drawn);
+        page.View.LoadAsync(new WebNavigation { Address = Site + "page.html" });
+        page.Host.RunUntilIdle();
+        page.View.Update();
+        page.Host.RunUntilIdle();
+        Assert.DoesNotContain("M5 90", Assert.Single(drawn.Calls).Document);
+
+        network.LetGo(Site + "a");
+        page.Settle();
+
+        Assert.Contains("M5 90", drawn.Calls.Last().Document);
+        Assert.Contains("M35 90", drawn.Calls.Last().Document);
+    }
 
     [Fact]
     public void A_rule_that_comes_or_goes_moves_its_text()

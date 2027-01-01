@@ -1,7 +1,10 @@
+using Darkraise.Css;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
+using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Text.Fonts;
+using Darkraise.Web;
 
 namespace Darkraise.Tests.Web.Fonts;
 
@@ -61,6 +64,50 @@ public sealed class PaintedPageFontTests
         var outline = new Bounds();
         run.PageFont!.WriteGlyph(2, outline);
         Assert.Equal(expected, outline.ToString());
+    }
+
+    // The pen's edge and the letter under it are filled as one, whichever way the font draws its contours.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bold_that_is_made_has_no_seam(bool isTurned)
+    {
+        TestFont font = new TestFont { IsTurned = isTurned }.With("ab ", 600);
+        TextRunItem run = Assert.Single(Painted("font-weight:700", "a", font).Cast<TextRunItem>());
+        PageTextPicture letter = run.PageFont!.DrawShadow([new PageGlyph(2, 0, 0)], 4, new DisplayColor(0, 0, 0, 1), 0)!.Value;
+        Assert.Equal([0, 255, 255, 255, 255, 0], new[] { 3f, 4, 6, 30, 56, 57 }.Select(x => AlphaAt(letter, x, -35)));
+    }
+
+    [Fact]
+    public void A_font_whose_glyphs_take_long_to_draw_is_shown_no_longer()
+    {
+        string source = new TestFont { Zigzag = 20_000 }
+            .With("ab ", 600)
+            .DataUri();
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(
+            new WebPageOptions
+            {
+                TextMeasurer = WebUnitLayout.Measurer(),
+                Media = new CssMedia { ViewportWidth = 800, ViewportHeight = 600 },
+                MostSlowGlyphs = TimeSpan.Zero,
+            },
+            host
+        );
+        page.LoadHtml(
+            $"<style>@font-face{{font-family:X;src:url({source})}}</style><p style='font:bold 100px X'>a</p>",
+            AppContext.BaseDirectory
+        );
+        host.RunUntilIdle();
+        page.Update();
+        host.RunUntilIdle();
+        TextRunItem run = Assert.Single(page.Update()!.Items.OfType<TextRunItem>());
+        run.PageFont!.WriteGlyph(2, new Bounds());
+
+        run = Assert.Single(page.Update()!.Items.OfType<TextRunItem>());
+
+        Assert.Null(run.PageFont);
+        Assert.Equal("Font X is not shown: Its glyphs take too long to draw.", Assert.Single(page.Report.Items).Message);
     }
 
     [Fact]

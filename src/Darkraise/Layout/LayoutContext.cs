@@ -389,12 +389,16 @@ internal sealed class LayoutContext
         return language;
     }
 
+    // More than any page needs; each size and weight of a style looks each of them up.
+    private const int MostFamilies = 256;
+
     private static IReadOnlyList<string> Families(CssValue value)
     {
         IReadOnlyList<CssValue> items = value is CssValueList list ? list.Items : [value];
         return
         [
             .. items
+                .Take(MostFamilies)
                 .Where(item => item is not CssString quoted || !NotFonts.Contains(quoted.Text))
                 .Select(item =>
                     item switch

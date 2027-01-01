@@ -17,9 +17,6 @@ internal sealed partial class ShapedPageFont : PageTextFont
     // What a unit costs in steps: looking up a font's rules takes longer than visiting a node.
     private const int StepsPerUnit = 8;
 
-    // A bold made from a complicated outline.
-    private static readonly TimeSpan OutlineTime = TimeSpan.FromMilliseconds(250);
-
     private readonly ShapedFont _font;
     private readonly PageFontFace _face;
     private readonly PageFonts _owner;
@@ -137,21 +134,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
             ShapedText.WriteOutline(outline, Imaging.Primitives.Matrix3x2D.Identity, sink);
     }
 
-    private GraphicsPath? OutlineOf(ushort glyph)
-    {
-        if (_font.Damaged.Contains(glyph))
-            return null;
-        try
-        {
-            using var late = new CancellationTokenSource(OutlineTime);
-            return _font.Painter.GetOutline(glyph, late.Token);
-        }
-        catch (Exception e) when (e is FileFormatException or OperationCanceledException)
-        {
-            _font.Damaged.Add(glyph);
-            return null;
-        }
-    }
+    private GraphicsPath? OutlineOf(ushort glyph) => _owner.OutlineOf(_face, _font, glyph);
 
     private IEnumerable<(GlyphRun Run, ShapedFont Font)> Shape(string text)
     {
