@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Darkraise.Pdf.Objects;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Subsetting;
+using Darkraise.Text.Shaping;
 
 namespace Darkraise.Pdf.Writing;
 
@@ -11,7 +12,8 @@ namespace Darkraise.Pdf.Writing;
 /// </summary>
 /// <param name="font">The font.</param>
 /// <param name="reference">The number its dictionary will have.</param>
-internal sealed class FontWriter(FontInstance font, PdfReference reference)
+/// <param name="isVertical">Whether its glyphs follow each other downwards, which a file says by another font.</param>
+internal sealed class FontWriter(FontInstance font, PdfReference reference, bool isVertical = false)
 {
     private const int MostPerBlock = 100;
     private const int MostComposed = 1 << 14;
@@ -21,6 +23,7 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
     private readonly Dictionary<ushort, string> _texts = [];
     private readonly Dictionary<(ComposedGlyph Glyph, string Text), ushort> _composedIds = [];
     private readonly Dictionary<int, ComposedGlyph> _composed = [];
+    private readonly Dictionary<ushort, VerticalMetrics> _verticals = [];
 
     internal PdfReference Reference => reference;
 
@@ -62,6 +65,22 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
     internal double GetWidth(ComposedGlyph glyph) => Math.Round(ToThousandths(glyph.Advance));
 
     /// <summary>
+    /// How the file places a glyph in a line down the page: as where it is used first, so that anything else has to be said there.
+    /// </summary>
+    internal VerticalMetrics GetVertical(in ShapedGlyph glyph)
+    {
+        if (!_verticals.TryGetValue(glyph.GlyphId, out VerticalMetrics metrics))
+        {
+            metrics = new VerticalMetrics(ToWhole(-glyph.YAdvance), ToWhole(-glyph.XOffset), ToWhole(-glyph.YOffset));
+            _verticals.Add(glyph.GlyphId, metrics);
+        }
+
+        return metrics;
+
+        int ToWhole(double value) => (int)Math.Clamp(Math.Round(ToThousandths(value)), -short.MaxValue, short.MaxValue);
+    }
+
+    /// <summary>
     /// Whether glyphs stand for a text by themselves. A glyph stands for the text it is first used for; any other has to be
     /// said beside it.
     /// </summary>
@@ -88,6 +107,7 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
     internal void Write(PdfFileWriter file, CancellationToken cancellationToken)
     {
         const int Symbolic = 4;
+        string encoding = isVertical ? "Identity-V" : "Identity-H";
         FontFace face = font.Face;
         FontSubset subset = FontSubsetter.Create(font, _glyphs.ToArray(), _composed, cancellationToken);
         bool isTrueType = subset.Format == FontSubsetFormat.TrueType;
@@ -128,6 +148,7 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
                 ("FontDescriptor", descriptor),
                 ("DW", Values.Integer(0)),
                 ("W", Values.Array(Values.Integer(0), Values.Numbers(_glyphs.Select(WidthOf)))),
+                ("W2", isVertical ? Values.Array(Values.Integer(0), Values.Numbers(_glyphs.SelectMany(VerticalOf))) : null),
                 ("CIDToGIDMap", isTrueType ? Values.Name("Identity") : null)
             )
         );
@@ -136,8 +157,8 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
             Values.Dictionary(
                 ("Type", Values.Name("Font")),
                 ("Subtype", Values.Name("Type0")),
-                ("BaseFont", Values.Name(isTrueType ? name : name + "-Identity-H")),
-                ("Encoding", Values.Name("Identity-H")),
+                ("BaseFont", Values.Name(isTrueType ? name : $"{name}-{encoding}")),
+                ("Encoding", Values.Name(encoding)),
                 ("DescendantFonts", Values.Array(glyphs)),
                 ("ToUnicode", _texts.Count + _composed.Count == 0 ? null : file.AddStream(PdfDictionary.Empty, WriteTexts()))
             )
@@ -145,7 +166,15 @@ internal sealed class FontWriter(FontInstance font, PdfReference reference)
 
         double WidthOf(ushort glyph, int code) =>
             _composed.TryGetValue(code, out ComposedGlyph? made) ? GetWidth(made) : GetWidth(glyph);
+
+        double[] VerticalOf(ushort glyph) =>
+            _verticals.TryGetValue(glyph, out VerticalMetrics metrics) ? [-metrics.Advance, metrics.X, metrics.Y] : [0, 0, 0];
     }
+
+    /// <summary>
+    /// How far the pen moves down after a glyph, and where it is over the glyph's own origin before, in thousandths of an em.
+    /// </summary>
+    internal readonly record struct VerticalMetrics(int Advance, int X, int Y);
 
     // Six letters that tell this choice of glyphs from others of the same font.
     private static string GetTag(ReadOnlySpan<byte> data)
