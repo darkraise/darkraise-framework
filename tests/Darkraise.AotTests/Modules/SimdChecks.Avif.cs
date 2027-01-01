@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
@@ -33,6 +34,7 @@ internal static partial class SimdChecks
         checks.Add(new(AvifModule, "simd DistortionSimd.Combine", AvifCombine));
         checks.Add(new(AvifModule, "simd CdefSimd.FindDirection", AvifCdefDirection));
         checks.Add(new(AvifModule, "simd CdefSimd.FilterBlock", AvifCdefFilter));
+        checks.Add(new(AvifModule, "simd Dequantizer.Scale", AvifDequantize));
         checks.Add(new(AvifModule, "simd LoopFilterSimd.Filter", AvifLoopFilter));
         checks.Add(new(AvifModule, "simd RestorationSimd.Wiener", AvifWiener));
         checks.Add(new(AvifModule, "simd RestorationSimd.SelfGuided", AvifSelfGuided));
@@ -42,6 +44,29 @@ internal static partial class SimdChecks
     }
 
     // Runs one trial at every width and requires the scalar fingerprint.
+    private static void AvifDequantize(CheckContext context)
+    {
+        Random random = context.Random(2605);
+        for (int trial = 0; trial < 60; trial++)
+        {
+            int[] levels = new int[16 << (trial % 7)];
+            for (int i = 0; i < levels.Length; i++)
+                levels[i] = random.Next(4) == 0 ? random.Next(-(1 << 21), 1 << 21) : random.Next(-3, 4);
+            int step = random.Next(4, 21388);
+            int top = 1 << (15 + (trial % 3 * 2));
+            AvifAgree(
+                context,
+                "Dequantizer.Scale",
+                () =>
+                {
+                    int[] output = new int[levels.Length];
+                    Dequantizer.Scale(levels, output, step, trial % 3, -top, top - 1);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
     private static void AvifAgree(CheckContext context, string label, Func<long[]> run)
     {
         long[]? scalar = null;

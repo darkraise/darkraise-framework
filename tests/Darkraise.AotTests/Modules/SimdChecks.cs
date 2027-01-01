@@ -415,6 +415,16 @@ internal static partial class SimdChecks
                 "YCbCrMatrix.Vector128Path",
                 "YCbCrMatrix.Vector256Path",
             ],
+            ["simd CdefSimd.FilterBlock"] =
+            [
+                "CdefSimd.Constrain",
+                "CdefSimd.LoadRows128",
+                "CdefSimd.LoadRows256",
+                "CdefSimd.StoreRows128",
+                "CdefSimd.StoreRows256",
+                "CdefSimd.Visible",
+            ],
+            ["simd YuvToRgb.LoadSamples"] = ["YuvToRgb.Unorm"],
             ["simd YuvToRgb.MatrixRow"] =
             [
                 "YuvToRgb.PixelsV128",

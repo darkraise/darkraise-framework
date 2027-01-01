@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
@@ -327,6 +328,7 @@ internal static class CoefficientWriter
     }
 
     // get_nz_mag and get_nz_map_ctx_from_stats.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize, TxClass txClass)
     {
         if (txClass == TxClass.TwoD && index == 0)
@@ -365,7 +367,7 @@ internal static class CoefficientWriter
     }
 
     // nz_map_ctx_offset_1d: NZ_MAP_CTX_0, _5 and _10 above SIG_COEF_CONTEXTS_2D.
-    private static int NzMapContextOffset1D(int position) =>
+    internal static int NzMapContextOffset1D(int position) =>
         SigCoefContexts2D
         + position switch
         {
@@ -375,6 +377,7 @@ internal static class CoefficientWriter
         };
 
     // get_br_ctx.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl, TxClass txClass)
     {
         int col = index >> bhl;

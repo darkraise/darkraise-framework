@@ -4,13 +4,107 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.AotTests.Modules;
 
-// The HEIF layer's YUV-to-RGB matrix row against its scalar body: every width must give the scalar bits and keep to its
+// The steps of the HEIF layer's YUV-to-RGB conversion against their scalar bodies: every width must give the scalar bits and keep to its
 // rows, on rows of every length up to two 256-bit steps past a tail, at 8 and 16-bit output.
 internal static partial class SimdChecks
 {
     private const string HeifModule = "Imaging/Codecs/Heif";
 
-    private static void RegisterHeif(List<Check> checks) => checks.Add(new(HeifModule, "simd YuvToRgb.MatrixRow", HeifMatrixRow));
+    private static readonly SimdWidth[] HeifWidths = [SimdWidth.Scalar, SimdWidth.V128, SimdWidth.V256];
+
+    private static void RegisterHeif(List<Check> checks)
+    {
+        checks.Add(new(HeifModule, "simd YuvToRgb.MatrixRow", HeifMatrixRow));
+        checks.Add(new(HeifModule, "simd YuvToRgb.LoadSamples", HeifLoadSamples));
+        checks.Add(new(HeifModule, "simd YuvToRgb.UpsampleRow", HeifUpsampleRow));
+        checks.Add(new(HeifModule, "simd YuvToRgb.StoreBytes", HeifStoreBytes));
+    }
+
+    // Samples below, at and above the luma depth, some of them over its maximum.
+    private static void HeifLoadSamples(CheckContext context)
+    {
+        Random random = context.Random(2602);
+        for (int trial = 0; trial < 120; trial++)
+        {
+            int n = 1 + (trial % 40);
+            var scale = new SampleScale((trial % 5) - 2, 255 << (trial % 3 * 2), 16 * (trial % 2), 219);
+            ushort[] samples = new ushort[n + 3];
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = (ushort)random.Next(i % 5 == 0 ? 65536 : 300);
+            HeifAgree<float>(context, "YuvToRgb.LoadSamples", n, (width, o) => YuvToRgb.LoadSamples(width, samples, o, scale));
+        }
+    }
+
+    // Every start and length over images of an odd and an even width, so each edge falls everywhere in a step.
+    private static void HeifUpsampleRow(CheckContext context)
+    {
+        Random random = context.Random(2603);
+        foreach (int imageWidth in (int[])[1, 2, 37, 38, 52])
+        {
+            int chroma = (imageWidth + 1) / 2;
+            float[] near = Floats(random, chroma, -0.6f, 0.6f);
+            float[] next = Floats(random, chroma, -0.6f, 0.6f);
+            for (int x0 = 0; x0 < imageWidth; x0++)
+            {
+                int start = x0;
+                int first = Math.Max((x0 >> 1) - 1, 0);
+                for (int n = 1; n <= imageWidth - x0; n++)
+                {
+                    int count = Math.Min(((x0 + n - 1) >> 1) + 2, chroma) - first;
+                    HeifAgree<float>(
+                        context,
+                        "YuvToRgb.UpsampleRow",
+                        n,
+                        (width, o) =>
+                            YuvToRgb.UpsampleRow(
+                                width,
+                                near.AsSpan(first, count),
+                                next.AsSpan(first, count),
+                                start,
+                                imageWidth,
+                                o
+                            )
+                    );
+                }
+            }
+        }
+    }
+
+    private static void HeifStoreBytes(CheckContext context)
+    {
+        Random random = context.Random(2604);
+        for (int n = 1; n <= 40; n++)
+        {
+            ushort[][] rows = new ushort[4][];
+            for (int c = 0; c < 4; c++)
+                rows[c] = Array.ConvertAll(new ushort[n], _ => (ushort)random.Next(256));
+            foreach (bool alpha in (bool[])[false, true])
+            {
+                HeifAgree<byte>(
+                    context,
+                    "YuvToRgb.StoreBytes",
+                    n * (alpha ? 4 : 3),
+                    (width, o) => YuvToRgb.StoreBytes(width, rows[0], rows[1], rows[2], alpha ? rows[3] : [], o)
+                );
+            }
+        }
+    }
+
+    private delegate void HeifRow<T>(SimdWidth width, Span<T> output);
+
+    private static void HeifAgree<T>(CheckContext context, string name, int length, HeifRow<T> run)
+        where T : unmanaged
+    {
+        T[]? scalar = null;
+        foreach (SimdWidth width in HeifWidths)
+        {
+            Guarded<T> output = Guarded<T>.Zeroed(length);
+            run(width, output.Body);
+            SimdHarness.Intact(context, name, width, output);
+            scalar ??= output.Body.ToArray();
+            SimdHarness.Agree<T>(context, name, width, scalar, output.Body, NaNRule.BitExact);
+        }
+    }
 
     private static void HeifMatrixRow(CheckContext context)
     {
