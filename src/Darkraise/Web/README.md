@@ -362,7 +362,10 @@ file says it is). `WebPageOptions.LoadsFonts` turns all of it off.
 - Which face a text gets is the standard's matching (CSS Fonts 4, `FontMatching`) over the faces of a family by stretch, style
   and weight, those with a `unicode-range` put together to one. A character that a face lacks goes on through the family
   list, then to the host's fonts. A face that is not bold or slanted enough is made so, as in Chrome.
-- A file is asked for when laid out text needs a character of its face, and then once for the whole document. The sources are
+- Letters are kerned across inline elements that nothing stands between, as Chrome does, which shapes their text as one. A
+  space or a non-breaking hyphen that a font lacks is made from the one that it has.
+- A file is asked for when laid out text needs a character of its face, when a box's lines are as high as the face, or when a
+  length in `ex` or `ch` is a part of it, and then once for the whole document. The sources are
   tried in order; `local()` is a font of the system by its full name, where the host's measurer can tell
   (`ITextMeasurer.ResolveInstalled`).
 - Requests are made with CORS and no credentials for other origins, and the page's rules for addresses and mixed content

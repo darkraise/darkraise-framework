@@ -22,7 +22,7 @@ bool important = hover.Declarations[0].Important;
 - Property and at-rule names are ASCII-lowercased; custom property names (`--name`) keep their case, and their values
   may hold any tokens, braces included.
 - At-rules are kept whatever their name, with their prelude and block: `@media`, `@supports`, `@font-face`,
-  `@keyframes`, `@layer`, `@container` and `@import` are read by the later stages.
+  `@font-feature-values`, `@keyframes`, `@layer`, `@container` and `@import` are read by the later stages.
 
 ## Limits
 
@@ -59,7 +59,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   the content; `unicode-bidi` only keeps a line from ending right in front of the element, as Chrome's control characters do; a value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
   other prefixed name is unknown. `font-variant-caps` draws `small-caps` and `all-small-caps`, and
-  petite capitals as those; its other values are reported. `font-stretch`, `font-variant-numeric`, `font-variant-ligatures`, `font-feature-settings`,
+  petite capitals as those; its other values are reported. `font-stretch`, `font-variant-numeric`, `font-variant-ligatures`, `font-variant-alternates`, `font-feature-settings`,
   `font-variation-settings` and `font-optical-sizing` count for text in a font of the page (`Darkraise.Web`, "Fonts of the
   page"); text in a font of the system looks the same whatever they say.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
@@ -96,6 +96,8 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - `@font-face` descriptors are `CssDescriptors.Parse`, and the rules of a document `CssFontFace`. A source that is not
   understood leaves the list and the others stay. The tokenizer reads a `U+26` as a range only in `unicode-range`, as the
   standard says, so that `u+a` stays a selector.
+- `@font-feature-values` gives the names of `font-variant-alternates` for a family (`CssFeatureValues`). As in Chrome a block
+  with anything wrong in it, such as a number too many or `!important`, counts for nothing as a whole.
 
 ## Selectors
 
