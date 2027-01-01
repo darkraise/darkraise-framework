@@ -1005,6 +1005,9 @@ internal interface IScriptPage
     // stopped before it styled the element.
     ComputedStyle? StyleOf(HtmlElement element, string? pseudo);
 
+    // The registered highlights or their ranges are others: the next frame shows them.
+    void HighlightsChanged();
+
     // The document's layout, made first when the document changed; null when the page shows another document.
     DocumentLayout? Layout();
 

@@ -58,6 +58,8 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
 
     internal bool SetsAnimation => Sets(Items, "animation-name");
 
+    internal bool Declares(CssProperty longhand) => Sets(Items, longhand.Name);
+
     private static bool Sets(IReadOnlyList<CascadeDeclaration> items, string longhand) =>
         items.Any(d =>
             d.Parsed.Status switch
@@ -349,6 +351,8 @@ internal sealed class RuleTable(StringComparer names)
             rules.Collect(element, into);
     }
 
+    internal bool Has(CssPseudoElement pseudo) => _pseudo.ContainsKey(pseudo);
+
     internal bool HasContent(CssPseudoElement pseudo) => _pseudoContent.ContainsKey(pseudo);
 
     private RuleIndex IndexOf(Dictionary<CssPseudoElement, RuleIndex> indexes, CssPseudoElement pseudo)
@@ -556,6 +560,9 @@ internal sealed class CascadeRuleSet
             RuleReach.Part => _parts,
             _ => _tree,
         };
+
+    internal bool HasPseudo(CssPseudoElement pseudo) =>
+        _tree.Has(pseudo) || _host?.Has(pseudo) == true || _slotted?.Has(pseudo) == true || _parts?.Has(pseudo) == true;
 
     internal bool HasPseudoContent(CssPseudoElement pseudo) =>
         _tree.HasContent(pseudo)

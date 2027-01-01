@@ -774,6 +774,7 @@ internal sealed partial class DomBindings
             tracer.Visit(list);
         TraceHistory(tracer);
         TraceObservers(tracer);
+        tracer.Visit(_highlights);
         TraceUtilities(tracer);
         TraceEvents(tracer);
         TracePerformance(tracer);

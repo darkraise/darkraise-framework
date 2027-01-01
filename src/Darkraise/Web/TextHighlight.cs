@@ -1,18 +1,35 @@
+using Darkraise.Css;
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
 
-/// <summary>A part of a run, in units of its text, with the colour under it and that of its letters.</summary>
-internal readonly record struct HighlightPart(int From, int To, DisplayColor Background, DisplayColor Color);
+/// <summary>
+/// The units of a run to highlight, what is drawn under them and the colour of their text, with the shadows it has instead
+/// of its own and the lines it has besides.
+/// </summary>
+internal readonly record struct HighlightPart(int From, int To, DisplayColor Background, DisplayColor Color)
+{
+    internal IReadOnlyList<TextShadow>? Shadows { get; init; }
+
+    internal IReadOnlyList<ComputedStyle>? Lines { get; init; }
+}
 
 /// <summary>Draws a run with parts of it highlighted.</summary>
 internal static class TextHighlight
 {
     private const float Far = 100_000;
+    private const int LongRun = 512;
+    private const int Beside = 32;
 
-    // The parts are in order and do not overlap.
-    internal static IReadOnlyList<DisplayItem> Draw(TextRunItem run, HtmlElement element, IReadOnlyList<HighlightPart> parts)
+    // The parts are in order and do not overlap. The font is for their lines.
+    internal static IReadOnlyList<DisplayItem> Draw(
+        TextRunItem run,
+        HtmlElement element,
+        IReadOnlyList<HighlightPart> parts,
+        FontInfo? font = null
+    )
     {
         var edges = new float[parts.Count * 2];
         int at = 0;
@@ -32,38 +49,56 @@ internal static class TextHighlight
         for (int i = 0; i < parts.Count; i++)
         {
             (float from, float to) = (edges[2 * i], edges[2 * i + 1]);
-            drawn.Add(
-                new FillItem(
-                    element,
-                    new DisplayRect(from, run.LineTop, to - from, run.LineBottom - run.LineTop),
-                    default,
-                    parts[i].Background
-                )
-            );
-            isRecoloured |= parts[i].Color != run.Color;
+            if (!parts[i].Background.IsTransparent)
+                drawn.Add(
+                    new FillItem(
+                        element,
+                        new DisplayRect(from, run.LineTop, to - from, run.LineBottom - run.LineTop),
+                        default,
+                        parts[i].Background
+                    )
+                );
+            isRecoloured |= parts[i].Color != run.Color || parts[i].Shadows is not null;
         }
-        if (!isRecoloured)
-        {
+        AddLines(under: true);
+        if (isRecoloured)
+            AddRecoloured();
+        else
             drawn.Add(run);
-            return drawn;
-        }
-        // An edge of the highlight can cut a glyph, and letters take their shapes from those beside them: the whole run is
-        // drawn on both sides of an edge and cut off there.
-        float left = edges[0] - Far;
-        for (int i = 0; i < parts.Count; i++)
-        {
-            (float from, float to) = (edges[2 * i], edges[2 * i + 1]);
-            if (parts[i].From > 0 && from > left)
-                AddPart(run, left, from);
-            bool isLast = parts[i].To >= run.Text.Length;
-            AddPart(run.WithColor(parts[i].Color), parts[i].From > 0 ? from : left, isLast ? to + Far : to);
-            left = to;
-            if (i == parts.Count - 1 && !isLast)
-                AddPart(run, to, to + Far);
-        }
+        AddLines(under: false);
         return drawn;
 
         int UnitOf(int edge) => edge % 2 == 0 ? parts[edge / 2].From : parts[edge / 2].To;
+
+        // An edge of the highlight can cut a glyph, and letters take their shapes from those beside them: the whole run is
+        // drawn on both sides of an edge and cut off there, or what stands near in a long one.
+        void AddRecoloured()
+        {
+            float left = edges[0] - Far;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                (float from, float to) = (edges[2 * i], edges[2 * i + 1]);
+                if (parts[i].From > 0 && from > left)
+                    AddPart(Around(i == 0 ? 0 : parts[i - 1].To, parts[i].From), left, from);
+                bool isLast = parts[i].To >= run.Text.Length;
+                AddPart(
+                    Around(parts[i].From, parts[i].To).With(parts[i].Color, parts[i].Shadows),
+                    parts[i].From > 0 ? from : left,
+                    isLast ? to + Far : to
+                );
+                left = to;
+                if (i == parts.Count - 1 && !isLast)
+                    AddPart(Around(parts[i].To, run.Text.Length), to, to + Far);
+            }
+        }
+
+        TextRunItem Around(int from, int to) =>
+            run.Text.Length <= LongRun
+                ? run
+                : run.Part(
+                    TextSelection.CharacterStart(run.Text, Math.Max(0, from - Beside)),
+                    TextSelection.CharacterStart(run.Text, Math.Min(run.Text.Length, to + Beside))
+                );
 
         void AddPart(TextRunItem shown, float start, float end)
         {
@@ -71,6 +106,27 @@ internal static class TextHighlight
             drawn.Add(new PushClipItem(element, clip, default));
             drawn.Add(shown);
             drawn.Add(PopItem.Instance);
+        }
+
+        void AddLines(bool under)
+        {
+            if (font is null)
+                return;
+            for (int i = 0; i < parts.Count; i++)
+                foreach (ComputedStyle line in parts[i].Lines ?? [])
+                    drawn.AddRange(
+                        DisplayListBuilder.Decorations(
+                            element,
+                            [line],
+                            parts[i].Shadows ?? run.Shadows,
+                            font.Value,
+                            edges[2 * i],
+                            run.Baseline,
+                            edges[2 * i + 1] - edges[2 * i],
+                            under ? DisplayListBuilder.InkOf(run, run.Advances as float[] ?? [.. run.Advances], line) : null,
+                            over: under
+                        )
+                    );
         }
     }
 }

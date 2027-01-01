@@ -219,11 +219,12 @@ internal sealed partial class DomBindings
 
     private void AddRange()
     {
-        JsObject p = _rangePrototype = new JsObject(Realm.ObjectPrototype);
+        NativeFunction parent = AddAbstractRange();
+        JsObject p = _rangePrototype = new JsObject(_abstractRangePrototype);
         NativeFunction constructor = Interface(
             "Range",
             p,
-            null,
+            parent,
             (_, _, newTarget) => NewRange(Realm.PrototypeFor(newTarget, p)).AsValue()
         );
         Method(
@@ -238,11 +239,6 @@ internal sealed partial class DomBindings
                 return range.AsValue();
             }
         );
-        Getter(p, "startContainer", static (realm, self, _) => Of(realm).Wrap(RangeThis(self).Start.Node));
-        Getter(p, "startOffset", static (_, self, _) => OffsetOf(RangeThis(self).Start));
-        Getter(p, "endContainer", static (realm, self, _) => Of(realm).Wrap(RangeThis(self).End.Node));
-        Getter(p, "endOffset", static (_, self, _) => OffsetOf(RangeThis(self).End));
-        Getter(p, "collapsed", static (_, self, _) => RangeThis(self) is var range && range.Start == range.End);
         Getter(p, "commonAncestorContainer", static (realm, self, _) => Of(realm).Wrap(CommonAncestor(RangeThis(self))));
         foreach ((string name, bool isStart) in new[] { ("setStart", true), ("setEnd", false) })
             Method(
@@ -414,6 +410,7 @@ internal sealed partial class DomBindings
             && Ordered(ends) is var (first, last)
             && (first, last) == (range.Start, range.End);
         (range.Start, range.End) = (start, end);
+        HighlightsChanged();
         if (!isSelected)
             return;
         if (Select(start, end))
@@ -670,7 +667,7 @@ internal sealed class DomSelection(JsObject prototype) : JsObject(prototype)
 }
 
 /// <summary>A range between two ends, which a change of the document moves with what they stand by.</summary>
-internal sealed class DomRange(JsObject prototype, TextAnchor start) : JsObject(prototype)
+internal sealed class DomRange(JsObject prototype, TextAnchor start) : DomAbstractRange(prototype)
 {
     public TextAnchor Start { get; set; } = start;
 

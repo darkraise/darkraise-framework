@@ -25,6 +25,7 @@ internal sealed partial class DomBindings
         AddBase64();
         AddUrl();
         AddFiles();
+        AddImageData();
         AddFormData();
         AddAbort();
         AddMessages();
@@ -56,20 +57,26 @@ internal sealed partial class DomBindings
                         "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'."
                     );
                 JsValue argument = Argument(arguments, 1);
-                string? pseudo = argument.IsNull || argument.IsUndefined ? null : Text(realm, argument).ToLowerInvariant();
+                string? pseudo = argument.IsNull || argument.IsUndefined ? null : Text(realm, argument);
+                ChargeCss(pseudo ?? "");
+                // Only the name of a highlight depends on the case of its letters.
+                bool isHighlight = pseudo is not null && StyleEngine.NameIn(pseudo) is not null;
+                if (!isHighlight)
+                    pseudo = pseudo?.ToLowerInvariant();
                 if (
-                    pseudo
-                    is not (
-                        "::before"
-                        or ":before"
-                        or "::after"
-                        or ":after"
-                        or "::marker"
-                        or "::placeholder"
-                        or "::selection"
-                        or "::file-selector-button"
-                        or "::backdrop"
-                    )
+                    !isHighlight
+                    && pseudo
+                        is not (
+                            "::before"
+                            or ":before"
+                            or "::after"
+                            or ":after"
+                            or "::marker"
+                            or "::placeholder"
+                            or "::selection"
+                            or "::file-selector-button"
+                            or "::backdrop"
+                        )
                 )
                     pseudo = null;
                 DomBindings dom = Of(realm).HomeOf(element);

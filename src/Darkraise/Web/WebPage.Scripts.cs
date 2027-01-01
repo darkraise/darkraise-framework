@@ -369,7 +369,8 @@ public sealed partial class WebPage
         _layoutDirty = false;
         _laidOutStyles = page.Styles.Versions;
         page.Styles.Settled();
-        if (made != StyleImpact.None)
+        // No other style changes with the rules of a highlight.
+        if (made != StyleImpact.None || page.Scripting?.Dom.HasHighlights == true)
             _paintDirty = true;
     }
 
@@ -887,6 +888,12 @@ public sealed partial class WebPage
                 SettleRadios();
                 return _load.Styles;
             }
+        }
+
+        public void HighlightsChanged()
+        {
+            if (IsShown)
+                _page._paintDirty = true;
         }
 
         public ComputedStyle? StyleOf(HtmlElement element, string? pseudo)

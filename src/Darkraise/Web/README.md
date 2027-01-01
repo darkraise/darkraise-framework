@@ -382,6 +382,13 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
   display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
+- **Highlights.** What a script registers in `CSS.highlights` (`Highlight` over `Range` and `StaticRange`) is drawn under the
+  matches of a search and the selection, in the order of the priorities and then of the `set` calls. `::highlight(name)` rules give it `color`
+  (or `-webkit-text-fill-color`), `background-color`, `text-decoration` and `text-shadow`; the other properties do
+  nothing, and neither do a stroke and emphasis marks. What a rule leaves out comes from the same highlight of the element around.
+  `getComputedStyle(element, "::highlight(name)")` tells of the element's own rules alone, and a highlight's `type` changes nothing.
+  One frame has room for 250,000 parts, lines and shadows, and text has those of 64 highlights at most.
+- **ImageData** holds pixels for a script, without a canvas that could draw them; it cannot be cloned.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) opens the closed `details` and `hidden=until-found` around its target (after a `beforematch` event; finding text in the page opens
   neither) and scrolls the target's top, less `scroll-margin-top` and clear of the view's `scroll-padding-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,

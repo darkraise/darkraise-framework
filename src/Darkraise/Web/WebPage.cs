@@ -347,6 +347,15 @@ public sealed partial class WebPage : IDisposable
                         _isPart = true;
                     }
                     page.Images.Paint(frame.Items, _zoom * _deviceScale);
+                    if (
+                        _selection is { } texts
+                        && page.Scripting is { Dom: { HasHighlights: true } dom }
+                        && page.Styles.HasHighlightRules
+                    )
+                        frame = new HighlightPainter(page.Document, page.Styles, texts, layout.Context).Paint(
+                            frame,
+                            dom.Highlights(page.Styles.Meter)
+                        );
                     if (_find is { } find)
                     {
                         SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
