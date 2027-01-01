@@ -1196,7 +1196,15 @@ public sealed partial class StyleEngine : IDisposable
             if (resolver.FailureSubject is { } subject)
                 _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         }
-        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter, _units);
+        var environment = new StyleEnvironment(
+            _media,
+            _rootFontSize,
+            _exRatio,
+            _chRatio,
+            Context.Meter,
+            _units,
+            cascaded.Flow.IsVertical
+        );
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
         HasFlow |= !style.Flow.IsDefault;
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));

@@ -174,8 +174,10 @@ string size = style.GetPropertyValue("font-size");
   size features (`width`, `height`, `inline-size`, `block-size`, `aspect-ratio`, `orientation`; plain, `min-`/`max-` and range
   forms, with math functions and lengths of the container's font), `style()` of custom properties (set, equal, and ranges of
   numbers), `and`, `or`, `not`, a list of conditions, a name alone, and any nesting. A condition is asked of the nearest ancestor
-  with its name that is contained on the axes it asks for, and a pseudo-element's of the element itself. The container units
-  are parts of the nearest such container's content box on each axis, else of the viewport. The engine keeps the sizes the last
+  with its name that is contained on the axes it asks for, and a pseudo-element's of the element itself. `inline-size` contains
+  the height of a container whose lines run down the page, and the query feature of that name asks for it. The container units
+  are parts of the nearest such container's content box on each axis, else of the viewport; which of them `cqi` and `cqb` are of
+  is said by the writing mode of the element that uses them. The engine keeps the sizes the last
   layout gave (`StyleEngine.Measured`) and makes again only the styles below a container that answers its descendants
   otherwise; a transition starts from what the last layout showed. Without a container there is no such work. As in Chrome a
   condition with a feature that is not known never holds, and it is reported: `scroll-state()`, a `style()` of another property
