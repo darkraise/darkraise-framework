@@ -64,11 +64,27 @@ public sealed class RightToLeftPaintingTests
     }
 
     [Fact]
-    public void A_line_without_levels_has_no_context()
+    public void A_line_from_left_to_right_has_no_context()
     {
-        (_, DocumentLayout layout) = WebUnitLayout.Load(Style + "<p>\u0628\u0628<b>\u0628</b></p>");
+        (_, DocumentLayout layout) = WebUnitLayout.Load(Style + "<p>ab<b>c</b></p>");
 
         Assert.All(layout.Paint().Items.OfType<TextRunItem>(), run => Assert.Null(run.Context));
+    }
+
+    // Letters of ever changing direction make a run each.
+    [Fact]
+    public void The_runs_of_a_line_count_against_the_size_of_the_list()
+    {
+        const int Letters = 20_000;
+        (_, DocumentLayout layout, _) = Load(
+            $"<p id=p style='white-space: nowrap'>{string.Concat(Enumerable.Repeat("a\u05D0", Letters / 2))}</p>",
+            string.Concat(Enumerable.Repeat("01", Letters / 2))
+        );
+
+        Assert.Equal(Letters, layout.Paint().Items.OfType<TextRunItem>().Count());
+        DisplayList cut = layout.Paint(most: 1_000_000);
+        Assert.Equal(DisplayListCut.Size, cut.Cut);
+        Assert.InRange(cut.Items.OfType<TextRunItem>().Count(), 1_000, 1_000_000 / LayoutLimits.BytesPerDisplayItem);
     }
 
     // What is left of a cut run stands at its right for one from right to left whose end is hidden, and at its right too for one

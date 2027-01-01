@@ -58,6 +58,7 @@ internal sealed class DisplayListBuilder
     // What a gradient's stop, a text's shadow and a character with its advance and offset take.
     private const int BytesPerStop = 32;
     private const int BytesPerShadow = 32;
+    private const int BytesPerContext = 112;
     private const int BytesPerCharacter = 12;
 
     private long _room;
@@ -159,6 +160,9 @@ internal sealed class DisplayListBuilder
         Take(LayoutLimits.BytesPerDisplayItem + bytes);
         _items.Add(item);
     }
+
+    private void AddRun(TextRunItem run) =>
+        Add(run, (long)run.Text.Length * BytesPerCharacter + (run.Context is null ? 0 : BytesPerContext));
 
     private void AddHit(HitRegion hit)
     {
@@ -1668,7 +1672,7 @@ internal sealed class DisplayListBuilder
             float width = item.Width;
             TextRunItem? skipped = box.Decorations.Count == 0 ? null : SkippedInk(item, run, box.Style);
             AddDecorations(element, box.Decorations, shadows, font, x, baseline, width, skipped, over: true);
-            Add(item, (long)text.Length * BytesPerCharacter);
+            AddRun(item);
             AddDecorations(element, box.Decorations, shadows, font, x, baseline, width, null, over: false);
         }
     }
@@ -1712,7 +1716,7 @@ internal sealed class DisplayListBuilder
                 LineTop = whole.LineTop,
                 LineBottom = whole.LineBottom,
             };
-            Add(item, (long)text.Length * BytesPerCharacter);
+            AddRun(item);
             x += width;
             start = end;
         }
@@ -2210,7 +2214,7 @@ internal sealed class DisplayListBuilder
         };
         TextRunItem? skipped = decorations.Count == 0 ? null : SkippedInk(run, advances, style);
         AddDecorations(element, decorations, shadows, font, x, baseline, width, skipped, over: true);
-        Add(run, (long)text.Length * BytesPerCharacter);
+        AddRun(run);
         AddDecorations(element, decorations, shadows, font, x, baseline, width, null, over: false);
         return width;
     }
