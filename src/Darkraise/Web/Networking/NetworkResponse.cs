@@ -168,6 +168,12 @@ public sealed class NetworkResponse : IDisposable
     /// <summary>Gets whether that may be so: behind a proxy the name of a server is all that tells.</summary>
     internal bool MayBeLocal { get; init; }
 
+    /// <summary>
+    /// Gets what is told, between two reads of the body, whether it is a page, which has to be whole in time
+    /// (<see cref="PageNetworkOptions.PartTimeout"/>), or a file to save, which has not; null when the body has no such limit.
+    /// </summary>
+    internal Action<bool>? LimitBody { get; init; }
+
     /// <summary>Gets the body, to read once and from its start.</summary>
     public Stream Body { get; }
 

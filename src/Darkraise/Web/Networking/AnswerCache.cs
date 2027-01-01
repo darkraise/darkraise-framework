@@ -192,6 +192,7 @@ internal sealed class AnswerCache(
             IsLocalNetwork = answer.IsLocalNetwork,
             MayBeLocal = answer.MayBeLocal,
             HasLeftOrigin = answer.HasLeftOrigin,
+            LimitBody = answer.LimitBody,
         };
     }
 

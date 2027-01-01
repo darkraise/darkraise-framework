@@ -97,6 +97,7 @@ internal static class WebDocumentReader
             bool isRefused = response.Status is < 200 or >= 300;
             if (response.Status is 204 or 205)
                 return Failed(response, NetworkFailure.None, $"The server answered {response.Status}: there is no page to show.");
+            response.LimitBody?.Invoke(true);
             string? type = response.MediaType;
             // The most careful reading of an answer without a type that may not be guessed either.
             if (PageFile.IsStrictAnswer(response))
@@ -116,6 +117,7 @@ internal static class WebDocumentReader
             if (!isRefused && (kind is null || downloadName is not null || IsAttachment(response)))
             {
                 isGiven = true;
+                response.LimitBody?.Invoke(false);
                 return new WebDocument(
                     new WebLoadResult(ResourceFailure.Download, "The address gives a file to save.")
                     {

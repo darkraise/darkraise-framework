@@ -14,8 +14,10 @@ internal sealed class PageExchange : IDisposable
     private readonly TimeSpan _idleTimeout;
     private readonly TimeProvider _time;
 
+    private readonly TimeSpan _partTimeout;
+
     // Null where the body may take as long as it likes.
-    private readonly TimeSpan? _bodyTimeout;
+    private TimeSpan? _bodyTimeout;
     private long? _bodyStart;
     private readonly CancellationToken _caller;
     private readonly CancellationToken _network;
@@ -39,7 +41,8 @@ internal sealed class PageExchange : IDisposable
         bool isScripts = request.Destination == NetworkDestination.Fetch;
         _answerTimeout = isScripts ? options.FetchTimeout : options.AnswerTimeout;
         _idleTimeout = isScripts ? options.FetchTimeout : options.IdleTimeout;
-        _bodyTimeout = isScripts || request.Destination == NetworkDestination.Document ? null : options.PartTimeout;
+        _partTimeout = options.PartTimeout;
+        _bodyTimeout = isScripts || request.Destination == NetworkDestination.Document ? null : _partTimeout;
         _time = time;
         Site =
             request.Destination != NetworkDestination.Document && request.Initiator is { } page
@@ -94,6 +97,9 @@ internal sealed class PageExchange : IDisposable
             _end.CancelAfter(Timeout.InfiniteTimeSpan);
         }
     }
+
+    /// <summary>Says between two reads whether the body is a page, which has to be whole in time, or a file to save.</summary>
+    public void LimitBody(bool isPage) => _bodyTimeout = isPage ? _partTimeout : null;
 
     public void StartRead()
     {

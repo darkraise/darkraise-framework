@@ -954,7 +954,7 @@ ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate`, `Rel
 |---|---|
 | To connect; from the request to the answer's headers; between two parts of a body | 15 s, 30 s, 30 s |
 | The last two for a request of a script | 5 min |
-| A part of a page with its body (`PartTimeout`; not a request of a script) | 15 min |
+| The body of a page or of a part of one (`PartTimeout`; not a file to save, nor a request of a script) | 15 min |
 | Redirects | 20 |
 | Connections to one server | 6 |
 | Headers of an answer | 300 KiB |

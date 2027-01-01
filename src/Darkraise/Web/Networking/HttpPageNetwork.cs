@@ -224,6 +224,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             IsLocalNetwork = answer.IsLocalNetwork,
             MayBeLocal = answer.MayBeLocal,
             HasLeftOrigin = step.HasLeftOrigin,
+            LimitBody = isRedirect ? null : exchange.LimitBody,
         };
     }
 }

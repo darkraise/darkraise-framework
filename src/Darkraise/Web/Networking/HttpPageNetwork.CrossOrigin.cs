@@ -130,6 +130,7 @@ public sealed partial class HttpPageNetwork
             IsRedirected = step.Redirects > 0,
             IsLocalNetwork = answer.IsLocalNetwork,
             HasLeftOrigin = answer.HasLeftOrigin,
+            LimitBody = answer.LimitBody,
         };
     }
 }
