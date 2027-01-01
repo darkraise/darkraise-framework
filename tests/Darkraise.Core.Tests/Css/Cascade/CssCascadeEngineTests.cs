@@ -941,6 +941,22 @@ public sealed class CssCascadeEngineTests
         Assert.InRange(hashes.Distinct().Count(), 90, 100);
     }
 
+    // Chrome's values.
+    [Theory]
+    [InlineData("<length>", "0", "", "1px")]
+    [InlineData("<length>", "4px", "--x:0", "1px")]
+    [InlineData("<length-percentage>", "0", "", "1px")]
+    [InlineData("*", "0", "", "auto")]
+    [InlineData("<number> | <length>", "0", "", "auto")]
+    public void The_zero_of_a_registered_length_is_one_in_a_calculation(string syntax, string initial, string style, string width)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>@property --x{{syntax:'{syntax}';inherits:false;initial-value:{initial}}}</style>"
+                + $"<p id=a style='{style};width:calc(1px + var(--x))'></p>"
+        );
+        Assert.Equal(width, Value(engine, document, "a", "width"));
+    }
+
     [Fact]
     public void The_types_of_a_registered_property_count()
     {

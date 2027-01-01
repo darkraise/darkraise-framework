@@ -194,7 +194,7 @@ string size = style.GetPropertyValue("font-size");
   variables are `0px`, and any other name takes its fallback.
 - `@property` (`RegisteredProperty`): the initial value, `inherits`, and a syntax of the usual types, `+`, `#`, `|` and words. A
   value that does not fit it is invalid when it is computed. A registered value is checked and not computed, so that an `em`
-  stays one of the element that uses it, unlike in Chrome.
+  stays one of the element that uses it, unlike in Chrome; only the `0` of a length becomes `0px`, which `calc()` needs.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `resolution`, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
