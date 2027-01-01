@@ -751,6 +751,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** opening or recovering a `.dfp` document no longer contacts a network path that the document names for its
+  camera raw file: on Windows that signed in, with the user's credentials, to a server chosen by whoever made the document.
+  The document opens with its develop settings, path and hash, and the new warning `ImportWarningKind.DevelopSourceNotChecked`.
+  `EngineOptions.CheckNetworkDevelopSources = true` checks such files as before, for an application whose users keep their raw
+  files on a share. Documents saved by darkfoto 0.20 to 0.22 have no camera colour of their own; one that names a network path
+  opens from its developed picture and keeps its settings in the file.
 - **Breaking:** the overload of `DocumentManager.CreateFromSurfaceAsync` that takes slices has them before the `CancellationToken`,
   which is last as everywhere else. Calls without slices compile as before.
 - **Breaking:** the framework targets .NET 11: `net11.0`, and `net11.0-windows` for `Darkraise.Win32UI`,

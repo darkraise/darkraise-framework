@@ -41,6 +41,7 @@ public static class DfpReadTarget
                 "src/Darkraise/Imaging/Documents/DocumentLimits.cs",
                 "src/Darkraise/Imaging/Documents/DocumentLimits.Format.cs",
                 "src/Darkraise/IO/Crc32.cs",
+                "src/Darkraise/IO/NetworkPath.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/DfpReadTarget.cs",

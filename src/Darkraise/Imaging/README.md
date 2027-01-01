@@ -61,6 +61,19 @@ does not recover.
 
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
 
+**The raw file of a developed document.** A `.dfp` that was developed from a camera raw file has the capture's pixels in it, and
+of the raw file only the path and the SHA-256. Opening the document looks for that file and warns when it is missing
+(`ImportWarningKind.DevelopSourceMissing`) or another one (`DevelopSourceChanged`). Whoever made the document chose the path,
+and on Windows the mere question whether `\\server\share\x.nef` exists signs in to that server with the user's credentials.
+So a network path is left alone, the warning is `DevelopSourceNotChecked`, and the document keeps its settings, the path and
+the hash, also when it is saved. `EngineOptions.CheckNetworkDevelopSources` turns the check on.
+
+- The text of the path decides, alike on every system: UNC with either slash (`\\host@SSL\...`, WebDAV, too), `file:` addresses, and
+  the device forms `\\?\`, `\\.\` and `\??\` of anything but a file on a drive letter.
+- Local, and so checked: a drive letter, also one that is mapped to a share, because the user mapped it; a path that is not fully
+  qualified; and a path that leads through a symbolic link, a junction or a mounted folder of this computer to another one.
+- `DocumentManager.OpenRawAsync` and `OpenAsync` open the path that the application gives them, wherever it is.
+
 ## Codecs
 
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on

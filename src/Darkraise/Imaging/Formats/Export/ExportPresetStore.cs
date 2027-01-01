@@ -38,7 +38,7 @@ public sealed class ExportPresetStore(string? path = null)
         JsonDocument document;
         // A corrupt or mid-write export-presets.json must never crash the app; losing presets is recoverable, a
         // crash on launch is not. A locked/unreadable file degrades the same way, matching
-        // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now.
+        // DevelopSourceFiles.Check's precedent for an optional file that can't be read right now.
         try
         {
             bytes = File.ReadAllBytes(_path);
