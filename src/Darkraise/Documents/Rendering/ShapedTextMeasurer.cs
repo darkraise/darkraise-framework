@@ -143,8 +143,10 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         carets.Fill(float.NaN);
         foreach (GlyphRun run in Shape(entry, text.ToString(), context).Select(piece => piece.Run))
         {
-            float scale = entry.Size / run.Font.Face.UnitsPerEm;
             bool isDown = run.Direction == ShapingDirection.TopToBottom;
+            // As in Chrome, in whole hundredths of a pixel: a column of 28em holds 28 letters at a size of 14pt too.
+            float size = isDown && run.Font.Face.HasVerticalMetrics ? MathF.Floor(entry.Size * 100) / 100 : entry.Size;
+            float scale = size / run.Font.Face.UnitsPerEm;
             foreach (ShapedGlyph glyph in run.Glyphs.Span)
                 carets[glyph.Cluster] =
                     (float.IsNaN(carets[glyph.Cluster]) ? 0 : carets[glyph.Cluster])

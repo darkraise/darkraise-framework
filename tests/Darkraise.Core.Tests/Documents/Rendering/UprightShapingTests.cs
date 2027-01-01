@@ -61,6 +61,17 @@ public sealed class UprightShapingTests
         }
     }
 
+    // Chrome 150 breaks the lines of a column that is 28em high behind 28 letters; 14pt is no whole number of 1/64 px.
+    [Fact]
+    public void A_column_of_as_many_ems_holds_as_many_letters()
+    {
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(Japanese, 14 * 4 / 3f);
+
+        float[] advances = Advances(measurer, font, new string('\u3042', 28), TextRunContext.Upright);
+
+        Assert.Equal(28 * 18.66f, advances.Sum(), 0.001f);
+    }
+
     [Fact]
     public void A_full_stop_has_its_form_for_vertical_text()
     {
