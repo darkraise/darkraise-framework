@@ -6,7 +6,8 @@
 //   node tools/webview/sites.mjs chrome DATA [NAME...]               chrome.boxes .text .errors .console .labels.json, .box.png, .real.png
 //   node tools/webview/sites.mjs ours DATA [NAME...]                 ours.boxes .text .report .run.json .html .png, pair.png
 //   node tools/webview/sites.mjs compare DATA [NAME...]              a table, and DATA/NAME/compare.txt
-//   options: --chrome PATH, --command PATH, --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120)
+//   options: --chrome PATH, --command PATH (the browser is compiled ahead of time and the Release build is not: for times, publish
+//   the command with -p:PublishAot=true and name it here), --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120)
 //
 // DATA holds other people's pages, so a folder that git would take is refused. Boxes, texts and errors are those of a
 // viewport of 1280x800 with the box font for all text; the .real and ours pictures have the system's fonts and are for the

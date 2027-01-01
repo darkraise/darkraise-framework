@@ -3,6 +3,7 @@ using Darkraise.Testing;
 namespace Darkraise.Tests.Web.Bindings;
 
 // Elements that the window has a name for, as HTML's "named access on the Window object" gives them, while the page changes.
+[Trait("Category", "Webview")]
 public class WindowNameTests
 {
     [Theory]
