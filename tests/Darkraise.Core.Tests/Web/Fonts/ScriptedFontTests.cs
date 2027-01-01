@@ -167,4 +167,19 @@ public sealed class ScriptedFontTests
         using NetworkPage page = Open("", "<span id=s style=\"font-family:'A B'\">a</span>");
         Assert.True(page.View.Dom!.Page.Fonts.HeldBytes >= Narrow.Length);
     }
+
+    // A page changes its styles once its fonts are there.
+    [Fact]
+    public void A_page_without_its_fonts_hears_that_they_failed()
+    {
+        FakeNetwork network = new FakeNetwork().Give(Site + "a", "font/ttf", Narrow);
+        network.Html(
+            Site + "page.html",
+            "<!doctype html><p id=s>a</p><script>new FontFace('X', 'url(a)').load().then(() => console.log('ok'), e => console.log(e.name));</script>"
+        );
+        using NetworkPage page = network.Page(fonts: false);
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        Assert.Equal(["NetworkError"], page.Log);
+    }
 }

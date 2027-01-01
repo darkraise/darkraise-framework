@@ -417,6 +417,11 @@ internal sealed class PageFonts
     {
         if (_isClosed)
             return;
+        if (!_options.LoadsFonts)
+        {
+            End(face, FontFaceStatus.Error);
+            return;
+        }
         if (face.Given is { } given)
         {
             if (face.NextSource++ > 0)

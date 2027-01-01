@@ -103,7 +103,8 @@ internal sealed class FakeNetwork : IPageNetwork
         WebLimits? limits = null,
         WebStorage? storage = null,
         IFieldEditorHost? editor = null,
-        ISvgRasterizer? rasterizer = null
+        ISvgRasterizer? rasterizer = null,
+        bool fonts = true
     )
     {
         var log = new List<string>();
@@ -118,6 +119,7 @@ internal sealed class FakeNetwork : IPageNetwork
                 FieldEditor = editor,
                 SvgRasterizer = rasterizer,
                 Limits = limits ?? WebLimits.Default,
+                LoadsFonts = fonts,
                 Media = new CssMedia
                 {
                     ViewportWidth = 800,
