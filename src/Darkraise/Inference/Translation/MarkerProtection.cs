@@ -205,7 +205,9 @@ internal sealed class MarkerProtection
         if (index + 1 < passage.Tokens.Length && passage.Tokens[index + 1].Start == token.End)
             return false;
         char beside = passage.Text[token.End];
-        return char.IsWhiteSpace(beside) || !(next == Quote || char.IsLetterOrDigit(beside) || IsBefore(beside));
+        return char.IsWhiteSpace(beside)
+            || (!token.IsTag && IsLeftOut(beside, next))
+            || !(next == Quote || char.IsLetterOrDigit(beside) || IsBefore(beside));
     }
 
     /// <param name="passage">The passage.</param>
@@ -225,9 +227,16 @@ internal sealed class MarkerProtection
         if (token.IsTag)
             return false;
         bool isNextToToken = index > 0 && passage.Tokens[index - 1].End == token.Start;
-        return !(isNextToToken || IsBefore(last) || last is '\'' or '’' || IsBefore(beside) || beside == '+');
+        if (isNextToToken || IsBefore(last) || last is '\'' or '’' || beside == '+')
+            return false;
+        return !IsBefore(beside) || IsLeftOut(beside, last);
     }
 
     // Whether what comes after the character belongs to it. A straight quote can also end something.
-    private static bool IsBefore(char c) => c == Quote || Opening.Contains(c) || Joining.Contains(c);
+    private static bool IsBefore(char c) => IsOpening(c) || Joining.Contains(c);
+
+    private static bool IsOpening(char c) => c == Quote || Opening.Contains(c);
+
+    // Whether a word stands beside a value that has a quote or bracket there in the source. Without a space they would be one.
+    private static bool IsLeftOut(char beside, char neighbour) => IsOpening(beside) && char.IsLetterOrDigit(neighbour);
 }

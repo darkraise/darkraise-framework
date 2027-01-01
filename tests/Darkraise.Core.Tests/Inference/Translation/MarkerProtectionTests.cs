@@ -76,6 +76,8 @@ public sealed class MarkerProtectionTests
     [InlineData("Первая <br> вторая", "First {0} second", "First <br> second")]
     [InlineData("Цена <0>-<1> кр.", "Price {0} - {1} cr.", "Price <0>-<1> cr.")]
     [InlineData("Корабль «<Ship>» готов", "The ship \" {0} \" is ready", "The ship \"<Ship>\" is ready")]
+    [InlineData("Корабль \"<Ship>\" готов", "The ship \" {0} \" is ready", "The ship \"<Ship>\" is ready")]
+    [InlineData("Корабль \"<Ship>\" готов", "The ship {0} is ready", "The ship <Ship> is ready")]
     [InlineData("<clr><Player><clrEnd> здесь", "{0} {1} {2} is here", "<clr><Player><clrEnd> is here")]
     public void Spaces_beside_a_token_are_those_of_the_source_as_far_as_the_translation_allows(
         string source,
