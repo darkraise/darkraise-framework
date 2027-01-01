@@ -185,8 +185,14 @@ public sealed partial class WebPage
             return last.Whole;
         _whole = null;
         DisplayList? whole = null;
-        if (!Bounded(page, _host.Now, () => whole = layout.Paint()) || whole is null)
+        TimeSpan start = _host.Now;
+        if (!Bounded(page, start, () => whole = layout.Paint()) || whole is null)
             return null;
+        if (whole.Cut == DisplayListCut.Time || _host.Now - start > _options.Limits.LayoutTimeout)
+        {
+            Stop(page, _host.Now - start);
+            return null;
+        }
         _whole = (frame, whole);
         return whole;
     }

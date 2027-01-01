@@ -54,6 +54,25 @@ public sealed class WebPassLimitTests
         }
     }
 
+    [Fact]
+    public void Looking_far_from_the_window_for_what_is_clicked_ends_in_time()
+    {
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(Scripted.Options([], limits: OneSecond), host);
+        page.LoadHtml(Repeat("<p>text</p>", 20_000) + "<a id=far href='https://site.test/'>far</a>", AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        Assert.NotNull(page.Update());
+        DisplayRect box = page.BoxOf("#far")!.Value;
+        TimeSpan start = host.Now;
+        host.AdvancePerCheck = TimeSpan.FromMilliseconds(50);
+
+        page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, box.X + 1, box.Y + 1, WebPointerButton.Primary));
+        page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, box.X + 1, box.Y + 1, WebPointerButton.Primary));
+
+        Assert.InRange(host.Now - start, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.1));
+        Assert.Contains(page.Report.Items, item => item.Message.Contains("the page stopped updating", StringComparison.Ordinal));
+    }
+
     // A control loads its page before it is placed, when it has no size.
     [Theory]
     [InlineData(20, true)]
