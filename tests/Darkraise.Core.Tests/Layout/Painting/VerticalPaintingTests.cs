@@ -156,12 +156,16 @@ public sealed class VerticalPaintingTests
     }
 
     // Chrome 150: a bullet is where it is on a horizontal line, seen from the right.
-    [Fact]
-    public void A_bullet_turns_with_its_line()
+    [Theory]
+    [InlineData("disc inside", "rl side")]
+    [InlineData("disc inside", "rl")]
+    [InlineData("disc outside", "rl side")]
+    [InlineData("disc outside", "rl")]
+    public void A_bullet_turns_with_its_line(string type, string classes)
     {
-        const string list = "<style>#p { list-style: disc inside }</style>";
+        string list = $"<style>#p {{ list-style: {type} }}</style>";
         (_, _, DisplayList level) = Load(list + "<ul id=p style='padding: 0; height: 40px'><li>a</ul>");
-        (_, _, DisplayList vertical) = Load(list + "<ul id=p class='rl side' style='padding: 0; width: 40px'><li>a</ul>");
+        (_, _, DisplayList vertical) = Load(list + $"<ul id=p class='{classes}' style='padding: 0; width: 40px'><li>a</ul>");
 
         DisplayRect at = Assert.Single(level.Items.OfType<MarkerItem>()).Bounds;
         DisplayRect turned = Assert.Single(vertical.Items.OfType<MarkerItem>()).Bounds;

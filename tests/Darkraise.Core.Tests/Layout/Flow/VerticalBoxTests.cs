@@ -13,6 +13,7 @@ public sealed class VerticalBoxTests
     private const float Tolerance = 0.12f;
 
     [Theory]
+    [InlineData("atomics", "light-1280")]
     [InlineData("blocks-lr", "light-1280")]
     [InlineData("blocks-rl", "light-1280")]
     [InlineData("borders-of-flow", "light-1280")]
@@ -213,7 +214,9 @@ public sealed class VerticalBoxTests
             LayoutBox expected = horizontal.Marker!;
             LayoutBox marker = item.Marker!;
             Assert.Equal((30, 200), (item.Width, item.Height));
-            Assert.Equal((30 - expected.Y - expected.Height, expected.X), (marker.X, marker.Y));
+            // A symbol's box has no height and stands on the baseline, which goes through the middle of the letters.
+            float middle = type != "decimal" && orientation == "mixed" ? 6 : 0;
+            Assert.Equal((30 - expected.Y - expected.Height + middle, expected.X), (marker.X, marker.Y));
             Assert.Equal((expected.Height, expected.Width), (marker.Width, marker.Height));
         }
 

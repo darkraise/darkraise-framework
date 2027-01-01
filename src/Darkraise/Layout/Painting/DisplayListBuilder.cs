@@ -2356,6 +2356,8 @@ internal sealed class DisplayListBuilder
         if (box.Flow.IsVertical)
             place = TurnedText.FromPage(place);
         float baseline = place.Y + (box.Baseline ?? place.Height);
+        if (InlineOrientations.HasCentralBaseline(box))
+            baseline += font.Ascent - font.Central.Ascent;
         DisplayRect bounds;
         if (ListMarkers.IsDisclosure(box))
             bounds = new DisplayRect(place.X, baseline - place.Width, place.Width, place.Width);
