@@ -1,5 +1,6 @@
 using Darkraise.Scripting;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -247,5 +248,42 @@ public sealed class AnimationTests
                 "kept.push(new KeyframeEffect(a, { left: 'var(--x, ' + 'a '.repeat(2e4) + ')' }, 1)); 0"
             );
         Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.StoppedBy?.Kind);
+    }
+
+    [Theory]
+    [InlineData("const x = a.animate({ opacity: [0, 1] }, 1e9); x.id = 'i'.repeat(1e6) + n++; kept.push(x)")]
+    [InlineData(
+        "const x = a.animate(Array.from({ length: 200 }, () => ({ all: 'var(--x)' })), 1e9); x.pause(); x.currentTime = 1; o(); kept.push(x)"
+    )]
+    public void Names_and_tracks_of_animations_count_on_the_heap(string source)
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            "const a = document.getElementById('a'), kept = [], o = () => getComputedStyle(a).opacity; let n = 0;",
+            limits: new WebLimits
+            {
+                Scripts = new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = 512 * 1024 * 1024 },
+            },
+            animates: true
+        );
+        page.Do($"{{ {source} }}");
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do($"for (let i = 0; i < 10; i++) {{ {source} }}");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, 3_500_000, long.MaxValue);
+    }
+
+    // A shorthand sets hundreds of properties in each frame.
+    [Fact]
+    public void The_properties_of_frames_are_steps()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            "const x = document.getElementById('a').animate(Array.from({ length: 50 }, () => ({ all: 'var(--x)' })), 1);"
+        );
+        var animation = (DomAnimation)page.View.Dom!.Engine.Evaluate("x").Value.ObjectOrNull!;
+        var meter = new Darkraise.Tests.Layout.LayoutBudgetTests.Meter();
+        int tracks = new Darkraise.Css.Cascade.CssKeyframes("", animation.Effect!.Keyframes.Frames, []).TracksOf(meter).Count;
+        Assert.InRange(tracks, 200, 1000);
+        Assert.InRange(meter.Steps, 50 * tracks, long.MaxValue);
     }
 }

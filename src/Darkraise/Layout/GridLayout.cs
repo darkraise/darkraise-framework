@@ -138,32 +138,32 @@ internal static partial class GridLayout
             new([.. Tracks.Select(track => track.Used)], Offset, Repetitions) { IsSubgrid = isSubgrid };
 
         // The names of the lines around tracks of the explicit grid, each with its line from the first of these.
-        internal (string Name, int Line)[] NamesIn(int first, int count)
+        internal (string Name, int Line)[] NamesIn(int first, int count) =>
+            Names.Count == 0
+                ? []
+                : [.. Sorted[Before(first)..Before(first + count + 1)].Select(name => (name.Name, name.Line - first))];
+
+        internal int NameCount(int first, int count) => Names.Count == 0 ? 0 : Before(first + count + 1) - Before(first);
+
+        // How many stand before a line.
+        private int Before(int line)
         {
-            if (Names.Count == 0)
-                return [];
-            _sorted ??=
-            [
+            (int low, int high) = (0, Sorted.Length);
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                (low, high) = Sorted[middle].Line < line ? (middle + 1, high) : (low, middle);
+            }
+            return low;
+        }
+
+        private (string Name, int Line)[] Sorted =>
+            _sorted ??= [
                 .. Names
                     .SelectMany(lines => lines.Value.Select(line => (Name: lines.Key, Line: line)))
                     .OrderBy(name => name.Line)
                     .ThenBy(name => name.Name, StringComparer.Ordinal),
             ];
-            int from = Before(first);
-            return [.. _sorted[from..Before(first + count + 1)].Select(name => (name.Name, name.Line - first))];
-
-            // How many stand before a line.
-            int Before(int line)
-            {
-                (int low, int high) = (0, _sorted.Length);
-                while (low < high)
-                {
-                    int middle = (low + high) / 2;
-                    (low, high) = _sorted[middle].Line < line ? (middle + 1, high) : (low, middle);
-                }
-                return low;
-            }
-        }
 
         private (string Name, int Line)[]? _sorted;
 

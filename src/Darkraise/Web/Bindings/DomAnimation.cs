@@ -126,6 +126,8 @@ internal sealed class DomKeyframeEffect : JsObject
             DomBindings.TraceTree(tracer, Target);
         foreach (AnimationFrame frame in Frames)
             tracer.Add(Heap.ObjectBytes + frame.Bytes);
+        tracer.Add(Keyframes.TrackBytes);
+        tracer.VisitReference(Given.Easing);
     }
 }
 
@@ -371,7 +373,7 @@ internal sealed class DomAnimation : ListenerTarget
     {
         if (Effect is not { Target: { } target, Pseudo: CssPseudoElement.None } effect)
             return;
-        _dom.Commit(target, effect.Keyframes.TracksOf(null).Select(track => track.Property));
+        _dom.Commit(target, effect.Keyframes.TracksOf(DomBindings.Meter).Select(track => track.Property));
     }
 
     public void SetRate(double rate)
@@ -485,8 +487,8 @@ internal sealed class DomAnimation : ListenerTarget
             || over.Pseudo != effect.Pseudo
         )
             return false;
-        IReadOnlyList<(CssProperty Property, int[] Frames)> covered = effect.Keyframes.TracksOf(null);
-        IReadOnlyList<(CssProperty Property, int[] Frames)> covering = over.Keyframes.TracksOf(null);
+        IReadOnlyList<(CssProperty Property, int[] Frames)> covered = effect.Keyframes.TracksOf(DomBindings.Meter);
+        IReadOnlyList<(CssProperty Property, int[] Frames)> covering = over.Keyframes.TracksOf(DomBindings.Meter);
         Heap.Step(covered.Count * covering.Count);
         return covered.All(track => covering.Any(other => other.Property == track.Property));
     }
@@ -534,6 +536,7 @@ internal sealed class DomAnimation : ListenerTarget
     {
         base.Trace(tracer);
         tracer.Add(Heap.ObjectBytes);
+        tracer.VisitReference(Id);
         tracer.Visit(Effect);
         tracer.Visit(Ready);
         tracer.Visit(Finished);

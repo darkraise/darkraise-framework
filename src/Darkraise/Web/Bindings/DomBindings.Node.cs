@@ -977,6 +977,9 @@ internal sealed partial class DomBindings
         };
     }
 
+    // What the style engine does for a script, as steps and memory of its task.
+    internal static ISelectorMeter Meter => TaskMeter.Instance;
+
     private sealed class TaskMeter : ISelectorMeter
     {
         public static readonly TaskMeter Instance = new();

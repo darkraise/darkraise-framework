@@ -553,4 +553,33 @@ public sealed class IndexedDbTests
 
         Assert.Equal("DataError", Last(page, "const a = []; a.push(a, a); use(({ s }) => T(() => s.get(a)).split(':')[0])"));
     }
+
+    // The listeners of several steps run in one task, and the first may be the end of the page.
+    [Fact]
+    public void A_page_that_was_left_hears_no_more_of_its_databases()
+    {
+        var log = new List<string>();
+        var host = new ManualWebHost();
+        WebPage? page = null;
+        WebPageOptions options = new()
+        {
+            TextMeasurer = Darkraise.Tests.Layout.WebUnitLayout.Measurer(),
+            ScriptConsole = (level, line) =>
+            {
+                log.Add(line);
+                page!.Dispose();
+            },
+        };
+        using (page = WebPage.Create(options, host))
+        {
+            _ = page.LoadHtml(
+                "<body><script>for (let i = 0; i < 20; i++) indexedDB.open('d' + i).onsuccess = () => console.log('d' + i)</script>",
+                AppContext.BaseDirectory
+            );
+            host.RunUntilIdle();
+            page.Update();
+            host.RunUntilIdle();
+        }
+        Assert.Equal("d0", string.Join(",", log));
+    }
 }

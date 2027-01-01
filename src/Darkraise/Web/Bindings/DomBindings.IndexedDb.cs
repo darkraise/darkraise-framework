@@ -1329,10 +1329,10 @@ internal sealed partial class DomBindings
     {
         TimeSpan until = Page.Now + DatabaseTurn;
         bool works = true;
-        for (int i = 0; works && i < MaxStepsAtOnce && Engine.StoppedBy is null && (i == 0 || Page.Now < until); i++)
+        for (int i = 0; works && i < MaxStepsAtOnce && IsRunnable && (i == 0 || Page.Now < until); i++)
             works = RunStep();
         _isPumping = false;
-        if (works)
+        if (works && IsRunnable)
             Pump();
     }
 

@@ -113,7 +113,10 @@ internal sealed class CssKeyframes(
     // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
     internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(ISelectorMeter? meter) => _tracks ??= MakeTracks(meter);
 
-    private IReadOnlyList<(CssProperty, int[])>? _tracks;
+    private IReadOnlyList<(CssProperty Property, int[] Frames)>? _tracks;
+
+    /// <summary>What the tracks take, once they are made.</summary>
+    internal long TrackBytes => _tracks?.Sum(static track => CssMemory.Object + (long)sizeof(int) * track.Frames.Length) ?? 0;
 
     private List<(CssProperty, int[])> MakeTracks(ISelectorMeter? meter)
     {
@@ -131,6 +134,8 @@ internal sealed class CssKeyframes(
             };
             foreach (CssProperty property in set.Where(Motion.MotionProperties.IsAnimatable))
             {
+                meter?.Step(1);
+                meter?.Allocate(sizeof(int));
                 if (!tracks.TryGetValue(property.Id, out List<int>? track))
                     tracks[property.Id] = track = [];
                 if (track.Count > 0 && Frames[track[^1]].Offset.Equals(Frames[frame].Offset))

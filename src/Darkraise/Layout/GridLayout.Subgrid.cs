@@ -187,10 +187,10 @@ internal static partial class GridLayout
         {
             if (!item.IsSubgrid[index])
                 return null;
-            SubgridTracks tracks = TracksFor(item, index, areaWidth, isSized: true);
-            // The item's box remembers them.
-            context.Budget.TakeLines(tracks.Bytes);
-            return tracks;
+            // The item's box remembers them. Past the budget it is a grid of its own.
+            (int first, int count) = (item.Start[index]!.Value - _axes[index].Offset, item.Span[index]);
+            context.Budget.TakeLines(SubgridTracks.BytesOf(count, _axes[index].NameCount(first, count)));
+            return context.Budget.AreLinesCut ? null : TracksFor(item, index, areaWidth, isSized: true);
         }
 
         // What stands in a subgrid, as it sizes the columns of this grid.

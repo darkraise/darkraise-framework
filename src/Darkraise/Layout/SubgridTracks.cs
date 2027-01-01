@@ -22,7 +22,7 @@ internal sealed class SubgridTracks(float[] starts, float[] sizes, (string Name,
 
     internal int Count => sizes.Length;
 
-    internal long Bytes => BytesPerPart * ((long)sizes.Length + names.Length);
+    internal static long BytesOf(int tracks, int names) => BytesPerPart * ((long)tracks + names);
 
     public bool Equals(SubgridTracks? other) =>
         other is not null

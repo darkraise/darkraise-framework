@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Layout;
+using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Tests.Layout;
@@ -176,7 +177,9 @@ public sealed class SubgridTests
     public void Nested_subgrids_are_laid_out_in_few_steps(string even, string odd)
     {
         const int Depth = 200;
-        var html = new StringBuilder("<!doctype html><body style='margin:0'><div style='display:grid;grid-template:auto auto/auto auto'>");
+        var html = new StringBuilder(
+            "<!doctype html><body style='margin:0'><div style='display:grid;grid-template:auto auto/auto auto'>"
+        );
         for (int i = 0; i < Depth; i++)
             html.Append("<div style='display:grid;grid-area:1/1/span 2/span 2;padding:1px;")
                 .Append(i % 2 == 0 ? even : odd)
@@ -200,5 +203,21 @@ public sealed class SubgridTests
         );
 
         Assert.Equal(50, layout.BorderBox(document.GetElementById("b")!)!.Value.X);
+    }
+
+    // Each subgrid remembers the tracks and names it was given: past the budget for lines one is a grid of its own.
+    [Fact]
+    public void Subgrids_past_the_budget_are_given_no_tracks()
+    {
+        string names = string.Concat(Enumerable.Range(0, 400).Select(i => "n" + i + " "));
+        DocumentLayout layout = LayoutBudgetTests.Lay(
+            $"<style>div {{ display: grid; grid-template-columns: [{names}] 100px 100px }} p {{ display: grid; margin: 0; height: 1px; grid-column: span 2; grid-template-columns: subgrid }}</style><div>"
+                + string.Concat(Enumerable.Repeat("<p><b>a</b><i>b</i></p>", 200))
+                + "</div>",
+            part: 256
+        );
+        TextRunItem[] runs = [.. layout.Paint().Items.OfType<TextRunItem>()];
+        Assert.Equal(400, runs.Length);
+        Assert.Single(runs.Select(run => run.X).Distinct());
     }
 }
