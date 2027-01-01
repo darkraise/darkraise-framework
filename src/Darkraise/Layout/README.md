@@ -392,7 +392,8 @@ document in eight of every kind and one in twenty-five without tables:
 - Vertical boxes in rare places: percentage margins and paddings of one that is absolutely positioned inside vertical text (Chrome
   takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
   by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
-  vertical text that has vertical text in it; and list items with `text-orientation: sideways` in `vertical-lr`.
+  vertical text that has vertical text in it; list items with `text-orientation: sideways` in `vertical-lr`; and positioned
+  boxes without insets in an inline block of `vertical-lr`, which Chrome places as if that stood at the other side of its line.
 
 `tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
 `flex`, `grid` or `table`. Of 300 with blocks, text and floats one to five differ from Chrome, with the other kinds up to eighteen.
