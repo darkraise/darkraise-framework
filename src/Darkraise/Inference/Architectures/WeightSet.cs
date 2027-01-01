@@ -114,6 +114,10 @@ internal sealed class WeightSet
             bool isFlat = need.Use == WeightUse.Vector && (shape.Count == 1 || shape is [1, _]);
             if ((need.Use != WeightUse.Vector && shape.Count != 2) || (need.Use == WeightUse.Vector && !isFlat))
                 throw WrongShape(stored[i], shape, need);
+            if (parts[i].Type == TensorType.I32)
+                throw new UnsupportedFormatException(
+                    $"The weight '{stored[i]}' of the model is {parts[i].Type}, which is not supported."
+                );
             if (parts[i].Type != parts[0].Type)
                 throw new UnsupportedFormatException(
                     $"The weights '{stored[0]}' and '{stored[i]}' have the types {parts[0].Type} and {parts[i].Type}, which are not joined."

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Inference;
@@ -193,6 +194,30 @@ public sealed class LabelTests : IDisposable
         File.WriteAllText(file, File.ReadAllText(file).Replace("\"vocab\": {", "\"vocab\": { \"zzz\": 5000,"));
 
         Assert.Contains("rows for them", Assert.Throws<MalformedFileException>(() => TokenTagger.Load(_folder)).Message);
+    }
+
+    [Theory]
+    [InlineData("roberta.embeddings.word_embeddings.weight")]
+    [InlineData("roberta.embeddings.position_embeddings.weight")]
+    [InlineData("roberta.embeddings.token_type_embeddings.weight")]
+    [InlineData("classifier.out_proj.weight")]
+    public void A_matrix_of_whole_numbers_is_refused(string name)
+    {
+        EncoderCorpus.CopyWith("xlm-roberta-texts", _folder);
+        string file = Path.Combine(_folder, "model.safetensors");
+        string content = Encoding.Latin1.GetString(File.ReadAllBytes(file));
+        int type = content.IndexOf("F32", content.IndexOf($"\"{name}\"", StringComparison.Ordinal), StringComparison.Ordinal);
+        File.WriteAllBytes(file, Encoding.Latin1.GetBytes($"{content[..type]}I32{content[(type + 3)..]}"));
+
+        foreach (bool quantizes in new[] { false, true })
+            Assert.Contains(
+                $"'{name}' of the model is I32",
+                Assert
+                    .Throws<UnsupportedFormatException>(() =>
+                        TextClassifier.Load(_folder, options => options.QuantizeWeights = quantizes)
+                    )
+                    .Message
+            );
     }
 
     private static void Exact(ModelLoadOptions options) => (options.Threads, options.QuantizeWeights) = (3, false);
