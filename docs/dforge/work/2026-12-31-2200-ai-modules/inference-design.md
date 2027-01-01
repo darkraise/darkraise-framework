@@ -578,7 +578,7 @@ A value that is not finite ends the run with an error, because it would hide in 
 ### 7.3 Other kernels
 
 - `exp` by a polynomial of degree 6 at each width; swish, gelu, softmax and the sum for log-probabilities use it. Best tokens are found by a vector comparison with the current bound.
-- Attention: one kernel for every case, four keys at a time in a fixed lane order, a softmax over the row's own `count`, scaled sums of the values. Work is cut by row and head.
+- Attention: one kernel for every case, four keys at a time in a fixed lane order, a softmax over the row's own `count`, scaled sums of the values. Up to four neighbouring rows with the same number of keys are one block, such as the beams of a text. A block reads its keys once for all its rows and heads, because the keys do not stay in the near caches (measured: a key read from memory costs 205 ns for one row and 84 ns for each of four). Work is cut by block, and below that by the heads that share no keys.
 - So **a row gets the same bits whatever shares its batch**, on one processor tier. Between tiers the floats differ in the last bit, and with int8 the ids may (D5).
 - States are `NativeMemory.AlignedAlloc(size, 64)`, reported to `AllocationHook`, owned by a `SafeHandle`. Scratch is one block a plan.
 
@@ -824,13 +824,13 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 6. **Check:** every marker once, format tags in order, the end reached before the limit. A failed text is cut at its sentences, and each is translated alone with a ban on repetition: a group of 1 to 16 tokens may not follow itself a third time.
    **Numbers:** a piece whose translation lacks a number of its text is translated once more with its numbers as values; the first translation stays when that fails. On 1,200 unseen texts with digits this leaves 18 that lost a number instead of 60, at chrF++ 63.84 instead of 63.53 (measured).
 7. If a part still fails, the result is an **error** and the caller keeps the original. A success therefore always has exactly the tokens of its source.
-8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, corrected by what now stands there (none before a comma, one between a value and a word). The rule rebuilds 98.8 % of the sides of the reference translations (measured).
+8. Markers become their tokens again. The model does not see the spaces beside a marker, so they are put back by rule: a space where the source has one on that side, corrected by what now stands there (none before a comma, one between a value and a word). A word beside a value that has a quote in the source gets one too, because the model may leave the quote out. The rule rebuilds 98.8 % of the sides of the reference translations (measured).
 
 Of the four texts in 300 that failed the check, step 6 without its ban repaired two (measured). With the ban it repairs all four at every vector width; used from the start on whole texts, the ban leaves at most one of the 300 broken ([S] 8.2).
 
 A model without marker tokens, such as the base model, cannot do steps 2 and 5: its text is cut at the tokens and the pieces are translated alone, which gives worse sentences. `Info.KnowsMarkers` says whether a model knows markers.
 
-**Terms inside a text.** A Marian model takes no glossary. `TranslationChecks` finds terms whose translation is missing, so a caller can list such lines. Putting a term's translation behind a `V` marker would force it, but hides its gender and number from the model; INF-11 measures it on terms, and it is built only if it wins.
+**Terms inside a text.** A Marian model takes no glossary. `TranslationChecks` finds terms whose translation is missing, so a caller can list such lines. Putting a term's translation behind a `V` marker forces it, but hides its gender and number from the model. **The translator does not do it by itself**: measured on 500 texts it finds 100 % of the terms instead of 93 %, but chrF++ falls from 55.5 to 54.3 ([milestone-a.md](milestone-a.md)). A caller that wants it, such as the modder, gives such parts in `MarianText.Known`.
 
 **The language pair** is `source_lang` and `target_lang` of `tokenizer_config.json`. Another pair is an error result.
 
@@ -943,7 +943,7 @@ A program published with NativeAOT is compiled for the baseline of x64, where on
 | `x86-64-v3` | 256 bits | 126 to 131 | 7.63 to 7.77 ms |
 | `x86-64-v4` | 512 bits | 145 to 146 | 6.9 to 7.2 ms |
 
-- The layer has random weights of the owner's widths (512, 2048, 8 heads), two attentions over 30 keys and a sixth of the vocabulary. The whole translator with `avx` was not measured, as it does not exist yet.
+- The layer has random weights of the owner's widths (512, 2048, 8 heads), two attentions over 30 keys and a sixth of the vocabulary. The whole translator is as fast with `avx` as with `x86-64-v3`, and the gates of A hold with it ([milestone-a.md](milestone-a.md)).
 - `Device.Details` names the width and the threads. When the processor has AVX2 (`X86Base.CpuId` works in every build) and the program was compiled without it, it says so and names the property. So a slow program explains itself.
 - .NET 10 has no class for the int8 dot product of AVX-512 (VNNI), and `AvxVnni.IsSupported` is false on this Zen 4 processor. The kernels use `MultiplyAddAdjacent`.
 
@@ -971,7 +971,7 @@ The host is shared, so a gate is a ratio to the reference run directly before, b
 
 Gate A is above what one run of the prototype proves for the slower of its two rounds (1.2 times 1.3 for the sorting). One beam is the reserve that a caller can choose: 1.8 times as fast with as many tokens intact (measured with CTranslate2).
 
-`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them.
+`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them. **The gates of A hold** ([milestone-a.md](milestone-a.md)): 2.1 times as fast with 1 thread and 2.5 with 4, sorted 1.7 and 2.0, 27.5 texts/s with 8 threads, loading in 0.09 to 0.24 s.
 
 ## 22. Tests
 
@@ -1116,12 +1116,12 @@ Each acceptance includes: focused build without warnings, the task's tests green
 |---|---|---|
 | Rules of the modder around the old worker (`rules_version` 1) | read on 2027-01-01 in `TranslationTextProtector`, `MachineTranslator` and `TranslationPipeline`: one category for each text (`name`, `item`, `dialog`, `ui`, `quest`), formulas as `F`, glossary terms locked as `V`, each line alone. `MarianText` and `SpaceRangerText` cover all of it | - |
 | Quality of the owner's model on unseen text | measured on 1,000 of 22,599 pairs from 300 community mods, which were never trained on and whose texts are not in the base game: chrF++ 64.01 (CTranslate2 called as the modder does: 63.47), tokens intact 398 of 398 (370). Without categories 63.84 (63.30) | - |
-| The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); its effect on the wording of the 4 to 6 good ones that it changes was not judged | INF-11 |
+| The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); used from the start it changes 28 of 1,500 texts, 9 for the better and 10 for the worse by chrF++, so it is used for second tries only | settled |
 | 99 % successes in INF-10 | measured on 2027-01-01 on all 4,313 rows with tokens: 4,311 with 256 bits in the native program, 4,313 with 512 bits; no success has a changed token | settled |
-| Gate A on an idle machine | the runs were on a loaded host | INF-11 |
+| Gate A on an idle machine | it holds at loads of 12 to 159 in every round; the host was never idle | an idle machine; the ratios with 8 threads could be lower there |
 | Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |
 | A native program with `x86-64-v3` on a processor without AVX2 | not tested | an emulator or an old machine; the README names the requirement |
-| The `avx` setting on a processor without AVX2, and in the whole translator | a decoder layer is as fast as with `x86-64-v3` (21.1); the rest is not tested | a run of the translator beside its gates (INF-11); an old machine or an emulator for the processor |
+| The `avx` setting on a processor without AVX2 | not tested; with AVX2 the whole translator is as fast as with `x86-64-v3` | an old machine or an emulator for the processor |
 | Meaning of the marker `F` | Unknown; not used | the owner |
 | Kernels on Arm; AMD and Intel GPUs; Windows | not tested here | CI gives correctness on Arm and Windows; the README says "tested on" by name |
 | Real decoder weights | equations proved on random weights only ([M] 13) | INF-22 |
