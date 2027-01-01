@@ -1,9 +1,16 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Darkraise.Imaging;
 using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Running;
+using Darkraise.Inference.Tokenization;
 using Darkraise.Inference.Translation;
+using Darkraise.Inference.Vulkan.Native;
+using Darkraise.Tests.Inference.Tokenization;
+using Darkraise.Tests.Inference.Vulkan;
 
 namespace Darkraise.Tests.Inference.Encoders;
 
@@ -64,6 +71,52 @@ public sealed class LabelTests : IDisposable
                 Assert.Equal(expected[i][3].GetSingle(), words[i].Probability, 10 * Tolerance);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("bert-words", "♥♥♥♥♥♥♥♥♥♥")]
+    [InlineData("bert-words", "€€€€€€€€€€")]
+    [InlineData("xlm-roberta-words", "♥♥♥♥♥♥♥♥♥♥")]
+    public async Task Words_that_share_a_token_have_its_label(string id, string signs)
+    {
+        using TokenTagger tagger = TokenTagger.Load(EncoderCorpus.Folder(id), Exact);
+        string text = $"Дети {signs} Дети";
+
+        IReadOnlyList<IReadOnlyList<TaggedWord>> tagged = await tagger.TagAsync(
+            [signs, text],
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => (i, 1)), tagged[0].Select(word => (word.Start, word.Length)));
+        Assert.Single(tagged[0].Select(word => (word.Label, word.Probability)).Distinct());
+        Assert.Equal(12, tagged[1].Count);
+        Assert.Single(tagged[1].Skip(1).SkipLast(1).Select(word => (word.Label, word.Probability)).Distinct());
+        Assert.NotEqual(tagged[1][0].Probability, tagged[1][1].Probability);
+        Assert.NotEqual(tagged[1][^1].Probability, tagged[1][^2].Probability);
+    }
+
+    [Theory]
+    [InlineData("hello\nworld", 2)]
+    [InlineData("hello  world", 2)]
+    // The space and the two bytes of the letter are one word of the tokenizer.
+    [InlineData("hello ж", 1)]
+    public void A_space_of_its_own_is_the_beginning_of_a_word_only_where_the_tokenizer_says_so(string text, int first)
+    {
+        EncoderCorpus.CopyWith("xlm-roberta-words", _folder, ("model_type", "\"roberta\""));
+        JsonObject tokenizer = TokenizerFiles.ByteLevel();
+        tokenizer["pre_tokenizer"] = TokenizerFiles.ByteLevelPart(usesPattern: true);
+        tokenizer["post_processor"] = TokenizerFiles.Part(
+            "RobertaProcessing",
+            ("sep", new JsonArray("<|im_end|>", TokenizerFiles.ImEnd)),
+            ("cls", new JsonArray("<|im_start|>", TokenizerFiles.ImStart))
+        );
+        File.WriteAllBytes(Path.Combine(_folder, "tokenizer.json"), TokenizerFiles.Write(tokenizer));
+        using EncoderRunner runner = EncoderRunner.Load(_folder, HeadKind.Words, Exact);
+
+        WordTokens tokens = runner.Tokenize(text, WordScanner.Scan(text), TestContext.Current.CancellationToken);
+
+        Assert.Equal((0, 1), tokens.Words[0]);
+        Assert.Equal((first, tokens.Tokens.Length), tokens.Words[1]);
     }
 
     [Fact]
@@ -138,6 +191,97 @@ public sealed class LabelTests : IDisposable
         Assert.Empty(await classifier.ClassifyAsync([], TestContext.Current.CancellationToken));
         Assert.All(await tagger.TagAsync(["", " \n"], TestContext.Current.CancellationToken), Assert.Empty);
         Assert.Equal(2, (await classifier.ClassifyAsync(["", " \n"], TestContext.Current.CancellationToken)).Count);
+    }
+
+    [Fact]
+    public async Task A_lost_card_fails_what_runs_and_the_next_call_loads_the_model_again()
+    {
+        using FakeDriver driver = new(new FakeCard("card"));
+        using TextClassifier classifier = TextClassifier.Load(EncoderCorpus.Folder("bert-texts"), options =>
+            (options.Device, options.Vulkan) = (DevicePreference.PreferGpu, driver.Loader)
+        );
+        await Classify();
+        Assert.Equal("card", classifier.Device.Name);
+
+        driver.Results["vkQueueSubmit2"] = VkResult.VK_ERROR_DEVICE_LOST;
+        Assert.Contains("is lost", (await Assert.ThrowsAsync<ComputeDeviceException>(Classify)).Message);
+        Assert.Equal((0, 0), (driver.LiveDevices, driver.LiveAllocations));
+
+        // The card does not come back.
+        driver.Results["vkCreateDevice"] = VkResult.VK_ERROR_INITIALIZATION_FAILED;
+        Classification label = await Classify();
+        Assert.Equal("CPU", classifier.Device.Backend);
+        Assert.NotNull(classifier.Device.FallbackReason);
+        using TextClassifier processor = TextClassifier.Load(EncoderCorpus.Folder("bert-texts"));
+        Assert.Equal(
+            (await processor.ClassifyAsync(["Дети играют."], TestContext.Current.CancellationToken))[0].Label,
+            label.Label
+        );
+
+        async Task<Classification> Classify() =>
+            (await classifier.ClassifyAsync(["Дети играют."], TestContext.Current.CancellationToken))[0];
+    }
+
+    [Fact]
+    public async Task A_label_without_a_number_is_an_error_on_a_card_too()
+    {
+        EncoderCorpus.CopyWith("bert-words", _folder);
+        string file = Path.Combine(_folder, "model.safetensors");
+        byte[] content = File.ReadAllBytes(file);
+        int header = BitConverter.ToInt32(content);
+        using (JsonDocument weights = JsonDocument.Parse(content.AsMemory(8, header)))
+        {
+            int place = weights.RootElement.GetProperty("classifier.bias").GetProperty("data_offsets")[0].GetInt32();
+            BitConverter.TryWriteBytes(content.AsSpan(8 + header + place), float.NaN);
+        }
+
+        File.WriteAllBytes(file, content);
+        ModelLoadOptions card = RealCard.Options();
+        using TokenTagger tagger = TokenTagger.Load(_folder, options =>
+            (options.Device, options.GpuName) = (card.Device, card.GpuName)
+        );
+
+        await Assert.ThrowsAsync<NotFiniteNumberException>(() =>
+            tagger.TagAsync(["Мой брат работает врачом."], TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Fact]
+    public async Task A_call_that_fails_leaves_no_error_that_nobody_sees()
+    {
+        int unobserved = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> count = (_, e) =>
+        {
+            if (e.Exception.InnerException is ObjectDisposedException { ObjectName: nameof(EncoderQueue) })
+                Interlocked.Increment(ref unobserved);
+        };
+        TaskScheduler.UnobservedTaskException += count;
+        try
+        {
+            await FailAsync();
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= count;
+        }
+
+        Assert.Equal(0, unobserved);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static async Task FailAsync()
+        {
+            EncoderRunner runner = EncoderRunner.Load(EncoderCorpus.Folder("bert-texts"), HeadKind.Text, Exact);
+            string text = EncoderCorpus.Model("bert-texts").List("cases").First().Text("text");
+            WordTokens tokens = runner.Tokenize(text, WordScanner.Scan(text), TestContext.Current.CancellationToken);
+            Task call = runner.ReadTextsAsync([.. Enumerable.Repeat(tokens, 20_000)], TestContext.Current.CancellationToken);
+            runner.Dispose();
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => call);
+        }
     }
 
     [Fact]

@@ -120,11 +120,13 @@ public sealed class GrammarTagger : IDisposable
         for (int pass = 0; pass < options.MaxPasses && open.Count > 0; pass++)
         {
             WordTokens[] tokens = [.. open.Select(draft => Tokenize(draft.Words, cancellationToken))];
-            WordLogits[] logits = await _runner.ReadWordsAsync(tokens, cancellationToken).ConfigureAwait(false);
+            WordChange[][] changes = await _runner
+                .ReadWordsAsync(tokens, (labels, detection) => ReadChange(labels, detection, options), cancellationToken)
+                .ConfigureAwait(false);
             List<Draft> changed = [];
             for (int i = 0; i < open.Count; i++)
             {
-                (string[] labels, float[] probabilities) = ChooseLabels(tokens[i], logits[i], options);
+                (string[] labels, float[] probabilities) = ChooseLabels(tokens[i], changes[i], options);
                 if (open[i].TryApply(labels, probabilities, _rules))
                     changed.Add(open[i]);
             }
@@ -159,18 +161,24 @@ public sealed class GrammarTagger : IDisposable
         return _runner.Tokenize(text.ToString(), places, cancellationToken);
     }
 
-    // The label of the beginning and of each word, and the probability that the model gives it.
-    private (string[] Labels, float[] Probabilities) ChooseLabels(WordTokens tokens, WordLogits logits, GrammarOptions options)
+    private WordChange ReadChange(Span<float> labels, Span<float> detection, GrammarOptions options)
     {
-        float bonus = options.KeepBonus ?? _rules.KeepBonus,
-            minimum = options.MinimumProbability ?? _rules.MinimumProbability;
+        Probabilities.Softmax(labels, labels);
+        labels[_rules.KeepLabel] += options.KeepBonus ?? _rules.KeepBonus;
+        int best = Probabilities.IndexOfLargest(labels);
+        Probabilities.Softmax(detection, detection);
+        return new WordChange(best, labels[best], detection[_rules.IncorrectColumn]);
+    }
+
+    // The label of the beginning and of each word, and the probability that the model gives it.
+    private (string[] Labels, float[] Probabilities) ChooseLabels(WordTokens tokens, WordChange[] changes, GrammarOptions options)
+    {
+        float minimum = options.MinimumProbability ?? _rules.MinimumProbability;
         string keep = _rules.Labels[_rules.KeepLabel];
         int rows = tokens.Words.Count + 1;
         string[] labels = new string[rows],
             likeliest = new string[rows];
-        float[] chances = new float[rows],
-            probabilities = new float[_rules.Labels.Count],
-            detection = new float[2];
+        float[] chances = new float[rows];
         float mostWrong = 0;
         for (int row = 0; row < rows; row++)
         {
@@ -178,15 +186,11 @@ public sealed class GrammarTagger : IDisposable
             // The model says nothing about a word that it has no token for.
             if (row > 0 && !tokens.HasTokens(row - 1))
                 continue;
-            Probabilities.Softmax(logits.LabelsOf(row, probabilities.Length), probabilities);
-            probabilities[_rules.KeepLabel] += bonus;
-            int best = Probabilities.IndexOfLargest(probabilities);
-            likeliest[row] = _rules.Labels[best];
-            chances[row] = probabilities[best];
-            if (probabilities[best] >= minimum)
+            likeliest[row] = _rules.Labels[changes[row].Label];
+            chances[row] = changes[row].Probability;
+            if (chances[row] >= minimum)
                 labels[row] = likeliest[row];
-            Probabilities.Softmax(logits.Detection.AsSpan(row * 2, 2), detection);
-            mostWrong = MathF.Max(mostWrong, detection[_rules.IncorrectColumn]);
+            mostWrong = MathF.Max(mostWrong, changes[row].Incorrect);
         }
 
         if (mostWrong < minimum)
@@ -202,6 +206,12 @@ public sealed class GrammarTagger : IDisposable
 
         return (labels, chances);
     }
+
+    /// <summary>What the model says about a word.</summary>
+    /// <param name="Label">The likeliest change.</param>
+    /// <param name="Probability">Its probability, with the bonus for a word that is kept.</param>
+    /// <param name="Incorrect">The probability that the word is wrong.</param>
+    private readonly record struct WordChange(int Label, float Probability, float Incorrect);
 
     /// <summary>A text between two passes of the model.</summary>
     private sealed class Draft

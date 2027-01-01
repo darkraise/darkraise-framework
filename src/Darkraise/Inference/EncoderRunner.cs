@@ -5,90 +5,59 @@ using Darkraise.Inference.Tokenization;
 
 namespace Darkraise.Inference;
 
-/// <summary>What a model says about the words of a text.</summary>
-/// <param name="Labels">
-/// A row of logits for the beginning of the text and then one for each word, with a column for each label. The row of a word
-/// without tokens is zeros.
-/// </param>
-/// <param name="Detection">Of the same rows the two logits that say whether a word is right; empty for other models.</param>
-internal sealed record WordLogits(float[] Labels, float[] Detection)
-{
-    /// <summary>A row of the labels.</summary>
-    /// <param name="row">0 for the beginning of the text, 1 for its first word.</param>
-    /// <param name="columns">The number of labels.</param>
-    internal ReadOnlySpan<float> LabelsOf(int row, int columns) => Labels.AsSpan(row * columns, columns);
-}
+/// <summary>Makes of what the model says about a word what its caller needs. Several threads call it at the same time.</summary>
+/// <param name="labels">The logits of the labels, which the reader may write over.</param>
+/// <param name="detection">The two logits that say whether the word is right, likewise; empty for other models.</param>
+internal delegate T WordReader<out T>(Span<float> labels, Span<float> detection);
 
 /// <summary>
 /// A model that labels texts or words with its tokenizer, ready for several threads at the same time. Texts over the length of
-/// the model are read in parts that share some words.
+/// the model are read in parts that share some words. After its device was lost the next texts load the model again.
 /// </summary>
 internal sealed class EncoderRunner : IDisposable
 {
-    private readonly EncoderModel _model;
+    private readonly ReloadingModel<EncoderModel> _model;
     private readonly EncoderQueue _queue;
     private readonly TextTokenizer _tokenizer;
+    private readonly TransformerSpec _spec;
     private readonly int _mostTokens;
+    private volatile ComputeDevice _device;
     private int _isDisposed;
 
-    private EncoderRunner(EncoderModel model, TextTokenizer tokenizer)
+    private EncoderRunner(EncoderModel model, TextTokenizer tokenizer, Func<CancellationToken, EncoderModel> load)
     {
-        _model = model;
         _tokenizer = tokenizer;
-        _mostTokens = model.Spec.Positions - tokenizer.Before.Count - tokenizer.After.Count;
+        _spec = model.Spec;
+        _device = model.Device;
+        Info = model.Info;
+        Labels = model.Head.Labels;
+        _mostTokens = _spec.Positions - tokenizer.Before.Count - tokenizer.After.Count;
         if (_mostTokens < 1)
-            throw new MalformedFileException($"The model reads {model.Spec.Positions} tokens, which leaves none for a text.");
+            throw new MalformedFileException($"The model reads {_spec.Positions} tokens, which leaves none for a text.");
         // The row of a text, and that of an insertion before its first word, belong to the token before it.
         if (tokenizer.Before.Count == 0)
             throw new UnsupportedFormatException(
                 "The tokenizer of the model puts no token before a text, which is not supported."
             );
-        _queue = new EncoderQueue(model);
+        _model = new ReloadingModel<EncoderModel>(model, token => LoadAgain(load, token), TimeProvider.System);
+        _queue = new EncoderQueue(_model);
     }
 
-    internal LocalModelInfo Info => _model.Info;
+    internal LocalModelInfo Info { get; }
 
-    internal ComputeDevice Device => _model.Device;
+    /// <summary>What the model runs on, which a loss can change.</summary>
+    internal ComputeDevice Device => _device;
 
-    internal IReadOnlyList<string> Labels => _model.Head.Labels;
-
-    /// <summary>Loads the model of a folder.</summary>
-    /// <param name="stored">The opened folder.</param>
-    /// <param name="options">What the model runs on, and the limits of its files.</param>
-    /// <param name="cancellationToken">Ends the loading.</param>
-    /// <exception cref="FileFormatException">A file is damaged, over a limit, or of a kind that is not supported.</exception>
-    /// <exception cref="IOException">A file is missing.</exception>
-    /// <exception cref="ComputeDeviceException">The device is missing, or its memory is too small.</exception>
-    internal static EncoderRunner Load(
-        StoredModel stored,
-        ModelLoadOptions options,
-        CancellationToken cancellationToken = default
-    )
-    {
-        TextTokenizer tokenizer = TextTokenizer.Open(stored.ReadTokenizerFile, options.Limits, cancellationToken);
-        int rows = stored.Spec.TokenRows;
-        if (tokenizer.VocabularySize > rows)
-            throw new MalformedFileException(
-                $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {rows} rows for them."
-            );
-        EncoderModel model = EncoderModel.Load(stored, options, cancellationToken);
-        try
-        {
-            return new EncoderRunner(model, tokenizer);
-        }
-        catch
-        {
-            model.Dispose();
-            throw;
-        }
-    }
+    internal IReadOnlyList<string> Labels { get; }
 
     /// <summary>Opens the folder of a model with a certain head and loads it.</summary>
-    /// <inheritdoc cref="Load(StoredModel, ModelLoadOptions, CancellationToken)"/>
-    /// <param name="path">The folder.</param>
+    /// <param name="path">The folder, which is read again when the device was lost.</param>
     /// <param name="head">The head that the caller needs.</param>
     /// <param name="configure">Sets the options; null for the defaults.</param>
     /// <param name="read">Reads what the caller needs of the opened folder, before the weights are loaded; null for nothing.</param>
+    /// <exception cref="FileFormatException">A file is damaged, over a limit, or of a kind that is not supported.</exception>
+    /// <exception cref="IOException">A file is missing.</exception>
+    /// <exception cref="ComputeDeviceException">The device is missing, or its memory is too small.</exception>
     internal static EncoderRunner Load(
         string path,
         HeadKind head,
@@ -99,10 +68,46 @@ internal sealed class EncoderRunner : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         ModelLoadOptions options = new();
         configure?.Invoke(options);
-        using StoredModel stored = StoredModel.Open(path, options.Limits, CancellationToken.None);
-        stored.Require(head);
+        // The caller may change them, and the working folder, before the model is loaded again.
+        options = options.Copy();
+        string folder = Path.GetFullPath(path);
+        using StoredModel stored = Open(CancellationToken.None);
         read?.Invoke(stored);
-        return Load(stored, options);
+        TextTokenizer tokenizer = TextTokenizer.Open(stored.ReadTokenizerFile, options.Limits, CancellationToken.None);
+        int rows = stored.Spec.TokenRows;
+        if (tokenizer.VocabularySize > rows)
+            throw new MalformedFileException(
+                $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {rows} rows for them."
+            );
+        EncoderModel model = EncoderModel.Load(stored, options, CancellationToken.None);
+        try
+        {
+            return new EncoderRunner(model, tokenizer, token =>
+            {
+                using StoredModel again = Open(token);
+                return EncoderModel.Load(again, options, token);
+            });
+        }
+        catch
+        {
+            model.Dispose();
+            throw;
+        }
+
+        StoredModel Open(CancellationToken token)
+        {
+            StoredModel opened = StoredModel.Open(folder, options.Limits, token);
+            try
+            {
+                opened.Require(head);
+                return opened;
+            }
+            catch
+            {
+                opened.Dispose();
+                throw;
+            }
+        }
     }
 
     /// <exception cref="ArgumentException">There is no list, or a text of it is null.</exception>
@@ -131,7 +136,7 @@ internal sealed class EncoderRunner : IDisposable
             while (end < tokens.Count && tokens[end].Start < words[i].End)
                 end++;
             // Some models write a space as a token of its own before a word, and were trained to put the label there.
-            bool hasSpace = end > first && first > 0 && IsSpace(tokens[first - 1]);
+            bool hasSpace = end > first && tokens[first].ContinuesWord && IsSpace(tokens[first - 1]);
             places[i] = (hasSpace ? first - 1 : first, end);
         }
 
@@ -144,19 +149,27 @@ internal sealed class EncoderRunner : IDisposable
     internal async Task<float[][]> ReadTextsAsync(IReadOnlyList<WordTokens> texts, CancellationToken cancellationToken)
     {
         List<TextWindow>[] windows = CutAll(texts);
-        Task<EncoderResult>[] parts = Add(texts, windows, (_, _) => [0], cancellationToken);
+        float[][] parts = await RunAsync(
+                texts,
+                windows,
+                (_, _) => [0],
+                result =>
+                {
+                    Probabilities.Softmax(result.Labels, result.Labels);
+                    return result.Labels;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
         float[][] probabilities = new float[texts.Count][];
         int part = 0;
         for (int i = 0; i < probabilities.Length; i++)
         {
-            float[] sum = new float[Labels.Count],
-                one = new float[Labels.Count];
-            for (int window = 0; window < windows[i].Count; window++)
+            float[] sum = new float[Labels.Count];
+            for (int window = 0; window < windows[i].Count; window++, part++)
             {
-                EncoderResult result = await parts[part++].ConfigureAwait(false);
-                Probabilities.Softmax(result.Labels, one);
                 for (int label = 0; label < sum.Length; label++)
-                    sum[label] += one[label] / windows[i].Count;
+                    sum[label] += parts[part][label] / windows[i].Count;
             }
 
             probabilities[i] = sum;
@@ -165,49 +178,59 @@ internal sealed class EncoderRunner : IDisposable
         return probabilities;
     }
 
-    /// <summary>Gives the logits of the words of texts. A word takes those of its first token.</summary>
-    internal async Task<WordLogits[]> ReadWordsAsync(IReadOnlyList<WordTokens> texts, CancellationToken cancellationToken)
+    /// <summary>Reads the words of texts. A word takes what the model says about its first token.</summary>
+    /// <param name="texts">The texts.</param>
+    /// <param name="read">Makes the result of a token. The logits are not kept, because there can be many labels.</param>
+    /// <param name="cancellationToken">Drops all texts.</param>
+    /// <returns>
+    /// For each text the result of its beginning and then one for each word. That of a word without tokens is the default.
+    /// </returns>
+    internal async Task<T[][]> ReadWordsAsync<T>(
+        IReadOnlyList<WordTokens> texts,
+        WordReader<T> read,
+        CancellationToken cancellationToken
+    )
+        where T : struct
     {
         List<TextWindow>[] windows = CutAll(texts);
-        Task<EncoderResult>[] parts = Add(texts, windows, ChooseWords, cancellationToken);
-        WordLogits[] results = new WordLogits[texts.Count];
+        T[][] parts = await RunAsync(texts, windows, ChooseWords, ReadRows, cancellationToken).ConfigureAwait(false);
+        T[][] results = new T[texts.Count][];
         int part = 0;
         for (int i = 0; i < results.Length; i++)
         {
             int[] chosen = TextWindows.Choose(windows[i], texts[i].Words.Count);
-            float[] labels = new float[(chosen.Length + 1) * Labels.Count];
-            float[] detection = [];
-            for (int window = 0; window < windows[i].Count; window++)
+            results[i] = new T[chosen.Length + 1];
+            // The row of the token before the text comes first, and that of the first part counts.
+            results[i][0] = parts[part][0];
+            for (int window = 0; window < windows[i].Count; window++, part++)
             {
-                EncoderResult result = await parts[part++].ConfigureAwait(false);
-                int detectionColumns = result.Detection.Length * Labels.Count / result.Labels.Length;
-                if (window == 0)
-                    detection = new float[(chosen.Length + 1) * detectionColumns];
-                // The row of the token before the text comes first, and that of the first part counts.
-                if (window == 0)
-                    Copy(result, 0, 0);
-                int row = 1;
+                int row = 0,
+                    token = -1;
                 for (int word = windows[i][window].FirstWord; word < windows[i][window].EndWord; word++)
                 {
                     if (!texts[i].HasTokens(word))
                         continue;
+                    if (texts[i].Words[word].First != token)
+                        (row, token) = (row + 1, texts[i].Words[word].First);
                     if (chosen[word] == window)
-                        Copy(result, row, word + 1);
-                    row++;
-                }
-
-                void Copy(EncoderResult from, int fromRow, int toRow)
-                {
-                    from.Labels.AsSpan(fromRow * Labels.Count, Labels.Count).CopyTo(labels.AsSpan(toRow * Labels.Count));
-                    from.Detection.AsSpan(fromRow * detectionColumns, detectionColumns)
-                        .CopyTo(detection.AsSpan(toRow * detectionColumns));
+                        results[i][word + 1] = parts[part][row];
                 }
             }
-
-            results[i] = new WordLogits(labels, detection);
         }
 
         return results;
+
+        T[] ReadRows(EncoderResult result)
+        {
+            T[] rows = new T[result.Labels.Length / Labels.Count];
+            int detection = result.Detection.Length / rows.Length;
+            for (int row = 0; row < rows.Length; row++)
+                rows[row] = read(
+                    result.Labels.AsSpan(row * Labels.Count, Labels.Count),
+                    result.Detection.AsSpan(row * detection, detection)
+                );
+            return rows;
+        }
     }
 
     /// <summary>Waits for the running step. Texts that are not done end with an <see cref="ObjectDisposedException"/>.</summary>
@@ -222,16 +245,50 @@ internal sealed class EncoderRunner : IDisposable
     private List<TextWindow>[] CutAll(IReadOnlyList<WordTokens> texts) =>
         [.. texts.Select(text => TextWindows.Cut(text, _mostTokens))];
 
-    private int[] ChooseWords(WordTokens text, TextWindow window)
+    // Words that share their first token share its row, so there are never more rows than tokens.
+    private int[] ChooseWords(WordTokens text, TextWindow window) =>
+        [
+            0,
+            .. Enumerable
+                .Range(window.FirstWord, window.EndWord - window.FirstWord)
+                .Where(text.HasTokens)
+                .Select(word => _tokenizer.Before.Count + text.Words[word].First - window.FirstToken)
+                .Distinct(),
+        ];
+
+    // Each result is read as soon as it is there, and only what is made of it stays. The first part that fails ends the others.
+    private async Task<T[]> RunAsync<T>(
+        IReadOnlyList<WordTokens> texts,
+        IReadOnlyList<TextWindow>[] windows,
+        Func<WordTokens, TextWindow, int[]> choose,
+        Func<EncoderResult, T> read,
+        CancellationToken cancellationToken
+    )
     {
-        List<int> chosen = [0];
-        for (int word = window.FirstWord; word < window.EndWord; word++)
+        using CancellationTokenSource call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task<T>[] parts = Array.ConvertAll(Add(texts, windows, choose, call.Token), ReadAsync);
+        try
         {
-            if (text.HasTokens(word))
-                chosen.Add(_tokenizer.Before.Count + text.Words[word].First - window.FirstToken);
+            return await Task.WhenAll(parts).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
         }
 
-        return [.. chosen];
+        async Task<T> ReadAsync(Task<EncoderResult> part)
+        {
+            try
+            {
+                return read(await part.ConfigureAwait(false));
+            }
+            catch
+            {
+                await call.CancelAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
     }
 
     // All parts of all texts go to the model at once, so that it can put those of the same length together.
@@ -258,5 +315,21 @@ internal sealed class EncoderRunner : IDisposable
         }
 
         return _queue.Add(requests);
+    }
+
+    private EncoderModel LoadAgain(Func<CancellationToken, EncoderModel> load, CancellationToken cancellationToken)
+    {
+        EncoderModel model = load(cancellationToken);
+        if (
+            (model.Spec.Positions, model.Spec.TokenRows) != (_spec.Positions, _spec.TokenRows)
+            || !model.Head.Labels.SequenceEqual(Labels)
+        )
+        {
+            model.Dispose();
+            throw new ComputeDeviceException("The model could not be loaded again: its files have changed.");
+        }
+
+        _device = model.Device;
+        return model;
     }
 }

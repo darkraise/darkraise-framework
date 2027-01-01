@@ -76,12 +76,11 @@ public sealed class TokenTagger : IDisposable
                 cancellationToken
             )
             .ConfigureAwait(false);
-        WordLogits[] results = await _runner
-            .ReadWordsAsync([.. prepared.Select(text => text.Tokens)], cancellationToken)
+        (int Label, float Probability)[][] results = await _runner
+            .ReadWordsAsync([.. prepared.Select(text => text.Tokens)], ReadLabel, cancellationToken)
             .ConfigureAwait(false);
 
         List<TaggedWord>[] tagged = new List<TaggedWord>[results.Length];
-        float[] probabilities = new float[Labels.Count];
         for (int i = 0; i < tagged.Length; i++)
         {
             tagged[i] = [];
@@ -90,14 +89,20 @@ public sealed class TokenTagger : IDisposable
             {
                 if (!tokens.HasTokens(word))
                     continue;
-                Probabilities.Softmax(results[i].LabelsOf(word + 1, Labels.Count), probabilities);
-                int best = Probabilities.IndexOfLargest(probabilities);
+                (int label, float probability) = results[i][word + 1];
                 (int start, int length) = text.Find(words[word].Start, words[word].End - words[word].Start);
-                tagged[i].Add(new TaggedWord(start, length, Labels[best], probabilities[best]));
+                tagged[i].Add(new TaggedWord(start, length, Labels[label], probability));
             }
         }
 
         return tagged;
+
+        static (int, float) ReadLabel(Span<float> logits, Span<float> detection)
+        {
+            Probabilities.Softmax(logits, logits);
+            int best = Probabilities.IndexOfLargest(logits);
+            return (best, logits[best]);
+        }
     }
 
     /// <summary>

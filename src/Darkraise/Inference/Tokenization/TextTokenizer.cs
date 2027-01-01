@@ -9,7 +9,8 @@ namespace Darkraise.Inference.Tokenization;
 /// <param name="Token">Its number.</param>
 /// <param name="Start">The first UTF-16 unit; a space that belongs to the token is a part of its place.</param>
 /// <param name="End">The place behind the last unit, equal to <paramref name="Start"/> for a token that no text stands for.</param>
-internal readonly record struct TextToken(int Token, int Start, int End);
+/// <param name="ContinuesWord">Whether the splitters put it into the same word as the token before it.</param>
+internal readonly record struct TextToken(int Token, int Start, int End, bool ContinuesWord = false);
 
 /// <summary>What happens to spaces at the beginning of a decoded text, which the tokenizer itself puts there.</summary>
 internal enum LeadingSpaces
@@ -336,6 +337,7 @@ public sealed class TextTokenizer
         int character = 0;
         int characterEnd = new Rune(word[0].CodePoint).Utf8SequenceLength;
         int pieceEnd = 0;
+        bool continuesWord = false;
         foreach (TokenPiece piece in pieces)
         {
             int start = int.MaxValue;
@@ -356,8 +358,10 @@ public sealed class TextTokenizer
                 characterEnd += new Rune(word[character].CodePoint).Utf8SequenceLength;
             }
 
-            if (piece.Token >= 0)
-                tokens.Add(new TextToken(piece.Token, start, end));
+            if (piece.Token < 0)
+                continue;
+            tokens.Add(new TextToken(piece.Token, start, end, continuesWord));
+            continuesWord = true;
         }
     }
 }
