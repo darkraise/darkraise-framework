@@ -38,7 +38,7 @@ internal static class WordDiff
             now = CollectionsMarshal.AsSpan(after);
         var edits = new List<WordEdit>();
         int changedWords = 0;
-        foreach ((Range removedRange, Range addedRange) in FindChanges(old, now))
+        foreach ((Range removedRange, Range addedRange) in JoinOverSpaces(FindChanges(old, now), old, now))
         {
             ReadOnlySpan<Token> removed = old[removedRange],
                 added = now[addedRange];
@@ -78,6 +78,49 @@ internal static class WordDiff
             }
 
             return tokens;
+        }
+    }
+
+    // When two words became one, or one two, the space behind them can take the place of the one between them. The change would
+    // then be in two parts, of which each alone makes no sense.
+    private static List<(Range Removed, Range Added)> JoinOverSpaces(
+        List<(Range Removed, Range Added)> changes,
+        ReadOnlySpan<Token> old,
+        ReadOnlySpan<Token> now
+    )
+    {
+        var joined = new List<(Range Removed, Range Added)>(changes.Count);
+        foreach ((Range removed, Range added) in changes)
+        {
+            if (joined.Count > 0)
+            {
+                (Range removedBefore, Range addedBefore) = joined[^1];
+                int space = removedBefore.End.Value;
+                if (removed.Start.Value == space + 1 && old[space].Id == WhiteSpace)
+                {
+                    if (IsOnlyOneSide(old[removed], now[added], out ReadOnlySpan<Token> side) && side[^1].Id == WhiteSpace)
+                    {
+                        joined[^1] = (removedBefore.Start..(removed.End.Value - 1), addedBefore.Start..(added.End.Value - 1));
+                        continue;
+                    }
+
+                    if (IsOnlyOneSide(old[removedBefore], now[addedBefore], out side) && side[0].Id == WhiteSpace)
+                    {
+                        joined[^1] = ((removedBefore.Start.Value + 1)..removed.End, (addedBefore.Start.Value + 1)..added.End);
+                        continue;
+                    }
+                }
+            }
+
+            joined.Add((removed, added));
+        }
+
+        return joined;
+
+        static bool IsOnlyOneSide(ReadOnlySpan<Token> removed, ReadOnlySpan<Token> added, out ReadOnlySpan<Token> side)
+        {
+            side = removed.IsEmpty ? added : removed;
+            return removed.IsEmpty || added.IsEmpty;
         }
     }
 

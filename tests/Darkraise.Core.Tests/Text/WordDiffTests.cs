@@ -13,6 +13,9 @@ public sealed class WordDiffTests
     [InlineData("hello world", "hello, world", "5+0=,")]
     [InlineData("I have alot of it", "I have a lot of it", "7+4=a lot")]
     [InlineData("go in to it", "go into it", "3+5=into")]
+    // Between other changes, so that the spaces on both sides of the word are as good.
+    [InlineData("x in to y z", "q into y w", "0+1=q|2+5=into|10+1=w")]
+    [InlineData("x alot y z", "q a lot y w", "0+1=q|2+4=a lot|9+1=w")]
     [InlineData("It is a a cat", "It is a cat", "8+2=")]
     [InlineData("the dog", "the dog barks", "7+0= barks")]
     [InlineData("the dog", "", "0+7=")]
