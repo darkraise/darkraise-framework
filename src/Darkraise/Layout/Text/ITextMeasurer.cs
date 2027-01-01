@@ -50,8 +50,8 @@ public interface ITextMeasurer
         out FontLineMetrics metrics
     ) => MeasureRun(font, text, caretOffsets, out metrics);
 
-    /// <summary>Whether the measurer sets runs whose letters stand upright one below the other; false by default.</summary>
-    bool ShapesVertically => false;
+    // Whether the measurer sets runs whose letters stand upright one below the other.
+    internal bool ShapesVertically => false;
 
     /// <summary>
     /// Writes the outlines of a run of text set in one font, for text drawn as shapes, as an inline svg's is: in CSS pixels

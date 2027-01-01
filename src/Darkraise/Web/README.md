@@ -149,7 +149,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Selection.** Drag, double click (a word), triple click (a paragraph), Shift+click and Ctrl+A select DOM text. A point's
   place in the text is looked for from the element the hit test gives, through its transforms: on its own text, or else on
   the nearest line of its block, column or cell. Beside a line that is its nearer end, above the first line its start and
-  below the last one its end (`TextPlaces`). Shift+click, and a drag with the last press held, extend by words after a double
+  below the last one its end (`TextPlaces`). On an image, the half towards which the text runs where it stands is behind it.
+  Shift+click, and a drag with the last press held, extend by words after a double
   click and by paragraphs after a triple click. A word goes on through inline elements, and a run of Chinese, Japanese or Korean
   letters is one; a paragraph ends at a block, a `br` or a preserved line break, and at its end a double click takes nothing,
   unless the page's text ends there. An element with `user-select: all` is taken whole by one click; `user-select: none` is

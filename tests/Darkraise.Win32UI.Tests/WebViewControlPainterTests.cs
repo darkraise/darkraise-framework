@@ -334,4 +334,48 @@ public sealed class WebViewControlPainterTests
         Near(top, arrow.Y);
         Near(4, arrow.H);
     }
+
+    [Fact]
+    public void Controls_from_right_to_left_begin_at_their_right()
+    {
+        var range = new DisplayRect(0, 0, 116, 16);
+        var select = new DisplayRect(0, 40, 100, 20);
+        var bar = new DisplayRect(200, 0, 102, 16);
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new FormFieldItem(null, FormFieldKind.Range, range, Rgb(0, 0, 0)) { Value = 0.3f, IsRightToLeft = true },
+            new FormFieldItem(null, FormFieldKind.Select, select, Rgb(0, 0, 0)) { IsRightToLeft = true }
+        );
+
+        RecordingDrawingContext.RecordedRect thumb = Assert.Single(context.Rects, r => r.Op == "FillEllipse");
+        float centre = thumb.X + thumb.W / 2;
+        Near(16 / 2f + 0.7f * (116 - 16), centre);
+        RecordingDrawingContext.RecordedRect track = Assert.Single(
+            context.Rects,
+            r => r.Op == "FillRoundedRect" && r.Color == ChromeAccent
+        );
+        Near(centre, track.X);
+        Near(115, track.Right());
+        RecordingDrawingContext.RecordedRect arrow = Assert.Single(context.Rects, r => r.Op == "StrokePath");
+        Near(4, arrow.X);
+
+        foreach (FormFieldKind kind in (FormFieldKind[])[FormFieldKind.Progress, FormFieldKind.Meter])
+        foreach ((float value, float filled) in ((float, float)[])[(0.3f, 31), (1, 102), (0, 0)])
+        {
+            RecordingDrawingContext.RecordedRect[] fromLeft = Fills(kind, value, isRightToLeft: false);
+            RecordingDrawingContext.RecordedRect[] fromRight = Fills(kind, value, isRightToLeft: true);
+
+            Assert.Equal(filled > 0 ? 2 : 1, fromRight.Length);
+            Near(filled > 0 ? filled : bar.Width, fromRight[^1].W);
+            Near(bar.Right, fromRight[^1].Right());
+            Near(bar.X, fromLeft[^1].X);
+            Near(fromLeft[^1].W, fromRight[^1].W);
+        }
+
+        RecordingDrawingContext.RecordedRect[] Fills(FormFieldKind kind, float value, bool isRightToLeft)
+        {
+            var item = new FormFieldItem(null, kind, bar, Rgb(0, 0, 0)) { Value = value, IsRightToLeft = isRightToLeft };
+            return [.. PaintItems(null, item).Rects.Where(r => r.Op == "FillRectangle")];
+        }
+    }
 }

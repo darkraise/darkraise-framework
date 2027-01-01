@@ -21,11 +21,8 @@ public sealed record TextRunContext
     /// </summary>
     public bool IsRightToLeft { get; init; }
 
-    /// <summary>
-    /// Whether the letters stand upright one below the other. Only a measurer whose <see cref="ITextMeasurer.ShapesVertically"/> is
-    /// true is asked for such a run.
-    /// </summary>
-    public bool IsUpright { get; init; }
+    // Whether the letters stand upright one below the other. Only a measurer whose ShapesVertically is true is asked for such a run.
+    internal bool IsUpright { get; init; }
 
     /// <summary>The characters before the run, in the order of the text: at most five, and none where nothing joins.</summary>
     public string Before { get; init; } = "";

@@ -73,7 +73,16 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
 
     public WebTextFont FontOf(FontHandle font) => EntryOf(font).Font;
 
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, context: null, caretOffsets, out metrics);
+
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (caretOffsets.Length < text.Length + 1)
             throw new ArgumentException("The offsets must hold one more entry than the text has units.", nameof(caretOffsets));
@@ -82,18 +91,32 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         caretOffsets[..(text.Length + 1)].Clear();
         if (text.IsEmpty || !(entry.Font.Size > 0))
             return;
-        Measure(FormatOf(entry.Font), text, caretOffsets);
+        IDWriteTextFormat format = FormatOf(entry.Font);
+        if (context is null)
+            Measure(format, text, caretOffsets);
+        else
+            Measure(format, DirectedText.Of(text, context), caretOffsets);
     }
 
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, context: null, advances, sink);
+
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         WebTextFont drawn = EntryOf(font).Font;
         if (!DisplayListPainter.Draws(drawn.Size))
             return false;
         TextPiece[] pieces = TextPiece.Shape(
             text,
+            context,
             advances,
-            (piece, clusters) => ShapedText.Create(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters)
+            (piece, clusters, around) => ShapedText.Create(piece, drawn.Family, drawn.Size, drawn.FontStyle, clusters, around)
         );
         foreach (TextPiece piece in pieces)
             using (piece.Text)
@@ -173,9 +196,35 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
     }
 
     // Caret offsets from the cluster widths of one unwrapped line: every unit of a cluster gets the cluster's start.
-    private static unsafe void Measure(IDWriteTextFormat format, ReadOnlySpan<char> text, Span<float> caretOffsets)
+    private static void Measure(IDWriteTextFormat format, ReadOnlySpan<char> text, Span<float> caretOffsets)
     {
-        string run = new(text);
+        DWRITE_CLUSTER_METRICS[] clusters = ClustersOf(format, new string(text));
+        float x = 0;
+        int position = 0;
+        for (int i = 0; i < clusters.Length && position < text.Length; i++)
+        {
+            int length = Math.Min(clusters[i].Length, text.Length - position);
+            caretOffsets.Slice(position, length).Fill(x);
+            x += clusters[i].Width;
+            position += length;
+        }
+        caretOffsets[position..text.Length].Fill(x);
+        caretOffsets[text.Length] = x;
+    }
+
+    private static void Measure(IDWriteTextFormat format, DirectedText run, Span<float> caretOffsets)
+    {
+        DWRITE_CLUSTER_METRICS[] clusters = ClustersOf(format, run.Text);
+        while (run.Separated(DirectedText.ClusterStarts(clusters, run.Text.Length)) is { } separated)
+        {
+            run = separated;
+            clusters = ClustersOf(format, run.Text);
+        }
+        run.WriteCarets(clusters, caretOffsets);
+    }
+
+    private static unsafe DWRITE_CLUSTER_METRICS[] ClustersOf(IDWriteTextFormat format, string run)
+    {
         Marshal.ThrowExceptionForHR(
             D2DFactoryManager.DWriteFactory.CreateTextLayout(run, (uint)run.Length, format, Unbounded, Unbounded, out var layout)
         );
@@ -186,17 +235,7 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
             var clusters = new DWRITE_CLUSTER_METRICS[count];
             fixed (DWRITE_CLUSTER_METRICS* pointer = clusters)
                 Marshal.ThrowExceptionForHR(layout.GetClusterMetrics(pointer, count, out count));
-            float x = 0;
-            int position = 0;
-            for (int i = 0; i < count && position < run.Length; i++)
-            {
-                int length = Math.Min(clusters[i].Length, run.Length - position);
-                caretOffsets.Slice(position, length).Fill(x);
-                x += clusters[i].Width;
-                position += length;
-            }
-            caretOffsets.Slice(position, run.Length - position).Fill(x);
-            caretOffsets[run.Length] = x;
+            return clusters;
         }
         finally
         {

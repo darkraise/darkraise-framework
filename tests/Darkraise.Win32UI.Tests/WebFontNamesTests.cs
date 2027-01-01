@@ -120,14 +120,11 @@ public sealed class WebFontNamesTests
         Assert.True(measurer.TryWriteOutline(font, "a", context, [1], null!));
 
         Assert.Equal([context, context], inner.Contexts);
-        Assert.True(measurer.ShapesVertically);
     }
 
     private sealed class ContextMeasurer : ITextMeasurer
     {
         internal List<TextRunContext?> Contexts { get; } = [];
-
-        public bool ShapesVertically => true;
 
         public FontHandle ResolveFont(FontQuery query) => default;
 

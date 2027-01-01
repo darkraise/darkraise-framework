@@ -86,10 +86,10 @@ internal sealed partial class DisplayListPainter
                 PaintRange(context, r, field, accent);
                 break;
             case FormFieldKind.Select:
-                PaintArrow(context, r, ToColor(field.Accent));
+                PaintArrow(context, r, ToColor(field.Accent), field.IsRightToLeft);
                 break;
             case FormFieldKind.Progress:
-                PaintBar(context, r, field.Value, accent, TrackBorder(disabled: false));
+                PaintBar(context, r, field.Value, accent, TrackBorder(disabled: false), field.IsRightToLeft);
                 break;
             case FormFieldKind.Meter:
                 PaintBar(
@@ -97,7 +97,8 @@ internal sealed partial class DisplayListPainter
                     r,
                     field.Value,
                     MeterFill(field.Level),
-                    _dark ? new Color(133, 133, 133) : new Color(203, 203, 203)
+                    _dark ? new Color(133, 133, 133) : new Color(203, 203, 203),
+                    field.IsRightToLeft
                 );
                 break;
             case FormFieldKind.Color:
@@ -194,24 +195,30 @@ internal sealed partial class DisplayListPainter
 
     private void PaintRange(IDrawingContext context, DisplayRect r, FormFieldItem field, Color accent)
     {
-        DisplayRect thumb = FormFieldItem.RangeThumb(r, field.Value);
+        DisplayRect thumb = FormFieldItem.RangeThumb(r, field.Value, field.IsRightToLeft);
         float track = Math.Min(8, r.Height);
         float trackX = r.X + 1;
         float trackWidth = Math.Max(0, r.Width - 2);
         float trackY = r.Y + (r.Height - track) / 2;
         float centre = thumb.X + thumb.Width / 2;
         context.FillRoundedRect(trackX, trackY, trackWidth, track, track / 2, TrackFill(field.IsDisabled));
-        if (centre > trackX)
+        float trackEnd = trackX + trackWidth;
+        if (field.IsRightToLeft)
+        {
+            if (trackEnd > centre)
+                context.FillRoundedRect(centre, trackY, trackEnd - centre, track, track / 2, accent);
+        }
+        else if (centre > trackX)
             context.FillRoundedRect(trackX, trackY, centre - trackX, track, track / 2, accent);
         context.DrawRoundedRect(trackX, trackY, trackWidth, track, track / 2, TrackBorder(field.IsDisabled), 1);
         context.FillEllipse(thumb.X, thumb.Y, thumb.Width, thumb.Height, accent);
     }
 
     // Two device pixels thick at every scale, its middle at the start of one; the control's is on one or half way.
-    private void PaintArrow(IDrawingContext context, DisplayRect r, Color color)
+    private void PaintArrow(IDrawingContext context, DisplayRect r, Color color, bool isAtLeft)
     {
         float middle = MathF.Floor((r.Y + r.Height / 2) * _scale + 0.25f) / _scale;
-        float right = r.Right - 4;
+        float right = isAtLeft ? r.X + 12 : r.Right - 4;
         using IPathBuilder arrow = context.CreatePath();
         arrow.MoveTo(right - 8, middle - 2);
         arrow.LineTo(right - 4, middle + 2);
@@ -221,7 +228,7 @@ internal sealed partial class DisplayListPainter
 
     // Chromium's bar: half the element's height, centred, a pixel of border around a rounded track. A progress bar's fill
     // shows through its border; a meter's border is opaque.
-    private void PaintBar(IDrawingContext context, DisplayRect r, float value, Color fill, Color border)
+    private void PaintBar(IDrawingContext context, DisplayRect r, float value, Color fill, Color border, bool isRightToLeft)
     {
         float top = Snap(r.Y + r.Height / 4);
         float height = Snap(r.Y + r.Height * 3 / 4) - top;
@@ -234,7 +241,10 @@ internal sealed partial class DisplayListPainter
         context.FillRectangle(r.X, top, r.Width, height, TrackFill(disabled: false));
         float width = Math.Max(0, r.Width - 2 * line) * Math.Clamp(value, 0, 1);
         if (width > 0)
-            context.FillRectangle(r.X, top, line + width + (value >= 1 ? line : 0), height, fill);
+        {
+            float filled = line + width + (value >= 1 ? line : 0);
+            context.FillRectangle(isRightToLeft ? r.Right - filled : r.X, top, filled, height, fill);
+        }
         context.RestoreState(state);
         context.DrawRoundedRect(r.X, top, r.Width, height, radius, border, line);
     }

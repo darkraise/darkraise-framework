@@ -1343,6 +1343,8 @@ internal static partial class InlineLayout
                     LayoutBox box = item.Box;
                     box.X = left + ox + box.Margin.Left;
                     box.Y = lineTop + baseline + entry.Off - entry.Above + box.Margin.Top;
+                    box.RunsToLeft =
+                        placed.Levels is not null && (content.Levels is { } levels ? (levels[c] & 1) != 0 : line.IsRightToLeft);
                     line.Fragments.Add(
                         new LineFragment(
                             LineFragmentKind.Atomic,
