@@ -40,20 +40,26 @@ public sealed class WebLayoutTargetTests
     }
 
     // Dense pages within the 1 MiB cap, cut at the node cap: cells, nested flex items, grid items, words, and spans
-    // that overlap.
+    // that overlap. Text of ever changing direction has an item for each change, so less of it fits.
     [Theory]
     [InlineData("<table>", "<td>x")]
     [InlineData("<table style=border-collapse:collapse>", "<tr><td colspan=1000 rowspan=0>")]
     [InlineData("", "<div style=display:flex>x")]
     [InlineData("<div style=display:grid;grid-template-columns:repeat(100,auto)>", "<i>x</i>")]
     [InlineData("<p>", "word ")]
-    public void The_peak_inputs_pass_within_the_heap_ceiling(string prefix, string unit)
+    [InlineData("<p dir=rtl>", "\u05D0\u05D1 ")]
+    [InlineData("<p dir=rtl>", "\u05D0\u05D1\u05D2 abc (1) ", 2)]
+    [InlineData("<p dir=rtl>", "\u05D0a1(", 4)]
+    [InlineData("<p>", "<bdi dir=rtl>\u05D0a")]
+    [InlineData("<p style=text-align:justify>", "<bdo dir=rtl>a</bdo> \u0628\u0651")]
+    [InlineData("<table dir=rtl style=border-collapse:collapse>", "<tr><td colspan=1000 rowspan=0 dir=auto>")]
+    public void The_peak_inputs_pass_within_the_heap_ceiling(string prefix, string unit, int share = 1)
     {
-        var html = new StringBuilder(prefix);
-        while (html.Length < WebLayoutTarget.MaxFileBytes - unit.Length)
-            html.Append(unit);
+        int count =
+            ((WebLayoutTarget.MaxFileBytes / share) - Encoding.UTF8.GetByteCount(prefix)) / Encoding.UTF8.GetByteCount(unit);
+        string html = prefix + string.Concat(Enumerable.Repeat(unit, count));
 
-        FuzzVerdict verdict = Evaluate(Encoding.ASCII.GetBytes(html.ToString()));
+        FuzzVerdict verdict = Evaluate(Encoding.UTF8.GetBytes(html));
 
         Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
     }
