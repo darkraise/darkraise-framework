@@ -73,14 +73,14 @@ internal static class RegExpProperties
             static key =>
                 key.Kind switch
                 {
-                    'c' => Collect(code => ((uint)key.Which >> (int)UnicodeProperties.GetGeneralCategory(code) & 1) != 0),
+                    'c' => OfCategories((uint)key.Which),
                     's' => Collect(code => ScriptTable.Get(code) == key.Which),
                     'x' => Collect(code => HasScript(UnicodeProperties.GetScriptExtensions(code), key.Which)),
                     'b' => Unpack((int)key.Which),
                     '*' => [(0, CodePoints - 1)],
                     '7' => [(0, 0x7F)],
                     'm' => Collect(UnicodeProperties.IsBidiMirrored),
-                    'a' => Collect(static code => UnicodeProperties.GetGeneralCategory(code) != GeneralCategory.Cn),
+                    'a' => OfCategories(~(1u << (int)GeneralCategory.Cn)),
                     _ => throw new InvalidOperationException("A set of no known kind."),
                 }
         );
@@ -126,6 +126,42 @@ internal static class RegExpProperties
                 ranges.Add((start, code - 1));
                 start = -1;
             }
+        }
+        return [.. ranges];
+    }
+
+    // Read from the table once in a process: a pattern often names several categories, and each code point is asked for its own.
+    private static class CategoryRuns
+    {
+        internal static readonly (int Start, GeneralCategory Category)[] All = Read();
+
+        private static (int, GeneralCategory)[] Read()
+        {
+            var runs = new List<(int Start, GeneralCategory Category)>();
+            for (int code = 0; code < CodePoints; code++)
+            {
+                GeneralCategory category = UnicodeProperties.GetGeneralCategory(code);
+                if (runs.Count == 0 || runs[^1].Category != category)
+                    runs.Add((code, category));
+            }
+            return [.. runs];
+        }
+    }
+
+    private static (int, int)[] OfCategories(uint categories)
+    {
+        (int Start, GeneralCategory Category)[] runs = CategoryRuns.All;
+        var ranges = new List<(int Low, int High)>();
+        for (int i = 0; i < runs.Length; i++)
+        {
+            if ((categories >> (int)runs[i].Category & 1) == 0)
+                continue;
+            int low = runs[i].Start;
+            int high = (i + 1 < runs.Length ? runs[i + 1].Start : CodePoints) - 1;
+            if (ranges.Count > 0 && ranges[^1].High == low - 1)
+                ranges[^1] = (ranges[^1].Low, high);
+            else
+                ranges.Add((low, high));
         }
         return [.. ranges];
     }

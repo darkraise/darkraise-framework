@@ -761,11 +761,15 @@ internal sealed partial class RegExpTranslator
         {
             if (s_astral.TryGetValue(category, out string? cached))
                 return cached;
+            uint members = 0;
+            foreach (UnicodeCategory one in Enum.GetValues<UnicodeCategory>())
+                if (IsIn(one, category))
+                    members |= 1u << (int)one;
             var ranges = new List<string>();
             int start = -1;
             for (int codePoint = 0x10000; codePoint <= 0x110000; codePoint++)
             {
-                bool member = codePoint <= 0x10FFFF && IsIn(CharUnicodeInfo.GetUnicodeCategory(codePoint), category);
+                bool member = codePoint <= 0x10FFFF && (members >> (int)CharUnicodeInfo.GetUnicodeCategory(codePoint) & 1) != 0;
                 if (member && start < 0)
                     start = codePoint;
                 else if (!member && start >= 0)

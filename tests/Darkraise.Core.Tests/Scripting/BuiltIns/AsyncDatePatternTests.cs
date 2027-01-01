@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Tests.Scripting.Vm;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Tests.Scripting.BuiltIns;
 
@@ -20,6 +22,55 @@ public sealed class AsyncDatePatternTests
         ScriptError? error = engine.Evaluate("new RegExp(p, f)").Error;
         Assert.Equal("SyntaxError", error?.Name);
         Assert.EndsWith(reason, error!.Message, StringComparison.Ordinal);
+    }
+
+    // The ranges of UnicodeData.txt, of categories that no version since 6.3 changed.
+    [Theory]
+    [InlineData("Zs", "20-20 a0-a0 1680-1680 2000-200a 202f-202f 205f-205f 3000-3000")]
+    [InlineData("Zl", "2028-2028")]
+    [InlineData("Cc", "0-1f 7f-9f")]
+    [InlineData("Cs", "d800-dfff")]
+    [InlineData("Co", "e000-f8ff f0000-ffffd 100000-10fffd")]
+    public void A_category_has_the_code_points_of_the_standard(string category, string ranges) =>
+        Assert.Equal(
+            ranges,
+            Js.Value(
+                $$"""
+                const r = /^\p{{{category}}}$/u, found = []; let start = -1;
+                for (let c = 0; c <= 0x110000; c++) {
+                  const is = c < 0x110000 && r.test(String.fromCodePoint(c));
+                  if (is && start < 0) start = c;
+                  else if (!is && start >= 0) { found.push(start.toString(16) + '-' + (c - 1).toString(16)); start = -1; }
+                }
+                found.join(' ')
+                """
+            )
+        );
+
+    [Fact]
+    public void A_set_of_several_categories_is_that_of_each()
+    {
+        foreach (string name in (string[])["L", "LC", "M", "N", "P", "S", "Z", "C", "Assigned"])
+        {
+            (int Low, int High)[] set = RegExpProperties.Find(name)!;
+            int at = 0;
+            for (int code = 0; code < 0x110000; code++)
+            {
+                while (at < set.Length && set[at].High < code)
+                    at++;
+                string category = UnicodeProperties.GetGeneralCategory(code).ToString();
+                bool isIn = name switch
+                {
+                    "LC" => category is "Lu" or "Ll" or "Lt",
+                    "Assigned" => category != "Cn",
+                    _ => category.StartsWith(name, StringComparison.Ordinal),
+                };
+                if (isIn != (at < set.Length && set[at].Low <= code))
+                    Assert.Fail($"{name} {code:x}");
+            }
+            for (int i = 1; i < set.Length; i++)
+                Assert.True(set[i].Low > set[i - 1].High + 1);
+        }
     }
 
     // A pattern is held to sizes .NET builds in a few megabytes, and its translation is checked as it is made.
