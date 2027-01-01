@@ -340,14 +340,14 @@ document in eight of every kind and one in twenty-five without tables:
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
-- In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
-  how a cell that spans columns shares its size among those without one, and the height of a row group.
+- In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
   box's lines.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
-- `align-self` on an absolutely positioned box in a block.
+- A table of collapsed borders whose last columns have none: Chrome takes the first border of the next row for the last one of
+  a row, and is right once any cell of the last column has a border. That is not copied.
 
 ## Layouts after a change
 

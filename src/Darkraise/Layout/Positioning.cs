@@ -291,6 +291,8 @@ internal static class Positioning
         float? marginRight = style.Margin(1, cbWidth);
         float? marginTop = style.Margin(0, cbWidth);
         float? marginBottom = style.Margin(2, cbWidth);
+        SelfAlignment? alignX = left is null || right is null ? null : Alignment(style, BoxStyles.JustifySelf);
+        SelfAlignment? alignY = top is null || bottom is null ? null : Alignment(style, BoxStyles.AlignSelf);
 
         // stretch fills what the insets leave.
         float widthBasis = style.IsStretch(BoxStyles.Width) ? cbWidth - (left ?? 0) - (right ?? 0) : cbWidth;
@@ -315,7 +317,7 @@ internal static class Positioning
             height is null
             && !isTable
             && !style.IsSizingKeyword(BoxStyles.Height)
-            && (stretches || top is not null && bottom is not null)
+            && (stretches || top is not null && bottom is not null && alignY is null)
                 ? Math.Max(0, cbHeight - (top ?? 0) - (bottom ?? 0) - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
                 : null;
         StyledHeights.Give(box, cbHeight, stretched, context);
@@ -324,7 +326,11 @@ internal static class Positioning
         (float least, float most) = (0, float.PositiveInfinity);
         if (!replaced && style.Ratio() is not null)
         {
-            if (width is null && (height ?? (left is null || right is null || keywordWidth ? stretched : null)) is { } known)
+            if (
+                width is null
+                && (height ?? (left is null || right is null || keywordWidth || alignX is not null ? stretched : null))
+                    is { } known
+            )
                 width = BlockLayout.RatioWidth(box, known, cbHeight, bpWidth, bpHeight, context, cbWidth);
             else
             {
@@ -347,7 +353,7 @@ internal static class Positioning
         if (width is null)
         {
             float auto;
-            if (left is not null && right is not null && !isTable)
+            if (left is not null && right is not null && !isTable && alignX is null)
                 auto = Math.Max(0, room);
             else
             {
@@ -356,7 +362,7 @@ internal static class Positioning
             }
             float limited = Math.Max(least, Math.Min(auto, most));
             usedWidth = BlockLayout.ClampWidth(box, limited, cbWidth, room, bpWidth, borderBox, context);
-            fills = usedWidth == auto && !isTable;
+            fills = usedWidth == auto && !isTable && alignX is null;
         }
         else
             usedWidth = replaced
@@ -364,6 +370,8 @@ internal static class Positioning
                 : BlockLayout.ClampWidth(box, width.Value, cbWidth, room, bpWidth, borderBox, context);
         if (isTable)
             usedWidth = Math.Max(usedWidth, BlockLayout.ContentIntrinsic(box, context).Min);
+        bool hasAutoX = marginLeft is null || marginRight is null;
+        bool hasAutoY = marginTop is null || marginBottom is null;
         // A max or min size that replaces an auto one leaves space to auto margins as a given size does (§10.4).
         if (!fills && left is not null && right is not null && (marginLeft is null || marginRight is null))
         {
@@ -423,6 +431,61 @@ internal static class Positioning
         );
         box.X = rect.X + left.Value + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
+        // Auto margins have taken what an alignment would share.
+        if (alignX is { } x && !hasAutoX)
+            box.X += x.Shift(left.Value, right!.Value, outerWidth, cbWidth, units);
+        if (alignY is { } y && !hasAutoY)
+            box.Y += y.Shift(top.Value, bottom!.Value, marginBox, cbHeight, units);
+    }
+
+    // Where justify-self or align-self puts a box between its insets (CSS Positioned Layout 3 §4.1): out of them where it is
+    // too large, and then inside its containing block, but for the word safe or unsafe.
+    private readonly record struct SelfAlignment(StaticEdge Edge, string Overflow)
+    {
+        internal float Shift(float start, float end, float size, float whole, LayoutUnits units)
+        {
+            float free = whole - start - end - size;
+            if (free < 0 && Overflow == "safe")
+                return 0;
+            float shift = Edge switch
+            {
+                StaticEdge.Center => units.Part(free, 2),
+                StaticEdge.End => free,
+                _ => 0,
+            };
+            return free >= 0 || Overflow == "unsafe" ? shift : Math.Max(0, Math.Min(start + shift, whole - size)) - start;
+        }
+    }
+
+    // Null where the box stretches, or fills what its insets leave.
+    private static SelfAlignment? Alignment(ComputedStyle style, CssProperty property)
+    {
+        string[] words = style.Keyword(property).Split(' ');
+        if (words[^1] is "" or "auto" or "normal" or "stretch")
+            return null;
+        StaticEdge edge = words[^1] switch
+        {
+            "center" => StaticEdge.Center,
+            "end" or "self-end" or "flex-end" or "right" => StaticEdge.End,
+            _ => StaticEdge.Start,
+        };
+        return new SelfAlignment(edge, words.Length > 1 ? words[0] : "");
+    }
+
+    // Where an out-of-flow box would stand in a block container: its own alignment places it on the line that it would have for
+    // itself, which is as wide as the container, or at its point of a line with others.
+    internal static void NoteStatic(LayoutBox child, float x, float y, float? lineWidth)
+    {
+        bool hasLine = lineWidth is not null && !child.Style.OriginallyInline;
+        StaticEdge edgeX = hasLine
+            ? child.Justify is { FitsContent: true } justify
+                ? justify.Edge
+                : StaticEdge.Start
+            : lineWidth is null
+                ? Alignment(child.Style, BoxStyles.JustifySelf)?.Edge ?? StaticEdge.Start
+                : StaticEdge.Start;
+        StaticEdge edgeY = Alignment(child.Style, BoxStyles.AlignSelf)?.Edge ?? StaticEdge.Start;
+        child.SetStaticPosition(new LayoutRect(x, y, hasLine ? lineWidth!.Value : 0, 0), edgeX, edgeY);
     }
 
     // The length a box at a static position can take without leaving its containing block: from the point to the end, to both

@@ -637,7 +637,8 @@ internal sealed class BoxTreeBuilder(
         };
         foreach (LayoutBox child in box.Children)
         {
-            if (child.IsAnonymous || !child.IsBlockLevel)
+            // What leaves the flow starts where it would be in it.
+            if (child.IsAnonymous || child.Kind != BoxKind.Block || child.IsFloat)
                 continue;
             string value = child.Style.Keyword(BoxStyles.JustifySelf);
             if (value is "auto" or "")

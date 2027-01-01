@@ -411,7 +411,10 @@ internal static class BlockLayout
             specifiedHeight = Math.Max(0, h - bpHeight);
         specifiedHeight = contentHeight ?? replacedHeight ?? specifiedHeight;
         float? ratioHeight =
-            specifiedHeight is null && !ofContent && ratio is { } r ? style.Transfer(used, 1 / r, bpHeight, bpWidth) : null;
+            specifiedHeight is null && !ofContent && ratio is { } r
+                // As in Chrome a table's ratio is that of its width without its edges.
+                ? style.Transfer(box.Part == TablePart.Table ? Math.Max(0, used - bpWidth) : used, 1 / r, bpHeight, bpWidth)
+                : null;
         // The auto rows of a grid stretch into its min-height, which makes that part of its content's height. A cell has no
         // least or most height in Chrome.
         float minHeight =
@@ -729,9 +732,12 @@ internal static class BlockLayout
             // An out-of-flow box only notes where it would have started; Positioning lays it out.
             if (child.IsOutOfFlow)
             {
-                child.StaticX =
-                    box.ContentLeft + (child.Style.OriginallyInline ? InlineLayout.EmptyLineStart(box.Style, width) : 0);
-                child.StaticY = atStart && canCollapseTop ? cursor : cursor + pending.Value;
+                Positioning.NoteStatic(
+                    child,
+                    box.ContentLeft + (child.Style.OriginallyInline ? InlineLayout.EmptyLineStart(box.Style, width) : 0),
+                    atStart && canCollapseTop ? cursor : cursor + pending.Value,
+                    width
+                );
                 continue;
             }
             CollapsedMargins margins = Layout(child, width, definiteHeight, context);

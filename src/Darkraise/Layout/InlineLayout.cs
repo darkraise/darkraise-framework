@@ -1248,8 +1248,12 @@ internal static partial class InlineLayout
             foreach ((LayoutBox box, float x, bool atStart) in boxes)
             {
                 bool inline = box.Style.OriginallyInline;
-                box.StaticX = container.ContentLeft + (inline ? _lineLeft + x : 0);
-                box.StaticY = inline || atStart ? lineTop : lineTop + lineHeight;
+                Positioning.NoteStatic(
+                    box,
+                    container.ContentLeft + (inline ? _lineLeft + x : 0),
+                    inline || atStart ? lineTop : lineTop + lineHeight,
+                    lineWidth: null
+                );
             }
         }
 
@@ -1363,6 +1367,7 @@ internal static partial class InlineLayout
 
             // By the entry that heads the group; a line can hold as many groups as entries.
             var extents = new (float Above, float Below)[_entries.Count];
+            extents.AsSpan().Fill((float.NegativeInfinity, float.NegativeInfinity));
             foreach (Entry entry in _entries)
             {
                 if (entry.Group < 1 || entry.IsBare)
@@ -1375,6 +1380,8 @@ internal static partial class InlineLayout
             {
                 if (_entries[g].Group != g)
                     continue;
+                if (float.IsInfinity(extents[g].Above))
+                    extents[g] = default;
                 (float above, float below) = extents[g];
                 if (above + below > lineHeight)
                 {
