@@ -36,32 +36,14 @@ internal static class WordDiff
             after = Split(changed, ids);
         ReadOnlySpan<Token> old = CollectionsMarshal.AsSpan(before),
             now = CollectionsMarshal.AsSpan(after);
-        int start = 0;
-        while (start < old.Length && start < now.Length && old[start].Id == now[start].Id)
-            start++;
-        int end = 0;
-        while (end < old.Length - start && end < now.Length - start && old[^(end + 1)].Id == now[^(end + 1)].Id)
-            end++;
-
         var edits = new List<WordEdit>();
         int changedWords = 0;
-        int oldAt = start,
-            nowAt = start;
-        foreach (Match match in FindMatches(old[start..^end], now[start..^end]))
+        foreach ((Range removedRange, Range addedRange) in FindChanges(old, now))
         {
-            AddEdit(old, now, start + match.Old, start + match.New);
-            (oldAt, nowAt) = (start + match.Old + match.Length, start + match.New + match.Length);
-        }
-        AddEdit(old, now, old.Length - end, now.Length - end);
-        return new WordChanges(edits, CountWords(old), changedWords);
-
-        void AddEdit(ReadOnlySpan<Token> old, ReadOnlySpan<Token> now, int oldEnd, int nowEnd)
-        {
-            ReadOnlySpan<Token> removed = old[oldAt..oldEnd],
-                added = now[nowAt..nowEnd];
-            if (removed.IsEmpty && added.IsEmpty)
-                return;
-            int from = oldAt < old.Length ? old[oldAt].Start : original.Length;
+            ReadOnlySpan<Token> removed = old[removedRange],
+                added = now[addedRange];
+            int at = removedRange.Start.Value,
+                from = at < old.Length ? old[at].Start : original.Length;
             edits.Add(
                 new(
                     from,
@@ -70,6 +52,59 @@ internal static class WordDiff
                 )
             );
             changedWords += Math.Max(CountWords(removed), CountWords(added));
+        }
+
+        return new WordChanges(edits, CountWords(old), changedWords);
+    }
+
+    /// <summary>
+    /// Compares two lists of words that were cut from their texts already. When they have little in common, one change
+    /// replaces all.
+    /// </summary>
+    /// <returns>The places of the words that are gone and of those that stand there now, in their order.</returns>
+    public static List<(Range Removed, Range Added)> Compare(IReadOnlyList<string> original, IReadOnlyList<string> changed)
+    {
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        return FindChanges(Number(original), Number(changed));
+
+        Token[] Number(IReadOnlyList<string> words)
+        {
+            var tokens = new Token[words.Count];
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (!ids.TryGetValue(words[i], out int id))
+                    ids[words[i]] = id = ids.Count;
+                tokens[i] = new(0, 0, id, true);
+            }
+
+            return tokens;
+        }
+    }
+
+    private static List<(Range Removed, Range Added)> FindChanges(ReadOnlySpan<Token> old, ReadOnlySpan<Token> now)
+    {
+        int start = 0;
+        while (start < old.Length && start < now.Length && old[start].Id == now[start].Id)
+            start++;
+        int end = 0;
+        while (end < old.Length - start && end < now.Length - start && old[^(end + 1)].Id == now[^(end + 1)].Id)
+            end++;
+
+        var changes = new List<(Range, Range)>();
+        int oldAt = start,
+            nowAt = start;
+        foreach (Match match in FindMatches(old[start..^end], now[start..^end]))
+        {
+            Add(start + match.Old, start + match.New);
+            (oldAt, nowAt) = (start + match.Old + match.Length, start + match.New + match.Length);
+        }
+        Add(old.Length - end, now.Length - end);
+        return changes;
+
+        void Add(int oldEnd, int nowEnd)
+        {
+            if (oldAt < oldEnd || nowAt < nowEnd)
+                changes.Add((oldAt..oldEnd, nowAt..nowEnd));
         }
     }
 

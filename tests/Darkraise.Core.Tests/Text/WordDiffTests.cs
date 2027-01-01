@@ -44,6 +44,20 @@ public sealed class WordDiffTests
         Assert.Equal((words, changedWords), (changes.WordCount, changes.ChangedWordCount));
     }
 
+    [Theory]
+    [InlineData("a b c", "a b c", "")]
+    [InlineData("a b c d", "a x y d e", "1..3=1..3|4..4=4..5")]
+    [InlineData("a b", "", "0..2=0..0")]
+    [InlineData("b", "a b", "0..0=0..1")]
+    public void Lists_of_words_are_compared_as_they_are(string original, string changed, string expected)
+    {
+        var changes = WordDiff.Compare(Split(original), Split(changed));
+
+        Assert.Equal(expected, string.Join('|', changes.Select(change => $"{change.Removed}={change.Added}")));
+
+        static string[] Split(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     [Fact]
     public void Another_white_space_is_no_difference()
     {
