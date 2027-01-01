@@ -43,6 +43,8 @@ internal sealed partial class DisplayListBuilder
             ImageSize shown = natural.Of(url);
             size = (shown.Width, shown.Height);
         }
+        if (source is CssGradient { Stops.Count: var stops })
+            _context.Step(stops);
         DisplayItem? picture = source switch
         {
             CssUrl file => new ImageItem(
@@ -68,6 +70,9 @@ internal sealed partial class DisplayListBuilder
         };
         if (picture is null)
             return true;
+        // All the parts share them.
+        if (picture is GradientItem { Gradient.Stops.Count: var held })
+            Take((long)held * BytesPerStop);
 
         IReadOnlyList<CssValue> slices = Items(style.Get(BorderImageSlice));
         bool fills = slices[^1] is CssKeyword { Name: "fill" };
@@ -190,10 +195,7 @@ internal sealed partial class DisplayListBuilder
                         new Matrix3x2(scaleX, 0, 0, scaleY, atX - from.X * scaleX, atY - from.Y * scaleY)
                     )
                 );
-                Add(
-                    picture,
-                    picture is GradientItem filled && pictures == 1 ? (long)filled.Gradient.Stops.Count * BytesPerStop : 0
-                );
+                Add(picture);
                 _items.Add(PopItem.Instance);
                 _items.Add(PopItem.Instance);
             }

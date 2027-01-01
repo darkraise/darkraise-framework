@@ -69,8 +69,9 @@ internal static class CssMemory
             CssValueList list => Object + Of(list.Items),
             CssFunctionValue function => Object + Of(function.Name) + Of(function.Arguments),
             CssString text => Object + Of(text.Text),
-            CssUrl url => Object + Of(url.Address),
-            CssImageSet set => Object + set.Options.Sum(option => Object + Of(option.Image) + Of(option.Type ?? "")),
+            CssUrl url => Object + Of(url.Address) + Of(url.Set),
+            CssImageSet set => Object
+                + set.Options.Sum(option => Object + Of(option.Image) + Of(option.Written) + Of(option.Type ?? "")),
             CssCustomIdent ident => Object + Of(ident.Name),
             CssLineNames names => Object + names.Names.Sum(name => 8 + Of(name)),
             CssGridAreas areas => Object + areas.Rows.Sum(row => Object + row.Sum(name => 8 + Of(name ?? ""))),
@@ -86,7 +87,8 @@ internal static class CssMemory
                 + Of(gradient.Angle)
                 + Of(gradient.RadiusX)
                 + Of(gradient.RadiusY)
-                + Of(gradient.Position),
+                + Of(gradient.Position)
+                + Of(gradient.Set),
             _ => throw new InvalidOperationException($"No size for a {value.GetType().Name}."),
         };
 

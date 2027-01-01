@@ -121,4 +121,18 @@ public sealed class CssBudgetTests
         Assert.Same(before, engine.GetComputedStyle(all[1], "::before"));
         Assert.NotSame(before, engine.GetComputedStyle(all[1], "::after"));
     }
+
+    // The picture chosen from a set keeps all of them.
+    [Fact]
+    public void The_pictures_of_a_set_count_with_the_one_that_is_shown()
+    {
+        string other = new('x', 10_000);
+        var set = new CssImageSet([
+            new(new CssUrl("a.png"), 1, "1x", null),
+            new(new CssUrl(other), 2, "2x", null),
+            new(new CssUrl("b.png"), 3, "3x", other),
+        ]);
+
+        Assert.InRange(CssMemory.Of(set.Choose(1)), 40_000, 42_000);
+    }
 }

@@ -113,4 +113,30 @@ public sealed class BorderImageTests
         DisplayList list = Load("width:30000px;height:3000px;border-image:url(a.png) 10 fill / 10px repeat");
         Assert.True(Parts(list).Count <= 2048);
     }
+
+    // The pictures are a twentieth of a pixel wide, so that the first has no pixel of its own.
+    [Fact]
+    public void The_stops_of_a_gradient_take_room_wherever_it_first_shows()
+    {
+        Assert.Equal(998 * 32, LeastRoom(500) - LeastRoom(1));
+
+        static long LeastRoom(int pairs)
+        {
+            string stops = string.Join(',', Enumerable.Repeat("red,blue", pairs));
+            (_, DocumentLayout layout) = WebUnitLayout.Load(
+                "<body style='margin:0'><div style='width:4px;height:79px;border:0 solid;border-top-width:1px;"
+                    + $"border-image:linear-gradient({stops}) 100% 0 0 0 / 1px 0 0 0 repeat'></div>"
+            );
+            (long least, long most) = (0, 1_000_000);
+            while (least < most)
+            {
+                long room = (least + most) / 2;
+                if (layout.Paint(room).Cut == DisplayListCut.None)
+                    most = room;
+                else
+                    least = room + 1;
+            }
+            return least;
+        }
+    }
 }
