@@ -230,7 +230,7 @@ or grid. `hidden=until-found` is that.
 
 ## Grid layout
 
-`display: grid` and `inline-grid` (CSS Grid 2, without subgrid and masonry). Items are formed as flex items are, in
+`display: grid` and `inline-grid` (CSS Grid 2, without masonry). Items are formed as flex items are, in
 order-modified document order. `GridLayout` reads the explicit grid from `grid-template-columns` and `-rows` (line
 names, `repeat()` with a count, `auto-fill` and `auto-fit`, whose empty tracks collapse with their gaps) and
 `grid-template-areas`, whose areas name their edge lines `<name>-start` and `<name>-end`; implicit tracks before and
@@ -253,6 +253,12 @@ of the same size and lines went, so its cost follows what it places, and items m
 count against the pass's box layout budget as flex items do. An absolutely positioned child is placed as the only item
 would be, and its containing block is the container's padding box, never a grid area. An `auto-fill` or `auto-fit`
 repetition counted against a minimum size makes the fewest tracks that fill it.
+
+A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
+names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid
+around it as that grid's items do, more by the subgrid's edges at its ends; the subgrid is always stretched and has no implicit
+tracks. With layout, paint or size containment, or outside a grid, `subgrid` is as `none`. Items of a subgrid share no baseline
+with those outside it, which Chrome aligns.
 
 `align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
 context; in a table cell it replaces `vertical-align`. `justify-self` moves a block narrower than its container.

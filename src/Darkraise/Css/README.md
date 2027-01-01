@@ -81,7 +81,7 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
-  `subgrid`, gradient interpolation spaces and the system fonts of `font`.
+  gradient interpolation spaces and the system fonts of `font`.
 - `clip-path` takes `inset()`, `rect()`, `xywh()`, `circle()`, `ellipse()`, `polygon()` and `path()` with a box to measure them
   against. `shape()` and the `round` of a polygon are not known, a box alone clips nothing, and the text of a `path()` stays as
   it was written, where Chrome writes each command out.

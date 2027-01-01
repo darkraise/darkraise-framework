@@ -552,7 +552,7 @@ of the HTML and SVG namespaces, so a script can build an `svg` node by node, and
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
-element's styles and its closed `details`. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
+element's styles, closed `details` and `content-visibility: hidden` around it. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
 and `navigator.clipboard` and `crypto.randomUUID` are undefined. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
 An attribute is an `Attr` for a script that asks for one (`attributes`, `getAttributeNode`), made then (`DomBindings.Attributes.cs`);

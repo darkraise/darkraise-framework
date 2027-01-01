@@ -14,7 +14,9 @@ internal static class ItemLayout
         float? ContainerHeight,
         float ContentWidth,
         float? ContentHeight = null,
-        HeightUse Height = HeightUse.Definite
+        HeightUse Height = HeightUse.Definite,
+        SubgridTracks? Columns = null,
+        SubgridTracks? Rows = null
     );
 
     private sealed class Result
@@ -111,6 +113,8 @@ internal static class ItemLayout
     {
         // An outside marker is placed by the baseline of this layout.
         box.Item!.IsStale = false;
+        (LayoutBox? Box, SubgridTracks?, SubgridTracks?) around = context.Subgrid;
+        context.Subgrid = (box, sizes.Columns, sizes.Rows);
         BlockLayout.Layout(
             box,
             sizes.ContainerWidth,
@@ -121,6 +125,7 @@ internal static class ItemLayout
             contentHeight: sizes.ContentHeight,
             heightUse: sizes.Height
         );
+        context.Subgrid = around;
         box.Item!.Remember(box, sizes, measure, context);
     }
 }

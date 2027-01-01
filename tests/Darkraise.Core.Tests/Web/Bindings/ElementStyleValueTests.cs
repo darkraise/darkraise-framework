@@ -209,4 +209,75 @@ public sealed class ElementStyleValueTests
         Assert.True(error?.Kind == ScriptErrorKind.Limit, error?.ToString());
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 256L * 1024 * 1024);
     }
+
+    [Theory]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a b] repeat(2,[c] [d]) [z]'></div></div>",
+        "subgrid [a b] [c] [d] [c] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a] repeat(auto-fill,[c] [d]) [z]'></div></div>",
+        "subgrid [a] [c] [d] [z] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a] [b] [c] [d] [e] [f]'></div></div>",
+        "subgrid [a] [b] [c] [d] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:block;grid-column:span 3;grid-template-columns:subgrid [] repeat(2, [a] []) repeat(auto-fill,[b])'></div></div>",
+        "subgrid [] repeat(2, [a] []) repeat(auto-fill, [b]) | none"
+    )]
+    [InlineData("<div><div id=x style='display:grid;grid-template:subgrid [a] / subgrid'></div></div>", "none | none")]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px'><div id=x style='display:grid;grid-column:span 2;contain:layout;grid-template:subgrid [a] / subgrid [b]'></div></div>",
+        "none | none"
+    )]
+    [InlineData("<div><div id=x style='grid:auto-flow / subgrid [a]'></div></div>", "subgrid [a] | none")]
+    public void The_computed_tracks_of_a_subgrid_are_its_lines(string html, string expected) =>
+        Assert.Equal(
+            expected,
+            Eval(html, "var s = getComputedStyle(x), answer = s.gridTemplateColumns + ' | ' + s.gridTemplateRows")
+        );
+
+    [Theory]
+    [InlineData("grid:subgrid [a] repeat(3,[c]) / 10px", "grid: subgrid [a] repeat(3, [c]) / 10px;")]
+    [InlineData("grid-template:10px / subgrid repeat(auto-fill,[c]) repeat(auto-fill, [c])", "")]
+    [InlineData("grid-template-columns:subgrid none", "")]
+    [InlineData("grid-template-columns:subgrid repeat(2, [c] 10px)", "")]
+    [InlineData("grid-template-columns:subgrid repeat(0, [c])", "")]
+    [InlineData("grid-template-columns:SubGrid REPEAT(2, [C])", "grid-template-columns: subgrid repeat(2, [C]);")]
+    [InlineData("grid-template-columns:subgrid repeat(9000, [C])", "grid-template-columns: subgrid repeat(9000, [C]);")]
+    [InlineData("grid:auto-flow / subgrid [a]", "grid: none / subgrid [a];")]
+    [InlineData("grid-template:'a' 10px / subgrid", "")]
+    [InlineData("grid-template-rows:subgrid repeat(auto-fit, [a])", "")]
+    [InlineData("grid-template-rows:[a] subgrid", "")]
+    public void A_subgrid_is_written_as_Chrome_writes_it(string declaration, string expected) =>
+        Assert.Equal(expected, Eval($"<div id=x style=\"{declaration}\"></div>", "var answer = x.style.cssText"));
+
+    [Theory]
+    [InlineData("t.textContent = 'aaaaaaaa'", "0 128", "0 128")]
+    [InlineData("g.style.gridTemplateColumns = '70px auto'", "0 70", "0 70")]
+    [InlineData("g.style.gridTemplateColumns = 'auto [n] auto'; u.style.gridColumn = 'n'", "0 32", "32 0")]
+    [InlineData("g.style.columnGap = '9px'", "0 41", "0 41")]
+    [InlineData("g.style.display = 'block'", "0 0", "0 0")]
+    [InlineData("a.style.contain = 'layout'", "0 0", "0 16")]
+    public void A_subgrid_follows_a_change_around_it(string change, string first, string second) =>
+        Assert.Equal(
+            $"0 32 0 32 | {first} {second}",
+            Eval(
+                "<style>body { margin: 0 } .s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid }</style>"
+                    + "<div id=g style='display:grid;grid-template-columns:auto auto;width:max-content'>"
+                    + "<div class=s id=a><b id=t>aa</b><b>c</b></div><div class=s><b id=u>a</b><b>cc</b></div></div>",
+                "var places = () => [...document.querySelectorAll('b')].map(b => b.getBoundingClientRect().left).join(' ');"
+                    + "var before = places(); "
+                    + change
+                    + "; var answer = before + ' | ' + places()"
+            )
+        );
+
+    private static string Eval(string html, string script)
+    {
+        using Scripted.Page page = Scripted.Open(html, script);
+        return page.Eval("answer");
+    }
 }

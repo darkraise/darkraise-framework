@@ -216,6 +216,10 @@ internal static class BoxStyles
         style.PositionScheme() == "relative" && (style.HasPercent(Insets[0]) || style.HasPercent(Insets[2]));
 
     // Whether a percentage of a grid's height sizes one of its rows.
+    // subgrid, perhaps with names for the lines.
+    internal static bool IsSubgrid(this ComputedStyle style, CssProperty template) =>
+        style.Get(template) is CssValueList { Items: [CssKeyword { Name: "subgrid" }, ..] };
+
     internal static bool HasPercentRow(this ComputedStyle style) =>
         HoldsPercent(style.Get(GridTemplateRows)) || HoldsPercent(style.Get(GridAutoRows));
 
