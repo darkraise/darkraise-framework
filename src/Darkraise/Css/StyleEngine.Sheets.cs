@@ -202,8 +202,11 @@ public sealed partial class StyleEngine
         bool Names(ComputedStyle style)
         {
             foreach (CssValue name in Items(style.Get(AnimationName)))
+            {
+                Context.Meter?.Step(1);
                 if (name is CssCustomIdent { Name: var one } && names.Contains(one))
                     return true;
+            }
             return false;
         }
         foreach ((HtmlElement element, ElementStyle style) in _styles)
@@ -212,12 +215,13 @@ public sealed partial class StyleEngine
             if (Names(style.Style) || style.Pseudo?.Values.Any(Names) == true)
                 _dirty.Add(element);
         }
-        static bool IsOfPseudo(CascadeRule rule) =>
-            rule.Selector.PseudoElement != CssPseudoElement.None && rule.Block.SetsAnimation;
-        MarkMatching([.. _rules!.InOrder.Where(IsOfPseudo)], null, null);
+        MarkMatching(_rules!.OfAnimatedPseudos(Context.Meter), null, null);
         foreach ((HtmlShadowRoot tree, ShadowScope scope) in _scopes)
-            if (scope.Rules.InOrder.Any(IsOfPseudo))
+        {
+            Context.Meter?.Step(1);
+            if (scope.Rules.OfAnimatedPseudos(Context.Meter).Count > 0)
                 _forced.Add(tree.Host);
+        }
     }
 
     private void RebuildTrees()

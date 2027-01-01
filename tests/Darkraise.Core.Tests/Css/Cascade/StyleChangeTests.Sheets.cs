@@ -367,6 +367,28 @@ public sealed partial class StyleChangeTests
         }
     }
 
+    // Many trees share one sheet: each asked all its rules again whether they animate anything.
+    [Fact]
+    public void Keyframes_ask_a_shared_sheet_once()
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<style></style>{string.Concat(Enumerable.Repeat("<i></i>", 3_000))}");
+        using var engine = new StyleEngine(document);
+        var sheet = new ScriptedSheet(StyleSheet.Parse(string.Concat(Enumerable.Repeat("a::before{color:red}", 20_000))).Rules);
+        foreach (HtmlElement host in document.QuerySelectorAll("i"))
+        {
+            var tree = new HtmlShadowRoot(host, isOpen: true);
+            host.AttachShadow(tree);
+            engine.Adopt(tree, [sheet]);
+        }
+        engine.Update();
+        document.QuerySelector("style")!.AppendChild(document.CreateTextNode("@keyframes k { to { left: 1px } }"));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        engine.Update();
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 0.5);
+    }
+
     // A pass that ends while it looks for the elements of a rule has the rule already.
     [Fact]
     public void A_rule_put_behind_others_is_added_once()

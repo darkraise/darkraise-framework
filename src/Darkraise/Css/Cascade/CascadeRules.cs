@@ -369,6 +369,8 @@ internal sealed class CascadeRuleSet
     private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
     private readonly List<CascadeRule> _all = [];
+    private readonly List<CascadeRule> _ofAnimatedPseudos = [];
+    private int _askedForAnimation;
     private long _order;
     private bool _full;
 
@@ -405,6 +407,19 @@ internal sealed class CascadeRuleSet
 
     // All the rules, the earlier ones first, whatever their layers.
     internal IReadOnlyList<CascadeRule> InOrder => _isUnordered ? [.. _all.OrderBy(rule => rule.Order)] : _all;
+
+    // The rules that may animate a pseudo-element, found once: trees that share a sheet ask the same set again and again.
+    internal IReadOnlyList<CascadeRule> OfAnimatedPseudos(ISelectorMeter? meter)
+    {
+        for (; _askedForAnimation < _all.Count; _askedForAnimation++)
+        {
+            CascadeRule rule = _all[_askedForAnimation];
+            meter?.Step(1 + rule.Block.Items.Count);
+            if (rule.Selector.PseudoElement != CssPseudoElement.None && rule.Block.SetsAnimation)
+                _ofAnimatedPseudos.Add(rule);
+        }
+        return _ofAnimatedPseudos;
+    }
 
     // What the selectors read, and which elements a change of it reaches.
     internal SelectorFeatures Features { get; }
