@@ -322,6 +322,7 @@ internal static class CssProperties
         L("backdrop-filter", false, "none", G.Filter);
         L("mix-blend-mode", false, "normal", G.Keywords(CssPropertyGrammars.BlendModes));
         L("contain", false, "none", G.Contain);
+        L("content-visibility", false, "visible", G.Keywords("visible auto hidden"));
         L("will-change", false, "auto", G.WillChange);
         L("isolation", false, "auto", G.Keywords("auto isolate"));
         L("mask-image", false, "none", G.CommaList(G.ImageOrNone));

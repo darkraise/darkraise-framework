@@ -223,6 +223,10 @@ restyled, when nothing moved): one pass for each level of containers in one anot
 from there. Not done: images, videos and other replaced elements with a `container-type` keep their size, where Chrome gives
 them none.
 
+`content-visibility: auto` contains layout, style and paint; what is in the box is always laid out and painted, where Chrome
+leaves out what is far from the window and takes the box as empty (`contain-intrinsic-size`, which is not read). With `hidden`
+the content goes into the box that a closed `details` has.
+
 ## Grid layout
 
 `display: grid` and `inline-grid` (CSS Grid 2, without subgrid and masonry). Items are formed as flex items are, in

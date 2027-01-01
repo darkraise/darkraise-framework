@@ -33,6 +33,22 @@ public sealed class ContainmentLayoutTests
         "<div style=\"will-change:top, filter;width:200px;height:50px;margin:10px\"><div style=\"position:absolute;right:0;bottom:0;width:5px;height:5px\"></div></div>",
         "0 10 800 50, 10 10 200 50, 205 55 5 5"
     )]
+    [InlineData(
+        "<div style=\"content-visibility:auto;width:200px;height:50px;margin:10px\"><div style=\"position:fixed;right:0;bottom:0;width:5px;height:5px\"></div></div>",
+        "0 10 800 50, 10 10 200 50, 205 55 5 5"
+    )]
+    [InlineData(
+        "<div style=\"content-visibility:auto;margin:10px\"><p style=\"margin:5px\">text</p></div>",
+        "0 10 800 26, 10 10 780 26, 15 15 770 16"
+    )]
+    [InlineData(
+        "<div style=\"content-visibility:hidden;padding:3px;margin:10px\"><p style=\"margin:5px\">text</p></div><p>x</p>",
+        "0 10 800 38, 10 10 780 6, 18 18 764 16, 0 32 800 16"
+    )]
+    [InlineData(
+        "<div style=\"content-visibility:hidden;padding:3px;display:inline-block\"><p style=\"margin:5px\">text</p></div><p>x</p>",
+        "0 0 800 48, 0 7 6 6, 8 15 0 16, 0 32 800 16"
+    )]
     public void Contained_and_changing_boxes_hold_what_is_positioned_in_them(string html, string boxes) =>
         FuzzedLayoutTests.MatchesChrome(html, boxes);
 

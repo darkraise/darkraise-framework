@@ -384,6 +384,8 @@ internal sealed class BoxTreeBuilder(
                 Fix(box);
             if (isClosed && box.Part != TablePart.Table)
                 HideContent(element, box);
+            else if (box.Children.Count > 0 && Containment.HidesContent(box))
+                HideContent(null, box);
         }
         Note(box, in mark, decorations, depth);
     }
@@ -529,11 +531,12 @@ internal sealed class BoxTreeBuilder(
 
     // A closed details element shows its first summary child; the rest goes after it into the box of no height that
     // painting skips (Chrome's content slot, which comes after the summary whatever the order of the children).
-    private static LayoutBox HideContent(HtmlElement details, LayoutBox box)
+    // Without a details element, all of it goes there.
+    private static LayoutBox HideContent(HtmlElement? details, LayoutBox box)
     {
         HtmlElement? summary = null;
         for (
-            HtmlElement? child = details.FirstElementChild;
+            HtmlElement? child = details?.FirstElementChild;
             child is not null && summary is null;
             child = child.NextElementSibling
         )
