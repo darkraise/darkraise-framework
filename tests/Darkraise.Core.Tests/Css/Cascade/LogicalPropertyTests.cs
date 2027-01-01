@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Selectors;
@@ -131,10 +132,21 @@ public sealed class LogicalPropertyTests
             "<div {0} style='margin: 0 20px 0 10px; padding: 0 4px 0 3px; position: absolute; left: 7px; right: 8px'>";
         string[] sides = ["margin-left", "margin-right", "padding-left", "padding-right", "left", "right"];
 
-        Assert.Equal("0px 20px 0px 4px auto 8px", Values(string.Format(Parent, "") + string.Format(Child, "dir=rtl"), sides));
+        Assert.Equal(
+            "0px 20px 0px 4px auto 8px",
+            Values(
+                string.Format(CultureInfo.InvariantCulture, Parent, "")
+                    + string.Format(CultureInfo.InvariantCulture, Child, "dir=rtl"),
+                sides
+            )
+        );
         Assert.Equal(
             "10px 0px 3px 0px 7px auto",
-            Values(string.Format(Parent, "dir=rtl") + string.Format(Child, "dir=ltr"), sides)
+            Values(
+                string.Format(CultureInfo.InvariantCulture, Parent, "dir=rtl")
+                    + string.Format(CultureInfo.InvariantCulture, Child, "dir=ltr"),
+                sides
+            )
         );
     }
 

@@ -46,8 +46,7 @@ public sealed class InlineLevelsTests
         throw new InvalidOperationException("no lines");
     }
 
-    private static string? LevelsOf(string html) =>
-        Lay(html).Box.Inline!.Levels is { } levels ? string.Concat(levels.Select(level => level.ToString())) : null;
+    private static string? LevelsOf(string html) => Lay(html).Box.Inline!.Levels is { } levels ? string.Concat(levels) : null;
 
     [Theory]
     [InlineData("ltr", "normal", "rtl", "00000011000")]
