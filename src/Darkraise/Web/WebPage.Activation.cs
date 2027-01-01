@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Css;
 using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Layout;
@@ -15,7 +16,11 @@ public sealed partial class WebPage
     // How long a click or a key press lets scripts navigate and write the clipboard.
     private static readonly TimeSpan ActivationLifetime = TimeSpan.FromSeconds(5);
 
-    private static readonly CssProperty ScrollMarginTop = CssProperties.Find("scroll-margin-top")!;
+    private static readonly CssProperty[] ScrollMargins = Sides("scroll-margin-");
+    private static readonly CssProperty[] ScrollPaddings = Sides("scroll-padding-");
+
+    private static CssProperty[] Sides(string name) =>
+        [.. new[] { "top", "right", "bottom", "left" }.Select(side => CssProperties.Find(name + side)!)];
 
     private TimeSpan? _activatedAt;
 
@@ -350,13 +355,10 @@ public sealed partial class WebPage
     }
 
     // Scrolls the containers of an element, the innermost first, and then the page, until it stands where asked, its
-    // scroll-margin-top over it.
+    // scroll-margin around it and clear of the scroll-padding of each.
     private void ScrollIntoView(DocumentLayout layout, HtmlElement element, string block, string inline, ScrollBehavior behavior)
     {
-        float margin =
-            _current?.Styles.StyleOf(element) is { } style && style.Get(ScrollMarginTop) is CssNumeric numeric
-                ? (float)numeric.Resolve(style.Lengths, 0)
-                : 0;
+        BoxEdges margin = EdgesOf(_current?.Styles.StyleOf(element), ScrollMargins, 0, 0);
         ScrollIntoView(layout, FlatTree.Parent(element), () => layout.BorderBox(element), block, inline, margin, behavior);
     }
 
@@ -367,7 +369,7 @@ public sealed partial class WebPage
         Func<LayoutRect?> box,
         string block,
         string inline,
-        float margin,
+        BoxEdges margin,
         ScrollBehavior behavior
     )
     {
@@ -384,20 +386,36 @@ public sealed partial class WebPage
                 continue;
             float left = port.X + scroller.Border.Left;
             float top = port.Y + scroller.Border.Top;
-            Scroll(
-                e,
-                scroller.ScrollX + Aligned(inline, target.X - left, target.Right - left, scroller.ClientWidth),
-                scroller.ScrollY + Aligned(block, target.Y - margin - top, target.Bottom - top, scroller.ClientHeight)
-            );
+            (float x, float y) = Way(target.Offset(-left, -top), scroller.Style, scroller.ClientWidth, scroller.ClientHeight);
+            Scroll(e, scroller.ScrollX + x, scroller.ScrollY + y);
         }
         if (box() is { } final)
-            Scroll(
-                null,
-                _scrollX + Aligned(inline, final.X, final.Right, layout.ViewportWidth),
-                _scrollY + Aligned(block, final.Y - margin, final.Bottom, layout.ViewportHeight)
-            );
+        {
+            (float x, float y) = Way(final, layout.Root?.Style, layout.ViewportWidth, layout.ViewportHeight);
+            Scroll(null, _scrollX + x, _scrollY + y);
+        }
         foreach ((HtmlElement? element, (float X, float Y) from) in glides ?? [])
             GlideFrom(layout, element, from);
+
+        // How far to scroll a view of a size so that what stands in it is aligned.
+        (float X, float Y) Way(LayoutRect target, ComputedStyle? port, float width, float height)
+        {
+            BoxEdges padding = EdgesOf(port, ScrollPaddings, width, height);
+            return (
+                Aligned(
+                    inline,
+                    target.X - margin.Left - padding.Left,
+                    target.Right + margin.Right - padding.Left,
+                    Math.Max(0, width - padding.Horizontal)
+                ),
+                Aligned(
+                    block,
+                    target.Y - margin.Top - padding.Top,
+                    target.Bottom + margin.Bottom - padding.Top,
+                    Math.Max(0, height - padding.Vertical)
+                )
+            );
+        }
 
         void Scroll(HtmlElement? element, float x, float y)
         {
@@ -407,6 +425,14 @@ public sealed partial class WebPage
                 StopGlide(element);
             ScrollBox(layout, element, x, y);
         }
+    }
+
+    private static BoxEdges EdgesOf(ComputedStyle? style, CssProperty[] sides, float width, float height)
+    {
+        return style is null ? default : new(Edge(0, height), Edge(1, width), Edge(2, height), Edge(3, width));
+
+        float Edge(int side, float basis) =>
+            style.Get(sides[side]) is CssNumeric length ? (float)length.Resolve(style.Lengths, basis) : 0;
     }
 
     // How far to scroll a view of a length so that what stands from start to end in it is aligned.

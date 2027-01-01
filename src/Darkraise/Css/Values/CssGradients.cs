@@ -49,6 +49,9 @@ internal sealed class CssGradient : CssValue
 
     internal int SideY { get; init; }
 
+    // A line towards a corner starts at the opposite one, as the prefixed gradients have it.
+    internal bool JoinsCorners { get; init; }
+
     internal bool Circle { get; init; }
 
     // closest-side, closest-corner, farthest-side or farthest-corner; null with explicit radii.
@@ -64,19 +67,26 @@ internal sealed class CssGradient : CssValue
         $"{(Repeating ? "repeating-" : "")}{Kind.ToString().ToLowerInvariant()}-gradient({string.Join(", ", Stops)})";
 }
 
-internal static class CssGradients
+internal static partial class CssGradients
 {
     internal static CssGradient? Parse(CssValueReader reader)
     {
         if (reader.Peek is not CssFunction function)
             return null;
         string name = CssValueReader.Lower(function.Name);
+        bool prefixed = name.StartsWith("-webkit-", StringComparison.Ordinal);
+        if (prefixed)
+            name = name["-webkit-".Length..];
         bool repeating = name.StartsWith("repeating-", StringComparison.Ordinal);
         if (repeating)
             name = name["repeating-".Length..];
         var arguments = new CssValueReader(function.Arguments);
         CssGradient? gradient = name switch
         {
+            "gradient" when prefixed && !repeating => OldGradient(arguments),
+            "linear-gradient" when prefixed => PrefixedLinear(arguments, repeating),
+            "radial-gradient" when prefixed => PrefixedRadial(arguments, repeating),
+            _ when prefixed => null,
             "linear-gradient" => Linear(arguments, repeating),
             "radial-gradient" => Radial(arguments, repeating),
             "conic-gradient" => Conic(arguments, repeating),
@@ -231,7 +241,11 @@ internal static class CssGradients
     }
 
     // One or more colour stops, separated by commas, with single hints between stops.
-    private static List<CssColorStop>? Stops(CssValueReader reader, Func<CssValueReader, CssNumeric?> position)
+    private static List<CssColorStop>? Stops(
+        CssValueReader reader,
+        Func<CssValueReader, CssNumeric?> position,
+        bool hasHints = true
+    )
     {
         var stops = new List<CssColorStop>();
         int colors = 0;
@@ -241,11 +255,11 @@ internal static class CssGradients
             {
                 CssNumeric? first = position(reader);
                 stops.Add(new CssColorStop(color, first));
-                if (first is not null && position(reader) is { } second)
+                if (hasHints && first is not null && position(reader) is { } second)
                     stops.Add(new CssColorStop(color, second));
                 colors++;
             }
-            else if (position(reader) is { } hint)
+            else if (hasHints && position(reader) is { } hint)
             {
                 if (stops.Count == 0 || stops[^1].IsHint)
                     return null;

@@ -64,7 +64,9 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Sizes take `min-content`, `max-content`, `fit-content` and `stretch`, and these with `-webkit-` as Chrome does
   (`-webkit-fill-available` is `stretch`), which also takes it for `display: flex`, a few of `cursor` and `unicode-bidi`,
-  `match-parent` and `calc()`. Such a value is kept by its plain name. The prefixed gradients are not read.
+  `match-parent` and `calc()`. Such a value is kept by its plain name. The gradients of before the standard
+  (`-webkit-linear-gradient()`, `-webkit-radial-gradient()`, and `-webkit-gradient(linear, ...)` between opposite sides or
+  corners) are read as those of today that paint the same, and are written so, where Chrome writes them as they were.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, lh, rlh, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
   units as these), cqw, cqh, cqi, cqb, cqmin, cqmax, fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()`, `clamp()` (with `none`),
   `round()`, `mod()`, `rem()`, `abs()`, `sign()`, `sqrt()`, `pow()`, `hypot()`, `exp()`, `log()` and the trigonometric functions
@@ -79,8 +81,10 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   is clipped when drawn.
 - Chrome 150 accepts every value the tests list exactly where this grammar does
   (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
-  `clip-path` shapes other than `inset()`, `subgrid`, gradient interpolation
-  spaces and the system fonts of `font`.
+  gradient interpolation spaces and the system fonts of `font`.
+- `clip-path` takes `inset()`, `rect()`, `xywh()`, `circle()`, `ellipse()`, `polygon()` and `path()` with a box to measure them
+  against. `shape()` and the `round` of a polygon are not known, a box alone clips nothing, and the text of a `path()` stays as
+  it was written, where Chrome writes each command out.
 - `filter` and `backdrop-filter` take every filter function, 64 at most and together at most 1,024 px of reach; `url()`, a
   filter of the page's own, is reported. `mix-blend-mode`, `isolation` and the `mask` properties (their `-webkit-` names
   too) take Chrome's values, but for `mask-mode: luminance` and an SVG `mask` element, which are
@@ -190,7 +194,7 @@ string size = style.GetPropertyValue("font-size");
   variables are `0px`, and any other name takes its fallback.
 - `@property` (`RegisteredProperty`): the initial value, `inherits`, and a syntax of the usual types, `+`, `#`, `|` and words. A
   value that does not fit it is invalid when it is computed. A registered value is checked and not computed, so that an `em`
-  stays one of the element that uses it, unlike in Chrome.
+  stays one of the element that uses it, unlike in Chrome; only the `0` of a length becomes `0px`, which `calc()` needs.
 - `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `resolution`, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by

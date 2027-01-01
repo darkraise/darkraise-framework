@@ -11,7 +11,7 @@ namespace Darkraise.Layout;
 /// their areas. Items are laid out as block formatting context roots in their grid areas; their X and Y are relative
 /// to the container's border box, as a block container's children are.
 /// </summary>
-internal static class GridLayout
+internal static partial class GridLayout
 {
     // Lays out a grid container's items in a content box `width` wide and `definiteHeight` high when definite; returns
     // the content height an auto height takes (the box's own min and max heights are applied by its caller too).
@@ -23,7 +23,7 @@ internal static class GridLayout
         float minHeight,
         float maxHeight,
         LayoutContext context
-    ) => new Grid(box, width, definiteHeight, minHeight, maxHeight, context).Run();
+    ) => new Grid(box, width, definiteHeight, minHeight, maxHeight, context, given: Given(box, context)).Run();
 
     // A grid container's min-content and max-content content widths: its columns sized under each constraint.
     internal static (float Min, float Max) Intrinsic(LayoutBox box, LayoutContext context) =>
@@ -31,7 +31,13 @@ internal static class GridLayout
 
     // The height of the rows of a grid without its items.
     internal static float EmptyHeight(LayoutBox box, float width, LayoutContext context) =>
-        new Grid(box, width, null, 0, float.PositiveInfinity, context, isEmpty: true).RowsHeight();
+        new Grid(box, width, null, 0, float.PositiveInfinity, context, isEmpty: true, given: Given(box, context)).RowsHeight();
+
+    // The tracks a subgrid has from the grid around it, null where it has its own.
+    private readonly record struct Outside(SubgridTracks? Columns, SubgridTracks? Rows);
+
+    private static Outside Given(LayoutBox box, LayoutContext context) =>
+        ReferenceEquals(context.Subgrid.Box, box) ? new(context.Subgrid.Columns, context.Subgrid.Rows) : default;
 
     private enum Sizing : byte
     {
@@ -128,7 +134,38 @@ internal static class GridLayout
                 lines.Insert(~at, line);
         }
 
-        internal UsedTracks Used() => new([.. Tracks.Select(track => track.Used)], Offset, Repetitions);
+        internal UsedTracks Used(bool isSubgrid) =>
+            new([.. Tracks.Select(track => track.Used)], Offset, Repetitions) { IsSubgrid = isSubgrid };
+
+        // The names of the lines around tracks of the explicit grid, each with its line from the first of these.
+        internal (string Name, int Line)[] NamesIn(int first, int count)
+        {
+            if (Names.Count == 0)
+                return [];
+            _sorted ??=
+            [
+                .. Names
+                    .SelectMany(lines => lines.Value.Select(line => (Name: lines.Key, Line: line)))
+                    .OrderBy(name => name.Line)
+                    .ThenBy(name => name.Name, StringComparer.Ordinal),
+            ];
+            int from = Before(first);
+            return [.. _sorted[from..Before(first + count + 1)].Select(name => (name.Name, name.Line - first))];
+
+            // How many stand before a line.
+            int Before(int line)
+            {
+                (int low, int high) = (0, _sorted.Length);
+                while (low < high)
+                {
+                    int middle = (low + high) / 2;
+                    (low, high) = _sorted[middle].Line < line ? (middle + 1, high) : (low, middle);
+                }
+                return low;
+            }
+        }
+
+        private (string Name, int Line)[]? _sorted;
 
         internal TrackSize SizeOf(int line)
         {
@@ -148,6 +185,10 @@ internal static class GridLayout
         // Per axis (0 columns, 1 rows): the first track and the span; Start is null until the item is placed.
         internal readonly int?[] Start = new int?[2];
         internal readonly int[] Span = [1, 1];
+        internal readonly bool[] IsSubgrid = new bool[2];
+
+        // The edge of a subgrid, with nothing in it.
+        internal bool IsHollow { get; init; }
 
         // Contributions per axis, as margin boxes: min-content, max-content and, while the axis is sized, the minimum.
         internal readonly float[] MinContent = new float[2];
@@ -163,6 +204,7 @@ internal static class GridLayout
 
         // The content width the item was last laid out at, and whether that layout happened.
         internal float LaidOutWidth;
+        internal SubgridTracks? LaidOutColumns;
 
         // A baseline-aligned item's offset in its row from its margin box's top: the group's largest ascent less its own.
         internal float? BaselineShift;
@@ -200,14 +242,15 @@ internal static class GridLayout
         }
     }
 
-    private sealed class Grid(
+    private sealed partial class Grid(
         LayoutBox box,
         float? width,
         float? definiteHeight,
         float minHeight,
         float maxHeight,
         LayoutContext context,
-        bool isEmpty = false
+        bool isEmpty = false,
+        Outside given = default
     )
     {
         private const int Columns = 0;
@@ -225,27 +268,26 @@ internal static class GridLayout
         private long _nameBytes;
         private float _height;
 
+        private float? Width => width;
+
         // Each step that lays items out is a method of its own, so a level of nested grids holds little on the stack
         // (D6: 256 levels in 512 KiB in Debug).
         internal float Run()
         {
             Prepare(new(width), definiteHeight is null ? Indefinite(maxHeight, minHeight) : new(definiteHeight));
-            _axes[Columns].Gap = _style.Gap(BoxStyles.ColumnGap, width);
-            _axes[Rows].Gap = _style.Gap(BoxStyles.RowGap, definiteHeight);
+            _axes[Columns].Gap = GapOf(Columns, width);
+            _axes[Rows].Gap = GapOf(Rows, definiteHeight);
             SizeColumns();
-            for (int i = 0; i < _items.Count; i++)
-                Measure(_items[i]);
-            AlignBaselines();
+            MeasureAll();
             float content = SizeRows();
             bool follow = FollowRows();
             if (follow)
             {
                 SizeColumns();
-                for (int i = 0; i < _items.Count; i++)
-                    Measure(_items[i]);
-                AlignBaselines();
+                MeasureAll();
             }
             FinishRows(follow);
+            (_sizers[Columns], _sizers[Rows]) = (null, null);
             for (int i = 0; i < _items.Count; i++)
                 FinalLayout(_items[i]);
             SetBaseline();
@@ -254,8 +296,19 @@ internal static class GridLayout
             return content;
         }
 
+        private void MeasureAll()
+        {
+            for (int i = 0; i < _items.Count; i++)
+                Measure(_items[i]);
+            AlignBaselines();
+            if (_outerRows is null)
+                GatherSizing(Rows);
+        }
+
         private void SizeColumns()
         {
+            if (_outerColumns is not null)
+                return;
             Axis columns = _axes[Columns];
             ColumnContributions();
             SizeTracks(columns, Columns, width, Mode.Definite);
@@ -266,6 +319,8 @@ internal static class GridLayout
         private float SizeRows()
         {
             Axis rows = _axes[Rows];
+            if (_outerRows is not null)
+                return _height = definiteHeight ?? EndOf(rows);
             SizeTracks(rows, Rows, definiteHeight, definiteHeight is null ? Mode.Indefinite : Mode.Definite);
             float content = Total(rows);
             _height = definiteHeight ?? Math.Max(minHeight, Math.Min(content, maxHeight));
@@ -287,9 +342,9 @@ internal static class GridLayout
                     || _style.HasPercent(BoxStyles.RowGap)
                     || rows.Tracks.Exists(track => track.IsFlex)
                 );
-            if (again)
+            if (again && _outerRows is null)
             {
-                rows.Gap = _style.Gap(BoxStyles.RowGap, _height);
+                rows.Gap = GapOf(Rows, _height);
                 SizeTracks(rows, Rows, _height, Mode.Definite);
                 AlignTracks(rows, _height, _style.Keyword(BoxStyles.AlignContent));
             }
@@ -336,7 +391,12 @@ internal static class GridLayout
         {
             Prepare(new(width), Indefinite(maxHeight, minHeight));
             Axis rows = _axes[Rows];
-            rows.Gap = _style.Gap(BoxStyles.RowGap, null);
+            if (_outerRows is not null)
+            {
+                ReleaseTracks();
+                return EndOf(rows);
+            }
+            rows.Gap = GapOf(Rows, null);
             SizeTracks(rows, Rows, null, Mode.Indefinite);
             ReleaseTracks();
             return Total(rows);
@@ -352,7 +412,7 @@ internal static class GridLayout
             float? minWidth = ContentSize(_style.LengthOrNull(BoxStyles.MinWidth, null), borderBox, bp);
             Prepare(Indefinite(maxWidth ?? float.PositiveInfinity, minWidth ?? 0), default);
             Axis columns = _axes[Columns];
-            columns.Gap = _style.Gap(BoxStyles.ColumnGap, null);
+            columns.Gap = GapOf(Columns, null);
             ColumnContributions();
             SizeTracks(columns, Columns, null, Mode.MinContent);
             float min = Total(columns);
@@ -387,7 +447,9 @@ internal static class GridLayout
         {
             int tracks = _axes[Columns].Tracks.Count + _axes[Rows].Tracks.Count;
             context.Budget.TakeLines(sizeof(float) * (long)tracks);
-            box.Tracks = context.Budget.AreLinesCut ? null : (_axes[Columns].Used(), _axes[Rows].Used());
+            box.Tracks = context.Budget.AreLinesCut
+                ? null
+                : (_axes[Columns].Used(_outerColumns is not null), _axes[Rows].Used(_outerRows is not null));
         }
 
         private static float? ContentSize(float? value, bool borderBox, float bp) =>
@@ -419,8 +481,12 @@ internal static class GridLayout
             ReadAreas();
             foreach (LayoutBox child in box.Children)
             {
-                if (!isEmpty && !child.IsOutOfFlow && !ReferenceEquals(child, box.Legend))
-                    _items.Add(new Item(child));
+                if (isEmpty || child.IsOutOfFlow || ReferenceEquals(child, box.Legend))
+                    continue;
+                var item = new Item(child);
+                if (!context.Budget.AreLinesCut)
+                    (item.IsSubgrid[Columns], item.IsSubgrid[Rows]) = (IsSubgrid(child, Columns), IsSubgrid(child, Rows));
+                _items.Add(item);
             }
             Place();
             BuildTracks(Columns);
@@ -434,6 +500,12 @@ internal static class GridLayout
                 axis.AutoTracks = [.. autoSizes];
             if (_style.Get(template) is not CssValueList list)
                 return;
+            if (_style.IsSubgrid(template))
+            {
+                if (Outer(index) is { } outer)
+                    TakeOuterTracks(axis, outer, list);
+                return;
+            }
             float gap = _style.Gap(gapProperty, space.Size);
             int repetitions = axis.Repetitions = AutoRepetitions(list, space, gap);
             foreach (CssValue item in list.Items)
@@ -604,6 +676,7 @@ internal static class GridLayout
                 ResolveLines(item, Columns, anonymous, style, BoxStyles.GridColumnStart, BoxStyles.GridColumnEnd);
                 ResolveLines(item, Rows, anonymous, style, BoxStyles.GridRowStart, BoxStyles.GridRowEnd);
             }
+            HoldInOuterTracks();
             int minorStart = 0;
             int majorStart = 0;
             foreach (Item item in _items)
@@ -676,6 +749,7 @@ internal static class GridLayout
                     found[kind] = (cursorMajor, cursorMinor);
                 occupied.Add(item);
             }
+            HoldInOuterTracks();
         }
 
         // The cells placed items take: a bit per minor position for each major line, so placing an item costs the words its
@@ -882,6 +956,11 @@ internal static class GridLayout
         private void BuildTracks(int index)
         {
             Axis axis = _axes[index];
+            if (Outer(index) is { } outer)
+            {
+                BuildOuterTracks(axis, outer);
+                return;
+            }
             int start = 0;
             int end = axis.ExplicitCount;
             foreach (Item item in _items)
@@ -919,6 +998,8 @@ internal static class GridLayout
         {
             foreach (Item item in _items)
             {
+                if (item.IsSubgrid[Columns])
+                    continue;
                 LayoutBox child = item.Box;
                 GiveHeight(item, 0, item.RowsHeight);
                 (item.MinContent[Columns], item.MaxContent[Columns]) = BlockLayout.Intrinsic(child, context);
@@ -928,6 +1009,7 @@ internal static class GridLayout
                 item.Edges[Columns] = bp + (child.Style.Margin(1, null) ?? 0) + (child.Style.Margin(3, null) ?? 0);
                 item.OwnMinimum[Columns] = OwnMinimum(child, BoxStyles.MinWidth, bp);
             }
+            GatherSizing(Columns);
         }
 
         // The height an item has in an area `areaHeight` high, for the widths that are asked of it.
@@ -952,6 +1034,8 @@ internal static class GridLayout
         {
             LayoutBox child = item.Box;
             float content = item.MinContent[index];
+            if (item.IsHollow)
+                return content;
             if (!child.IsAnonymous)
             {
                 ComputedStyle style = child.Style;
@@ -998,10 +1082,14 @@ internal static class GridLayout
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void Measure(Item item)
         {
+            if (item.IsSubgrid[Rows])
+                return;
             LayoutBox child = item.Box;
             float area = AreaSize(_axes[Columns], item, Columns);
             float contentWidth = InlineSize(item, area, null);
-            if (ItemLayout.Run(child, new(area, null, contentWidth), context, measure: true, canSkip: true))
+            item.LaidOutColumns = GivenTo(item, Columns, area);
+            ItemLayout.Sizes sizes = new(area, null, contentWidth) { Columns = item.LaidOutColumns };
+            if (ItemLayout.Run(child, sizes, context, measure: true, canSkip: true))
                 item.LaidOut = true;
             item.LaidOutWidth = contentWidth;
             item.MinContent[Rows] = item.MaxContent[Rows] = child.Height + child.Margin.Vertical;
@@ -1046,7 +1134,10 @@ internal static class GridLayout
         private bool IsBaseline(Item item)
         {
             LayoutBox child = item.Box;
-            if (SelfAlignment(child, inline: false) is not ("baseline" or "first baseline" or "last baseline"))
+            if (
+                item.IsSubgrid[Rows]
+                || SelfAlignment(child, inline: false) is not ("baseline" or "first baseline" or "last baseline")
+            )
                 return false;
             if (child.IsAnonymous)
                 return true;
@@ -1086,6 +1177,8 @@ internal static class GridLayout
         private float InlineSize(Item item, float area, float? areaHeight)
         {
             LayoutBox child = item.Box;
+            if (item.IsSubgrid[Columns])
+                return Within(child, Columns, area, area);
             GiveHeight(item, area, areaHeight);
             if (child.IsAnonymous)
             {
@@ -1182,7 +1275,7 @@ internal static class GridLayout
             context.Step(4 * tracks.Count);
             foreach (Track track in tracks)
                 Initialize(track, available);
-            foreach (Item item in _items)
+            foreach (Item item in Sizers(index))
                 item.Minimum[index] = Minimum(axis, item, index);
             ResolveIntrinsic(axis, index);
             Maximize(axis, available, mode);
@@ -1243,7 +1336,7 @@ internal static class GridLayout
             List<Track> tracks = axis.Tracks;
             List<Item> spanning = [];
             List<Item> crossing = [];
-            foreach (Item item in _items)
+            foreach (Item item in Sizers(index))
             {
                 if (item.Span[index] != 1)
                 {
@@ -1529,7 +1622,7 @@ internal static class GridLayout
                 foreach (Track track in tracks)
                     if (track.IsFlex && !track.Collapsed)
                         fraction = Math.Max(fraction, track.FlexFactor > 1 ? track.Base / track.FlexFactor : track.Base);
-                foreach (Item item in _items)
+                foreach (Item item in Sizers(index))
                     if (SpansFlex(axis, item, index))
                         fraction = Math.Max(
                             fraction,
@@ -1671,8 +1764,14 @@ internal static class GridLayout
             float areaHeight = AreaSize(rows, item, Rows);
             float contentWidth = InlineSize(item, areaWidth, areaHeight);
             float? stretched = StretchedHeight(item, areaWidth, areaHeight);
+            (SubgridTracks? ownColumns, SubgridTracks? ownRows) =
+                item.IsSubgrid[Columns] || item.IsSubgrid[Rows]
+                    ? (GivenTo(item, Columns, areaWidth), GivenTo(item, Rows, areaWidth))
+                    : default;
             bool same =
                 item.LaidOut
+                && ownRows is null
+                && Equals(ownColumns, item.LaidOutColumns)
                 && item.LaidOutWidth == contentWidth
                 && (
                     child.LessLegend(stretched) is not { } content
@@ -1680,7 +1779,11 @@ internal static class GridLayout
                 )
                 && !DependsOnHeight(child)
                 && ItemLayout.IsAsMeasured(child, context);
-            var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched);
+            var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched)
+            {
+                Columns = ownColumns,
+                Rows = ownRows,
+            };
             if ((same || !ItemLayout.Run(child, sizes, context, measure: false, canSkip: true)) && stretched is not null)
                 child.DefiniteHeight = child.LessLegend(stretched);
             ComputedStyle style = child.Style;
@@ -1715,6 +1818,8 @@ internal static class GridLayout
         private float? StretchedHeight(Item item, float areaWidth, float areaHeight, bool forWidth = false)
         {
             LayoutBox child = item.Box;
+            if (item.IsSubgrid[Rows])
+                return Within(child, Rows, areaHeight, areaWidth);
             if (child.IsAnonymous)
                 return SelfAlignment(child, inline: false) is "normal" or "stretch" ? Math.Max(0, areaHeight) : null;
             ComputedStyle style = child.Style;

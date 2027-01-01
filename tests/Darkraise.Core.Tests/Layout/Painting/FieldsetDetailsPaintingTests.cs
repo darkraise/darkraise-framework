@@ -22,6 +22,22 @@ public sealed class FieldsetDetailsPaintingTests
         Assert.NotEqual("p", list.HitTest(10, 60)?.Id);
     }
 
+    [Fact]
+    public void Hidden_content_is_not_painted_and_not_hit()
+    {
+        (_, DisplayList list) = Paint.Load(
+            """
+            <body style='margin:0'><div id=d style='content-visibility:hidden;height:60px;background:gray'>y
+            <p id=p style='background:red;height:40px'>x</p><div id=abs style='position:absolute;top:0;background:red'>a</div>
+            </div>
+            """
+        );
+        string?[] fills = [.. list.Items.OfType<FillItem>().Select(Paint.Id)];
+        Assert.Equal([null, "d"], fills);
+        Assert.Empty(list.Items.OfType<TextRunItem>());
+        Assert.Equal("d", list.HitTest(10, 40)?.Id);
+    }
+
     // Chrome's disclosure triangle: a 0.66 em box standing on the baseline, 0.4 em before the text, or 8 px before the
     // item's content when the marker is outside.
     [Theory]

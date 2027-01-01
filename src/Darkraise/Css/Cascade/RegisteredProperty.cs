@@ -96,7 +96,9 @@ internal sealed class RegisteredProperty
         if (ReadSyntax(syntax) is not { } components || initial is null)
             return null;
         var property = new RegisteredProperty(name.Value, components, inherits.Value, initial);
-        return property.Accepts(initial.Values, meter: null) && !DependsOnElement(initial.Values) ? property : null;
+        return property.Read(initial, meter: null) is { } read && !DependsOnElement(read.Values)
+            ? new RegisteredProperty(name.Value, components, inherits.Value, read)
+            : null;
     }
 
     private static Component[]? ReadSyntax(string syntax)
@@ -126,18 +128,33 @@ internal sealed class RegisteredProperty
         return components;
     }
 
-    internal bool Accepts(IReadOnlyList<CssComponentValue> values, ISelectorMeter? meter)
+    // A value as the syntax takes it, or null for one that it refuses. A zero without a unit becomes a length, so that it
+    // is one inside a calc() too.
+    internal CustomValue? Read(CustomValue value, ISelectorMeter? meter)
     {
         if (_syntax is null)
-            return true;
+            return value;
         foreach (Component component in _syntax)
         {
-            meter?.Step(1 + values.Count / 4);
-            if (Fits(component, values))
-                return true;
+            meter?.Step(1 + value.Values.Count / 4);
+            if (!Fits(component, value.Values))
+                continue;
+            int zeros = component is { IsType: true, Name: "length" or "length-percentage" } ? value.Values.Count(IsBareZero) : 0;
+            return zeros == 0
+                ? value
+                : new CustomValue(
+                    [.. value.Values.Select(part => IsBareZero(part) ? ZeroLength : part)],
+                    value.Length + 2 * zeros,
+                    value.Depth,
+                    value.Nesting
+                );
         }
-        return false;
+        return null;
     }
+
+    private static readonly CssComponentValue ZeroLength = CssDeclarationParser.Components("0px")[0];
+
+    private static bool IsBareZero(CssComponentValue value) => value is CssToken { Kind: CssTokenKind.Number, NumericValue: 0 };
 
     private static bool Fits(Component component, IReadOnlyList<CssComponentValue> values)
     {

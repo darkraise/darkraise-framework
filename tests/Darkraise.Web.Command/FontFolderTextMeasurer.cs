@@ -6,10 +6,13 @@ using Darkraise.Text.Fonts;
 namespace Darkraise.Web.Command;
 
 // Measures text with the font files of some folders: a family by its name, a generic one by the first of its usual fonts that
-// is there, any other by the first font. One font sets a whole run; there is no fallback for a character it lacks.
+// is there, any other by the first font. One font sets a whole run; there is no fallback for a character it lacks, but one of
+// Chinese, Japanese or Korean is as wide as in the font a browser takes for it.
 internal sealed class FontFolderTextMeasurer : ITextMeasurer
 {
     private const int MaxFiles = 4096;
+    private const int UnitsOfAsianFonts = 1000;
+    private const StringComparison IgnoreCase = StringComparison.OrdinalIgnoreCase;
 
     private static readonly string[] SystemFolders =
         OperatingSystem.IsWindows() ? [Environment.GetFolderPath(Environment.SpecialFolder.Fonts)]
@@ -43,7 +46,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
 
     private readonly List<Face> _faces;
     private readonly ILookup<string, Face> _families;
-    private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font)> _fonts = [];
+    private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font, FontHandle Cut)> _fonts = [];
     private readonly List<(string Family, FontQuery Asked)> _names = [];
     private readonly Dictionary<FontQuery, FontHandle> _handles = [];
 
@@ -102,7 +105,11 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         {
             Face face = Candidates(query.Families).Select(faces => Best(faces, query)).First(found => found is not null)!;
             FontFileTextMeasurer measurer = face.Measurer!;
-            _fonts.Add((measurer, measurer.ResolveFont(query)));
+            // FreeType, which Chrome measures with on Linux, cuts a size to 1/64 px.
+            FontHandle cut = measurer.ResolveFont(
+                new FontQuery(query.Families, MathF.Floor(query.Size * 64) / 64, query.Weight, query.Slant)
+            );
+            _fonts.Add((measurer, measurer.ResolveFont(query), cut));
             _names.Add((face.Family, query));
             _handles[query] = handle = new FontHandle(_fonts.Count - 1);
         }
@@ -114,19 +121,49 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
 
     public FontLineMetrics GetMetrics(FontHandle font)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
+        (FontFileTextMeasurer measurer, FontHandle own, _) = _fonts[font.Value];
         return measurer.GetMetrics(own);
     }
 
     public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
-        measurer.MeasureRun(own, text, caretOffsets, out metrics);
+        (FontFileTextMeasurer measurer, FontHandle own, FontHandle cut) = _fonts[font.Value];
+        measurer.MeasureRun(cut, text, caretOffsets, out _);
+        metrics = measurer.GetMetrics(own);
+        float size = MathF.Floor(_names[font.Value].Asked.Size * 64);
+        float before = 0;
+        double x = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            (float advance, before) = (caretOffsets[i + 1] - before, caretOffsets[i + 1]);
+            x += IsFullWidth(text[i])
+                ? AsFreeType(size / 64, size, UnitsOfAsianFonts)
+                : AsFreeType(advance, size, measurer.UnitsPerEm);
+            caretOffsets[i + 1] = (float)x;
+        }
     }
+
+    // FreeType scales by a factor of 16 binary places and cuts the advance to as many: 16 px of 1,000 units are 16.00003 px, and
+    // 12.8 px are 12.796875 px. Layout rounds a whole number of 1/64 px up, which Chrome does not do with the latter.
+    private static double AsFreeType(float advance, float size, int unitsPerEm)
+    {
+        if (advance <= 0 || size <= 0)
+            return advance;
+        double units = Math.Round(advance * 64.0 / size * unitsPerEm);
+        double scale = Math.Round(size * 65536.0 / unitsPerEm);
+        return Math.Round(units * scale / 64) / 65536 - 1e-6;
+    }
+
+    private static bool IsFullWidth(char c) =>
+        c
+            is (>= '\u2E80' and <= '\uA4CF')
+                or (>= '\uAC00' and <= '\uD7AF')
+                or (>= '\uF900' and <= '\uFAFF')
+                or (>= '\uFF00' and <= '\uFF60');
 
     public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
     {
-        (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
+        (FontFileTextMeasurer measurer, FontHandle own, _) = _fonts[font.Value];
         return measurer.TryWriteOutline(own, text, advances, sink);
     }
 
@@ -165,6 +202,22 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
                 "serif" or "ui-serif" => Serif,
                 "monospace" or "ui-monospace" => Mono,
                 "sans-serif" or "system-ui" or "ui-sans-serif" or "cursive" or "fantasy" => Sans,
+                // Those that a Linux system has under another name.
+                _ when family.Equals("Arial", IgnoreCase) || family.Equals("Helvetica", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Sans",
+                ],
+                _ when family.Equals("Times New Roman", IgnoreCase) || family.Equals("Times", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Serif",
+                ],
+                _ when family.Equals("Courier New", IgnoreCase) || family.Equals("Courier", IgnoreCase) =>
+                [
+                    family,
+                    "Liberation Mono",
+                ],
                 _ => [family],
             };
             foreach (string name in usual)

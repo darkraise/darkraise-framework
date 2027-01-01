@@ -53,7 +53,14 @@ internal sealed class CssShorthandWriter
     {
         switch (_shorthand.Name)
         {
-            case "margin" or "padding" or "inset" or "border-width" or "border-style" or "border-color":
+            case "margin"
+            or "padding"
+            or "scroll-margin"
+            or "scroll-padding"
+            or "inset"
+            or "border-width"
+            or "border-style"
+            or "border-color":
                 return Sides([Text(0), Text(1), Text(2), Text(3)]);
             case "border-radius":
                 return CssValueWriter.Radii(_shorthand, _values, _style);

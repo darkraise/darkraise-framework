@@ -103,6 +103,24 @@ public sealed class KeyframeValueTests
         "clip-path",
         "inset(4px round 1.6px)"
     )]
+    [InlineData(
+        "from{clip-path:polygon(0 0,10px 0,10px 100%)}to{clip-path:polygon(0 0,20px 0,100% 50%)}",
+        "1s linear -.4s paused",
+        "clip-path",
+        "polygon(0px 0px, 14px 0px, calc(40% + 6px) 80%)"
+    )]
+    [InlineData(
+        "from{clip-path:circle(10px)}to{clip-path:circle(20px at 0 0)}",
+        "1s linear -.4s paused",
+        "clip-path",
+        "circle(14px at 30% 30%)"
+    )]
+    [InlineData(
+        "from{clip-path:polygon(0 0,10px 0,10px 9px)}to{clip-path:polygon(0 0,20px 0)}",
+        "1s linear -.4s paused",
+        "clip-path",
+        "polygon(0px 0px, 10px 0px, 10px 9px)"
+    )]
     [InlineData("from{left:0}to{left:100px}", "1s step-start 1s both paused", "left", "0px")]
     [InlineData("from{left:0}to{left:100px}", "1s step-start 1s reverse both paused", "left", "100px")]
     [InlineData("from{left:0}to{left:100px}", "1s step-end -1s reverse both paused", "left", "0px")]

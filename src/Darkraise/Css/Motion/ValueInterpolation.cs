@@ -132,6 +132,23 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
     // inset(), whose corners are square where it does not say, and never less than that.
     private CssValue? Shape(MotionValue from, MotionValue to, double progress)
     {
+        if (
+            from.Value is CssFunctionValue { Name: "circle" or "ellipse" } x
+            && to.Value is CssFunctionValue y
+            && x.Name == y.Name
+        )
+            return Between(
+                @from with
+                {
+                    Value = WithCentre(x, y),
+                },
+                to with
+                {
+                    Value = WithCentre(y, x),
+                },
+                progress,
+                isSigned: false
+            );
         if (from.Value is not CssFunctionValue { Name: "inset" } a || to.Value is not CssFunctionValue { Name: "inset" } b)
             return Between(from, to, progress, isSigned: true);
         if (StyleDifference.Same(a, b, meter))
@@ -148,6 +165,11 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
             Between(@from with { Value = x }, to with { Value = y }, progress, isSigned);
 
         static CssValue CornersOf(CssFunctionValue inset) => inset.Arguments.Count > 1 ? inset.Arguments[1] : Square;
+
+        static CssFunctionValue WithCentre(CssFunctionValue own, CssFunctionValue other) =>
+            own.Arguments.Count < other.Arguments.Count
+                ? new CssFunctionValue(own.Name, [own.Arguments[0], CssPosition.Center])
+                : own;
     }
 
     private static readonly CssValueList Square = new(

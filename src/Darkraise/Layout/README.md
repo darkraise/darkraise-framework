@@ -43,8 +43,9 @@ definite height, down to the min-content width, and turns min and max heights in
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
-round to whole device pixels and a normal line height is their sum; every text fragment is 1/64 px wider than its glyphs, so two
-fragments that fill a line exactly do not fit; a break after a space follows the space's own `white-space`, and one behind
+round to whole device pixels and a normal line height is their sum; the width of a text fragment goes up to the next
+1/64 px, a whole one too, and a line takes 1/64 px more than its room, so two fragments of whole pixels that fill it do not fit; an ideographic space at
+the end of a line hangs; a break after a space follows the space's own `white-space`, and one behind
 the last word of an inline box that does not wrap that of the box around it; a break fits when the closing edges of the
 boxes that end behind it do, and a line keeps the boxes without content behind its break; a break that does not fit is
 taken only where there is no other, and `overflow-wrap` breaks a word before that; the collapsible space at the end of the
@@ -223,9 +224,14 @@ restyled, when nothing moved): one pass for each level of containers in one anot
 from there. Not done: images, videos and other replaced elements with a `container-type` keep their size, where Chrome gives
 them none.
 
+`content-visibility: auto` contains layout, style and paint; what is in the box is always laid out and painted, where Chrome
+leaves out what is far from the window and takes the box as empty (`contain-intrinsic-size`, which is not read). With `hidden`
+the content goes into the box that a closed `details` has, where it is laid out as in a block, not as the items of a flex box
+or grid. `hidden=until-found` is that.
+
 ## Grid layout
 
-`display: grid` and `inline-grid` (CSS Grid 2, without subgrid and masonry). Items are formed as flex items are, in
+`display: grid` and `inline-grid` (CSS Grid 2, without masonry). Items are formed as flex items are, in
 order-modified document order. `GridLayout` reads the explicit grid from `grid-template-columns` and `-rows` (line
 names, `repeat()` with a count, `auto-fill` and `auto-fit`, whose empty tracks collapse with their gaps) and
 `grid-template-areas`, whose areas name their edge lines `<name>-start` and `<name>-end`; implicit tracks before and
@@ -249,6 +255,12 @@ count against the pass's box layout budget as flex items do. An absolutely posit
 would be, and its containing block is the container's padding box, never a grid area. An `auto-fill` or `auto-fit`
 repetition counted against a minimum size makes the fewest tracks that fill it.
 
+A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
+names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid
+around it as that grid's items do, more by the subgrid's edges at its ends; the subgrid is always stretched and has no implicit
+tracks. With layout, paint or size containment, or outside a grid, `subgrid` is as `none`. Items of a subgrid share no baseline
+with those outside it, which Chrome aligns.
+
 `align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
 context; in a table cell it replaces `vertical-align`. `justify-self` moves a block narrower than its container.
 
@@ -260,7 +272,8 @@ wrapping flex column with empty items inside a grid item.
 ## Tables, fieldsets and details
 
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
-wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table; `TableLayout` builds the grid with the tree: HTML's slot
+wraps stray content in anonymous row groups, rows and cells, and stray parts in an anonymous table, inline in an inline box, and what
+is absolutely positioned in a table, row group or row gets an empty cell of its own there, as in Chrome; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
 running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
 the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
@@ -340,14 +353,12 @@ document in eight of every kind and one in twenty-five without tables:
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - A percentage margin on an inline box around a block in a width that fits its content.
-- In tables: the `border-spacing` of one without cells, the width of a collapsed one whose rows have borders of several widths,
-  how a cell that spans columns shares its size among those without one, and the height of a row group.
-- Stray table parts inside an inline box: Chrome puts them in an anonymous `inline-table`, here they are a block between the
-  box's lines.
+- In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
-- `align-self` on an absolutely positioned box in a block.
+- A table of collapsed borders whose last columns have none: Chrome takes the first border of the next row for the last one of
+  a row, and is right once any cell of the last column has a border. That is not copied.
 
 ## Layouts after a change
 
@@ -409,6 +420,8 @@ A text field, drop-down select or button whose border, background and `appearanc
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.
 The frame looks the same under the pointer, where Chrome darkens it.
+A `PushClipItem` clips to a rounded rectangle, which the circles and ellipses of `clip-path` are too, or to the `DisplayShape`
+of a polygon or path: closed outlines of straight lines, at most 100,000 points, filled by `IsEvenOdd`.
 A `background-clip: text` layer stands in a `PushTextClipItem`, whose `Shapes` are the runs and lines of the box's own
 content; as in Chrome, those of descendants painted apart (positioned, transformed or translucent ones) let nothing
 through. `DisplayList.HitTest` answers the

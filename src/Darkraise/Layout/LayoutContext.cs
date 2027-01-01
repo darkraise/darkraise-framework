@@ -116,6 +116,9 @@ internal sealed class LayoutContext
     // The time and the memory the pass may take.
     internal LayoutBudget Budget { get; init; } = new(meter: null);
 
+    // The flex or grid item that is laid out, and the tracks it takes as a subgrid.
+    internal (LayoutBox? Box, SubgridTracks? Columns, SubgridTracks? Rows) Subgrid { get; set; }
+
     internal void Step(int count) => Budget.Step(count);
 
     // How many flows of columns are being laid out around the current box.

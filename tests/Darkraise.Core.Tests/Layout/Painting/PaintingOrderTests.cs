@@ -136,6 +136,72 @@ public sealed class PaintingOrderTests
         Assert.Contains(clip, Paint.Enclosing(list, Paint.Single<FillItem>(list, "c")));
     }
 
+    [Theory]
+    [InlineData("circle()", 25, 0, 50, 50, 25, 25)]
+    [InlineData("circle(10px at 20px 50%)", 10, 15, 20, 20, 10, 10)]
+    [InlineData("circle(farthest-side at 0 0)", -100, -100, 200, 200, 100, 100)]
+    [InlineData("ellipse(10% 20px at right 30px top 20px)", 60, 0, 20, 40, 10, 20)]
+    [InlineData("ellipse()", 0, 0, 100, 50, 50, 25)]
+    [InlineData("rect(5px 90px auto 10% round 4px)", 10, 5, 80, 45, 4, 4)]
+    [InlineData("xywh(10px 5px 50% 20px)", 10, 5, 50, 20, 0, 0)]
+    public void A_round_clip_path_is_a_rounded_rectangle(
+        string shape,
+        float x,
+        float y,
+        float width,
+        float height,
+        float rx,
+        float ry
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            $"<body style='margin:0'><div id=c style='width:100px;height:50px;clip-path:{shape};background:red'></div></body>"
+        );
+        PushClipItem clip = Paint.Single<PushClipItem>(list, "c");
+        Assert.Null(clip.Shape);
+        Assert.Equal(new DisplayRect(x, y, width, height), clip.Bounds);
+        Assert.Equal(new CornerRadius(rx, ry), clip.Radii.BottomRight);
+    }
+
+    // A length can be longer than a float holds.
+    [Theory]
+    [InlineData("polygon(1e39px 0, 1e39px 9px, 0 1e39px)")]
+    [InlineData("path('M1e39 0L1e39 1e39z')")]
+    [InlineData("polygon(5px 5px)")]
+    [InlineData("circle(0)")]
+    public void A_clip_path_without_an_area_shows_nothing(string shape)
+    {
+        (_, DisplayList list) = Paint.Load(
+            $"<body style='margin:0'><div id=p style=\"width:100px;height:100px;clip-path:{shape};background:red\"></div></body>"
+        );
+        PushClipItem clip = Paint.Single<PushClipItem>(list, "p");
+        Assert.True(float.IsFinite(clip.Bounds.Right) && float.IsFinite(clip.Bounds.Bottom));
+        Assert.DoesNotContain(clip.Shape?.Outlines ?? [], outline => outline.Count == 0);
+        Assert.Equal("body", list.HitTest(40, 40)?.LocalName);
+    }
+
+    [Fact]
+    public void A_polygon_and_a_path_clip_what_is_drawn_and_what_is_hit()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><div id=p style='width:100px;height:100px;clip-path:polygon(0 0,100% 0,0 100%);background:red'></div>"
+                + "<div id=e style='width:100px;height:100px;padding:10px;background:red;"
+                + "clip-path:path(evenodd,\"M0 0h100v100h-100zM20 20h60v60h-60z\") content-box'></div></body>"
+        );
+        DisplayShape triangle = Paint.Single<PushClipItem>(list, "p").Shape!;
+        Assert.Equal([new Vector2(0, 0), new Vector2(100, 0), new Vector2(0, 100)], triangle.Outlines.Single());
+        Assert.False(triangle.IsEvenOdd);
+        Assert.Equal("p", list.HitTest(40, 40)?.Id);
+        Assert.Equal("body", list.HitTest(60, 60)?.LocalName);
+
+        PushClipItem frame = Paint.Single<PushClipItem>(list, "e");
+        Assert.True(frame.Shape!.IsEvenOdd);
+        Assert.Equal(new DisplayRect(10, 110, 100, 100), frame.Bounds);
+        Assert.Equal(2, frame.Shape.Outlines.Count);
+        Assert.Equal("e", list.HitTest(20, 120)?.Id);
+        Assert.Equal("body", list.HitTest(60, 160)?.LocalName);
+    }
+
     [Fact]
     public void A_scroll_container_clips_its_content_and_reports_its_offsets()
     {

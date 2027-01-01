@@ -574,17 +574,28 @@ public sealed class PushTextClipItem : DisplayItem
     public IReadOnlyList<DisplayItem> Shapes { get; }
 }
 
-/// <summary>Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the rounded rectangle.</summary>
+/// <summary>
+/// Starts a clip: until the matching <see cref="PopItem"/>, nothing is drawn outside the <see cref="Shape"/>, or where there is
+/// none outside the rounded rectangle.
+/// </summary>
 public sealed class PushClipItem : DisplayItem
 {
     internal PushClipItem(HtmlElement? element, DisplayRect bounds, BoxRadii radii)
         : base(element) => (Bounds, Radii) = (bounds, radii);
 
-    /// <summary>The clip rectangle.</summary>
+    internal PushClipItem(HtmlElement? element, DisplayShape shape)
+        : base(element) => (Bounds, Shape) = (shape.Bounds, shape);
+
+    /// <summary>The clip rectangle, around the <see cref="Shape"/> where there is one.</summary>
     public DisplayRect Bounds { get; }
 
     /// <summary>Its corner radii.</summary>
     public BoxRadii Radii { get; }
+
+    /// <summary>The polygon or path of a <c>clip-path</c>; null for a rounded rectangle.</summary>
+    public DisplayShape? Shape { get; }
+
+    internal bool Contains(float x, float y) => Shape?.Contains(x, y) ?? Radii.Contains(Bounds, x, y);
 }
 
 /// <summary>

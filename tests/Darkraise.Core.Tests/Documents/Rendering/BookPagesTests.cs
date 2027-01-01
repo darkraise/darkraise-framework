@@ -349,6 +349,23 @@ public sealed class BookPagesTests
         Assert.Equal("FFFFFF", ColorAt(second, 150, 30));
     }
 
+    [Fact]
+    public void A_clip_path_cuts_what_a_page_shows()
+    {
+        using BookPages book = Open(
+            "<style>div { width: 50px; height: 50px; float: left }</style>"
+                + "<div style=\"background: red; clip-path: polygon(0 0, 100% 0, 0 100%)\"></div>"
+                + "<div style=\"background: blue; clip-path: path(evenodd, 'M0 0h50v50h-50zM10 10h30v30h-30z')\"></div>"
+        );
+
+        using PixelBuffer page = book.Render(0);
+        Assert.Equal("FF0000", ColorAt(page, 25, 25));
+        Assert.Equal("FFFFFF", ColorAt(page, 65, 65));
+        Assert.Equal("0000FF", ColorAt(page, 75, 45));
+        Assert.Equal("FFFFFF", ColorAt(page, 95, 45));
+        Assert.Equal("0000FF", ColorAt(page, 115, 45));
+    }
+
     private static string TextOf(BookPages pages) => string.Join('|', pages.TextRuns);
 
     internal static string ColorAt(PixelBuffer picture, int x, int y)

@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Cdp, Tab, launchChrome } from "./reference.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const FONTS = join(ROOT, "tests", "assets", "verification", "webview");
+const BOX_FONT_FILE = join(ROOT, "tests", "assets", "verification", "webview", "WebBox.ttf");
 const WIDTH = 1280, HEIGHT = 800, PICTURE_HEIGHT = 3000;
 const TOLERANCE = 2;
 const SCROLL_STEP = 600;
@@ -42,9 +42,11 @@ const PICTURE_TIMEOUT_MS = 180_000;
 // Frames of other sites stay in the page's process, so that one session sees their requests; bodies arrive decoded.
 // Without the switch for subpixel positioning, whatever its name says, Chrome on Linux rounds each character's width to whole
 // pixels, which it does not on Windows and we do nowhere: 10 characters of 15.44 px were 150 px wide and are 154.4.
-// With it, Chrome on Linux alone moves a baseline up by a pixel where the font's descent is rounded down (16 px, not 14.4),
-// so that what stands in the middle of a line is a pixel higher there, and some lines are a little higher.
+// With it, Chrome on Linux alone moves a baseline up by a pixel where the font's descent is rounded down, which flatBoxFont
+// avoids. Scroll bars lie over the page here as in our window, or scrollbar-gutter would keep room for bars that --hide-scrollbars
+// hides; and a page asks for the size of the screen, which is 800x600 whatever the protocol sets.
 const FLAGS = [
+  "--enable-features=OverlayScrollbar", `--screen-info={${WIDTH}x${HEIGHT}}`,
   "--disable-site-isolation-trials", "--font-render-hinting=none", "--disable-font-subpixel-positioning",
   "--disable-features=Translate,MediaRouter,OptimizationHints,IsolateOrigins,site-per-process,RendererSideContentDecoding",
 ];
@@ -363,11 +365,26 @@ const BOX_FONT = {
 };
 const OWN_FONTS = { refuses: () => false, body: (_, bytes) => bytes };
 
+// The box font with all of its em above the baseline, as both sides use it: Chrome on Linux rounds no other line as we do.
+function flatBoxFont(folder) {
+  const font = readFileSync(BOX_FONT_FILE);
+  for (let i = 0, count = font.readUInt16BE(4); i < count; i++) {
+    const entry = 12 + 16 * i, name = font.toString("latin1", entry, entry + 4), at = font.readUInt32BE(entry + 8);
+    for (const [table, ascent] of [["hhea", 4], ["OS/2", 68], ["OS/2", 74]]) {
+      if (name !== table) continue;
+      font.writeUInt16BE(1000, at + ascent);
+      font.writeUInt16BE(0, at + ascent + 2);
+    }
+  }
+  writeFileSync(join(folder, "WebBox.ttf"), font);
+}
+
 function boxFontOnly(work) {
   const folder = mkdtempSync(join(tmpdir(), "webview-fonts-"));
+  flatBoxFont(folder);
   const config = join(folder, "fonts.conf");
   writeFileSync(config, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig><dir>${FONTS}</dir><cachedir>${folder}</cachedir></fontconfig>`);
+<fontconfig><dir>${folder}</dir><cachedir>${folder}</cachedir></fontconfig>`);
   return work({ ...process.env, FONTCONFIG_FILE: config }).finally(() => rmSync(folder, { recursive: true, force: true }));
 }
 
@@ -440,10 +457,12 @@ function run(args, folder, address, output, options) {
 
 async function ours(args) {
   if (!existsSync(args.command)) usage(`${args.command} is not built (dotnet build tests/Darkraise.Web.Command -c Release)`);
+  const fonts = mkdtempSync(join(tmpdir(), "webview-fonts-"));
+  flatBoxFont(fonts);
   for (const { name, folder, index } of recordings(args)) {
     for (const file of readdirSync(folder)) if (file.startsWith("ours.") || file === "pair.png") rmSync(join(folder, file));
     const boxes = run(args, folder, index.address, "boxes",
-      ["--fonts", FONTS, "--also", `text=${join(folder, "ours.text")}`, "--also", `report=${join(folder, "ours.report")}`]);
+      ["--fonts", fonts, "--also", `text=${join(folder, "ours.text")}`, "--also", `report=${join(folder, "ours.report")}`]);
     const picture = run(args, folder, index.address, "picture", ["--picture-height", `${PICTURE_HEIGHT}`]);
     writeFileSync(join(folder, "ours.run.json"), JSON.stringify({ boxes, picture }, null, 1));
     let drawn = "";
@@ -456,6 +475,7 @@ async function ours(args) {
     }
     console.log(`${name}: ${boxes.result} ${boxes.seconds} s, picture ${picture.result} ${picture.seconds} s${drawn}`);
   }
+  rmSync(fonts, { recursive: true });
 }
 
 // Chrome's drawing of our display list, and beside Chrome's own picture of the page at half size.

@@ -638,6 +638,10 @@ public sealed class CssCascadeEngineTests
     [InlineData("(min-resolution: 57dpcm)", 1.5, false)]
     [InlineData("(max-resolution: 56.5dpcm)", 1.5, false)]
     [InlineData("(max-resolution: 1.499dppx)", 1.5, false)]
+    [InlineData("(min-width: calc(1px * 2))", 1.0, true)]
+    [InlineData("(100px < width <= max(10px, 500rem))", 1.0, true)]
+    [InlineData("(width >= calc(500rem * 2 + 1px))", 1.0, false)]
+    [InlineData("(min-width: calc(1%))", 1.0, false)]
     [InlineData("(1dppx < resolution <= 2dppx)", 2.0, true)]
     [InlineData("(1dppx < resolution <= 2dppx)", 1.0, false)]
     [InlineData("(resolution: 1.65dppx)", 1.1 * 1.5, true)]
@@ -935,6 +939,22 @@ public sealed class CssCascadeEngineTests
         ];
 
         Assert.InRange(hashes.Distinct().Count(), 90, 100);
+    }
+
+    // Chrome's values.
+    [Theory]
+    [InlineData("<length>", "0", "", "1px")]
+    [InlineData("<length>", "4px", "--x:0", "1px")]
+    [InlineData("<length-percentage>", "0", "", "1px")]
+    [InlineData("*", "0", "", "auto")]
+    [InlineData("<number> | <length>", "0", "", "auto")]
+    public void The_zero_of_a_registered_length_is_one_in_a_calculation(string syntax, string initial, string style, string width)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>@property --x{{syntax:'{syntax}';inherits:false;initial-value:{initial}}}</style>"
+                + $"<p id=a style='{style};width:calc(1px + var(--x))'></p>"
+        );
+        Assert.Equal(width, Value(engine, document, "a", "width"));
     }
 
     [Fact]

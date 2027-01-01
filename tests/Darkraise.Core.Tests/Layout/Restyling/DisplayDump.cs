@@ -64,7 +64,12 @@ internal static class DisplayDump
                 i.IsDisabled,
                 i.Text
             ),
-            PushClipItem i => Join(i.Bounds, i.Radii),
+            PushClipItem i => Join(
+                i.Bounds,
+                i.Radii,
+                string.Join(' ', i.Shape?.Outlines.SelectMany(outline => outline) ?? []),
+                i.Shape?.IsEvenOdd
+            ),
             PushScrollItem i => Join(i.Viewport, i.Radii, i.ScrollX, i.ScrollY, i.ScrollWidth, i.ScrollHeight, i.UsesDarkScheme),
             PushOpacityItem i => Join(i.Opacity),
             PushTransformItem i => Join(i.Transform),

@@ -214,6 +214,11 @@ internal static class ReplacedLayout
             };
     }
 
+    private static bool IsSizedAuto(string? sizes) =>
+        sizes is not null
+        && sizes.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
+        && (sizes.Length == 4 || sizes[4] == ',');
+
     // The natural width, height and ratio of a replaced box's content; null members are absent.
     internal static (float? Width, float? Height, double? Ratio) Natural(LayoutBox box, LayoutContext context)
     {
@@ -230,7 +235,11 @@ internal static class ReplacedLayout
             case ReplacedKind.Image:
                 // No natural size known (no source, or none read yet): an empty box, as Chrome shows an image without
                 // a source.
-                if (context.ImageSizeOf(element) is not { } size)
+                ImageSize? known = context.ImageSizeOf(element);
+                // HTML §15.4.3 contains the size of an image that chooses its file by its width.
+                if (element.LocalName == "img" && IsSizedAuto(element.GetAttributeValue("sizes")))
+                    return (DefaultWidth, DefaultHeight, null);
+                if (known is not { } size)
                     return (0, 0, null);
                 return (size.Width, size.Height, size.Width > 0 && size.Height > 0 ? size.Width / size.Height : null);
             case ReplacedKind.Svg:

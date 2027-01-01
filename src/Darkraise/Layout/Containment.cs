@@ -5,13 +5,14 @@ using Darkraise.Css.Values;
 namespace Darkraise.Layout;
 
 /// <summary>
-/// Containment (CSS Containment 3 §3) as <c>contain</c> and <c>container-type</c> ask for it, and what <c>will-change</c> says
+/// Containment (CSS Containment 3 §3) as <c>contain</c>, <c>content-visibility</c> and <c>container-type</c> ask for it, and what <c>will-change</c> says
 /// before it is so. A box of contained size is as wide, and perhaps as high, as it would be empty.
 /// </summary>
 internal static class Containment
 {
     private static readonly CssProperty ContainerType = CssProperties.Find("container-type")!;
     private static readonly CssProperty Contain = CssProperties.Find("contain")!;
+    internal static readonly CssProperty ContentVisibility = CssProperties.Find("content-visibility")!;
     private static readonly CssProperty WillChange = CssProperties.Find("will-change")!;
 
     [Flags]
@@ -25,7 +26,16 @@ internal static class Containment
         Paint = 16,
     }
 
-    private static Kinds KindsOf(ComputedStyle style)
+    private static Kinds KindsOf(ComputedStyle style) =>
+        Asked(style)
+        | style.Keyword(ContentVisibility) switch
+        {
+            "auto" => Kinds.Layout | Kinds.Style | Kinds.Paint,
+            "hidden" => Kinds.Width | Kinds.Height | Kinds.Layout | Kinds.Style | Kinds.Paint,
+            _ => Kinds.None,
+        };
+
+    private static Kinds Asked(ComputedStyle style)
     {
         switch (style.Get(Contain))
         {
@@ -72,6 +82,8 @@ internal static class Containment
         (KindsOf(box.Style) & kinds) != 0
         && box is { IsAnonymous: false, Kind: BoxKind.Block or BoxKind.Atomic }
         && box.Part is not (TablePart.Row or TablePart.RowGroup);
+
+    internal static bool HidesContent(LayoutBox box) => box.Style.Keyword(ContentVisibility) == "hidden" && IsEligible(box);
 
     internal static bool ContainsLayoutOrPaint(this LayoutBox box) => ContainsAny(box, Kinds.Layout | Kinds.Paint);
 

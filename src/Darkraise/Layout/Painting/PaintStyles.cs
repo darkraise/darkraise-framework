@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Css;
 using Darkraise.Css.Values;
+using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout.Painting;
 
@@ -36,6 +37,7 @@ internal static class PaintStyles
     internal static readonly CssProperty OutlineOffset = P("outline-offset");
     internal static readonly CssProperty TextDecorationStyle = P("text-decoration-style");
     internal static readonly CssProperty TextDecorationColor = P("text-decoration-color");
+    private static readonly CssProperty TextFillColor = P("-webkit-text-fill-color");
     internal static readonly CssProperty TextDecorationThickness = P("text-decoration-thickness");
     internal static readonly CssProperty TextDecorationSkipInk = P("text-decoration-skip-ink");
     internal static readonly CssProperty TextUnderlineOffset = P("text-underline-offset");
@@ -199,6 +201,11 @@ internal static class PaintStyles
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
 
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
+
+    internal static DisplayColor TextColor(this ComputedStyle style) => style.Color(TextFillColor);
+
+    internal static DisplayColor DecorationColor(this ComputedStyle style) =>
+        style.Get(TextDecorationColor) is CssCurrentColor ? style.TextColor() : style.Color(TextDecorationColor);
 
     internal static DisplayColor Color(this ComputedStyle style, CssProperty property) =>
         DisplayColor.Of(style.ResolveColor(style.Get(property)));
@@ -411,15 +418,85 @@ internal static class PaintStyles
         );
     }
 
-    // clip-path: inset() against the border box at (x, y); null for none or a box keyword alone (which clips nothing
-    // a border box shows).
-    internal static (DisplayRect Bounds, BoxRadii Radii)? ClipPathOf(this ComputedStyle style, DisplayRect box)
+    // The box a shape of clip-path is measured against: the border box where none is named, and for an inline box.
+    private static DisplayRect ClipPathBox(LayoutBox box, DisplayRect border)
     {
+        (BoxEdges line, BoxEdges pad) = (box.Border, box.Padding);
+        return box.Style.Get(ClipPath) is not CssValueList { Items: [_, CssKeyword named] } || box.Kind == BoxKind.Inline
+            ? border
+            : named.Name switch
+            {
+                "padding-box" => border.Inflate(-line.Top, -line.Right, -line.Bottom, -line.Left),
+                "content-box" or "fill-box" => border.Inflate(
+                    -line.Top - pad.Top,
+                    -line.Right - pad.Right,
+                    -line.Bottom - pad.Bottom,
+                    -line.Left - pad.Left
+                ),
+                "margin-box" => border.Inflate(box.Margin.Top, box.Margin.Right, box.Margin.Bottom, box.Margin.Left),
+                _ => border,
+            };
+    }
+
+    // The shape of a box's clip-path; null for none or a box keyword alone (which clips nothing a border box shows).
+    internal static PushClipItem? ClipPathOf(this LayoutBox of, HtmlElement? element, DisplayRect border)
+    {
+        ComputedStyle style = of.Style;
+        if (!style.HasClipPath())
+            return null;
+        DisplayRect box = ClipPathBox(of, border);
         CssValue value = style.Get(ClipPath);
         if (value is CssValueList { Items: [CssFunctionValue first, ..] })
             value = first;
-        if (value is not CssFunctionValue { Name: "inset", Arguments: [CssValueList offsets, ..] } inset)
-            return null;
+        return value switch
+        {
+            CssFunctionValue { Name: "inset" } inset => Inset(style, element, inset, box),
+            CssFunctionValue { Name: "circle" or "ellipse" } round => Round(style, element, round, box),
+            CssFunctionValue { Name: "polygon" or "path" } shape => new PushClipItem(
+                element,
+                DisplayShape.Of(shape, style.Lengths, box)
+            ),
+            _ => null,
+        };
+    }
+
+    private static PushClipItem Round(ComputedStyle style, HtmlElement? element, CssFunctionValue round, DisplayRect box)
+    {
+        CssPosition at = round.Arguments.Count > 1 ? (CssPosition)round.Arguments[1] : CssPosition.Center;
+        double x = at.X.Resolve(style.Lengths, box.Width);
+        double y = at.Y.Resolve(style.Lengths, box.Height);
+        IReadOnlyList<CssValue> radii = ((CssValueList)round.Arguments[0]).Items;
+        double[] beside = [Math.Abs(x), Math.Abs(box.Width - x)];
+        double[] above = [Math.Abs(y), Math.Abs(box.Height - y)];
+        double width,
+            height;
+        if (radii is [var radius])
+            width = height = Radius(
+                radius,
+                [.. beside, .. above],
+                Math.Sqrt((double)box.Width * box.Width + (double)box.Height * box.Height) / Math.Sqrt(2)
+            );
+        else
+            (width, height) = (Radius(radii[0], beside, box.Width), Radius(radii[1], above, box.Height));
+        var corner = new CornerRadius((float)width, (float)height);
+        return new PushClipItem(
+            element,
+            new DisplayRect((float)(box.X + x - width), (float)(box.Y + y - height), (float)(2 * width), (float)(2 * height)),
+            new BoxRadii(corner, corner, corner, corner)
+        );
+
+        double Radius(CssValue value, double[] sides, double basis) =>
+            value switch
+            {
+                CssNumeric number => Math.Clamp(number.Resolve(style.Lengths, basis), 0, 1e7),
+                CssKeyword { Name: "farthest-side" } => sides.Max(),
+                _ => sides.Min(),
+            };
+    }
+
+    private static PushClipItem Inset(ComputedStyle style, HtmlElement? element, CssFunctionValue inset, DisplayRect box)
+    {
+        var offsets = (CssValueList)inset.Arguments[0];
         float Edge(int i, float basis) => (float)((CssNumeric)offsets.Items[i]).Resolve(style.Lengths, basis);
         float top = Edge(0, box.Height);
         float right = Edge(1, box.Width);
@@ -434,7 +511,7 @@ internal static class PaintStyles
         BoxRadii radii = default;
         if (inset.Arguments is [_, CssValueList { Items.Count: 4 } round])
             radii = InsetRadii(round, style, bounds.Width, bounds.Height);
-        return (bounds, radii);
+        return new PushClipItem(element, bounds, radii);
     }
 
     private static BoxRadii InsetRadii(CssValueList corners, ComputedStyle style, float width, float height)

@@ -289,6 +289,17 @@ internal sealed class CssValueWriter
             if (arguments.Count > 1)
                 _text.Append(" round ").Append(Radii([.. ((CssValueList)arguments[1]).Items]));
         }
+        else if (function.Name is "circle" or "ellipse")
+        {
+            var radii = (CssValueList)arguments[0];
+            if (radii.Items.Any(radius => radius is not CssKeyword { Name: "closest-side" }))
+                Value(radii);
+            if (arguments.Count > 1)
+            {
+                _text.Append(_text[^1] == '(' ? "at " : " at ");
+                Value(arguments[1]);
+            }
+        }
         else if (function.Name == "steps" && arguments is [_, CssKeyword { Name: "end" or "jump-end" }])
             Value(arguments[0]);
         else

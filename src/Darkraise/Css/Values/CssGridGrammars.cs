@@ -65,7 +65,40 @@ internal static class CssGridGrammars
     {
         if (reader.TryKeyword("none"))
             return CssKeyword.None;
-        return TrackListItems(reader, allowRepeat: true);
+        return reader.TryKeyword("subgrid") ? SubgridItems(reader) : TrackListItems(reader, allowRepeat: true);
+    }
+
+    // subgrid [<line-names> | repeat(<integer [1,∞]> | auto-fill, <line-names>+)]*, with at most one auto repetition
+    private static CssValueList? SubgridItems(CssValueReader reader)
+    {
+        var items = new List<CssValue> { CssKeyword.Of("subgrid") };
+        bool autoRepeat = false;
+        while (true)
+        {
+            if (LineNames(reader) is { } names)
+            {
+                items.Add(names);
+                continue;
+            }
+            if (reader.Peek is not CssFunction function || !function.Name.Equals("repeat", StringComparison.OrdinalIgnoreCase))
+                return new CssValueList(items, CssSeparator.Space);
+            var arguments = new CssValueReader(function.Arguments);
+            CssValue? count = CssGrammar.Keyword(arguments, "auto-fill");
+            if (count is not null && autoRepeat)
+                return null;
+            autoRepeat |= count is not null;
+            if (count is null && CssGrammar.Integer(arguments, minimum: 1) is { } n)
+                count = CssNumeric.Number(Math.Min(n, 10_000));
+            if (count is null || !arguments.TryComma())
+                return null;
+            var repeated = new List<CssValue>();
+            while (LineNames(arguments) is { } inner)
+                repeated.Add(inner);
+            if (repeated.Count == 0 || !arguments.AtEnd)
+                return null;
+            reader.Next();
+            items.Add(new CssFunctionValue("repeat", [count, new CssValueList(repeated, CssSeparator.Space)]));
+        }
     }
 
     private static CssValueList? TrackListItems(CssValueReader reader, bool allowRepeat)

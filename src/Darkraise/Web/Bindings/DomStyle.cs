@@ -627,15 +627,66 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
     }
 
     // The tracks as laid out, with the template's line names between them.
+    // A subgrid's own names, one list for each of its lines.
+    private static CssValueList Lines(CssValueList template, int count)
+    {
+        Action<int> meter = TextMeter();
+        Heap.Allocate((long)IntPtr.Size * count);
+        long written = template
+            .Items.OfType<CssFunctionValue>()
+            .Where(repeat => repeat.Arguments[0] is CssNumericLiteral)
+            .Sum(repeat => (long)Times(repeat) * Repeated(repeat).Count);
+        written += template.Items.Count(item => item is CssLineNames);
+        var lines = new List<CssValue> { CssKeyword.Of("subgrid") };
+        foreach (CssValue item in template.Items)
+        {
+            if (item is CssLineNames)
+                Add(item);
+            else if (item is CssFunctionValue repeat)
+            {
+                long times =
+                    repeat.Arguments[0] is CssNumericLiteral
+                        ? Times(repeat)
+                        : Math.Max(0, count - written) / Repeated(repeat).Count;
+                for (int i = 0; i < times && lines.Count <= count; i++)
+                    foreach (CssValue part in Repeated(repeat))
+                        Add(part);
+            }
+        }
+        while (lines.Count <= count)
+            Add(NoNames);
+        return new CssValueList(lines, CssSeparator.Space);
+
+        static int Times(CssFunctionValue repeat) => (int)((CssNumericLiteral)repeat.Arguments[0]).Value;
+
+        static IReadOnlyList<CssValue> Repeated(CssFunctionValue repeat) => ((CssValueList)repeat.Arguments[1]).Items;
+
+        void Add(CssValue names)
+        {
+            if (lines.Count > count)
+                return;
+            Heap.Step(1);
+            meter(2);
+            foreach (string name in ((CssLineNames)names).Names)
+                meter(name.Length + 1);
+            lines.Add(names);
+        }
+    }
+
+    private static readonly CssLineNames NoNames = new([]);
+
     private static CssValue Tracks(CssValue template, UsedTracks used)
     {
         Heap.Step(used.Sizes.Length);
+        bool isSubgrid = template is CssValueList { Items: [CssKeyword { Name: "subgrid" }, ..] };
         if (used.Sizes.Length == 0)
-            return template;
+            return isSubgrid ? CssKeyword.None : template;
+        if (isSubgrid && used.IsSubgrid)
+            return Lines((CssValueList)template, used.Sizes.Length + 1);
         Action<int> meter = TextMeter();
         var names = new Dictionary<int, List<string>>();
         int line = used.First;
-        foreach (CssValue item in (template as CssValueList)?.Items ?? [])
+        foreach (CssValue item in isSubgrid ? [] : (template as CssValueList)?.Items ?? [])
         {
             if (item is not CssFunctionValue { Name: "repeat" } repeat)
             {

@@ -125,7 +125,11 @@ internal sealed class PictureWriter
                 Write(field);
                 break;
             case PushClipItem clip:
-                Open($"clip-path:path('{Outline(clip.Bounds, clip.Radii)}')");
+                Open(
+                    clip.Shape is { } shape
+                        ? $"clip-path:path({(shape.IsEvenOdd ? "evenodd," : "")}'{Outline(shape)}')"
+                        : $"clip-path:path('{Outline(clip.Bounds, clip.Radii)}')"
+                );
                 break;
             case PushScrollItem scroll:
                 Open($"clip-path:path('{Outline(scroll.Viewport, scroll.Radii)}')");
@@ -271,6 +275,11 @@ internal sealed class PictureWriter
     private static string Rounding(BoxRadii r) =>
         $"{Px(r.TopLeft.X)} {Px(r.TopRight.X)} {Px(r.BottomRight.X)} {Px(r.BottomLeft.X)}/"
         + $"{Px(r.TopLeft.Y)} {Px(r.TopRight.Y)} {Px(r.BottomRight.Y)} {Px(r.BottomLeft.Y)}";
+
+    private static string Outline(DisplayShape shape) =>
+        string.Concat(
+            shape.Outlines.Select(line => $"M{string.Join('L', line.Select(point => $"{Number(point.X)} {Number(point.Y)}"))}Z")
+        );
 
     private static string Outline(DisplayRect at, BoxRadii r)
     {

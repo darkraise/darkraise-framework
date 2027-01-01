@@ -60,7 +60,11 @@ internal readonly record struct Justification(StaticEdge Edge, bool IsSafe, bool
 /// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
 /// before it) and how often an auto repetition repeated.
 /// </summary>
-internal sealed record UsedTracks(float[] Sizes, int First, int Repetitions);
+internal sealed record UsedTracks(float[] Sizes, int First, int Repetitions)
+{
+    // They are those of the grid around it.
+    internal bool IsSubgrid { get; init; }
+}
 
 /// <summary>A rectangle in CSS pixels.</summary>
 internal readonly record struct LayoutRect(float X, float Y, float Width, float Height)

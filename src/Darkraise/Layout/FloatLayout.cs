@@ -64,13 +64,14 @@ internal static class FloatLayout
     private static void NotePlace(LayoutBox child, FloatSpace.Level level, float width)
     {
         LayoutBox box = level.Box;
-        child.StaticX = box.ContentLeft;
+        float x = box.ContentLeft;
         if (child.Style.OriginallyInline)
         {
             (float left, float cut) = TakenBeside(level, width);
-            child.StaticX += left + InlineLayout.EmptyLineStart(box.Style, width - cut);
+            x += left + InlineLayout.EmptyLineStart(box.Style, width - cut);
         }
-        child.StaticY = level.Top is { } top ? level.Space.Edge + level.Space.Strut.Value - top : box.ContentTop;
+        float y = level.Top is { } top ? level.Space.Edge + level.Space.Strut.Value - top : box.ContentTop;
+        Positioning.NoteStatic(child, x, y, width);
     }
 
     // How much of a container's width floats take at its left, and in all, where the flow is.

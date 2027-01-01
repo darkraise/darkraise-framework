@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Darkraise.Graphics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
@@ -19,6 +20,21 @@ internal sealed partial class PagePainter
     {
         var path = new PathBuilder();
         AddBox(path, rect, radii);
+        return path.ToPath();
+    }
+
+    private static GraphicsPath PathOf(DisplayShape shape)
+    {
+        var path = new PathBuilder();
+        foreach (IReadOnlyList<Vector2> outline in shape.Outlines)
+        {
+            for (int i = 0; i < outline.Count; i++)
+                if (i == 0)
+                    path.MoveTo(outline[i].X, outline[i].Y);
+                else
+                    path.LineTo(outline[i].X, outline[i].Y);
+            path.Close();
+        }
         return path.ToPath();
     }
 

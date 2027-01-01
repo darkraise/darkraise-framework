@@ -8,6 +8,38 @@ namespace Darkraise.Tests.Web.Images;
 [Trait("Category", "Webview")]
 public sealed class ImageCandidatesTests
 {
+    private const string Files = "srcset='/a 100w, /b 200w, /c 400w, /d 800w'";
+
+    // The widths that Chrome chooses by, and the boxes it gives.
+    [Theory]
+    [InlineData(
+        "<img loading=lazy sizes='auto, 700px' @ style='width:220px;padding:0 60px;box-sizing:border-box'>",
+        "a",
+        220,
+        150
+    )]
+    [InlineData("<img loading=lazy sizes=auto @>", "c", 300, 150)]
+    [InlineData("<img loading=eager sizes='auto, 700px' @ style='width:100%'>", "d", 190, 150)]
+    [InlineData("<img loading=lazy sizes='AUTO,700px' @ style='width:100%'>", "b", 190, 150)]
+    [InlineData("<img loading=lazy sizes='700px, auto' @ style='width:100%;height:9px'>", "d", 190, 9)]
+    [InlineData("<picture><source sizes=auto @><img loading=lazy style='width:100%;height:9px'></picture>", "b", 190, 9)]
+    [InlineData("<picture><source @><img loading=lazy sizes=auto style='width:100%'></picture>", "b", 190, 150)]
+    [InlineData("<img loading=lazy sizes=auto width=400 height=100 @ style='max-width:100%;height:auto'>", "b", 190, 47.5)]
+    public void A_lazy_image_can_take_the_width_it_is_laid_out_in(string markup, string file, double width, double height)
+    {
+        FakeNetwork network = new FakeNetwork();
+        using NetworkPage page = network.OpenHtml(
+            $"<div style='width:190px'>{markup.Replace("@", Files)}</div><script>0</script>"
+        );
+        page.Settle();
+
+        Assert.Equal(["https://site.test/" + file], network.Asked.Skip(1));
+        Assert.Equal(
+            FormattableString.Invariant($"{width} {height}"),
+            page.Eval("(r => r.width + ' ' + r.height)(document.images[0].getBoundingClientRect())")
+        );
+    }
+
     [Theory]
     [InlineData("<img src=a srcset='b 2x'>", 1, "a")]
     [InlineData("<img src=a srcset='b 2x'>", 1.25, "a")]

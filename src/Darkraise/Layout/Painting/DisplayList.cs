@@ -109,7 +109,7 @@ public sealed partial class DisplayList
             {
                 case PushClipItem clip:
                     states.Push((point, inside));
-                    inside = inside && clip.Radii.Contains(clip.Bounds, point.X, point.Y);
+                    inside = inside && clip.Contains(point.X, point.Y);
                     break;
                 case PushScrollItem scroll:
                     states.Push((point, inside));

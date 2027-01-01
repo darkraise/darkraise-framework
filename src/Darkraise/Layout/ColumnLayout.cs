@@ -54,7 +54,9 @@ internal static class ColumnLayout
     }
 
     private static float GapOf(ComputedStyle style, float? room) =>
-        style.Get(BoxStyles.ColumnGap) is CssKeyword ? (float)style.FontSize : style.Gap(BoxStyles.ColumnGap, room);
+        style.Get(BoxStyles.ColumnGap) is CssKeyword
+            ? (float)Math.Floor(style.FontSize + 0.5)
+            : style.Gap(BoxStyles.ColumnGap, room);
 
     private static int? CountOf(ComputedStyle style) =>
         style.Get(ColumnCount) is CssKeyword ? null : (int)Math.Clamp(style.Number(ColumnCount), 1, PageStack.MaxPages);

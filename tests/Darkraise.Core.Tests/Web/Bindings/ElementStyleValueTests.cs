@@ -14,7 +14,8 @@ public sealed class ElementStyleValueTests
         """;
 
     private const string Names =
-        "for (const el of document.querySelectorAll('[id]')) window[el.id] = el; var c = getComputedStyle;";
+        "for (const el of document.querySelectorAll('[id]')) window[el.id] = el; var c = getComputedStyle;"
+        + "function clip(...v) { return v.map(t => { x.style.clipPath = ''; x.style.clipPath = t; return c(x).clipPath; }).join('|'); }";
 
     [Theory]
     [InlineData("s.border = '1px solid red'; s.borderColor = 'blue'", "border: 1px solid blue;")]
@@ -125,6 +126,27 @@ public sealed class ElementStyleValueTests
     [InlineData("(x.style.fontVariantNumeric = 'normal', c(x).font)", "italic 700 12px / 24px Arial")]
     [InlineData("(x.style.borderTopColor = 'blue', c(x).border + '|' + c(x).borderTop)", "|1px solid rgb(0, 0, 255)")]
     [InlineData("[c(x).gridArea, c(x).gridColumn].join('|')", "auto|auto")]
+    [InlineData("clip('circle()', 'circle(10px)')", "circle()|circle(10px)")]
+    [InlineData(
+        "clip('circle(closest-side at 10px 20%)', 'circle(farthest-side at left)')",
+        "circle(at 10px 20%)|circle(farthest-side at 0% 50%)"
+    )]
+    [InlineData(
+        "clip('ellipse(10px 20%)', 'ellipse(closest-side 20% at right 10px bottom 20px)')",
+        "ellipse(10px 20%)|ellipse(closest-side 20% at calc(100% - 10px) calc(100% - 20px))"
+    )]
+    [InlineData(
+        "clip('polygon(nonzero,0 0,100% 0,50% calc(100% - 10px))', 'polygon(evenodd,0 0,1em 0) content-box')",
+        "polygon(0px 0px, 100% 0px, 50% calc(100% - 10px))|polygon(evenodd, 0px 0px, 12px 0px) content-box"
+    )]
+    [InlineData(
+        "clip('rect(1px 2px auto 4px round 3px)', 'xywh(1px 2px 30px 4px)', 'border-box circle(1px)')",
+        "inset(1px calc(100% - 2px) 0% 4px round 3px)|inset(2px calc(100% - 31px) calc(100% - 6px) 1px)|circle(1px)"
+    )]
+    [InlineData(
+        "clip('circle(-1px)', 'ellipse(10px)', 'polygon()', 'polygon(0 0,)', 'path(\"\")', 'path(\"L10 10\")')",
+        "none|none|none|none|none|none"
+    )]
     [InlineData("[c(a).top, c(a).right, c(a).bottom, c(a).left].join()", "5px,160px,65px,20px")]
     [InlineData("[c(a).inset, c(a).width].join()", "5px 160px 65px 20px,20px")]
     [InlineData("[c(r).top, c(r).right, c(r).bottom, c(r).left].join()", "0px,-10px,0px,10px")]
@@ -186,5 +208,76 @@ public sealed class ElementStyleValueTests
         ScriptError? error = page.View.Dom!.Engine.Evaluate(Scripted.Held(script)).Error;
         Assert.True(error?.Kind == ScriptErrorKind.Limit, error?.ToString());
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 256L * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a b] repeat(2,[c] [d]) [z]'></div></div>",
+        "subgrid [a b] [c] [d] [c] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a] repeat(auto-fill,[c] [d]) [z]'></div></div>",
+        "subgrid [a] [c] [d] [z] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:grid;grid-column:span 3;grid-template-columns:subgrid [a] [b] [c] [d] [e] [f]'></div></div>",
+        "subgrid [a] [b] [c] [d] | none"
+    )]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px 70px;gap:5px'><div id=x style='display:block;grid-column:span 3;grid-template-columns:subgrid [] repeat(2, [a] []) repeat(auto-fill,[b])'></div></div>",
+        "subgrid [] repeat(2, [a] []) repeat(auto-fill, [b]) | none"
+    )]
+    [InlineData("<div><div id=x style='display:grid;grid-template:subgrid [a] / subgrid'></div></div>", "none | none")]
+    [InlineData(
+        "<div style='display:grid;grid-template-columns:50px 60px'><div id=x style='display:grid;grid-column:span 2;contain:layout;grid-template:subgrid [a] / subgrid [b]'></div></div>",
+        "none | none"
+    )]
+    [InlineData("<div><div id=x style='grid:auto-flow / subgrid [a]'></div></div>", "subgrid [a] | none")]
+    public void The_computed_tracks_of_a_subgrid_are_its_lines(string html, string expected) =>
+        Assert.Equal(
+            expected,
+            Eval(html, "var s = getComputedStyle(x), answer = s.gridTemplateColumns + ' | ' + s.gridTemplateRows")
+        );
+
+    [Theory]
+    [InlineData("grid:subgrid [a] repeat(3,[c]) / 10px", "grid: subgrid [a] repeat(3, [c]) / 10px;")]
+    [InlineData("grid-template:10px / subgrid repeat(auto-fill,[c]) repeat(auto-fill, [c])", "")]
+    [InlineData("grid-template-columns:subgrid none", "")]
+    [InlineData("grid-template-columns:subgrid repeat(2, [c] 10px)", "")]
+    [InlineData("grid-template-columns:subgrid repeat(0, [c])", "")]
+    [InlineData("grid-template-columns:SubGrid REPEAT(2, [C])", "grid-template-columns: subgrid repeat(2, [C]);")]
+    [InlineData("grid-template-columns:subgrid repeat(9000, [C])", "grid-template-columns: subgrid repeat(9000, [C]);")]
+    [InlineData("grid:auto-flow / subgrid [a]", "grid: none / subgrid [a];")]
+    [InlineData("grid-template:'a' 10px / subgrid", "")]
+    [InlineData("grid-template-rows:subgrid repeat(auto-fit, [a])", "")]
+    [InlineData("grid-template-rows:[a] subgrid", "")]
+    public void A_subgrid_is_written_as_Chrome_writes_it(string declaration, string expected) =>
+        Assert.Equal(expected, Eval($"<div id=x style=\"{declaration}\"></div>", "var answer = x.style.cssText"));
+
+    [Theory]
+    [InlineData("t.textContent = 'aaaaaaaa'", "0 128", "0 128")]
+    [InlineData("g.style.gridTemplateColumns = '70px auto'", "0 70", "0 70")]
+    [InlineData("g.style.gridTemplateColumns = 'auto [n] auto'; u.style.gridColumn = 'n'", "0 32", "32 0")]
+    [InlineData("g.style.columnGap = '9px'", "0 41", "0 41")]
+    [InlineData("g.style.display = 'block'", "0 0", "0 0")]
+    [InlineData("a.style.contain = 'layout'", "0 0", "0 16")]
+    public void A_subgrid_follows_a_change_around_it(string change, string first, string second) =>
+        Assert.Equal(
+            $"0 32 0 32 | {first} {second}",
+            Eval(
+                "<style>body { margin: 0 } .s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid }</style>"
+                    + "<div id=g style='display:grid;grid-template-columns:auto auto;width:max-content'>"
+                    + "<div class=s id=a><b id=t>aa</b><b>c</b></div><div class=s><b id=u>a</b><b>cc</b></div></div>",
+                "var places = () => [...document.querySelectorAll('b')].map(b => b.getBoundingClientRect().left).join(' ');"
+                    + "var before = places(); "
+                    + change
+                    + "; var answer = before + ' | ' + places()"
+            )
+        );
+
+    private static string Eval(string html, string script)
+    {
+        using Scripted.Page page = Scripted.Open(html, script);
+        return page.Eval("answer");
     }
 }

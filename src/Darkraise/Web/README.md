@@ -273,7 +273,8 @@ for, as in Chrome: `setTimeout(eval, 0, text)`.
 
 With a network, an `img` with `loading=lazy` is read once its box comes within 1,250 px of the viewport, and the load does not
 wait for it. With a network, `srcset`, `sizes` and the `source` elements of a `picture` choose the file for the window's width and pixel
-ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. Without one the `src` is
+ratio (`ImageCandidates`), again when the window changes: the file before is shown until the new one's size is known. `sizes="auto"` on a lazy image
+is the width it is laid out in when it comes near, and stays that when it is laid out in another one later, unlike in Chrome. Without one the `src` is
 shown, because a page saved to disk has only that beside it.
 
 `WebPage.Images` (a `WebImageStore`) holds the page's images. While the page loads, each `img` and `input type=image`
@@ -374,7 +375,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
   display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
-- **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
+- **Links.** A `#fragment` link (or `ScrollToFragment`) opens the closed `details` and `hidden=until-found` around its target (after a `beforematch` event; finding text in the page opens
+  neither) and scrolls the target's top, less `scroll-margin-top` and clear of the view's `scroll-padding-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
   and otherwise the focused element loses it; a fragment that names nothing ends the `:target`. A `javascript:` link runs its code
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
@@ -550,7 +552,7 @@ of the HTML and SVG namespaces, so a script can build an `svg` node by node, and
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
 A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
-element's styles and its closed `details`. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
+element's styles, closed `details` and `content-visibility: hidden` around it. A page that came with `http`, but for one of this computer, is no secure context: `isSecureContext` is false,
 and `navigator.clipboard` and `crypto.randomUUID` are undefined. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
 An attribute is an `Attr` for a script that asks for one (`attributes`, `getAttributeNode`), made then (`DomBindings.Attributes.cs`);

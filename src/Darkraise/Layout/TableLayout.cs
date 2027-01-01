@@ -240,7 +240,8 @@ internal static class TableLayout
 
     // Chrome lays a table out by table-layout: fixed when it has a width of its own.
     private static bool IsFixed(ComputedStyle style) =>
-        style.Keyword(BoxStyles.TableLayout) == "fixed" && style.Get(BoxStyles.Width) is CssNumeric;
+        style.Keyword(BoxStyles.TableLayout) == "fixed"
+        && (style.Get(BoxStyles.Width) is CssNumeric || style.Keyword(BoxStyles.Width) is "min-content" or "fit-content");
 
     // A column's box gives its widths to each column it spans, a column group's to the columns it spans when it holds none,
     // and its width to those it holds that have none.
@@ -395,8 +396,10 @@ internal static class TableLayout
         float edges = BorderOf(table).Horizontal + PaddingOf(table, null).Horizontal;
         foreach (LayoutBox caption in grid.Captions)
             min = Math.Max(min, BlockLayout.Intrinsic(caption, context).Min - edges);
-        if (grid.IsFixed && !table.IsAnonymous && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
+        if (grid.IsFixed && table.Style.Get(BoxStyles.Width) is CssNumeric { HasPercent: true })
             max = Math.Max(max, Unbounded);
+        else if (grid.IsFixed && table.Style.Keyword(BoxStyles.Width) == "fit-content")
+            max = Math.Max(max, FirstRowWidth(grid, columns, context) + spacing);
         return (min, Math.Max(min, max));
     }
 
@@ -431,6 +434,20 @@ internal static class TableLayout
             };
         width = Math.Min(width, Limit(BoxStyles.MaxWidth) ?? width);
         return Math.Max(Math.Max(width, Limit(BoxStyles.MinWidth) ?? 0), min);
+    }
+
+    // What the columns of a fixed table would be as wide as their content: that of the first row, which alone counts.
+    private static float FirstRowWidth(TableGrid grid, TableColumn[] columns, LayoutContext context)
+    {
+        float width = columns.Sum(column => column.Max);
+        foreach (TableCell cell in grid.Cells)
+        {
+            if (cell.Row > 0)
+                break;
+            if (!columns[cell.Column].Constrained)
+                width += Contribute(cell.Box, context).Max;
+        }
+        return width;
     }
 
     // The columns' constraints, from the cells that span one column, then those that span more, fewest first.
@@ -846,14 +863,6 @@ internal static class TableLayout
             table.Width,
             table.Border.Vertical + table.Padding.Vertical + gridHeight
         );
-        foreach (LayoutBox child in table.Children)
-        {
-            if (child.IsOutOfFlow)
-            {
-                child.StaticX = table.ContentLeft;
-                child.StaticY = gridTop;
-            }
-        }
         return captionsAbove + gridHeight + captionsBelow;
     }
 
@@ -933,12 +942,9 @@ internal static class TableLayout
                 bottom[r] = y;
             }
             section.Height = y - section.Y;
-            SetStatic(section);
 
             bool HasRow() => r < heights.Length && ReferenceEquals(grid.Rows[r].Section, section);
         }
-        foreach (TableRow row in grid.Rows)
-            SetStatic(row.Box);
 
         // Without a cell aligned to it, the first row's baseline is the lowest bottom of its cells' content boxes (CSS 2.1 §17.5.3).
         float? lowest = null;
@@ -956,7 +962,11 @@ internal static class TableLayout
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
             float offset =
                 cell.Baseline is { } baseline && baselines[cell.Row] is { } rowBaseline
-                    ? (box.Children.TrueForAll(child => child.IsOutOfFlow) ? 0 : rowBaseline - baseline)
+                    ? (
+                        box.Children.TrueForAll(child => child.IsOutOfFlow || BoxTreeBuilder.IsCollapsibleWhiteSpace(child))
+                            ? 0
+                            : rowBaseline - baseline
+                    )
                     : Align(box) switch
                     {
                         "middle" => BoxStyles.Snap((height - content) / 2, grid.DevicePixelRatio),
@@ -973,16 +983,6 @@ internal static class TableLayout
             (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
         table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
         return y - gridTop + (heights.Length > 0 ? sy : 0);
-    }
-
-    // Out-of-flow children of a row group or row start where it does.
-    private static void SetStatic(LayoutBox box)
-    {
-        foreach (LayoutBox child in box.Children)
-        {
-            if (child.IsOutOfFlow)
-                (child.StaticX, child.StaticY) = (0, 0);
-        }
     }
 
     private static string Align(LayoutBox cell)
@@ -1006,6 +1006,8 @@ internal static class TableLayout
         cell.IsFilled = asks && context.FilledCells < MaxFilledCells && BlockLayout.HoldsPercentHeight(box);
         context.FilledCells += cell.IsFilled ? 1 : 0;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
+        // A column of a fixed table can be narrower than the edges of its cells.
+        box.Width = Math.Min(box.Width, width);
         context.FilledCells -= cell.IsFilled ? 1 : 0;
         if (asks)
             LeaveOutScrollers(box, context);

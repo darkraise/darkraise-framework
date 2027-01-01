@@ -276,7 +276,7 @@ public sealed class WebImageStore
 
     // The images with loading=lazy that were not near the viewport yet, and those that were: none waits twice.
     private readonly HashSet<HtmlElement> _lazy = new(ReferenceEqualityComparer.Instance);
-    private readonly ConditionalWeakTable<HtmlElement, object> _woken = [];
+    private readonly ConditionalWeakTable<HtmlElement, StrongBox<float>> _woken = [];
 
     // As Chrome does on a fast connection.
     private const float LazyMargin = 1250;
@@ -302,7 +302,7 @@ public sealed class WebImageStore
     }
 
     // Asks for the images that wait and are near the viewport now.
-    internal void WakeLazy(DocumentLayout layout, float width, float height)
+    internal void WakeLazy(DocumentLayout layout, float windowWidth, float windowHeight)
     {
         if (_lazy.Count == 0 || _closed)
             return;
@@ -312,13 +312,13 @@ public sealed class WebImageStore
                 _lazy.Remove(element);
             else if (
                 layout.BorderBox(element) is { } box
-                && box.X <= width + LazyMargin
+                && box.X <= windowWidth + LazyMargin
                 && box.Right >= -LazyMargin
-                && box.Y <= height + LazyMargin
+                && box.Y <= windowHeight + LazyMargin
                 && box.Bottom >= -LazyMargin
             )
             {
-                _woken.AddOrUpdate(element, element);
+                _woken.AddOrUpdate(element, new StrongBox<float>(layout.BoxOf(element)?.ContentWidth ?? box.Width));
                 _lazy.Remove(element);
                 Ask(element, again: false);
             }
@@ -397,7 +397,11 @@ public sealed class WebImageStore
     }
 
     private ImageChoice Choose(HtmlElement element, string? from) =>
-        ImageCandidates.Choose(element, _styles.Media) with
+        ImageCandidates.Choose(
+            element,
+            _styles.Media,
+            _woken.TryGetValue(element, out StrongBox<float>? laidOut) ? laidOut.Value : null
+        ) with
         {
             From = from,
             Cors = !element.HasAttribute("crossorigin") ? null : WebPage.CredentialsOf(element),

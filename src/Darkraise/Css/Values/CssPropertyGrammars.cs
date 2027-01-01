@@ -171,6 +171,7 @@ internal static class CssPropertyGrammars
     );
 
     internal static readonly Func<CssValueReader, CssValue?> Margin = Or(Keywords("auto"), LengthPercentage);
+    internal static readonly Func<CssValueReader, CssValue?> ScrollPadding = Or(Keywords("auto"), NonNegativeLengthPercentage);
 
     internal static readonly Func<CssValueReader, CssValue?> Inset = Or(Keywords("auto"), LengthPercentage);
 
@@ -928,33 +929,157 @@ internal static class CssPropertyGrammars
             return reference;
         string[] boxes = ["border-box", "padding-box", "content-box", "margin-box", "fill-box", "stroke-box", "view-box"];
         CssKeyword? box = CssGrammar.Keyword(reader, boxes);
-        CssFunctionValue? shape = InsetFunction(reader);
+        CssFunctionValue? shape = BasicShape(reader);
         box ??= CssGrammar.Keyword(reader, boxes);
         if (shape is null)
             return box;
-        return box is null ? shape : new CssValueList([shape, box], CssSeparator.Space);
+        // The border box is what a shape is measured against anyway.
+        return box is null or { Name: "border-box" } ? shape : new CssValueList([shape, box], CssSeparator.Space);
     }
 
-    private static CssFunctionValue? InsetFunction(CssValueReader reader)
+    // CSS Shapes 1 §3.1. Values are kept as Chrome computes them: rect() and xywh() as the inset() they are.
+    private static CssFunctionValue? BasicShape(CssValueReader reader)
     {
-        if (reader.Peek is not CssFunction function || !function.Name.Equals("inset", StringComparison.OrdinalIgnoreCase))
+        if (reader.Peek is not CssFunction function)
             return null;
         var arguments = new CssValueReader(function.Arguments);
+        CssFunctionValue? shape = CssValueReader.Lower(function.Name) switch
+        {
+            "inset" => InsetShape(arguments),
+            "rect" => RectShape(arguments),
+            "xywh" => BoxShape(arguments),
+            "circle" => RoundShape("circle", 1, arguments),
+            "ellipse" => RoundShape("ellipse", 2, arguments),
+            "polygon" => PolygonShape(arguments),
+            "path" => PathShape(arguments),
+            _ => null,
+        };
+        if (shape is null || !arguments.AtEnd)
+            return null;
+        reader.Next();
+        return shape;
+    }
+
+    // The radii, each a length or a side to reach to, and where the centre is when it is given.
+    private static CssFunctionValue? RoundShape(string name, int count, CssValueReader arguments)
+    {
+        var radii = new List<CssValue>(count);
+        while (
+            radii.Count < count
+            && (
+                (CssValue?)CssGrammar.Keyword(arguments, "closest-side", "farthest-side")
+                ?? CssGrammar.LengthPercentage(arguments, nonNegative: true)
+            )
+                is { } radius
+        )
+            radii.Add(radius);
+        if (radii.Count == 0)
+            radii.AddRange(Enumerable.Repeat(CssKeyword.Of("closest-side"), count));
+        else if (radii.Count != count)
+            return null;
+        var values = new List<CssValue> { new CssValueList(radii, CssSeparator.Space) };
+        if (arguments.TryKeyword("at"))
+        {
+            if (CssGrammar.Position(arguments) is not { } centre)
+                return null;
+            values.Add(centre);
+        }
+        return new CssFunctionValue(name, values);
+    }
+
+    private static CssFunctionValue? PolygonShape(CssValueReader arguments)
+    {
+        var values = new List<CssValue>();
+        if (!TryFillRule(arguments, values))
+            return null;
+        do
+        {
+            if (CssGrammar.LengthPercentage(arguments) is not { } x || CssGrammar.LengthPercentage(arguments) is not { } y)
+                return null;
+            values.Add(new CssValueList([x, y], CssSeparator.Space));
+        } while (arguments.TryComma());
+        return new CssFunctionValue("polygon", values);
+    }
+
+    private static CssFunctionValue? PathShape(CssValueReader arguments)
+    {
+        var values = new List<CssValue>();
+        if (!TryFillRule(arguments, values) || CssGrammar.String(arguments) is not { } data)
+            return null;
+        if (!data.Text.AsSpan().TrimStart().StartsWith("m", StringComparison.OrdinalIgnoreCase))
+            return null;
+        values.Add(data);
+        return new CssFunctionValue("path", values);
+    }
+
+    // nonzero, which is what none says, is not kept.
+    private static bool TryFillRule(CssValueReader arguments, List<CssValue> values)
+    {
+        if (CssGrammar.Keyword(arguments, "nonzero", "evenodd") is not { } rule)
+            return true;
+        if (rule.Name == "evenodd")
+            values.Add(rule);
+        return arguments.TryComma();
+    }
+
+    // From the top and left edges, where auto is the box's own edge.
+    private static CssFunctionValue? RectShape(CssValueReader arguments)
+    {
+        var offsets = new CssNumeric[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (arguments.TryKeyword("auto"))
+                offsets[i] = CssNumeric.Percent(0);
+            else if (CssGrammar.LengthPercentage(arguments) is { } edge)
+                offsets[i] = i is 1 or 2 ? Beyond(edge) : edge;
+            else
+                return null;
+        }
+        return Rounded(offsets, arguments);
+    }
+
+    private static CssFunctionValue? BoxShape(CssValueReader arguments)
+    {
+        if (
+            CssGrammar.LengthPercentage(arguments) is not { } x
+            || CssGrammar.LengthPercentage(arguments) is not { } y
+            || CssGrammar.LengthPercentage(arguments, nonNegative: true) is not { } width
+            || CssGrammar.LengthPercentage(arguments, nonNegative: true) is not { } height
+        )
+            return null;
+        return Rounded([y, Beyond(x, width), Beyond(y, height), x], arguments);
+    }
+
+    // What is left of the whole after the given lengths.
+    private static CssNumeric Beyond(params ReadOnlySpan<CssNumeric> lengths)
+    {
+        if (lengths is [CssNumericLiteral { Unit: CssUnit.Percent } percent])
+            return CssNumeric.Percent(100 - percent.Value);
+        var terms = new List<CssNumeric> { CssNumeric.Percent(100) };
+        foreach (CssNumeric length in lengths)
+            terms.Add(new CssNumericProduct(length, -1));
+        return new CssNumericSum(terms, CssNumericKind.LengthPercentage);
+    }
+
+    private static CssFunctionValue? InsetShape(CssValueReader arguments)
+    {
         var offsets = new List<CssValue>();
         while (offsets.Count < 4 && CssGrammar.LengthPercentage(arguments) is { } offset)
             offsets.Add(offset);
         if (offsets.Count == 0)
             return null;
-        var values = new List<CssValue> { new CssValueList(CssShorthands.Box(offsets), CssSeparator.Space) };
+        return Rounded(CssShorthands.Box(offsets), arguments);
+    }
+
+    private static CssFunctionValue? Rounded(IReadOnlyList<CssValue> offsets, CssValueReader arguments)
+    {
+        var values = new List<CssValue> { new CssValueList(offsets, CssSeparator.Space) };
         if (arguments.TryKeyword("round"))
         {
             if (CssShorthands.BorderRadiusValues(arguments) is not { } radii)
                 return null;
             values.Add(new CssValueList(radii, CssSeparator.Space));
         }
-        if (!arguments.AtEnd)
-            return null;
-        reader.Next();
         return new CssFunctionValue("inset", values);
     }
 

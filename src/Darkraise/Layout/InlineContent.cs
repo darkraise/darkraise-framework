@@ -43,6 +43,9 @@ internal enum CharFlags : byte
 
     // No line ends before it: it belongs to the character before it, or is drawn in one glyph with it.
     Joined = 64,
+
+    // U+3000, which hangs at the end of a line whatever white-space says, but for break-spaces.
+    IdeographicSpace = 128,
 }
 
 /// <summary>
@@ -361,7 +364,11 @@ internal sealed class InlineContent
                     _isSpaceUnwrapped = !style.WrapsText();
                     continue;
                 }
-                Append(c, c == '\u00AD' ? CharFlags.SoftHyphen : CharFlags.None);
+                CharFlags flags =
+                    c == '\u00AD' ? CharFlags.SoftHyphen
+                    : c == '\u3000' && style.Keyword(BoxStyles.WhiteSpaceCollapse) != "break-spaces" ? CharFlags.IdeographicSpace
+                    : CharFlags.None;
+                Append(c, flags);
                 _afterCollapsibleSpace = false;
                 skipSpaces = false;
             }

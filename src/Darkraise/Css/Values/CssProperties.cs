@@ -322,6 +322,7 @@ internal static class CssProperties
         L("backdrop-filter", false, "none", G.Filter);
         L("mix-blend-mode", false, "normal", G.Keywords(CssPropertyGrammars.BlendModes));
         L("contain", false, "none", G.Contain);
+        L("content-visibility", false, "visible", G.Keywords("visible auto hidden"));
         L("will-change", false, "auto", G.WillChange);
         L("isolation", false, "auto", G.Keywords("auto isolate"));
         L("mask-image", false, "none", G.CommaList(G.ImageOrNone));
@@ -392,6 +393,7 @@ internal static class CssProperties
             ["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
             S.TextDecoration
         );
+        L("-webkit-text-fill-color", true, "currentcolor", G.Color);
         L("text-decoration-skip-ink", true, "auto", G.Keywords("auto none all"));
         L("text-underline-offset", true, "auto", G.Or(G.Keywords("auto"), G.LengthPercentage));
         L("white-space-collapse", true, "collapse", G.WhiteSpaceCollapse);
@@ -522,7 +524,12 @@ internal static class CssProperties
         // Without effect: the scroll bars lie over the content and take no room from it.
         L("scrollbar-gutter", false, "auto", G.ScrollbarGutter);
         L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
-        L("scroll-margin-top", false, "0", G.Length);
+        Sides("scroll-margin-{0}", false, "0", G.Length);
+        S4("scroll-margin", "scroll-margin-{0}", G.Length);
+        Logical("scroll-margin-{0}", G.Length, old: false);
+        Sides("scroll-padding-{0}", false, "auto", G.ScrollPadding);
+        S4("scroll-padding", "scroll-padding-{0}", G.ScrollPadding);
+        Logical("scroll-padding-{0}", G.ScrollPadding, old: false);
         L("color-scheme", true, "normal", G.ColorScheme);
         L("resize", false, "none", G.Keywords("none both horizontal vertical block inline"));
 
@@ -658,6 +665,7 @@ internal static class CssProperties
             "box-shadow" or "text-shadow" or "clip-path" or "clip" => StyleImpact.Paint,
             "text-decoration-line" or "text-decoration-style" => StyleImpact.Paint,
             "text-decoration-color" or "text-decoration-thickness" or "text-underline-offset" => StyleImpact.Paint,
+            "-webkit-text-fill-color" => StyleImpact.Paint,
             "object-fit" or "object-position" or "image-rendering" => StyleImpact.Paint,
             "user-select" or "pointer-events" or "accent-color" or "color-scheme" => StyleImpact.Paint,
             "fill" or "stroke" or "stroke-width" or "x" or "y" or "cx" or "cy" or "r" or "rx" or "ry" => StyleImpact.Paint,
@@ -670,6 +678,7 @@ internal static class CssProperties
             _ when name.StartsWith("animation-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("transition-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("scroll-margin-", StringComparison.Ordinal) => StyleImpact.Paint,
+            _ when name.StartsWith("scroll-padding-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("background-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("column-rule-", StringComparison.Ordinal) => StyleImpact.Paint,
             _ when name.StartsWith("outline-", StringComparison.Ordinal) => StyleImpact.Paint,
@@ -704,8 +713,8 @@ internal static class CssProperties
     private static void S4(string name, string pattern, Func<CssValueReader, CssValue?> grammar) =>
         Shorthand(name, Parts(pattern), S.Box4(grammar));
 
-    // The logical forms of a side pattern: -block and -inline shorthands and the start and end aliases.
-    private static void Logical(string pattern, Func<CssValueReader, CssValue?> grammar)
+    // The logical forms of a side pattern: -block and -inline shorthands and the start and end aliases, and the old names.
+    private static void Logical(string pattern, Func<CssValueReader, CssValue?> grammar, bool old = true)
     {
         Shorthand(
             pattern.Replace("{0}", "block", StringComparison.Ordinal),
@@ -729,7 +738,8 @@ internal static class CssProperties
         {
             string target = pattern.Replace("{0}", physical, StringComparison.Ordinal);
             A(pattern.Replace("{0}", logical, StringComparison.Ordinal), target);
-            A("-webkit-" + pattern.Replace("{0}", webkit, StringComparison.Ordinal), target);
+            if (old)
+                A("-webkit-" + pattern.Replace("{0}", webkit, StringComparison.Ordinal), target);
         }
     }
 }

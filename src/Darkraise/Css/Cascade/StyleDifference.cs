@@ -156,8 +156,8 @@ internal static class StyleDifference
     private static bool SameGradients(CssGradient a, CssGradient b, ISelectorMeter? meter)
     {
         if (
-            (a.Kind, a.Repeating, a.SideX, a.SideY, a.Circle, a.SizeKeyword)
-                != (b.Kind, b.Repeating, b.SideX, b.SideY, b.Circle, b.SizeKeyword)
+            (a.Kind, a.Repeating, a.SideX, a.SideY, a.JoinsCorners, a.Circle, a.SizeKeyword)
+                != (b.Kind, b.Repeating, b.SideX, b.SideY, b.JoinsCorners, b.Circle, b.SizeKeyword)
             || a.Stops.Count != b.Stops.Count
             || !Same(a.Angle, b.Angle, meter)
             || !Same(a.RadiusX, b.RadiusX, meter)

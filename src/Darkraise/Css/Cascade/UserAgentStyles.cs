@@ -19,7 +19,8 @@ internal static class UserAgentStyles
         details, summary, fieldset, dl, dt, dd, ul, ol, menu, dir, optgroup, option { display: block }
         slot { display: contents }
         area, base, basefont, datalist, head, link, meta, noembed, noframes, noscript, param, rp, script, style,
-        template, title, [hidden], input[type=hidden i], dialog:not([open]) { display: none }
+        template, title, [hidden]:not([hidden=until-found i]), input[type=hidden i], dialog:not([open]) { display: none }
+        [hidden=until-found i] { content-visibility: hidden }
 
         body { margin: 8px }
         p, dl { margin-block: 1em }

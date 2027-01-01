@@ -657,6 +657,26 @@ public sealed class WebViewPainterTests
         Assert.Equal(0, context.ClipDepth);
     }
 
+    [Fact]
+    public void A_polygon_clips_along_its_outline()
+    {
+        Darkraise.Css.Values.CssNumeric[] at =
+        [
+            .. new[] { 0d, 0, 100, 0, 0, 50 }.Select(v => Darkraise.Css.Values.CssNumeric.Px(v)),
+        ];
+        var corners = at.Chunk(2)
+            .Select(pair => new Darkraise.Css.Values.CssValueList(pair, Darkraise.Css.Values.CssSeparator.Space));
+        var polygon = new Darkraise.Css.Values.CssFunctionValue("polygon", [.. corners]);
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new PushClipItem(null, DisplayShape.Of(polygon, default, new DisplayRect(10, 10, 100, 50))),
+            new FillItem(null, new DisplayRect(0, 0, 400, 300), default, Rgb(255, 0, 0)),
+            PopItem.Instance
+        );
+        Assert.Equal([(10f, 10f), (110f, 10f), (10f, 60f)], Assert.Single(context.ClipPathPoints));
+        Assert.Equal(0, context.ClipDepth);
+    }
+
     // Direct2D widens a rectangular clip to the box around it once its sides leave the axes.
     [Theory]
     [InlineData(10, false)]

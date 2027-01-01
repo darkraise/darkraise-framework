@@ -382,8 +382,12 @@ internal sealed class BoxTreeBuilder(
                 Fix(HideContent(element, box));
             if (kind != BoxKind.Inline)
                 Fix(box);
+            else
+                WrapTableParts(box);
             if (isClosed && box.Part != TablePart.Table)
                 HideContent(element, box);
+            else if (box.Children.Count > 0 && Containment.HidesContent(box))
+                HideContent(null, box);
         }
         Note(box, in mark, decorations, depth);
     }
@@ -529,11 +533,12 @@ internal sealed class BoxTreeBuilder(
 
     // A closed details element shows its first summary child; the rest goes after it into the box of no height that
     // painting skips (Chrome's content slot, which comes after the summary whatever the order of the children).
-    private static LayoutBox HideContent(HtmlElement details, LayoutBox box)
+    // Without a details element, all of it goes there.
+    private static LayoutBox HideContent(HtmlElement? details, LayoutBox box)
     {
         HtmlElement? summary = null;
         for (
-            HtmlElement? child = details.FirstElementChild;
+            HtmlElement? child = details?.FirstElementChild;
             child is not null && summary is null;
             child = child.NextElementSibling
         )
@@ -637,7 +642,8 @@ internal sealed class BoxTreeBuilder(
         };
         foreach (LayoutBox child in box.Children)
         {
-            if (child.IsAnonymous || !child.IsBlockLevel)
+            // What leaves the flow starts where it would be in it.
+            if (child.IsAnonymous || child.Kind != BoxKind.Block || child.IsFloat)
                 continue;
             string value = child.Style.Keyword(BoxStyles.JustifySelf);
             if (value is "auto" or "")
@@ -711,7 +717,8 @@ internal sealed class BoxTreeBuilder(
         }
     }
 
-    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same.
+    // Rows, cells and other table parts outside a table are given an anonymous one, a run of them the same; in an inline box
+    // it stands in the line.
     private void WrapTableParts(LayoutBox box)
     {
         if (!box.Children.Exists(IsStray))
@@ -733,7 +740,12 @@ internal sealed class BoxTreeBuilder(
             )
                 if (IsStray(children[next]))
                     end = next;
-            var table = new LayoutBox(BoxKind.Block, box.Style, null)
+            bool isInline = box.Kind == BoxKind.Inline;
+            var table = new LayoutBox(
+                isInline ? BoxKind.Atomic : BoxKind.Block,
+                isInline ? styles.Inheriting(box.Style) : box.Style,
+                null
+            )
             {
                 IsAnonymous = true,
                 Part = TablePart.Table,
@@ -752,8 +764,9 @@ internal sealed class BoxTreeBuilder(
 
     private static bool IsColumn(LayoutBox box) => box.Part is TablePart.Column or TablePart.ColumnGroup;
 
-    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
-    // children goes into an anonymous part of that kind, unless it is white space alone.
+    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other
+    // children goes into an anonymous part of that kind, unless it is white space alone. One out of flow gets a cell too, as in
+    // Chrome, which has no size but makes a column and a row.
     private void FixParts(LayoutBox box, TablePart part)
     {
         var children = new List<LayoutBox>(box.Children);
@@ -761,7 +774,8 @@ internal sealed class BoxTreeBuilder(
         var run = new List<LayoutBox>();
         foreach (LayoutBox child in children)
         {
-            if (child.Part == part || child.IsOutOfFlow || (part == TablePart.RowGroup && child.Part == TablePart.Caption))
+            bool isPart = child.Part == part || part == TablePart.RowGroup && child.Part == TablePart.Caption;
+            if (isPart && !child.IsOutOfFlow)
             {
                 Wrap(box, part, run);
                 box.Children.Add(child);
@@ -1033,7 +1047,7 @@ internal sealed class BoxTreeBuilder(
         run = null;
     }
 
-    private static bool IsCollapsibleWhiteSpace(LayoutBox box) => IsWhiteSpace(box) && !box.Style.KeepsNewlines();
+    internal static bool IsCollapsibleWhiteSpace(LayoutBox box) => IsWhiteSpace(box) && !box.Style.KeepsNewlines();
 
     private static bool IsWhiteSpace(LayoutBox box) =>
         box.Kind == BoxKind.Text && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;

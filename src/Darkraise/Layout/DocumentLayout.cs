@@ -491,6 +491,10 @@ internal sealed class DocumentLayout
     private Dictionary<HtmlElement, LayoutBox>? _principal;
 
     // The element's principal box, or null for one without (display: none or contents); found once for the layout.
+    // Whether content-visibility leaves out what is in an element.
+    internal bool HidesContentOf(HtmlElement element) =>
+        BoxOf(element) is { IsAnonymous: false } box && Containment.HidesContent(box);
+
     internal LayoutBox? BoxOf(HtmlElement element)
     {
         if (_principal is null)
@@ -759,16 +763,20 @@ internal sealed class DocumentLayout
     }
 
     // Inline-level boxes: fragments relative to the container's border box at (x - shiftX, y - shiftY).
-    private void CollectInline(
+    // Gives the rectangle around the inline boxes and texts among them, as an inline box around them without one of its own
+    // takes it.
+    private LayoutRect? CollectInline(
         List<LayoutBox> boxes,
         float x,
         float y,
         float shiftX,
         float shiftY,
         LayoutRect cb,
-        in Scrollport port
+        in Scrollport port,
+        bool isAsked = false
     )
     {
+        LayoutRect? around = null;
         foreach (LayoutBox box in boxes)
         {
             switch (box.Kind)
@@ -777,16 +785,15 @@ internal sealed class DocumentLayout
                 case BoxKind.LineBreak:
                     if (box.IsOutOfFlow)
                         goto default;
-                    InlineBox(box, x, y, shiftX, shiftY, cb, in port);
+                    around = Join(around, InlineBox(box, x, y, shiftX, shiftY, cb, in port, isAsked));
                     break;
                 case BoxKind.Text:
                     (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
-                    if (
-                        box.Node is { } text
-                        && FlatTree.Parent(text) is { } parent
-                        && box.Fragments is { } fragments
-                        && !string.IsNullOrWhiteSpace(box.Text)
-                    )
+                    if (box.Fragments is not { } fragments)
+                        break;
+                    foreach (LayoutRect fragment in fragments)
+                        around = Join(around, fragment.Offset(box.PaintX, box.PaintY));
+                    if (box.Node is { } text && FlatTree.Parent(text) is { } parent && !string.IsNullOrWhiteSpace(box.Text))
                     {
                         if (!_lineTops.TryGetValue(parent, out HashSet<int>? tops))
                             _lineTops[parent] = tops = [];
@@ -800,36 +807,59 @@ internal sealed class DocumentLayout
                     break;
             }
         }
+        return around;
     }
 
-    private void InlineBox(LayoutBox box, float x, float y, float shiftX, float shiftY, LayoutRect cb, in Scrollport port)
+    private static LayoutRect? Join(LayoutRect? one, LayoutRect? other) =>
+        one is not { } first ? other
+        : other is not { } second ? one
+        : first.UnionShown(second);
+
+    private LayoutRect? InlineBox(
+        LayoutBox box,
+        float x,
+        float y,
+        float shiftX,
+        float shiftY,
+        LayoutRect cb,
+        in Scrollport port,
+        bool isAsked
+    )
     {
-        List<LayoutRect> fragments = box.Fragments ?? [];
-        if (box.Position == "sticky" && fragments.Count > 0)
+        LayoutRect? own = null;
+        foreach (LayoutRect fragment in box.Fragments ?? [])
+            own = Join(own, fragment);
+        if (box.Position == "sticky" && own is { } whole)
         {
-            LayoutRect union = fragments[0];
-            foreach (LayoutRect fragment in fragments)
-                union = union.Union(fragment);
-            (box.StickyX, box.StickyY) = Sticky(box.Style, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
+            (box.StickyX, box.StickyY) = Sticky(box.Style, whole.Offset(x - shiftX, y - shiftY), default, port.View, cb);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
-        bool hasOwnBox = HasOwnBox(box);
-        LayoutRect? own = null;
-        foreach (LayoutRect fragment in fragments)
-            own = own is { } most ? most.UnionShown(fragment) : fragment;
         own = own?.Offset(x - shiftX, y - shiftY);
-        if (own is { } rect && (hasOwnBox || box.Children.Any(child => child.Kind != BoxKind.Inline)))
-            Add(box.Element, rect);
         if (box.Position is not ("static" or ""))
             _shifts[box] = (shiftX, shiftY, port);
-        CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
-        if (hasOwnBox || own is not { } across)
-            return;
-        foreach (LayoutBox child in box.Children)
-            if (child is { Kind: BoxKind.Inline, Element: { } element } && _boxes.TryGetValue(element, out LayoutRect inner))
-                Add(box.Element, new LayoutRect(across.X, inner.Y, across.Width, inner.Height));
+        bool hasOwnBox = HasOwnBox(box);
+        LayoutRect? inner = CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port, isAsked: !hasOwnBox);
+        if (own is not { } rect)
+            return null;
+        if (!hasOwnBox && !box.Children.Exists(child => child.Kind == BoxKind.Block && !child.IsOutOfFlow && !child.IsFloat))
+            rect = inner ?? rect;
+        Add(box.Element, rect);
+        if (!hasOwnBox || !isAsked)
+            return rect;
+        // As in Chrome a box with margins counts with them, and then without its padding and borders above and below.
+        (float before, float after) = (box.Style.Margin(3, cb.Width) ?? 0, box.Style.Margin(1, cb.Width) ?? 0);
+        if (before == 0 && after == 0 && box.Style.Margin(0, 1) is 0 or null && box.Style.Margin(2, 1) is 0 or null)
+            return rect;
+        BoxEdges border = box.Style.BorderWidths();
+        BoxEdges padding = box.Style.PaddingEdges(cb.Width);
+        return new LayoutRect(
+            rect.X - before,
+            rect.Y + border.Top + padding.Top,
+            Math.Max(0, rect.Width + before + after),
+            Math.Max(0, rect.Height - border.Vertical - padding.Vertical)
+        );
     }
 
     // As in Chrome, an inline box that shows nothing of its own, and whose text is on the line of the boxes in it, is as high as

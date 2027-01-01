@@ -10,6 +10,234 @@ namespace Darkraise.Tests.Layout;
 public sealed class FuzzedLayoutTests
 {
     [Theory]
+    [InlineData(
+        "<div style='height:70px;min-height:fit-content;aspect-ratio:1'>xxx xxxx xxxxxxx</div>",
+        "0 0 800 112, 0 0 112 112"
+    )]
+    [InlineData(
+        "<div style='height:87px;min-height:min-content;aspect-ratio:3/2;padding-top:5%'>xxxxx xx xx xxxxxx xxxxxxx xxxxxx</div>",
+        "0 0 800 127, 0 0 130.5 127"
+    )]
+    [InlineData(
+        "<div style='max-height:min-content;aspect-ratio:3/2;width:60px'>xxxxx xx xx xxxxxx</div>",
+        "0 0 800 40, 0 0 60 40"
+    )]
+    [InlineData(
+        "<div style='height:10px;min-height:min-content;aspect-ratio:3/2;width:60px'>xxxxx xx xx xxxxxx</div>",
+        "0 0 800 40, 0 0 60 40"
+    )]
+    [InlineData(
+        "<div style='min-height:min-content;aspect-ratio:3/2;width:200px;box-sizing:border-box;padding:10px;height:5px'>xxxxx</div>",
+        "0 0 800 133.33, 0 0 200 133.33"
+    )]
+    [InlineData(
+        "<table style='min-height:max-content;aspect-ratio:2;border-left:5px solid'><tbody><tr><td>x xxxxxxx</td></tr></tbody></table>",
+        "0 0 800 75, 0 0 155.02 75, 7 2 146.02 71, 7 2 146.02 71, 7 2 146.02 71"
+    )]
+    public void A_sizing_keyword_as_a_limit_of_the_height_follows_the_ratio(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='display:table;aspect-ratio:2;border-left:10px solid;border-top:6px solid;width:100px'>x</div>",
+        "0 0 800 51, 0 0 110 51"
+    )]
+    [InlineData(
+        "<div style='display:table;aspect-ratio:2;border-left:10px solid;border-top:6px solid;width:100px;box-sizing:border-box'>x</div>",
+        "0 0 800 45, 0 0 100 45"
+    )]
+    [InlineData(
+        "<table style='aspect-ratio:2;border-left:10px solid;border-top:6px solid;width:100px'><tr><td>x</table>",
+        "0 0 800 45, 0 0 100 45, 12 8 86 35, 12 8 86 35, 12 8 86 35"
+    )]
+    [InlineData(
+        "<table style='aspect-ratio:2;padding:10px;width:100px'><tr><td>x</table>",
+        "0 0 800 42, 0 0 100 42, 12 12 76 18, 12 12 76 18, 12 12 76 18"
+    )]
+    [InlineData(
+        "<div style='position:absolute;display:table;aspect-ratio:2;border-left:10px solid;border-top:6px solid;width:100px'>x</div>",
+        "0 0 800 0, 0 0 110 51"
+    )]
+    public void A_tables_ratio_is_that_of_its_width_without_its_edges(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table style='width:30px;table-layout:fixed'><tr><td style='width:40px'>x<td>x<td>x</table>",
+        "0 0 800 22, 0 0 50 22, 2 2 46 18, 2 2 46 18, 2 2 42 18, 46 2 0 18, 48 2 0 18"
+    )]
+    [InlineData(
+        "<table style='width:30px;table-layout:fixed'><tr><td style='width:40px'>x<td style='border:5px solid;padding:3px'>x y<td>x</table>",
+        "0 0 800 52, 0 0 50 52, 2 2 46 48, 2 2 46 48, 2 2 42 48, 46 2 0 48, 48 2 0 48"
+    )]
+    [InlineData(
+        "<table style='width:10px;table-layout:fixed'><tr><td style='border:5px solid;padding:3px'>x y<td>x</table>",
+        "0 0 800 52, 0 0 10 52, 2 2 6 48, 2 2 6 48, 2 2 2 48, 6 2 2 48"
+    )]
+    [InlineData(
+        "<table style='width:100px;table-layout:fixed'><tr><td style='width:100%'>x y<td style='padding:9px'>x</table>",
+        "0 0 800 38, 0 0 100 38, 2 2 96 34, 2 2 96 34, 2 2 94 34, 98 2 0 34"
+    )]
+    [InlineData(
+        "<table style='width:fit-content;table-layout:fixed'><tr><td>x<td>xxxxxx</table>",
+        "0 0 800 22, 0 0 122.03 22, 2 2 118.03 18, 2 2 118.03 18, 2 2 58.02 18, 62.02 2 58.02 18"
+    )]
+    [InlineData(
+        "<table style='width:min-content;table-layout:fixed'><tr><td>x<td>xxxxxx yy</table>",
+        "0 0 800 38, 0 0 6 38, 2 2 2 34, 2 2 2 34, 2 2 0 34, 4 2 0 34"
+    )]
+    [InlineData(
+        "<table style='width:min-content;table-layout:fixed'><tr><td style='width:50px'>x<td>xxxxxx yy</table>",
+        "0 0 800 38, 0 0 58 38, 2 2 54 34, 2 2 54 34, 2 2 52 34, 56 2 0 34"
+    )]
+    [InlineData(
+        "<table style='width:fit-content;table-layout:fixed'><tr><td>x<td>xxxxxx<tr><td>xxx<td>xxxxxxxxxx</table>",
+        "0 0 800 42, 0 0 122.03 42, 2 2 118.03 38, 2 2 118.03 18, 2 2 58.02 18, 62.02 2 58.02 18, 2 22 118.03 18, 2 22 58.02 18, 62.02 22 58.02 18"
+    )]
+    [InlineData(
+        "<div style='width:60px'><table style='width:fit-content;table-layout:fixed'><tr><td>x<td>xxxxxx yy</table></div>",
+        "0 0 800 38, 0 0 60 38, 0 0 60 38, 2 2 56 34, 2 2 56 34, 2 2 27 34, 31 2 27 34"
+    )]
+    public void A_column_of_a_fixed_table_may_be_narrower_than_the_edges_of_its_cells(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<div style='position:absolute;justify-self:center'>x</div>", "0 0 800 0, 391.98 0 16.02 16")]
+    [InlineData("<div style='position:absolute;justify-self:right'>x</div>", "0 0 800 0, 783.98 0 16.02 16")]
+    [InlineData(
+        "<div style='width:200px;margin-left:50px;padding:10px;position:relative'>ab<div style='position:absolute;justify-self:center'>x</div></div>",
+        "0 0 800 36, 50 0 220 36, 51.98 26 16.02 16"
+    )]
+    [InlineData(
+        "<div style='width:200px;margin-left:50px;padding:10px'>ab<span style='position:absolute;justify-self:end'>x</span>cd</div>",
+        "0 0 800 36, 50 0 220 36, 76 10 16.02 16"
+    )]
+    [InlineData("<div style='position:absolute;align-self:center'>x</div>", "0 0 800 0, 0 -8 16.02 16")]
+    [InlineData(
+        "<div style='position:relative;width:100px;height:100px;justify-items:center'><div style='position:absolute;'>x</div></div>",
+        "0 0 800 100, 0 0 100 100, 41.98 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px;'><div style='position:absolute;justify-self:center;width:300px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 50 100 300 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px;'><div style='position:absolute;align-self:end;left:0'>x</div><p>y</div>",
+        "0 100 800 200, 100 100 200 200, 100 84 16.02 16, 100 100 200 16"
+    )]
+    public void Self_alignment_moves_an_absolute_box_about_its_static_position(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<div style='position:absolute;justify-self:center;left:0;right:0'>x</div>", "0 0 800 0, 391.98 0 16.02 16")]
+    [InlineData(
+        "<div style='position:absolute;justify-self:center;left:100px;right:0;width:50px'>x</div>",
+        "0 0 800 0, 425 0 50 16"
+    )]
+    [InlineData(
+        "<div style='position:absolute;justify-self:end;left:100px;right:0;width:50px;margin-right:5px'>x</div>",
+        "0 0 800 0, 745 0 50 16"
+    )]
+    [InlineData("<div style='position:absolute;align-self:center;top:0;bottom:0'>x</div>", "0 0 800 0, 0 292 16.02 16")]
+    [InlineData(
+        "<div style='position:absolute;align-self:end;top:100px;bottom:0;height:40px;margin:3px'>x</div>",
+        "0 0 800 0, 3 557 16.02 40"
+    )]
+    [InlineData("<div style='position:absolute;align-self:end;top:100px;bottom:0'>x</div>", "0 0 800 0, 0 584 16.02 16")]
+    [InlineData(
+        "<div style='position:absolute;align-self:start;top:100px;bottom:0;left:0;right:0'>x</div>",
+        "0 0 800 0, 0 100 800 16"
+    )]
+    [InlineData(
+        "<div style='position:absolute;place-self:unsafe center;inset:0;width:900px;height:700px'>x</div>",
+        "0 0 800 0, -50 -50 900 700"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:100px;height:100px;display:grid'><div style='position:absolute;inset:0;width:20px;height:20px;place-self:end'>x</div></div>",
+        "0 0 800 100, 0 0 100 100, 80 80 20 20"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:100px;height:100px;'><div style='position:absolute;inset:0;place-self:center;display:table'>x</div></div>",
+        "0 0 800 100, 0 0 100 100, 41.98 42 16.02 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:100px;height:100px;'><div style='position:absolute;inset:0;place-self:center;aspect-ratio:2;'>x</div></div>",
+        "0 0 800 100, 0 0 100 100, 41.98 42 16.02 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:center;left:80px;right:10px;top:80px;bottom:10px;width:160px;height:160px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 140 140 160 160"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:end;left:80px;right:80px;top:80px;bottom:80px;width:160px;height:160px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 100 100 160 160"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:center;left:80px;right:80px;top:80px;bottom:80px;width:260px;height:260px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 100 100 260 260"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:start;left:80px;right:80px;top:80px;bottom:80px;width:160px;height:160px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 140 140 160 160"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:unsafe end;left:80px;right:80px;top:80px;bottom:80px;width:160px;height:160px'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 60 60 160 160"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:center;inset:0;margin:auto 0 0 auto'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 283.98 284 16.02 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px'><div style='position:absolute;place-self:self-end left;inset:0;'>x</div></div>",
+        "0 100 800 200, 100 100 200 200, 100 284 16.02 16"
+    )]
+    [InlineData(
+        "<div style='position:relative;width:200px;height:200px;margin:100px;'><div style='position:absolute;justify-self:center;align-self:center;top:0;bottom:0'>xxx xxx xxx xxx</div><p>y</div>",
+        "0 100 800 200, 100 100 200 200, 100 184 200 32, 100 100 200 16"
+    )]
+    public void Self_alignment_places_an_absolute_box_between_its_insets(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<span><b style='position:relative;right:13px'>x</b></span>", "0 0 800 16, -13 0 16.02 16, -13 0 16.02 16")]
+    [InlineData(
+        "<span>a<b style='position:relative;right:13px;top:4px'>x</b></span>",
+        "0 0 800 16, 0 0 19.03 20, 3.02 4 16.02 16"
+    )]
+    [InlineData(
+        "<span><b style='position:relative;right:13px'>x</b><i>y</i></span>",
+        "0 0 800 16, -13 0 45.03 16, -13 0 16.02 16, 16.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<span>a<b style='background:red;padding:3px;margin:4px'>x</b></span>",
+        "0 0 800 16, 0 0 46.03 16, 20.02 -3 22.02 22"
+    )]
+    [InlineData(
+        "<div style='width:40px'><span>aa aa <b style='position:relative;right:13px'>x</b></span></div>",
+        "0 0 800 48, 0 0 40 48, -13 0 45.02 48, -13 32 16.02 16"
+    )]
+    [InlineData("<i><b style='padding:3px;margin:4px 0'>x</b></i>", "0 0 800 16, 0 0 22.02 16, 0 -3 22.02 22")]
+    [InlineData(
+        "<i>a<b><u style='padding:3px 0;margin-right:4px'>x</u></b></i>",
+        "0 0 800 16, 0 0 36.03 16, 16.02 0 20.02 16, 16.02 -3 16.02 22"
+    )]
+    public void An_inline_box_without_one_of_its_own_is_around_what_is_in_it(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div><span style='display:inline-block;max-height:11px;vertical-align:bottom'>x</span></div>",
+        "0 0 800 16, 0 0 800 16, 0 5 16.02 11"
+    )]
+    [InlineData(
+        "<div>y<span style='display:inline-block;height:6px;vertical-align:bottom'>x<br>x</span></div>",
+        "0 0 800 16, 0 0 800 16, 16.02 10 16.02 6, 32.03 10 0 16"
+    )]
+    public void A_box_at_the_bottom_of_a_line_takes_no_more_than_its_height(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
     [InlineData("x<span style='border-left:5px solid'><div>x</div></span>", "0 0 800 32, 0 0 800 32, 0 16 800 16")]
     [InlineData("<span style='border-right:5px solid'><div>x</div></span>", "0 0 800 32, 0 0 800 32, 0 0 800 16")]
     [InlineData(
@@ -266,6 +494,151 @@ public sealed class FuzzedLayoutTests
         "0 0 800 29, 0 0 0 29, 0 0 16.02 29"
     )]
     public void Only_the_content_of_a_cell_counts_below_the_baseline(string html, string expected) =>
+        MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData("<span><div style='display:table-cell'>x</div></span>", "0 0 800 16, 0 0 16.02 16, 0 0 16.02 16")]
+    [InlineData("<span><span style='display:table-cell'>x</span></span>", "0 0 800 16, 0 0 16.02 16, 0 0 16.02 16")]
+    [InlineData("<span>a<span style='display:table-cell'>x</span>b</span>", "0 0 800 16, 0 0 48.05 16, 16.02 0 16.02 16")]
+    [InlineData(
+        "<a href=x><span style='display:table-cell'>x</span><span style='display:table-cell'>yy</span></a>",
+        "0 0 800 16, 0 0 48.03 16, 0 0 16.02 16, 16.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div><a href=x> <span style='display:table-cell'>x</span> <span style='display:table-cell'>yy</span> </a></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 48.03 16, 0 0 16.02 16, 16.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div style='text-align:center'><b><i><span style='display:table-cell'>x</span></i></b></div>",
+        "0 0 800 16, 0 0 800 16, 391.98 0 16.02 16, 391.98 0 16.02 16, 391.98 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><span style='display:table-row'><i style='display:table-cell'>x</i></span></b></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 16.02 16, 0 0 16.02 16, 0 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b style='padding:3px'><span style='display:table-cell'>x</span></b></div>",
+        "0 0 800 16, 0 0 800 16, 0 -3 22.02 22, 3 0 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><p>k</p><span style='display:table-cell'>x</span></b></div>",
+        "0 16 800 48, 0 16 800 48, 0 16 800 48, 0 16 800 16, 0 48 16.02 16"
+    )]
+    [InlineData(
+        "<div><b><span style='display:table-cell'>x</span><p>k</p></b></div>",
+        "0 0 800 48, 0 0 800 48, 0 0 800 48, 0 0 16.02 16, 0 32 800 16"
+    )]
+    [InlineData(
+        "<div><b style='position:relative'><span style='display:table-cell'>x</span></b><b>u</b></div>",
+        "0 0 800 16, 0 0 800 16, 0 0 16.02 16, 0 0 16.02 16, 16.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div>zz<b><span style='display:table-caption'>x</span></b></div>",
+        "0 0 800 19, 0 0 800 19, 32.02 3 16.02 16, 32.02 0 16.02 16"
+    )]
+    public void Table_parts_in_an_inline_box_make_an_inline_table(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<table><tr><th style='position:absolute'>h</th><th>b</th></tr><tr><td>x</td><td>y</td></tr></table>",
+        "0 0 800 42, 0 0 42.03 42, 2 2 38.03 38, 2 2 38.03 18, 2 2 18.02 18, 22.02 2 18.02 18, 2 22 38.03 18, 2 22 18.02 18, 22.02 22 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><th>b</th><th style='position:absolute'>h</th></tr><tr><td>x</td><td>yyyy</td></tr></table>",
+        "0 0 800 42, 0 0 90.03 42, 2 2 86.03 38, 2 2 86.03 18, 2 2 18.02 18, 22.02 2 18.02 18, 2 22 86.03 18, 2 22 18.02 18, 22.02 22 66.02 18"
+    )]
+    [InlineData(
+        "<table><tr><th>b</th><th style='position:fixed;clip-path:inset(50%);width:1px;height:1px;overflow:hidden'>h</th></tr></table>",
+        "0 0 800 22, 0 0 24.02 22, 2 2 20.02 18, 2 2 20.02 18, 2 2 18.02 18, 22.02 2 3 3"
+    )]
+    [InlineData(
+        "<table><caption style='position:absolute'>k</caption><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 16.02 16, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><thead style='position:absolute'><tr><th>k</th><th>k</th></tr></thead><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 42.03 22, 4 4 38.03 18, 4 4 18.02 18, 24.02 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><thead style='position:absolute'><tr><th>k</th><th>k</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 42.03 22, 4 4 38.03 18, 4 4 18.02 18, 24.02 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr></tbody><tbody style='position:absolute'><tr><th>k</th><th>k</th></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 18, 2 2 18.02 18, 2 2 18.02 18, 2 22 42.03 22, 4 24 38.03 18, 4 24 18.02 18, 24.02 24 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr style='position:absolute'><td>x</td></tr><tr><td>x</td></tr></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 20, 2 2 22.02 22, 4 4 18.02 18, 2 4 18.02 18, 2 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr style='position:absolute'><td>x</td></tr></table>",
+        "0 0 800 4, 0 0 4 4, 2 2 0 0, 2 2 22.02 22, 4 4 18.02 18"
+    )]
+    [InlineData(
+        "<table><tr><td style='position:absolute'>x</td></tr></table>",
+        "0 0 800 4, 0 0 4 4, 2 2 0 0, 2 2 0 0, 2 2 18.02 18"
+    )]
+    [InlineData(
+        "<div style='display:table'><span style='position:absolute'>x</span><div style='display:table-row'><div style='display:table-cell'>aa</div><span style='position:absolute'>x</span></div></div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 16.02 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table'><div style='display:table-cell'>aa</div><span style='position:absolute'>x</span><div style='display:table-cell'>bb</div></div>",
+        "0 0 800 16, 0 0 64.03 16, 0 0 32.02 16, 32.02 0 16.02 16, 32.02 0 32.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table'><div style='display:table-cell'>aa</div> <span style='position:absolute'>x</span> </div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='display:table-cell'>aa</div><div style='position:absolute'>x</div></div>",
+        "0 0 800 22, 0 0 41.02 22, 3 3 32.02 16, 38.02 3 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='position:absolute'>x</div>aa<div style='position:absolute'>x</div></div>",
+        "0 0 800 22, 0 0 38.02 22, 3 3 16.02 16, 3 19 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table-row'><div style='display:table-cell'>aa</div><div style='position:absolute'>x</div></div>",
+        "0 0 800 16, 0 0 32.02 16, 0 0 32.02 16, 32.02 0 16.02 16"
+    )]
+    [InlineData(
+        "<div style='display:table;border-spacing:3px'><div style='display:table-row'><div style='display:table-cell'>aa</div></div><div style='position:absolute'>x</div><div style='display:table-row'><div style='display:table-cell'>aa</div></div></div>",
+        "0 0 800 44, 0 0 38.02 44, 3 3 32.02 16, 3 3 32.02 16, 3 22 16.02 16, 3 25 32.02 16, 3 25 32.02 16"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr><tr style='display:block;position:absolute;width:0;height:0'><td>y</td></tr><tr><td>z</td></tr></tbody></table>",
+        "0 0 800 44, 0 0 22.02 44, 2 2 18.02 40, 2 2 18.02 18, 2 2 18.02 18, 2 22 0 0, 4 24 18.02 18, 2 24 18.02 18, 2 24 18.02 18"
+    )]
+    [InlineData(
+        "<table><tbody><tr><td>x</td></tr><tr style='position:absolute'><td>y</td></tr></tbody></table>",
+        "0 0 800 24, 0 0 22.02 24, 2 2 18.02 20, 2 2 18.02 18, 2 2 18.02 18, 2 22 22.02 22, 4 24 18.02 18"
+    )]
+    public void What_leaves_the_flow_of_a_table_has_a_cell(string html, string expected) => MatchesChrome(html, expected);
+
+    [Theory]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.4px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.59, 0 0 400 36.59, 0 14.39 193 15, 207 0 193 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.5px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.75, 0 0 400 36.75, 0 14.5 192.5 15, 207.5 0 192.5 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.6px'><p>a</p><p>b</p></div>",
+        "0 0 800 36.89, 0 0 400 36.89, 0 14.59 192.5 15, 207.5 0 192.5 15"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:13.49px'><p>a</p><p>b</p></div>",
+        "0 0 800 34.23, 0 0 400 34.23, 0 13.48 193.5 14, 206.5 0 193.5 14"
+    )]
+    [InlineData(
+        "<div style='columns:2;width:400px;font-size:14.4px;column-gap:1em'><p>a</p><p>b</p></div>",
+        "0 0 800 36.59, 0 0 400 36.59, 0 14.39 192.8 15, 207.2 0 192.8 15"
+    )]
+    public void The_normal_gap_of_columns_is_the_font_size_in_whole_pixels(string html, string expected) =>
         MatchesChrome(html, expected);
 
     internal static void MatchesChrome(string html, string expected)

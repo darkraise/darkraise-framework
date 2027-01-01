@@ -430,6 +430,23 @@ public sealed class WebViewportTests
     }
 
     [Fact]
+    public void A_fragment_link_shows_what_hides_its_target_until_it_is_found()
+    {
+        (WebPage page, _) = Open(
+            "<details id=d><summary>s</summary><div id=u hidden=until-found><p id=t>x</p></div></details><a id=go href='#t'>go</a>"
+                + "<div style='height: 2000px'></div>"
+        );
+        using (page)
+        {
+            Click(page, "#go");
+            page.Update();
+            Assert.True(page.Document!.GetElementById("d")!.HasAttribute("open"));
+            Assert.False(page.Document.GetElementById("u")!.HasAttribute("hidden"));
+            Assert.True(Box(page, "#t").Height > 0);
+        }
+    }
+
+    [Fact]
     public void A_fragment_link_scrolls_its_target_under_its_scroll_margin_and_sets_target()
     {
         (WebPage page, _) = Open(
