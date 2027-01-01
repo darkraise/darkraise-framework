@@ -8,7 +8,7 @@ namespace Darkraise.Inference.Running;
 /// One thread uses it.
 /// </summary>
 /// <param name="model">The model, which is disposed with this object or when its device is lost.</param>
-/// <param name="load">Loads it again. Files that are gone or damaged by then are a loss too.</param>
+/// <param name="load">Loads it again. Files that are gone, damaged or not those of before by then are a loss too.</param>
 /// <param name="clock">Tells the time between two losses.</param>
 internal sealed class ReloadingModel<TModel>(TModel model, Func<CancellationToken, TModel> load, TimeProvider clock) : IDisposable
     where TModel : class, IDisposable
@@ -57,7 +57,8 @@ internal sealed class ReloadingModel<TModel>(TModel model, Func<CancellationToke
         {
             return load(cancellationToken);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileFormatException)
+        // The options were right for the files of before.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileFormatException or ArgumentException)
         {
             throw new ComputeDeviceException($"The model could not be loaded again: {e.Message}", e);
         }

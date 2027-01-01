@@ -67,6 +67,20 @@ public sealed class ReloadingModelTests
     }
 
     [Fact]
+    public void FilesThatHaveChanged_AreALoss()
+    {
+        foreach (Exception reason in new Exception[] { new IOException("No."), new ArgumentException("No.") })
+        {
+            using ReloadingModel<Model> model = new(new Model(), _ => throw reason, _clock);
+            Lose(model);
+
+            ComputeDeviceException e = Assert.Throws<ComputeDeviceException>(() => Use(model));
+
+            Assert.StartsWith("The model could not be loaded again: No. It was the second failure within a minute", e.Message);
+        }
+    }
+
+    [Fact]
     public void AnotherException_KeepsTheModel()
     {
         using ReloadingModel<Model> model = Create();
