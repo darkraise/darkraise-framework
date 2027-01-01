@@ -7,8 +7,8 @@
   "scripts": false,
   "scroll": [0,0],
   "elements": [
-    {"path":"/html[1]","box":[0,0,1280,710]},
-    {"path":"/html[1]/body[1]","box":[8,8,1264,694]},
+    {"path":"/html[1]","box":[0,0,1280,806]},
+    {"path":"/html[1]/body[1]","box":[8,8,1264,790]},
     {"path":"/html[1]/body[1]/section[1]","box":[8,8,317,64]},
     {"path":"/html[1]/body[1]/section[1]/div[1]","box":[270,8,50,10]},
     {"path":"/html[1]/body[1]/section[1]/div[2]","box":[266,18,50,10]},
@@ -49,8 +49,18 @@
     {"path":"/html[1]/body[1]/section[9]/div[2]","box":[-20,578,340,10]},
     {"path":"/html[1]/body[1]/section[9]/div[3]","box":[19,588,340,10]},
     {"path":"/html[1]/body[1]/section[10]","box":[8,638,317,64]},
-    {"path":"/html[1]/body[1]/section[10]/div[1]","box":[270,648,50,10]},
-    {"path":"/html[1]/body[1]/section[10]/div[2]","box":[270,638,50,10]}
+    {"path":"/html[1]/body[1]/section[10]/div[1]","box":[260,638,50,10]},
+    {"path":"/html[1]/body[1]/section[10]/div[2]","box":[260,648,60,10]},
+    {"path":"/html[1]/body[1]/section[10]/div[3]","box":[260,658,24,10]},
+    {"path":"/html[1]/body[1]/section[10]/div[4]","box":[270,668,50,10]},
+    {"path":"/html[1]/body[1]/section[11]","box":[8,708,317,20]},
+    {"path":"/html[1]/body[1]/section[11]/div[1]","box":[260,708,50,10]},
+    {"path":"/html[1]/body[1]/section[11]/div[2]","box":[260,718,60,10]},
+    {"path":"/html[1]/body[1]/section[11]/div[3]","box":[229,708,24,10]},
+    {"path":"/html[1]/body[1]/section[11]/div[4]","box":[203,718,50,10]},
+    {"path":"/html[1]/body[1]/section[12]","box":[8,734,317,64]},
+    {"path":"/html[1]/body[1]/section[12]/div[1]","box":[270,744,50,10]},
+    {"path":"/html[1]/body[1]/section[12]/div[2]","box":[270,734,50,10]}
   ],
   "probes": []
 }

@@ -729,7 +729,13 @@ internal static class FlexLayout
                 item.Cross = CrossContent(item, null, item.Target) + item.CrossBp;
             // The baselines of a column's items are their left edges.
             if (Baseline(item))
-                item.Ascent = (item.CrossStart ?? 0) + (_row ? BlockLayout.FirstBaseline(child, context) ?? child.Height : 0);
+                item.Ascent =
+                    (item.CrossStart ?? 0)
+                    + (
+                        _row ? BlockLayout.FirstBaseline(child, context) ?? child.Height
+                        : _isRightToLeft ? item.Cross
+                        : 0
+                    );
         }
 
         private static bool Baseline(Item item) => item.Align is "baseline" or "last baseline";
@@ -875,6 +881,8 @@ internal static class FlexLayout
             else if (definite)
                 child.DefiniteHeight = child.LessLegend(item.Target);
             item.Cross = child.Width;
+            if (_isRightToLeft && Baseline(item))
+                item.Ascent = (item.CrossStart ?? 0) + item.Cross;
         }
 
         // Main-axis alignment (auto margins, then justify-content) and cross-axis alignment within the line.

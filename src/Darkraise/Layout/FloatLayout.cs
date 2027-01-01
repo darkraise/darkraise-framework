@@ -249,8 +249,9 @@ internal static class FloatLayout
         float before = child.IsAnonymous ? 0 : style.Margin(3, width) ?? 0;
         float behind = child.IsAnonymous ? 0 : style.Margin(1, width) ?? 0;
         float start = Math.Max(from, left + Math.Max(0, before));
-        float end = Math.Min(to, right - Math.Max(0, behind));
-        float free = child.OuterFlow.IsRightToLeft ? end - Math.Min(from, to) : Math.Max(from, to) - start;
+        // Floats that leave nothing leave it at their left, from right to left too.
+        float end = Math.Min(child.OuterFlow.IsRightToLeft ? Math.Max(from, to) : to, right - Math.Max(0, behind));
+        float free = child.OuterFlow.IsRightToLeft ? end - from : Math.Max(from, to) - start;
         return new Room(start, end, free, Math.Max(0, Math.Max(0, end - start) + before + behind));
     }
 

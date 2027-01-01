@@ -36,6 +36,17 @@ public sealed class MirroredLayoutTests
         AssertMirrored(File.ReadAllText(file), Path.GetDirectoryName(file));
     }
 
+    [Fact]
+    public void Collapsed_borders_are_mirrored() =>
+        AssertMirrored(
+            """
+            <style>table { border-collapse: collapse; border: solid; border-width: 2px 20px 4px 6px } p { width: 30px; height: 9px }</style>
+            <table style="width: 301px"><tr><td style="border-left: 8px solid; border-right: 2px solid"><p></p></td>
+              <td style="border: 10px solid; border-right-style: hidden"><p></p></td><td rowspan="2"><p></p></td></tr>
+              <tr style="border-left: 24px solid"><td colspan="2" style="border-right: 14px dashed"><p></p></td></tr></table>
+            """
+        );
+
     private static void AssertMirrored(string html, string? directory = null)
     {
         List<string> differences = MirroredPage.Differences(html, directory: directory);

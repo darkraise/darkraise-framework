@@ -54,6 +54,10 @@ internal static partial class MirroredPage
             bool endIsFree = box.Style.Margin(3, 0) is null && other.Margin.Left < 0;
             if (box.Margin.Left != other.Margin.Right || box.Margin.Right != other.Margin.Left && !endIsFree)
                 Differences.Add($"{path}: margins {other.Margin}, not the mirror of {box.Margin}");
+            if (MirrorOf(box.Border) != other.Border || MirrorOf(box.Padding) != other.Padding)
+                Differences.Add($"{path}: borders {other.Border} and padding {other.Padding}, not the mirror");
+            if (box.Table is { } grid && !LinesOf(grid, box.Width).SequenceEqual(other.Table!.ColumnLines))
+                Differences.Add($"{path}: column lines {string.Join(' ', other.Table!.ColumnLines)}, not the mirror");
             if (box.Children.Count != other.Children.Count)
             {
                 Differences.Add($"{path}: {other.Children.Count} children, not {box.Children.Count}");
@@ -76,6 +80,10 @@ internal static partial class MirroredPage
             }
         }
     }
+
+    private static BoxEdges MirrorOf(BoxEdges edges) => new(edges.Top, edges.Left, edges.Bottom, edges.Right);
+
+    private static IEnumerable<float> LinesOf(TableGrid grid, float width) => grid.ColumnLines.Select(x => width - x);
 
     private static bool IsNear(LayoutRect a, LayoutRect b) =>
         (a.Width, a.Height) == (b.Width, b.Height) && MathF.Abs(a.X - b.X) < 0.002f && MathF.Abs(a.Y - b.Y) < 0.002f;
@@ -107,7 +115,8 @@ internal static partial class MirroredPage
         html = Sheets().Replace(html, sheet => Turned(sheet.Value));
         html = StyleAttributes().Replace(html, style => Turned(style.Value));
         html = Alignments().Replace(html, side => side.Groups[1].Value + Other(side.Groups[2].Value));
-        return "<style>html { direction: rtl }</style>" + html;
+        // Numbers and signs run on with the words, so that a text has as many pieces as from left to right.
+        return "<style>html { direction: rtl } *, ::before, ::after, ::marker { unicode-bidi: bidi-override }</style>" + html;
     }
 
     private static string Turned(string css) =>
