@@ -53,6 +53,10 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Books that are read from right to left** (`IBook.IsRightToLeft`): the first page is a left one, `recto` is the left page and
   `verso` the right one, for breaks and for `@page`. The order of the pages says nothing about the direction of the text, which
   the documents say, and the other way round.
+- **Vertical lines** (`writing-mode` and its older names): the pages are parted from right to left or from left to right as the
+  lines follow each other, and the lines of all pages are as long as the lowest page is high. Where the body is horizontal and
+  everything in it is vertical in one way, as in books whose styles are all on classes, the pages are vertical too, which a browser would
+  not do. Tables, flex boxes, grids and form fields stay horizontal, for which `IsComplete` is false.
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
   The languages, authors and subjects of the book are kept. The file of a book that is read from right to left says so (`/Direction
   /R2L`), and programs show its pages in pairs that way. It does not when most letters of the book run from left to right, as in a
@@ -61,7 +65,7 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **Vertical text in a PDF file** is found and copied as the page is read, a column a line; upright letters have a font of their own
   for that (`Identity-V`). In some programs columns of at most three letters can change places, and a long column with both upright
   and turned letters comes in parts.
-- **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
+- **Not supported:** columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
   `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)

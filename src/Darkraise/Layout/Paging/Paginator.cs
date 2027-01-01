@@ -10,7 +10,8 @@ namespace Darkraise.Layout.Paging;
 /// the pages, so that a box that goes on over pages is painted in slices.
 /// </summary>
 /// <remarks>
-/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated.
+/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated. A vertical
+/// document is given in the frame it was laid out in (<see cref="VerticalFlow.ToFrame"/>), where its lines are horizontal.
 /// </remarks>
 internal sealed class Paginator
 {
@@ -18,6 +19,9 @@ internal sealed class Paginator
     internal const float Slack = 1 / 32f;
 
     private const float HiddenAt = 500;
+
+    // Farther than any page is high.
+    private const float OutOfSight = 20_000;
 
     private static readonly CssProperty BreakBefore = CssProperties.Find("break-before")!;
     private static readonly CssProperty BreakAfter = CssProperties.Find("break-after")!;
@@ -27,6 +31,8 @@ internal sealed class Paginator
 
     private readonly PageStack _pages;
     private readonly LayoutContext _context;
+    private readonly WritingMode _mode;
+    private readonly float _height;
 
     // Style sheets hide things far beside the page too: at its left, and at its right where text runs from there.
     private readonly float _hiddenFrom;
@@ -42,6 +48,8 @@ internal sealed class Paginator
         _hiddenFrom = root.Flow.IsRightToLeft ? root.Width + HiddenAt : float.PositiveInfinity;
         _pages = pages;
         _context = context;
+        _mode = root.Flow.Mode;
+        _height = root.Height;
     }
 
     private enum Break : byte
@@ -354,6 +362,12 @@ internal sealed class Paginator
         foreach (LayoutBox box in boxes)
         {
             _context.Step(1);
+            if (_mode != WritingMode.Horizontal && IsHidden(box, top))
+            {
+                (box.X, box.Y) = (-OutOfSight - box.Width, 0);
+                continue;
+            }
+
             if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt || box.X > _hiddenFrom)
                 continue;
             int page = _pages.PageAt(top + box.Y);
@@ -369,6 +383,14 @@ internal sealed class Paginator
 
         _placed = most;
     }
+
+    // The left and the right, where style sheets hide things, are the ends of the sheet in a vertical document: there they would
+    // make pages, or lie over the text of others.
+    private bool IsHidden(LayoutBox box, float top) =>
+        box.Style.Inset(0, 0) < -HiddenAt
+        || box.Style.Inset(2, 0) < -HiddenAt
+        || top + box.Y + box.Height < -HiddenAt
+        || top + box.Y > Math.Max(_height, _placed) + HiddenAt;
 
     private static List<LayoutBox> Aside(LayoutBox box)
     {
@@ -456,9 +478,14 @@ internal sealed class Paginator
 
     private void Place(float bottom) => _placed = Math.Max(_placed, bottom);
 
-    // What no page ends in: what is not made of boxes, scrolls, or is turned.
-    private static bool IsWhole(LayoutBox box) =>
-        box.Replaced != ReplacedKind.None || Scrolls(box) || box.HidesContent || box.IsTransformed || box.IsButton;
+    // What no page ends in: what is not made of boxes, scrolls, is turned, or has its lines across those of the document.
+    private bool IsWhole(LayoutBox box) =>
+        box.Replaced != ReplacedKind.None
+        || Scrolls(box)
+        || box.HidesContent
+        || box.IsTransformed
+        || box.IsButton
+        || box.Flow.Mode != _mode;
 
     // One that is as high as its content has nothing to scroll: that is how style sheets hold floats.
     private static bool Scrolls(LayoutBox box) =>

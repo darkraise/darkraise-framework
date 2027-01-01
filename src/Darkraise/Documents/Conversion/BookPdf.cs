@@ -70,7 +70,7 @@ public static class BookPdf
             int first = writer.PageCount;
             using BookPages pages = renderer.Open(section, startsVerso: first % 2 == 1, cancellationToken);
             places.TryAdd((path, null), (first, null));
-            foreach ((string name, (int page, double top)) in pages.Anchors)
+            foreach ((string name, (int page, double? top)) in pages.Anchors)
                 places.TryAdd((path, name), (first + page, top * Points));
             for (int page = 0; page < pages.Count; page++)
             {

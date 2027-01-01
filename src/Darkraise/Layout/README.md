@@ -338,6 +338,12 @@ that a page's end would cut move down with all after them, and boxes that go on 
 only, so no text is broken into lines again. It honours `break-before`, `break-after`, `orphans` and `widows`; a table's head is
 not repeated.
 
+The pages of a vertical document lie beside each other, those of `vertical-rl` towards the left, and differ in width. `PageAxis` is the
+one place that turns a place on the way from page to page into a rectangle and back. To be parted, the boxes are turned into the frame they were
+laid out in and back again. No break is in a box whose lines run across those of the document, as a table in vertical text, and
+an absolute box that is put far to the left or to the right (`left: -9999px`) is put out of sight above the pages instead, because it
+would make pages there.
+
 ## Compared with Chrome
 
 `tools/webview/layout_fuzz.mjs` makes random documents (nested blocks, inline content, positions, flex and grid
