@@ -58,7 +58,18 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
         if (free == 0)
             return;
         foreach (WorkItem<GenerationRequest, GenerationResult> item in work.Take(_ => free-- > 0))
-            _texts.Add(new GeneratedText(item, _cache.Take(item.Request.Prompt.Tokens), vocabulary));
+        {
+            CacheSlot slot = _cache.Take(item.Request.Prompt.Tokens);
+            try
+            {
+                _texts.Add(new GeneratedText(item, slot, vocabulary));
+            }
+            catch
+            {
+                _cache.Free(slot);
+                throw;
+            }
+        }
     }
 
     private void Step(CancellationToken cancellationToken)

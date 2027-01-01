@@ -22,7 +22,8 @@ internal sealed class GenerationVocabulary
         ];
         ReasoningStart = tokenizer.SpecialTokens.GetValueOrDefault("<think>", -1);
         ReasoningEnd = tokenizer.SpecialTokens.GetValueOrDefault("</think>", -1);
-        _trie = new Lazy<TokenTrie>(() => new TokenTrie(tokenizer, Ends));
+        // This mode keeps no exception, so a shortage of memory fails one request and not all that follow.
+        _trie = new Lazy<TokenTrie>(() => new TokenTrie(tokenizer, Ends), LazyThreadSafetyMode.PublicationOnly);
     }
 
     internal TextTokenizer Tokenizer { get; }

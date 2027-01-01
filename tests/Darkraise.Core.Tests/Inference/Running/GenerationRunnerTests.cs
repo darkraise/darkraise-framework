@@ -526,6 +526,21 @@ public sealed class GenerationRunnerTests
         Assert.Equal(0, (await runner.AnswerAsync(damaged, new() { MaxTokens = 5 })).Result.CachedTokens);
     }
 
+    [Fact]
+    public async Task A_request_that_cannot_begin_gives_its_slot_back()
+    {
+        using GenerationRunner runner = TinyLanguage.Runner(TinyLanguage.Mixes(), new GenerationSizes(1, 128, 512, 128));
+        // Without a grammar the constraint throws when the answer is to begin.
+        GenerationOptions broken = new() { Constraint = new OutputConstraint(null!) };
+
+        await Assert.ThrowsAsync<NullReferenceException>(() => runner.AnswerAsync(Abc, broken));
+        (GenerationResult result, _) = await runner
+            .AnswerAsync(Abc, new() { MaxTokens = 2 })
+            .WaitAsync(TimeSpan.FromSeconds(20), Cancellation);
+
+        Assert.Equal(2, result.AnswerTokens);
+    }
+
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     private static GenerationPrompt Abc => new(TinyLanguage.Tokens("abc"));
