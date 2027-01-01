@@ -86,7 +86,9 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
 - **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
   font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
   included, so it can be searched and copied. A bracket in a run from right to left is written as the one that is seen, since a
-  reader of the file turns it round; which way a line of both directions runs, each reader guesses. A null paint writes text that is found and not seen. Colour
+  reader of the file turns it round; which way a line of both directions runs, each reader guesses. Readers that turn such a run
+  round also turn the letters of its ligatures, such as a lam with an alef, and can put a mark beside another letter than its own:
+  pdftotext and PDFium do. A null paint writes text that is found and not seen. Colour
   glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
   embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
 - **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
