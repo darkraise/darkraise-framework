@@ -31,7 +31,9 @@ internal static class GradientResolver
             angle = a.Resolve(style.Lengths, 0) * Math.PI / 180;
         else if (gradient.SideX != 0 || gradient.SideY != 0)
             // Towards a corner the line is perpendicular to the diagonal joining the two neighbouring corners.
-            angle = Math.Atan2(gradient.SideX * height, -gradient.SideY * width);
+            angle = gradient.JoinsCorners
+                ? Math.Atan2(gradient.SideX * width, -gradient.SideY * height)
+                : Math.Atan2(gradient.SideX * height, -gradient.SideY * width);
         else
             angle = Math.PI;
         float sin = (float)Math.Sin(angle);

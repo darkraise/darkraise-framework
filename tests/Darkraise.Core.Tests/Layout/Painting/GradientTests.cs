@@ -42,6 +42,39 @@ public sealed class GradientTests
         Assert.Equal(1, angled.OffsetAt(100, 0), 0.0001f);
     }
 
+    // The gradients of before the standard name the side that they start at, turn the other way, and join corners.
+    [Theory]
+    [InlineData("-webkit-linear-gradient(red, blue)", "100 0 100 50")]
+    [InlineData("-webkit-linear-gradient(left, red, blue)", "0 25 200 25")]
+    [InlineData("-webkit-linear-gradient(top left, red, blue)", "0 0 200 50")]
+    [InlineData("-webkit-linear-gradient(90deg, red, blue)", "100 50 100 0")]
+    [InlineData("-webkit-linear-gradient(0, red, blue)", "0 25 200 25")]
+    [InlineData("-webkit-gradient(linear, left top, left bottom, from(red), to(blue))", "100 0 100 50")]
+    [InlineData("-webkit-gradient(linear, 100% 0, 0 0, color-stop(1, blue), color-stop(0, red))", "200 25 0 25")]
+    [InlineData("-webkit-gradient(linear, left bottom, right top, from(red), color-stop(50%, blue))", "0 50 200 0")]
+    public void A_prefixed_gradient_starts_where_it_says(string image, string line)
+    {
+        DisplayGradient gradient = Layer(image, 200, 50).Gradient;
+        float[] points = [gradient.StartX, gradient.StartY, gradient.EndX, gradient.EndY];
+        Assert.Equal(line, string.Join(' ', points.Select(point => Math.Round(point, 3))));
+        Assert.Equal(new DisplayColor(1, 0, 0, 1), gradient.ColorAt(0));
+        Assert.Equal(new DisplayColor(0, 0, 1, 1), gradient.ColorAt(1));
+    }
+
+    [Theory]
+    [InlineData("-webkit-radial-gradient(red, blue)", "radial-gradient(red, blue)")]
+    [InlineData(
+        "-webkit-radial-gradient(10px 20%, circle contain, red, blue)",
+        "radial-gradient(circle closest-side at 10px 20%, red, blue)"
+    )]
+    [InlineData("-webkit-radial-gradient(50% 50%, 10px 20px, red, blue)", "radial-gradient(10px 20px, red, blue)")]
+    public void A_prefixed_radial_gradient_is_one_of_today(string image, string today)
+    {
+        (DisplayGradient one, DisplayGradient other) = (Layer(image, 200, 50).Gradient, Layer(today, 200, 50).Gradient);
+        foreach ((float x, float y) in new[] { (0f, 0f), (10f, 10f), (100f, 25f), (90f, 30f) })
+            Assert.Equal(other.OffsetAt(x, y), one.OffsetAt(x, y), 0.0001f);
+    }
+
     [Fact]
     public void Stop_positions_are_fixed_up()
     {
