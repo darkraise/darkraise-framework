@@ -130,13 +130,25 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         measurer.MeasureRun(cut, text, caretOffsets, out _);
         metrics = measurer.GetMetrics(own);
         float size = _names[font.Value].Asked.Size;
-        float more = 0;
+        float before = 0;
+        double x = 0;
         for (int i = 0; i < text.Length; i++)
         {
-            if (IsFullWidth(text[i]))
-                more += size - (caretOffsets[i + 1] + more - caretOffsets[i]);
-            caretOffsets[i + 1] += more;
+            (float advance, before) = (caretOffsets[i + 1] - before, caretOffsets[i + 1]);
+            x += IsFullWidth(text[i]) ? size : AsFreeType(advance, MathF.Floor(size * 64), measurer.UnitsPerEm);
+            caretOffsets[i + 1] = (float)x;
         }
+    }
+
+    // FreeType scales by a factor of 16 binary places and cuts the advance to as many: 16 px of 1,000 units are 16.00003 px, and
+    // 12.8 px are 12.796875 px. Layout rounds a whole number of 1/64 px up, which Chrome does not do with the latter.
+    private static double AsFreeType(float advance, float size, int unitsPerEm)
+    {
+        if (advance <= 0 || size <= 0)
+            return advance;
+        double units = Math.Round(advance * 64.0 / size * unitsPerEm);
+        double scale = Math.Round(size * 65536.0 / unitsPerEm);
+        return Math.Round(units * scale / 64) / 65536 - 1e-6;
     }
 
     private static bool IsFullWidth(char c) =>

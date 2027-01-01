@@ -15,6 +15,9 @@ internal static partial class InlineLayout
     internal const float Epsilon = 1f / 128;
     private const float TextRounding = 1f / 64;
 
+    // What a line may be wider than its room, as in Chrome, and the error of a sum of floats.
+    private const float Slack = TextRounding + 1f / 1024;
+
     internal static InlineContent ContentOf(LayoutBox container, LayoutContext context)
     {
         if (container.Inline is null || container.InlinePass < context.Since)
@@ -141,7 +144,7 @@ internal static partial class InlineLayout
             bool isGone = content.IsGone(c);
             if (isGone && kind != LineBreakKind.Mandatory || flags == CharFlags.CollapsibleSpace && lineStart)
                 continue;
-            // FindEnd takes 1/64 px for each text fragment after a line's first, and the widths made of these sums are
+            // FindEnd takes up to 1/64 px for each text fragment after a line's first, and the widths made of these sums are
             // truncated to layout units: rounded up here, a box at its max-content width keeps its line.
             if (item.Kind == InlineItemKind.Text && itemIndex != textItem)
             {
@@ -653,7 +656,7 @@ internal static partial class InlineLayout
         {
             _isOverlong = _overflows = false;
             _walkedTo = start;
-            (_used, _room) = (float.PositiveInfinity, available + indent + Epsilon);
+            (_used, _room) = (float.PositiveInfinity, available + indent + Slack);
             var events = content.Events;
             if (EdgesBeforeBlock(start) is { } edges)
             {
@@ -665,14 +668,16 @@ internal static partial class InlineLayout
             if (context.Budget.AreLinesCut)
                 return FindBlock(start);
             (float clonedLeft, float clonedRight) = ClonedOfOpen();
-            float limit = available - clonedRight + Epsilon;
+            float limit = available - clonedRight + Slack;
             float w = clonedLeft;
             // What of it takes room where the line ends here: not the white space that hangs there.
             float taken = w;
             bool solid = false;
             bool overflowing = false;
-            // Chrome rounds each text fragment's width up by 1/64 px: the fragments before the last one take it.
-            float rounding = -TextRounding;
+            // Chrome rounds each text fragment's width up to a layout unit: what those before the last one take for it, and the
+            // width of the last one.
+            float rounding = 0;
+            double text = 0;
             int textItem = -1;
             int styledItem = -1;
             bool breaksWhenNeeded = false;
@@ -740,7 +745,7 @@ internal static partial class InlineLayout
                     {
                         waiting = ev;
                         hyphen = 0;
-                        taken = w + rounding;
+                        taken = w + rounding + RoundingOf(text);
                     }
                     continue;
                 }
@@ -759,11 +764,20 @@ internal static partial class InlineLayout
                 if (item.Kind == InlineItemKind.Text && itemIndex != textItem && advance > 0)
                 {
                     textItem = itemIndex;
-                    rounding += TextRounding;
+                    rounding += RoundingOf(text);
+                    text = 0;
                 }
                 bool hangs = Hangs(flags, item.Style);
                 bool takesRoom = !hangs && flags != CharFlags.ForcedBreak && advance > 0;
-                if (!overflowing && afterContent && (takesRoom ? w + rounding + advance : taken) > limit)
+                if (
+                    !overflowing
+                    && afterContent
+                    && (
+                        takesRoom
+                            ? w + advance + rounding + RoundingOf(item.Kind == InlineItemKind.Text ? text + advance : text)
+                            : taken
+                    ) > limit
+                )
                 {
                     if (LastEvent(between, within) is >= 0 and int end)
                     {
@@ -781,8 +795,10 @@ internal static partial class InlineLayout
                     overflowing = _isOverlong = _overflows = true;
                 }
                 w += advance;
+                if (item.Kind == InlineItemKind.Text)
+                    text += advance;
                 if (!hangs)
-                    taken = w + rounding;
+                    taken = w + rounding + RoundingOf(text);
                 solid |= flags != CharFlags.CollapsibleSpace;
                 if (isMandatory)
                 {
@@ -803,7 +819,7 @@ internal static partial class InlineLayout
                     )
                     && !hangs
                     && (c + 1 == content.Flags.Length || content.Flags[c + 1] is not (CharFlags.Joined or CharFlags.SoftHyphen));
-                spills = w + rounding > limit;
+                spills = w + rounding + RoundingOf(text) > limit;
                 if (!isBetween && !isWithin)
                     continue;
                 // A collapsible space that does not wrap takes its room where a line ends behind it.
@@ -813,7 +829,7 @@ internal static partial class InlineLayout
                 else
                 {
                     if (isUnwrappedSpace)
-                        taken = w + rounding;
+                        taken = w + rounding + RoundingOf(text);
                     waiting = ev;
                     hyphen = flags == CharFlags.SoftHyphen ? Hyphen(c) : 0;
                 }
@@ -828,6 +844,9 @@ internal static partial class InlineLayout
                 ? last
                 : events.Length - 1;
         }
+
+        // One that is a whole number of units goes up as well: in Chrome the sum of its advances is a little more.
+        private static float RoundingOf(double text) => text > 0 ? (float)((Math.Floor(text * 64) + 1) / 64 - text) : 0;
 
         // The last event of a line that ends at one of two breaks, the one between words before the one within; -1 for none.
         private int LastEvent(Opportunity between, Opportunity within)

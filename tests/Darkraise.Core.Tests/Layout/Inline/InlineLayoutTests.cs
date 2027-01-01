@@ -546,6 +546,24 @@ public sealed class InlineLayoutTests
         Assert.InRange(layout.BorderBox(document.GetElementById("d")!)!.Value.Width, expected, expected + 1f / 64);
     }
 
+    // Heights from Chrome 150: each text takes the next whole 1/64 px, a whole one too, and a line 1/64 px more than its room.
+    [Theory]
+    [InlineData("font-size:12.8px;word-break:break-all;width:256.24px", 20, 13)]
+    [InlineData("font-size:12.8px;word-break:break-all;width:255.9px", 20, 26)]
+    [InlineData("word-break:break-all;width:64px", 4, 32)]
+    [InlineData("word-break:break-all;width:64.02px", 4, 32)]
+    [InlineData("word-break:break-all;width:64.05px", 4, 16)]
+    public void Texts_side_by_side_fill_a_line_as_in_Chrome(string style, int count, float height)
+    {
+        string texts = string.Concat(Enumerable.Repeat("<b>x</b>", count));
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<!doctype html><body style='margin:0'><div id=d style='{style}'>{texts}</div>",
+            800,
+            600
+        );
+        Assert.Equal(height, layout.BorderBox(document.GetElementById("d")!)!.Value.Height);
+    }
+
     // The widths Chromium 159 gives boxes, and where their words start as x/y: white space that ends a line takes no room, nor
     // does it before the edge of an inline box that closes there or before a forced break.
     [Theory]

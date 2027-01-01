@@ -39,6 +39,8 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
             : XHeight;
     }
 
+    internal int UnitsPerEm => (int)_unitsPerEm;
+
     /// <inheritdoc/>
     public FontHandle ResolveFont(FontQuery query)
     {
