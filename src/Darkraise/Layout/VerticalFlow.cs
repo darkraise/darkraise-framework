@@ -130,6 +130,8 @@ internal static class VerticalFlow
             (box.Margin, box.Border, box.Padding) = isBack
                 ? (FromPage(frame, box.Margin), FromPage(frame, box.Border), FromPage(frame, box.Padding))
                 : (ToPage(frame, box.Margin), ToPage(frame, box.Border), ToPage(frame, box.Padding));
+            if (box.CollapsedBorder is { } border)
+                box.CollapsedBorder = isBack ? FromPage(frame, border) : ToPage(frame, border);
             box.Style = isBack ? box.Style.In(frame) : box.Style.Physical;
             if (box.Fragments is { } fragments)
                 for (int i = 0; i < fragments.Count; i++)

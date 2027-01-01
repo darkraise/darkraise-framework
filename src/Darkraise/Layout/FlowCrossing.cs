@@ -6,13 +6,27 @@ namespace Darkraise.Layout;
 /// The border between a box and its container where they have different frames (<see cref="VerticalFlow"/>): the box is laid out
 /// in its own, and its own numbers are then given to the container in the container's. Null on every other box.
 /// </summary>
-/// <param name="holder">The nearest container with a style of its own; null for a box that is out of flow.</param>
+/// <param name="holder">The box's container; null for a box that is out of flow.</param>
+/// <param name="isLimited">Whether the greatest height of the container is one for the lines of the box.</param>
 /// <param name="outer">The frame the box's own numbers and style are in.</param>
 /// <param name="inner">The frame of what the box holds.</param>
-internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop inner)
+internal sealed class FlowCrossing(LayoutBox? holder, bool isLimited, FrameTop outer, FrameTop inner)
 {
+    // The line of a grid item whose rows have no height yet: longer than any text.
+    private const float Endless = 1 << 24;
+
+    private const int MaxMeasures = 4;
+
     private (float? Styled, float? Basis, int Pass, (float, float) Intrinsic) _kept;
     private Placement? _placement;
+
+    // What its content makes of the box for the last rooms it was asked in.
+    private readonly List<(
+        (int Pass, float Line, float? Area, Placement?) Asked,
+        (float Outer, float Content) Widths
+    )> _measured = [];
+    private (float Outer, float Content) _widths;
+    private bool _isLaidOut;
 
     // Whether the box is being laid out in its own frame, where it is a box like any other.
     internal bool IsInside { get; private set; }
@@ -58,6 +72,7 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
     )
     {
         Enter(box, _placement?.EdgeBasis ?? cbWidth);
+        _isLaidOut = true;
         if (!IsOrthogonal)
         {
             BlockLayout.Layout(
@@ -100,7 +115,7 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
     {
         if (!IsOrthogonal)
             return Within(box, () => BlockLayout.Intrinsic(box, context));
-        float width = Measure(box, context) ? box.Width + box.Margin.Horizontal : 0;
+        float width = Measure(box, context) ? _widths.Outer : 0;
         return (width, width);
     }
 
@@ -109,17 +124,17 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
     {
         if (!IsOrthogonal)
             return AlongLines(box, context);
-        float width = Measure(box, context) ? box.ContentWidth : 0;
+        float width = Measure(box, context) ? _widths.Content : 0;
         return (width, width);
     }
 
     /// <summary>
-    /// The baseline the box has in its container, from its top there: null where their modes differ, and it stands on a line by
-    /// its margin box.
+    /// The baseline the box has in its container, from its top there: null where their modes differ or it is a scroll container
+    /// on a line, and it stands on that by its margin box.
     /// </summary>
     internal float? Baseline(LayoutBox box, bool isFirst, LayoutContext context)
     {
-        if (box.Flow.Mode != box.OuterFlow.Mode)
+        if (box.Flow.Mode != box.OuterFlow.Mode || box.Kind == BoxKind.Atomic && box.IsScrollContainer)
             return null;
         IsInside = true;
         float? baseline = isFirst ? BlockLayout.FirstBaseline(box, context) : BlockLayout.LastBaseline(box, context);
@@ -128,20 +143,34 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
         return box.Height - baseline;
     }
 
-    // How wide its content makes the box. False past the pass's budget, where it is not laid out to find out.
+    // How wide its content makes the box, with its margins and its content alone. False past the pass's budget, where it is not
+    // laid out to find out.
     private bool Measure(LayoutBox box, LayoutContext context)
     {
+        float line = LineLength(AreaHeight ?? holder?.StyledHeight, context);
+        (int, float, float?, Placement?) asked = (context.Pass, line, AreaHeight, _placement);
+        foreach (((int, float, float?, Placement?) Asked, (float, float) Widths) known in _measured)
+            if (known.Asked == asked)
+            {
+                _widths = known.Widths;
+                return true;
+            }
         if (context.OverBudget)
         {
             context.BudgetSpent = true;
             return false;
         }
         Enter(box, 0);
-        LayoutAcross(box, LineLength(AreaHeight ?? holder?.StyledHeight, context), null, null, context, null, _placement?.Given);
+        LayoutAcross(box, line, AreaHeight, null, context, null, _placement?.Given);
         Leave(box);
         box.Margin = Margins(box, 0, 0, shrinkToFit: true);
-        // A flex or grid item that is laid out again is not what it remembers.
-        box.Item = null;
+        _widths = (box.Width + box.Margin.Horizontal, box.ContentWidth);
+        if (_measured.Count == MaxMeasures)
+            _measured.RemoveAt(0);
+        _measured.Add((asked, _widths));
+        if (_isLaidOut)
+            context.Remeasured++;
+        _isLaidOut = false;
         return true;
     }
 
@@ -205,16 +234,32 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
             );
             (contentWidth, contentHeight) = (width, height);
         }
+        else if (contentWidth is null && contentHeight is not null && box.Style.Ratio() is not null)
+        {
+            BoxEdges border = box.Style.BorderWidths();
+            BoxEdges padding = box.Style.PaddingEdges(EdgeBasis);
+            (float across, float down) = (border.Horizontal + padding.Horizontal, border.Vertical + padding.Vertical);
+            contentWidth = BlockLayout.RatioWidth(box, contentHeight, cbHeight, across, down, context, line);
+        }
+        float basis = line;
+        if (holder is { IsGridContainer: true } && (givenLine ?? AreaHeight) is null)
+        {
+            // Percentages of an item's height are of nothing until its rows have one (CSS Grid 1 §6.2).
+            if (box.Style.HasPercent(BoxStyles.Width))
+                contentWidth ??= ContentLength(box, line, context);
+            if (!box.Style.HasPercent(BoxStyles.MaxWidth))
+                basis = 0;
+        }
         BlockLayout.Layout(
             box,
-            line,
+            basis,
             cbHeight,
             context,
             shrinkToFit: true,
             formattingRoot: true,
             contentWidth: contentWidth,
             contentHeight: contentHeight,
-            room: _placement?.Room
+            room: _placement?.Room ?? line
         );
     }
 
@@ -224,7 +269,11 @@ internal sealed class FlowCrossing(LayoutBox? holder, FrameTop outer, FrameTop i
     {
         if ((_placement?.Line ?? cbHeight ?? AreaHeight) is { } given)
             return given;
-        if (holder is not null && holder.Style.LengthOrNull(BoxStyles.MaxHeight, null) is { } most)
+        if (holder is { IsGridContainer: true })
+            return holder.StyledHeight ?? Endless;
+        if (holder is { Part: TablePart.Cell, StyledHeight: { } least })
+            return least;
+        if (isLimited && holder!.Style.LengthOrNull(BoxStyles.MaxHeight, null) is { } most)
         {
             ComputedStyle style = holder.Style;
             float edges = style.IsBorderBox() ? style.BorderWidths().Vertical + style.PaddingEdges(null).Vertical : 0;

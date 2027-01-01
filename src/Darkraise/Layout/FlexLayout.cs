@@ -838,7 +838,7 @@ internal static class FlexLayout
             {
                 if (!item.Stretch)
                 {
-                    if (child.IsStale)
+                    if (ItemLayout.IsStale(child, context))
                         ItemLayout.Run(child, new(width, definiteHeight, item.Target), context, measure: false, canSkip: true);
                     return;
                 }
@@ -847,7 +847,7 @@ internal static class FlexLayout
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
                 );
                 bool same =
-                    !child.IsStale
+                    !ItemLayout.IsStale(child, context)
                     && child.Height == crossContent + item.CrossBp
                     && !child.HoldsFollowingWidth
                     && !BlockLayout.HoldsPercentHeight(child);
@@ -866,7 +866,7 @@ internal static class FlexLayout
             bool definite = HasDefiniteMain(item);
             bool laidOut =
                 item.LaidOut
-                && !child.IsStale
+                && !ItemLayout.IsStale(child, context)
                 && child.Width == contentWidth + item.CrossBp
                 && child.Height == item.Target + item.MainBp
                 // The rows of a table share what makes it higher than they are.

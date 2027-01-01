@@ -119,15 +119,17 @@ internal static class Positioning
     }
 
     // A relatively positioned box's offset (CSS 2.1 §9.4.3): of two opposite insets the one wins where the containing block's
-    // lines or blocks begin; percentages of the containing block, a grid item's being its area, top and bottom only when its
-    // height is definite.
+    // lines or blocks begin; percentages of the containing block, a grid item's being its area, and across its lines only when
+    // its size there is definite.
     private static (float Dx, float Dy) Offset(LayoutBox box, LayoutBox container)
     {
         ComputedStyle style = box.Style;
-        (float width, float? height) = box.ItemArea is { } area
-            ? (area.Width, area.Height)
-            // The lines of a vertical container have a length, which is its height.
-            : (container.ContentWidth, container.Flow.IsVertical ? container.ContentHeight : container.DefiniteHeight);
+        (float? width, float? height) = (container.ContentWidth, container.DefiniteHeight);
+        // The lines of a vertical container have a length, which is its height; its width can be that of its content.
+        if (container.Flow.IsVertical)
+            (width, height) = (container.DefiniteHeight, container.ContentHeight);
+        if (box.ItemArea is { } area)
+            (width, height) = (area.Width, area.Height);
         float? right = style.Inset(1, width);
         float? bottom = style.Inset(2, height);
         float? left = style.Inset(3, width);
@@ -252,6 +254,7 @@ internal static class Positioning
                 ? Math.Max(0, cbHeight - top.Value - bottom.Value - (marginTop ?? 0) - (marginBottom ?? 0) - bpHeight)
                 : null;
         StyledHeights.Give(box, cbHeight, stretched, context);
+        PlaceCrossing(stretched);
         // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.
         bool keywordWidth = style.IsSizingKeyword(BoxStyles.Width);
         (float least, float most) = (0, float.PositiveInfinity);
@@ -267,16 +270,7 @@ internal static class Positioning
             }
         }
 
-        if (around.IsVertical)
-            box.Crossing ??= new FlowCrossing(null, FrameTop.Top, FrameTop.Top);
-        if (box.Crossing is { } crossing)
-        {
-            float roomY =
-                top is null && bottom is null
-                    ? RoomAt(staticY, box.StaticEdgeY, cbHeight)
-                    : cbHeight - (top ?? 0) - (bottom ?? 0);
-            crossing.Place(new FlowCrossing.Placement(cbHeight, roomY, stretched, edgeBasis));
-        }
+        PlaceCrossing(stretched);
 
         // Horizontally (§10.3.7): no inset given puts the box at its static position, in the room it has there.
         bool staysX = left is null && right is null;
@@ -374,6 +368,18 @@ internal static class Positioning
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
         if (context.IsVertical)
             VerticalFlow.TurnContent(box, context);
+
+        // Percentages of its edges are of the length of the lines around it, and its own may run down the page.
+        void PlaceCrossing(float? given)
+        {
+            if (around.IsVertical)
+                box.Crossing ??= new FlowCrossing(null, isLimited: false, FrameTop.Top, FrameTop.Top);
+            if (box.Crossing is not { } crossing)
+                return;
+            bool staysY = top is null && bottom is null;
+            float length = staysY ? RoomAt(staticY, box.StaticEdgeY, cbHeight) : cbHeight - (top ?? 0) - (bottom ?? 0);
+            crossing.Place(new FlowCrossing.Placement(cbHeight, length, given, edgeBasis));
+        }
     }
 
     // The length a box at a static position can take without leaving its containing block: from the point to the end, to both
