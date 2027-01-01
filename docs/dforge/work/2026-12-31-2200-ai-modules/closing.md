@@ -16,6 +16,8 @@ What was checked on the final code of `feat/llm-client` on 2027-01-02, on the Li
 | Replay of all committed fuzz inputs, with the tests of the targets | 63,381 pass |
 | Tool tests | 2,107 tests in 130 files; they need PyYAML, `make` and Node 24. In the last whole run one timing test of `test_data_servers.py` failed at a load of 45; alone it passes |
 
+The native core tests, the program without `IlcInstructionSet` and the run with the validation layer came before the last fix, the one of `GrammarRules` below. The `x86-64-v3` program, the tests under the JIT and the guards ran after it.
+
 The first native publish of the core tests was red, because a helper of the tokenizer tests called a method of `JsonArray` that needs reflection. It is fixed.
 A defect left from the review is fixed too: the card took a row with a number above about 8.5e37 as zeros and said nothing.
 
