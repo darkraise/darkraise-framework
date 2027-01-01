@@ -305,8 +305,8 @@ public sealed class ExportServiceTests
             Task<long> cancelledFirst = svc.EstimateSizeAsync(revision, PngSettings, first.Token);
             Task<long> stays = svc.EstimateSizeAsync(revision, PngSettings, CancellationToken.None);
             Task<long> cancelledThird = svc.EstimateSizeAsync(revision, PngSettings, third.Token);
-            await first.CancelAsync();
-            await third.CancelAsync();
+            first.Cancel();
+            third.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledFirst);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledThird);
@@ -326,7 +326,8 @@ public sealed class ExportServiceTests
         using (var only = new CancellationTokenSource())
         {
             Task<long> cancelled = svc.EstimateSizeAsync(revision, PngSettings, only.Token);
-            await only.CancelAsync();
+            // CancelAsync waits for a thread of the pool, and the estimate could end before it gets one.
+            only.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
         }
 
