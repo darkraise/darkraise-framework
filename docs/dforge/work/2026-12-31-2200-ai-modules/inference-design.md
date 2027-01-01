@@ -491,11 +491,13 @@ Each node is a sealed record derived from `GraphNode`; a backend refuses one it 
 | `Add(a, b)`, `Slice(x, start, columns)`, `SelectRows(x, indexes)` | columns of a fused projection; the rows whose logits are wanted | INF-01 |
 | `StoreRows(state, x, targets)` | writes rows to a state; the only node that changes anything | INF-01 |
 | `Attention(q, keys, values, ranges, table?, heads, keyValueHeads, headWidth, scale)` | 6.3 | INF-01 |
+| `SelectLargest(x, kept, count)` | what a search needs of the logits, below; only on a graphics card | INF-13 |
 | `Normalize(x, weight, epsilon, width)` | RMS norm over each `width` columns | INF-16 |
 | `Multiply(a, b)`, `Unary(x, kind)` | silu, gelu, tanh | INF-16 |
 | `Rotate(x, positions, frequencies, headWidth, magnitude)` | rotary positions on halves `x[i], x[i + d/2]` | INF-16 |
 
-There is no top-k node: the host reads whole rows of logits. For 32 sentences with 4 beams that is 16.5 MB a step, about 1.3 ms if reading back is as fast as the measured upload (inference; the way back was not measured). INF-13 measures it and adds the node if it is more than a tenth of a step.
+A search on a graphics card does not read whole rows of logits, because that took a third of a step ([milestone-b.md](milestone-b.md)). `SelectLargest` gives the host, for each row, the first `kept` columns, the `count` largest others with their columns, and the logarithm of the sum of `e^x` of all that are left. So log-probabilities stay exact.
+The columns that a search has rules for, the end and the markers, are the first ones and always there; `count` is twice the beams and the 16 tokens that the ban on repetition can forbid. Only a backend with `SelectsLargest` gets the node; the processor's reads the rows where they are.
 
 ### 6.3 Attention over ranges
 
@@ -628,10 +630,11 @@ A value that is not finite ends the run with an error, because it would hide in 
 |---|---|---|
 | `product_tile` (operands to shared memory), `product_row` (up to 2 rows) | `I8Row`, F32, F16, each with 16- and 32-bit float arithmetic | INF-12 |
 | `get_rows`, `add_normalize`, `add`, `slice`, `select_rows`, `store_rows`, `copy_rows` | specialization constants | INF-12 |
+| `quantize`, `product_dot`, `product_row_dot`; `select_largest` | `I8Row`; kept columns and count | INF-13 |
 | `attention_scores`, `attention_values` | with and without a table; query rows in groups so that scratch stays under 64 MiB | INF-12 |
 | the products and `get_rows` for Q8_0, Q4_0, Q4_K, Q5_K, Q6_K, BF16; `normalize`, `multiply`, `unary`, `rotate` | the same | INF-23 |
 
-- Products use float activations with the file's int8 weights. That is nearer to the unquantized model than the CPU's arithmetic, and the ids of the two devices differ about as often as those of two processors (inference, from D5). An integer-dot variant is written only if a gate of 21.3 is missed.
+- Products with `I8Row` round the rows to 8 bits as 7.2 says (`quantize`) and multiply integers (`product_dot`, `product_row_dot`) where the card has an accelerated instruction for four 8-bit products. Gate B was missed without it. Sums are then the same whatever shares a batch. Other cards use float activations with the int8 weights.
 - A weight format is one include. Shaders read the file's own layout, so loading is a copy.
 - Every kernel is written for any subgroup size.
 
@@ -716,15 +719,15 @@ An unknown one is an `UnsupportedFormatException` that lists the known ones. A s
 
 ### 13.1 Batches of a translator
 
-`BatchQueue` owns one background thread, named `Darkraise inference`. It takes the texts of **all calls that wait**, sorts them by length, and cuts batches of at most 32 texts and at most the rows that the cache has. So 32 callers with one line each share a batch, without a batch form in `ITranslator`. The first call runs alone at once; nothing waits for company.
-Sorting is worth a factor of 1.3 (measured with CTranslate2, [S] 8.1).
+`BatchQueue` owns one background thread, named `Darkraise inference`. The texts of **all calls** wait in one line, in the order of the calls and the longest of a call first. The search works on at most 32 texts, 64 on a graphics card, and at most the rows that the cache has. When a quarter of its places is free, it **takes the next ones that wait while the others go on**. So 32 callers with one line each share the steps, without a batch form in `ITranslator`. The first call runs at once; nothing waits for company, and no text overtakes one that does not fit yet.
+On the processor this was worth a factor of 1.25. On the card 500 texts took 1,856 steps instead of 2,788, and 1,088 with the larger numbers.
 
-The encoder runs once a batch. Its cross-attention keys and values take one row for each source token, and all beams of a sentence share them.
+The encoder runs once for the texts that join together. Its cross-attention keys and values take one row for each source token, and all beams of a sentence share them.
 
 ### 13.2 Cache of a beam search
 
 The self-attention cache is a pool of rows, 24 KiB each for the owner's model (6 layers, keys and values, 512 columns, F32). Each step gives every living beam one new row, and a beam is the list of its rows. The host writes these lists into the attention's `table`, so choosing other beams copies nothing.
-The pool has 16,384 rows by default, 384 MiB: 32 texts with 4 beams and 128 tokens each. A batch is cut so that `beams * limit` of its texts fits.
+The pool has 16,384 rows, 384 MiB, and twice as many on a graphics card. Each text gets `beams * limit` rows that lie together and gives them back when it is done; the rows of the source do the same.
 
 ### 13.3 Constraint on markers
 
@@ -963,7 +966,7 @@ The host is shared, so a gate is a ratio to the reference run directly before, b
 | the same, both sorted by length | CTranslate2 | 1.2 times |
 | the same with 8 threads | the model card's 6.6 strings/s on a processor it does not name | at least 15 strings/s (inference) |
 | loading the owner's model | - | under 0.5 s |
-| **B**: the same texts on the RTX 2060 | our CPU backend with 8 threads | 3 times; 50 to 150 strings/s are expected (inference) |
+| **B**: the same texts on the RTX 2060 | our CPU backend with 8 threads | 3 times |
 | **C**: Qwen3-1.7B Q4_K_M, GPU, one sequence | llama.cpp, 166-175 t/s | 70 % |
 | the same, prompt of 512 | llama.cpp without cooperative matrix and integer dot, 1,999 t/s | 75 % |
 | Qwen3-1.7B Q4_K_M, CPU, generation, 4 threads | llama.cpp, 40 t/s | 75 % |
@@ -971,7 +974,7 @@ The host is shared, so a gate is a ratio to the reference run directly before, b
 
 Gate A is above what one run of the prototype proves for the slower of its two rounds (1.2 times 1.3 for the sorting). One beam is the reserve that a caller can choose: 1.8 times as fast with as many tokens intact (measured with CTranslate2).
 
-`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them. **The gates of A hold** ([milestone-a.md](milestone-a.md)): 2.1 times as fast with 1 thread and 2.5 with 4, sorted 1.7 and 2.0, 27.5 texts/s with 8 threads, loading in 0.09 to 0.24 s.
+`darklm bench` prints numbers as JSON; `tools/inference/compare.py` runs it and the reference in turn. They are run by hand and recorded in the epic's work folder; no CI job measures them. **The gates of A hold** ([milestone-a.md](milestone-a.md)): 2.1 times as fast with 1 thread and 2.5 with 4, sorted 1.7 and 2.0, 27.5 texts/s with 8 threads, loading in 0.09 to 0.24 s. **Gate B holds** ([milestone-b.md](milestone-b.md)): 109 to 114 texts/s, 4.3 to 5.2 times as fast.
 
 ## 22. Tests
 
@@ -1119,7 +1122,7 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); used from the start it changes 28 of 1,500 texts, 9 for the better and 10 for the worse by chrF++, so it is used for second tries only | settled |
 | 99 % successes in INF-10 | measured on 2027-01-01 on all 4,313 rows with tokens: 4,311 with 256 bits in the native program, 4,313 with 512 bits; no success has a changed token | settled |
 | Gate A on an idle machine | it holds at loads of 12 to 172 in every round; the host was never idle | an idle machine; the ratios with 8 threads could be lower there |
-| Speed and read-back on the GPU | only a single float product was measured, 388 GMAC/s | INF-13; reserves are a top-k node and an integer-dot product |
+| Speed and read-back on the GPU | measured on 2027-01-01 ([milestone-b.md](milestone-b.md)): gate B holds with both reserves, the node `SelectLargest` and integer products | settled for an NVIDIA card |
 | A native program with `x86-64-v3` on a processor without AVX2 | not tested | an emulator or an old machine; the README names the requirement |
 | The `avx` setting on a processor without AVX2 | not tested; with AVX2 the whole translator is as fast as with `x86-64-v3` | an old machine or an emulator for the processor |
 | Meaning of the marker `F` | Unknown; not used | the owner |
