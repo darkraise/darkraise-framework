@@ -72,7 +72,7 @@ internal sealed partial class DomBindings
                     HtmlElement context = (node as HtmlShadowRoot)?.Host ?? (HtmlElement)node;
                     DomBindings dom = Of(realm);
                     HtmlDocumentFragment parsed = dom.Parse(
-                        Text(realm, arguments[0]),
+                        Checked(realm, arguments[0], TrustedKind.Html, type, "setHTMLUnsafe", isMethod: true),
                         context,
                         RunsScriptsIn(target),
                         allowsShadowTrees: true
@@ -210,8 +210,9 @@ internal sealed partial class DomBindings
             {
                 HtmlShadowRoot root = ShadowThis(self);
                 DomBindings dom = Of(realm);
+                JsValue value = Argument(arguments, 0);
                 HtmlDocumentFragment parsed = dom.Parse(
-                    TextOrEmpty(realm, Argument(arguments, 0)),
+                    Checked(realm, value.IsNull ? "" : value, TrustedKind.Html, "ShadowRoot", "innerHTML"),
                     root.Host,
                     RunsScriptsIn(root)
                 );

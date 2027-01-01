@@ -28,9 +28,13 @@ internal sealed partial class DomBindings
                 p,
                 name,
                 static (_, self, _) => AttributeThis(self).Value,
-                static (realm, self, arguments) =>
+                (realm, self, arguments) =>
                 {
-                    AttributeThis(self).Value = Text(realm, Argument(arguments, 0));
+                    DomAttribute attribute = AttributeThis(self);
+                    JsValue value = Argument(arguments, 0);
+                    attribute.Value = attribute.Owner is { } owner
+                        ? CheckedAttribute(realm, owner, attribute.Name, value, "Attr", name)
+                        : Text(realm, value);
                     return JsValue.Undefined;
                 }
             );
@@ -284,9 +288,21 @@ internal sealed class DomAttributeMap(JsObject prototype, JsObject attributeProt
                 type,
                 "The node provided is an attribute node that is already an attribute of another Element; attribute nodes must be explicitly cloned."
             );
+        string value = DomBindings.CheckedAttribute(
+            node.Dom.Realm,
+            Element,
+            given.Name,
+            given.Value,
+            type,
+            method,
+            isMethod: true
+        );
+        // The page's default policy is a script, which can put the attribute anywhere.
+        if (given.Owner is not null)
+            return Put(given, method, type);
+        given.Value = value;
         DomAttribute? before = Named(given.Name);
         before?.Leave();
-        string value = given.Value;
         DomBindings.SetAttribute(Element, given.Name, value);
         given.PutOn(Element);
         _known[given.Name] = given;

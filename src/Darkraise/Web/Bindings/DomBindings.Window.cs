@@ -302,17 +302,19 @@ internal sealed partial class DomBindings
             callback = null;
             var trusted = Argument(arguments, 0).ObjectOrNull as JsTrustedCode;
             JsValue text = trusted?.Text ?? Operations.ToStringValue(realm, Argument(arguments, 0));
+            bool isChecked = trusted is not null;
             if (Page.Identity.CodePolicy is not { } policy)
             {
                 Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
                 return _nextTimer++;
             }
-            if (Page.CodeRefusal(trusted is not null) is not null)
-                return policy.RequiresTrustedTypes && trusted is null
-                    ? throw JsException.Type(
-                        $"Failed to execute '{(repeat ? "setInterval" : "setTimeout")}' on 'Window': This document requires 'TrustedScript' assignment."
-                    )
-                    : 0;
+            if (!isChecked && policy.RequiresTrustedTypes)
+            {
+                text = Checked(realm, text, TrustedKind.Script, "Window", repeat ? "setInterval" : "setTimeout", isMethod: true);
+                isChecked = true;
+            }
+            if (Page.CodeRefusal(isChecked) is not null)
+                return 0;
             code = new TimerCode(text, realm.Interpreter.CurrentOrigin);
         }
         int id = _nextTimer++;
@@ -601,7 +603,7 @@ internal sealed partial class DomBindings
             _timers.Remove(timer.Id);
         _nesting = timer.Nesting;
         if (timer.Callback is { } callback)
-            Call(callback, timer.Arguments);
+            Call(callback, timer.Arguments, Realm.GlobalThis.AsValue());
         else if (timer.Code is { } code)
         {
             if (Engine.EvaluateText(code.Text, code.Origin).Error is { } error)
@@ -735,11 +737,11 @@ internal sealed partial class DomBindings
         Checkpoint();
     }
 
-    private void Call(JsObject callback, JsValue[] arguments)
+    private void Call(JsObject callback, JsValue[] arguments, JsValue self = default)
     {
         if (callback is not JsFunction function)
             return;
-        ScriptResult result = Engine.RunTask(() => function.Call(JsValue.Undefined, arguments));
+        ScriptResult result = Engine.RunTask(() => function.Call(self, arguments));
         if (result.Error is { } error)
             Failed(error);
         Checkpoint();

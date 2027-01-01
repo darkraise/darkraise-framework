@@ -272,8 +272,10 @@ to allow it.
 | none of them, or only a `Content-Security-Policy-Report-Only` | becomes code |
 
 `trustedTypes` makes policies as the `trusted-types` directives allow, and these make `TrustedHTML`, `TrustedScript` and
-`TrustedScriptURL`, which every place for a text takes. A policy named `default` is made but never asked, so a plain text stays refused
-where Chrome would ask it; and `innerHTML`, a script's `src` and their kin take a plain text whatever `require-trusted-types-for` says.
+`TrustedScriptURL`. Under `require-trusted-types-for 'script'` the members and attributes that take markup, code or a script's address
+(`innerHTML` and its kin, `document.write`, `srcdoc`, `DOMParser`, a script's `src` and text, `on…` attributes, the timers) take nothing
+else: a plain text goes through the page's policy named `default`, and without one it is a `TypeError`. `eval` and `new Function` do not
+ask that policy. What a trusted text is for depends on what made it, not on its prototype.
 
 The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
 from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and
@@ -391,7 +393,7 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   (or `-webkit-text-fill-color`), `background-color`, `text-decoration` and `text-shadow`; the other properties do
   nothing, and neither do a stroke and emphasis marks. What a rule leaves out comes from the same highlight of the element around.
   `getComputedStyle(element, "::highlight(name)")` tells of the element's own rules alone, and a highlight's `type` changes nothing.
-  One frame has room for 250,000 parts, lines and shadows, and text has those of 64 highlights at most.
+  One frame has room for 250,000 ranges, as many styles, and as many parts, lines and shadows; text has those of 64 highlights at most.
 - **ImageData** holds pixels for a script, without a canvas that could draw them; it cannot be cloned.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) opens the closed `details` and `hidden=until-found` around its target (after a `beforematch` event; finding text in the page opens
   neither) and scrolls the target's top, less `scroll-margin-top` and clear of the view's `scroll-padding-top`, to the

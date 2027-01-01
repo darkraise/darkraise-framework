@@ -1265,6 +1265,17 @@ public sealed partial class WebPage
             return refusal;
         }
 
+        public bool RequiresTrustedTypes
+        {
+            get
+            {
+                if (_load.Identity.CodePolicy is not { } policy)
+                    return false;
+                Reach(_running ?? ReachedOrder);
+                return policy.RequiresTrustedTypes;
+            }
+        }
+
         public PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken)
         {
             Reach(_running ?? ReachedOrder);

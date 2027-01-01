@@ -21,6 +21,9 @@ internal sealed class CodePolicy
     // The `trusted-types` directives, which say what policies for its texts the page may make.
     private readonly List<string> _namesOfPolicies = [];
 
+    // Scripts can add policies without end: a directive that has no room lets no name through.
+    private const int MostNames = 64 * 1024;
+
     /// <summary>Gets whether a policy lets no text become code without the page's own check of it: a <c>TrustedScript</c>.</summary>
     public bool RequiresTrustedTypes { get; private set; }
 
@@ -112,8 +115,13 @@ internal sealed class CodePolicy
     {
         if (ContentPolicies.DirectiveOf(policy, "require-trusted-types-for") is { } groups && Has(groups, "'script'"))
             RequiresTrustedTypes = true;
-        if (ContentPolicies.DirectiveOf(policy, "trusted-types") is { } names && !_namesOfPolicies.Contains(names))
-            _namesOfPolicies.Add(names);
+        if (ContentPolicies.DirectiveOf(policy, "trusted-types") is { } names)
+        {
+            if (_namesOfPolicies.Sum(static known => known.Length + 16) + names.Length > MostNames)
+                names = "trusted-types";
+            if (!_namesOfPolicies.Contains(names))
+                _namesOfPolicies.Add(names);
+        }
         if (
             (ContentPolicies.DirectiveOf(policy, "script-src") ?? ContentPolicies.DirectiveOf(policy, "default-src"))
                 is { } sources

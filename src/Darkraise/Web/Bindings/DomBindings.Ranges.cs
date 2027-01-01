@@ -145,7 +145,14 @@ internal sealed partial class DomBindings
             {
                 HtmlNode node = RangeThis(self).Start.Node;
                 RequireArguments(arguments, 1, "createContextualFragment", "Range");
-                string markup = Text(realm, arguments[0]);
+                string markup = Checked(
+                    realm,
+                    arguments[0],
+                    TrustedKind.Html,
+                    "Range",
+                    "createContextualFragment",
+                    isMethod: true
+                );
                 DomBindings dom = Of(realm);
                 HtmlElement? context = node as HtmlElement ?? node.ParentNode as HtmlElement;
                 if (context is null or { LocalName: "html", IsSvg: false, IsMathMl: false, Foreign: null })

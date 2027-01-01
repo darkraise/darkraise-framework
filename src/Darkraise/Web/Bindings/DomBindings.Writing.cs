@@ -58,6 +58,7 @@ internal sealed partial class DomBindings
 
     private void Write(ReadOnlySpan<JsValue> arguments, bool endsLine)
     {
+        string[] texts = TextsToWrite(arguments, endsLine ? "writeln" : "write");
         if (_written is null)
             OpenDocument();
         if ((_written ?? _opened) is not { } written)
@@ -68,8 +69,8 @@ internal sealed partial class DomBindings
             );
             return;
         }
-        foreach (JsValue argument in arguments)
-            Append(Text(Realm, argument));
+        foreach (string text in texts)
+            Append(text);
         if (endsLine)
             Append("\n");
         if (ReferenceEquals(written, _opened))
@@ -93,6 +94,26 @@ internal sealed partial class DomBindings
             Heap.StepText(text.Length);
             written.Add(text);
         }
+    }
+
+    // Trusted ones as they are; with a plain one among them they are checked as one text.
+    private string[] TextsToWrite(ReadOnlySpan<JsValue> arguments, string method)
+    {
+        var texts = new string[arguments.Length];
+        bool areTrusted = true;
+        for (int i = 0; i < texts.Length; i++)
+        {
+            string? trusted = TrustedTextOf(arguments[i], TrustedKind.Html);
+            areTrusted &= trusted is not null;
+            texts[i] = trusted ?? Text(Realm, arguments[i]);
+        }
+        if (areTrusted || !Page.RequiresTrustedTypes)
+            return texts;
+        long length = texts.Sum(static text => (long)text.Length);
+        if (length > Realm.MaxStringLength)
+            throw JsException.Range("Invalid string length");
+        Heap.Allocate(Heap.StringBytes(length));
+        return [Checked(Realm, string.Concat(texts), TrustedKind.Html, "Document", method, isMethod: true)];
     }
 
     // HTML §8.4.1, for a blank document alone: what it holds goes, with the listeners there, and what is written takes its place.
@@ -134,7 +155,7 @@ internal sealed partial class DomBindings
                 dom.PutInOpened(opened);
         }
 
-        internal override void Trace(HeapTracer tracer) { }
+        internal override void Trace(HeapTracer tracer) => tracer.Add(Heap.ObjectBytes);
     }
 
     private void PutInOpened(WrittenMarkup opened)

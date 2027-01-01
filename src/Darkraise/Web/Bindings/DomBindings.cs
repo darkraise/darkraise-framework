@@ -1300,6 +1300,9 @@ internal interface IScriptPage
     // Why no text of a script becomes code, which the report then tells once; null when it may.
     string? CodeRefusal(bool isTrusted);
 
+    // Whether a policy lets no plain text become markup, code or a script's address.
+    bool RequiresTrustedTypes { get; }
+
     // Why the page may make no Trusted Types policy of a name.
     PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken);
 

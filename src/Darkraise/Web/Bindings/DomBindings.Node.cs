@@ -551,7 +551,8 @@ internal sealed partial class DomBindings
     private static JsValue SetTextContent(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlNode node = This(self).Node;
-        string text = NullableText(realm, Argument(arguments, 0));
+        JsValue given = Argument(arguments, 0);
+        string text = CheckedCode(realm, node, given.IsNullish ? "" : given, "textContent");
         switch (node)
         {
             case HtmlDocument or HtmlDocumentType:
@@ -567,7 +568,8 @@ internal sealed partial class DomBindings
     private static JsValue SetInnerText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
     {
         HtmlElement element = ElementThis(self);
-        string text = TextOrEmpty(realm, Argument(arguments, 0));
+        JsValue given = Argument(arguments, 0);
+        string text = CheckedCode(realm, element, given.IsNull ? "" : given, "innerText");
         DomBindings dom = Of(realm);
         dom.ReplaceAll(element, text.Length == 0 ? null : dom.LinesOrText(text));
         return JsValue.Undefined;
