@@ -287,13 +287,15 @@ Chrome shares it: the row groups between the header and the footer first, one wi
 without a height. A table is never lower than its rows, `max-height` or not, and insets do not stretch it. Cells align
 by `vertical-align`. Captions sit above or below the grid by `caption-side`. In the collapsing model each edge takes the
 border that wins among the cells, rows, row groups and the table meeting there (§17.6.2.1), and cells and the table
-lay out with half of it. Painting draws the table's background and border on its grid, then the row groups, rows and
-cells in that order, a row's and a row group's background in its visible cells alone, and last a collapsed table's edges,
+lay out with half of it. The boxes of `col` and `colgroup` are no part of the tree: the grid keeps them, as high as its rows
+and as wide as the columns they cover (`TableGrid.ColumnBoxes`). Painting draws the table's background and border on its grid,
+then the column groups, columns, row groups, rows and cells in that order, the background of all but a cell in the visible
+cells that start in it alone, and last a collapsed table's edges,
 each once in the winning border's style, over the cells but under those that a layer of their own lifts out. With
 `table-layout: fixed` and a width that is a length or a percentage, columns take their widths from `col` elements and
 the first row's cells alone, and cells without one share the rest equally whatever they hold (a table whose width is a
 sizing keyword is laid out as auto). Not done:
-a `height` on a row group, boxes, backgrounds and borders of `col` and `colgroup`, and Chrome's rule that a spanning cell leaves a row with a height as it is
+a `height` on a row group, borders of `col` and `colgroup`, `visibility: collapse` of a column, and Chrome's rule that a spanning cell leaves a row with a height as it is
 where another spanned row has none. `LayoutLimits` caps a table at
 10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
 span one slot, so overlapping spans stay linear.

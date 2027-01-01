@@ -723,6 +723,12 @@ internal sealed partial class DisplayListBuilder
         foreach (LayoutBox caption in grid.Captions)
             if (!caption.IsOutOfFlow && !IsLayer(caption))
                 PaintBlock(caption);
+        foreach (TableColumnBox group in grid.ColumnBoxes)
+            if (group.Box.Part == TablePart.ColumnGroup)
+                PaintColumnBackground(grid, group);
+        foreach (TableColumnBox column in grid.ColumnBoxes)
+            if (column.Box.Part == TablePart.Column)
+                PaintColumnBackground(grid, column);
         foreach (LayoutBox section in grid.Sections)
             if (!IsLayer(section))
                 PaintDecorations(section);
@@ -933,38 +939,58 @@ internal sealed partial class DisplayListBuilder
     // borders it stays inside them.
     private void PaintPartBackground(LayoutBox part, DisplayRect rect)
     {
+        if (HasBackground(part.Style))
+            PaintInCells(
+                part,
+                rect,
+                (part.Part == TablePart.Row ? [part] : part.Children)
+                    .Where(row => row.Part == TablePart.Row)
+                    .SelectMany(row => row.Children)
+                    .Where(cell => cell.Part == TablePart.Cell)
+            );
+    }
+
+    // So does a column's or a column group's, in the cells that start in it.
+    private void PaintColumnBackground(TableGrid grid, TableColumnBox column)
+    {
+        LayoutBox box = column.Box;
+        if (HasBackground(box.Style))
+            PaintInCells(
+                box,
+                new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height),
+                grid.Cells.Where(cell => cell.Column >= column.First && cell.Column < column.Last).Select(cell => cell.Box),
+                grid.Cells.Count
+            );
+    }
+
+    private static bool HasBackground(ComputedStyle style) =>
+        !style.Color(PaintStyles.BackgroundColor).IsTransparent
+        || !style.Layers(PaintStyles.BackgroundImage).All(image => image is CssKeyword);
+
+    private void PaintInCells(LayoutBox part, DisplayRect rect, IEnumerable<LayoutBox> cells, int steps = 0)
+    {
         ComputedStyle style = part.Style;
-        if (
-            style.Color(PaintStyles.BackgroundColor).IsTransparent
-            && style.Layers(PaintStyles.BackgroundImage).All(image => image is CssKeyword)
-        )
-            return;
         DisplayRect block = default;
-        IReadOnlyList<LayoutBox> rows = part.Part == TablePart.Row ? [part] : part.Children;
-        foreach (LayoutBox row in rows)
+        DisplayRect line = default;
+        _context.Step(steps);
+        foreach (LayoutBox cell in cells)
         {
-            if (row.Part != TablePart.Row)
+            _context.Step(1);
+            if (!cell.Style.IsVisible())
                 continue;
-            DisplayRect line = default;
-            _context.Step(row.Children.Count);
-            foreach (LayoutBox cell in row.Children)
+            DisplayRect area =
+                _overBorders?.Contains(cell) == true
+                    ? InsideBorders(cell)
+                    : new DisplayRect(cell.PaintX, cell.PaintY, cell.Width, cell.Height);
+            if (!line.IsEmpty && line.Right == area.X && line.Y == area.Y && line.Height == area.Height)
+                line = line with { Width = line.Width + area.Width };
+            else
             {
-                if (cell.Part != TablePart.Cell || !cell.Style.IsVisible())
-                    continue;
-                DisplayRect area =
-                    _overBorders?.Contains(cell) == true
-                        ? InsideBorders(cell)
-                        : new DisplayRect(cell.PaintX, cell.PaintY, cell.Width, cell.Height);
-                if (!line.IsEmpty && line.Right == area.X && line.Y == area.Y && line.Height == area.Height)
-                    line = line with { Width = line.Width + area.Width };
-                else
-                {
-                    Close(line);
-                    line = area;
-                }
+                Close(line);
+                line = area;
             }
-            Close(line);
         }
+        Close(line);
         Paint(block);
 
         void Close(DisplayRect line)

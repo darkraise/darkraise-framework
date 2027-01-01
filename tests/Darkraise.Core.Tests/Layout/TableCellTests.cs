@@ -260,4 +260,49 @@ public sealed class TableCellTests
     )]
     public void Limits_of_a_table_by_its_content_count_percentages(string html, string boxes) =>
         FuzzedLayoutTests.MatchDocument(html, boxes);
+
+    // A column is as high as the rows, and as wide as its cells; one that joined another has no width.
+    [Theory]
+    [InlineData(
+        "<style>table{border-spacing:3px 5px} td{padding:4px;width:30px}</style><table><colgroup><col><col></colgroup><col><tr><td>ab<td>c<td>d<tr><td>ab<td>c<td>d</table>",
+        "0 0 800 63, 0 0 0 0, 0 0 128.02 63, 3 5 81.02 53, 3 5 40.02 53, 46.02 5 38 53, 87.02 5 38 53, 87.02 5 38 53, 3 5 122.02 53, 3 5 122.02 24, 3 5 40.02 24, 46.02 5 38 24, 87.02 5 38 24, 3 34 122.02 24, 3 34 40.02 24, 46.02 34 38 24, 87.02 34 38 24"
+    )]
+    [InlineData(
+        "<style>td{padding:4px;width:30px}</style><table><colgroup span=1><colgroup span=3><colgroup span=3><tr><td>ab<td>c<td>d<td>a<td>b<tr><td>ab<td colspan=2>c</table>",
+        "0 0 800 54, 0 0 0 0, 0 0 204.02 54, 2 2 40.02 50, 44.02 2 118 50, 164.02 2 38 50, 2 2 200.02 50, 2 2 200.02 24, 2 2 40.02 24, 44.02 2 38 24, 84.02 2 38 24, 124.02 2 38 24, 164.02 2 38 24, 2 28 200.02 24, 2 28 40.02 24, 44.02 28 78 24"
+    )]
+    [InlineData(
+        "<table><col><col><col><col style=\"width:30px\"><tr><td>ab<td>c</table>",
+        "0 0 800 22, 0 0 90.03 22, 2 2 86.03 18, 2 2 34.02 18, 38.02 2 18.02 18, 56.03 2 0 0, 58.03 2 30 18, 2 2 86.03 18, 2 2 86.03 18, 2 2 34.02 18, 38.02 2 18.02 18"
+    )]
+    [InlineData(
+        "<table style=\"border-collapse:collapse\"><col><col><tr><td style=\"border:3px solid\">ab<td style=\"border:1px solid\">c</table>",
+        "0 0 800 24, 0 0 59.03 24, 1.5 1.5 57.03 21, 1.5 1.5 37.02 21, 38.52 1.5 20.02 21, 1.5 1.5 57.03 21, 1.5 1.5 57.03 21, 1.5 1.5 37.02 21, 38.52 1.5 20.02 21"
+    )]
+    [InlineData(
+        "<table style=\"table-layout:fixed;width:300px\"><caption>xyz</caption><col><col style=\"width:50px\"><thead><tr><td>ab<td>c<tbody><tbody><tr><td>ab<td>c</table>",
+        "0 0 800 58, 0 0 300 58, 0 0 300 16, 2 18 296 38, 2 18 244 38, 248 18 50 38, 2 18 296 18, 2 18 296 18, 2 18 244 18, 248 18 50 18, 2 36 296 0, 2 38 296 18, 2 38 296 18, 2 38 244 18, 248 38 50 18"
+    )]
+    [InlineData(
+        "<div style=\"display:table;border-spacing:4px\"><div style=\"display:table-column-group\"><div style=\"display:table-column;height:50px;border:3px solid\"></div><p>x</div><div style=\"display:table-cell\">ab</div></div>",
+        "0 0 800 24, 0 0 40.02 24, 4 4 32.02 16, 4 4 32.02 16, 0 0 0 0, 4 4 32.02 16"
+    )]
+    [InlineData(
+        "<table><col style=\"display:none\"><col><tr><td>ab<td>c</table>",
+        "0 0 800 22, 0 0 58.03 22, 2 2 34.02 18, 0 0 0 0, 2 2 34.02 18, 2 2 54.03 18, 2 2 54.03 18, 2 2 34.02 18, 38.02 2 18.02 18"
+    )]
+    public void Columns_have_boxes(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
+
+    [Theory]
+    [InlineData("<table style=\"border:1px solid\"><tbody></tbody></table>", "0 0 800 2, 0 0 2 2, 1 1 0 0")]
+    [InlineData("<table style=\"height:50px\"><tbody></tbody></table>", "0 0 800 50, 0 0 0 50, 0 0 0 46")]
+    [InlineData(
+        "<table style=\"height:100px;border-spacing:0 10px\"><tbody></tbody><tr><td>a<tbody></tbody></table>",
+        "0 0 800 100, 0 0 18.02 100, 0 0 18.02 0, 0 10 18.02 60, 0 10 18.02 60, 0 10 18.02 60, 0 70 18.02 0"
+    )]
+    [InlineData(
+        "<table style=\"min-height:100px;border-spacing:0 10px\"><tr><td>a<tfoot></tfoot></table>",
+        "0 0 800 100, 0 0 18.02 100, 0 10 18.02 70, 0 10 18.02 70, 0 10 18.02 70, 0 80 18.02 0"
+    )]
+    public void Row_groups_without_rows(string html, string boxes) => FuzzedLayoutTests.MatchesChrome(html, boxes);
 }
