@@ -76,13 +76,23 @@ public sealed class RightToLeftPlaceTests
         }
     }
 
+    // Chrome 150's caretRangeFromPoint: the letters on both sides decide, and the line's direction only between two that differ.
     [Theory]
-    [InlineData("ltr", false)]
-    [InlineData("rtl", true)]
-    public void The_half_of_an_image_where_the_line_goes_on_is_behind_it(string direction, bool leftIsBehind)
+    [InlineData("<p>a{0}b</p>", false)]
+    [InlineData("<p dir=rtl>a{0}b</p>", false)]
+    [InlineData("<p>\u05D0{0}\u05D1</p>", true)]
+    [InlineData("<p>a \u05D0{0}\u05D1 b</p>", true)]
+    [InlineData("<p dir=rtl>\u05D0{0}\u05D1</p>", true)]
+    [InlineData("<p dir=rtl>\u05D0 a{0}b \u05D1</p>", false)]
+    [InlineData("<p>\u05D0{0} b</p>", false)]
+    [InlineData("<p dir=rtl>\u05D0{0}b</p>", true)]
+    [InlineData("<p dir=rtl>{0}</p>", true)]
+    [InlineData("<p>a <span dir=rtl>{0}</span> b</p>", true)]
+    [InlineData("<p dir=rtl>a<b style='display: block'>{0}</b>b</p>", true)]
+    public void The_half_of_an_image_where_the_line_goes_on_is_behind_it(string line, bool leftIsBehind)
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
-            $"{Style}<p dir={direction}>a<img id=i style='width: 40px; height: 20px'>b</p>"
+            Style + string.Format(CultureInfo.InvariantCulture, line, "<img id=i style='width: 40px; height: 20px'>")
         );
         HtmlElement image = document.GetElementById("i")!;
         LayoutBox box = layout.BoxOf(image)!;

@@ -133,6 +133,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // position is and which side inline-start is of. An out-of-flow box's insets go by its ContainingBlock instead.
     internal StyleFlow OuterFlow { get; set; }
 
+    // Whether an atomic inline stands on its line at a level (UAX #9) from right to left; null for a box that is on no line.
+    internal bool? RunsToLeft { get; set; }
+
     // The side the box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
     internal FloatSides FloatSide => Style.FloatSide(OuterFlow);
 

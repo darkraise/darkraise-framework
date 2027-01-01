@@ -255,7 +255,9 @@ internal static class TextPlaces
         };
 
     private static bool RunsToLeft(LineFragment fragment) =>
-        fragment.Kind == LineFragmentKind.Atomic ? fragment.Box.OuterFlow.IsRightToLeft : fragment.IsRightToLeft;
+        fragment.Kind == LineFragmentKind.Atomic ? RunsToLeft(fragment.Box) : fragment.IsRightToLeft;
+
+    private static bool RunsToLeft(LayoutBox atomic) => atomic.RunsToLeft ?? atomic.OuterFlow.IsRightToLeft;
 
     private static float LeftOf(LineFragment fragment) =>
         fragment.Kind == LineFragmentKind.Atomic ? fragment.Box.PaintX : fragment.Box.PaintX + fragment.Rect.X;
@@ -314,14 +316,12 @@ internal static class TextPlaces
         return new TextPlace(new TextAnchor(node, end), EndsLine: endsLine);
     }
 
-    // Before or behind an image or a field, by its nearer half.
+    // Before or behind an image or a field, by its nearer half and the way the text runs where it stands.
     private static TextPlace? Beside(LayoutBox box, float x) =>
         box.Element is not { ParentNode: not null } element
             ? null
             : new TextPlace(
-                x < box.PaintX + box.Width / 2 != box.OuterFlow.IsRightToLeft
-                    ? TextAnchor.Before(element)
-                    : TextAnchor.Behind(element),
+                x < box.PaintX + box.Width / 2 != RunsToLeft(box) ? TextAnchor.Before(element) : TextAnchor.Behind(element),
                 IsText: false
             );
 
