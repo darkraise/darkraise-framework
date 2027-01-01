@@ -40,6 +40,12 @@ the middle of its letters (`FontInfo.Central`), with `text-orientation: sideways
 writing mode stand on it with their middle. Different from Chrome: with a normal `line-height`, a `sideways` text in a line of
 another orientation does not make the line wider.
 
+Vertical text is painted in groups that turn by 90 degrees (`TurnedText`, a `PushTransformItem` for each text box), in which a run,
+its shadows, decorations and highlights are those of a horizontal line. A letter that stands upright is turned back by who draws
+the run, whose `TextRunItem.Context` says so; boxes, borders and bullets are painted where they are on the page. `mixed` and
+`upright` text has its underline at the left of the letters, in Japanese and Korean at their right, where the nearest `lang`
+decides, and an overline then on the other side.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its

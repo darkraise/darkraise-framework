@@ -635,7 +635,10 @@ public sealed class PushTextClipItem : DisplayItem
     /// <summary>The box of the background.</summary>
     public DisplayRect Bounds { get; }
 
-    /// <summary>The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later.</summary>
+    /// <summary>
+    /// The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later; those of vertical
+    /// text between the <see cref="PushTransformItem"/> that turns them and its <see cref="PopItem"/>.
+    /// </summary>
     public IReadOnlyList<DisplayItem> Shapes { get; }
 }
 

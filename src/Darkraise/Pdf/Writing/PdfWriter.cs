@@ -39,7 +39,7 @@ public sealed class PdfWriter : IDisposable
     private readonly List<PdfPageWriter> _open = [];
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
-    private readonly Dictionary<FontInstance, FontWriter> _fonts = [];
+    private readonly Dictionary<(FontInstance Font, bool IsVertical), FontWriter> _fonts = [];
     private HiddenFont? _hiddenFont;
     private readonly Dictionary<PageLook, PdfReference> _looks = [];
     private readonly ConditionalWeakTable<Paint, PdfReference> _pictures = [];
@@ -520,10 +520,10 @@ public sealed class PdfWriter : IDisposable
         );
     }
 
-    internal FontWriter GetFont(FontInstance font)
+    internal FontWriter GetFont(FontInstance font, bool isVertical = false)
     {
-        if (!_fonts.TryGetValue(font, out FontWriter? writer))
-            _fonts.Add(font, writer = new FontWriter(font, File.Reserve()));
+        if (!_fonts.TryGetValue((font, isVertical), out FontWriter? writer))
+            _fonts.Add((font, isVertical), writer = new FontWriter(font, File.Reserve(), isVertical));
         return writer;
     }
 
