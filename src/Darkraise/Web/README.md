@@ -597,7 +597,7 @@ Custom elements, shadow trees and sheets:
 Left out, so undefined for a script, which can only test for them (a call or `new` throws):
 
 - of the window: `Path2D`, `DOMMatrix`, `AudioContext`,
-  `speechSynthesis`, `indexedDB`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
+  `speechSynthesis`, `SharedWorker`, `navigator.serviceWorker` (as in a browser that keeps no storage),
   `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `caretPositionFromPoint`, `startViewTransition`, `designMode`;
@@ -605,6 +605,12 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 - of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
   `HTMLUnknownElement` is left out.
+
+`indexedDB` (`DomBindings.IndexedDb.cs`, `DomIndexedDb.cs`, `IndexedRecords.cs`) keeps its databases in memory for as long as
+the page is there, as a browser does for a profile that it forgets. Each document has its own: a frame does not see those of
+its page. One request is one task, and the transactions run one after another, also those that could run beside each other.
+What is stored is a copy and counts on the page's heap. An error that a listener throws does not end its transaction, a name
+cannot be changed, and `getAllRecords` is left out.
 
 `innerText` and `outerText` give the text as it is shown (`RenderedText.cs`, HTML §3.2.7): by the computed styles, without the
 boxes, so `text-transform`, white space, hidden parts and the breaks around blocks, lines and cells count.

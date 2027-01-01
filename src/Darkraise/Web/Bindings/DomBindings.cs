@@ -255,6 +255,7 @@ internal sealed partial class DomBindings
         TraceCustomElements(tracer);
         TraceSheets(tracer);
         TraceAnimations(tracer);
+        TraceDatabases(tracer);
         foreach (HtmlElement slot in _changedSlots ?? [])
             TraceTree(tracer, slot);
         if (Page.Requests is { } requests)

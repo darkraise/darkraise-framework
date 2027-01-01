@@ -119,6 +119,13 @@ internal sealed class EventInterface
     public static readonly EventInterface FormData = new("FormDataEvent", Event, ("formData", JsValue.Null));
     public static readonly EventInterface HashChange = new("HashChangeEvent", Event, ("oldURL", ""), ("newURL", ""));
     public static readonly EventInterface PageTransition = new("PageTransitionEvent", Event, ("persisted", false));
+    public static readonly EventInterface VersionChange = new(
+        "IDBVersionChangeEvent",
+        Event,
+        ("oldVersion", 0),
+        ("newVersion", JsValue.Null)
+    );
+
     public static readonly EventInterface Storage = new(
         "StorageEvent",
         Event,
@@ -181,6 +188,7 @@ internal sealed class EventInterface
         Command,
         Animation,
         AnimationPlayback,
+        VersionChange,
         Transition,
         Progress,
         FormData,

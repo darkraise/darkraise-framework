@@ -461,10 +461,7 @@ internal sealed partial class DomBindings
         JsValue window = Realm.GlobalObject.AsValue();
         if (other is not null)
         {
-            e.Target = other.AsValue();
-            e.Phase = 2;
-            Invoke(e, other.Listeners, null, other.AsValue(), capturing: true);
-            Invoke(e, other.Listeners, null, other.AsValue(), capturing: false);
+            Deliver(e, other);
             return;
         }
         // The window's load event has the document for its target and does not pass through it.
@@ -511,6 +508,24 @@ internal sealed partial class DomBindings
                 if (e.RelatedAt >= 0)
                     e.Values[e.RelatedAt] = JsValue.Null;
             }
+    }
+
+    private void Deliver(DomEvent e, ListenerTarget target)
+    {
+        e.Target = target.AsValue();
+        var path = new List<ListenerTarget>();
+        for (ListenerTarget? item = target; item is not null; item = item.EventParent)
+            path.Add(item);
+        for (int i = path.Count - 1; i >= 0; i--)
+        {
+            e.Phase = i == 0 ? 2 : 1;
+            Invoke(e, path[i].Listeners, null, path[i].AsValue(), capturing: true);
+        }
+        for (int i = 0; i < (e.Bubbles ? path.Count : 1); i++)
+        {
+            e.Phase = i == 0 ? 2 : 3;
+            Invoke(e, path[i].Listeners, null, path[i].AsValue(), capturing: false);
+        }
     }
 
     // What an event at a node passes: up the tree, through the slot that shows a node and, for one that is composed, from a

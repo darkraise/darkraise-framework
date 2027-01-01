@@ -321,6 +321,7 @@ internal sealed partial class DomBindings
             if (!member.IsSymbol)
                 StorageMembers.Add(member.Name);
         AddStorages(p);
+        AddIndexedDb();
     }
 
     private static DomStorage StorageThis(JsValue self) =>

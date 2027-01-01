@@ -385,6 +385,9 @@ internal class ListenerTarget : JsObject
 
     public EventListeners Listeners { get; } = new();
 
+    /// <summary>Gets what an event goes on to from here.</summary>
+    public virtual ListenerTarget? EventParent => null;
+
     internal override void Trace(HeapTracer tracer)
     {
         base.Trace(tracer);

@@ -1,0 +1,367 @@
+using Darkraise.Scripting;
+using Darkraise.Web;
+
+namespace Darkraise.Tests.Web.Bindings;
+
+// IndexedDB. Values, orders and messages are those that Chrome 150 gives for the same scripts.
+[Trait("Category", "Webview")]
+public sealed class IndexedDbTests
+{
+    // Opens a database of four stores as `d`, which has records in `s`, and gives a transaction of all of them as `t`.
+    private const string Script = """
+        const log = [];
+        const R = r => new Promise((y, n) => { r.onsuccess = () => y(r.result); r.onerror = e => { e.preventDefault(); n(r.error) } });
+        const D = t => new Promise(y => { t.oncomplete = () => y('complete'); t.onabort = () => y('abort ' + (t.error && t.error.name)) });
+        const T = f => { try { return f() } catch (e) { return e.name + ': ' + e.message } };
+        const J = JSON.stringify;
+        const walk = (q, out = []) => new Promise(y => q.onsuccess = () => {
+            const c = q.result; if (!c) return y(out); out.push([c.key, c.primaryKey]); c.continue() });
+        const make = (d) => {
+            const s = d.createObjectStore('s', { keyPath: 'id' });
+            s.createIndex('byN', 'n'); s.createIndex('tags', 't', { multiEntry: true }); s.createIndex('u', 'u', { unique: true });
+            d.createObjectStore('q', { autoIncrement: true }); d.createObjectStore('k');
+            d.createObjectStore('ki', { keyPath: 'a.b', autoIncrement: true });
+            return s };
+        const open = async () => {
+            const o = indexedDB.open('a', 3); o.onupgradeneeded = () => make(o.result);
+            const d = await R(o), t = d.transaction(['s', 'q', 'k', 'ki'], 'readwrite'), s = t.objectStore('s');
+            s.put({ id: 2, n: 'b', t: ['x', 'y', 'x'], u: 1 }); s.put({ id: 1, n: 'a', t: ['y'], u: 2 });
+            s.put({ id: 's', n: 'b' }); s.put({ id: new Date(5), n: 3 }); s.put({ id: [1, 'z'], n: 1 });
+            return { d, t, s, k: t.objectStore('k'), q: t.objectStore('q'), ki: t.objectStore('ki') } };
+        const use = f => open().then(f).then(v => console.log(typeof v === 'string' ? v : J(v)), e => console.log(e.name + ': ' + e.message));
+        """;
+
+    private static Scripted.Page Open(WebLimits? limits = null) => Scripted.Open("", Script, limits: limits);
+
+    private static string Last(Scripted.Page page, string script)
+    {
+        page.Do(script);
+        for (int i = 0; i < 4; i++)
+        {
+            page.Settle();
+            page.Advance(25);
+        }
+        page.Settle();
+        return page.Log[^1];
+    }
+
+    [Theory]
+    [InlineData(
+        "R(s.getAll())",
+        """[{"id":1,"n":"a","t":["y"],"u":2},{"id":2,"n":"b","t":["x","y","x"],"u":1},{"id":"1970-01-01T00:00:00.005Z","n":3},{"id":"s","n":"b"},{"id":[1,"z"],"n":1}]"""
+    )]
+    [InlineData("R(s.getAllKeys(IDBKeyRange.lowerBound(1, true), 2))", """[2,"1970-01-01T00:00:00.005Z"]""")]
+    [InlineData("R(s.index('byN').getAllKeys())", """[[1,"z"],"1970-01-01T00:00:00.005Z",1,2,"s"]""")]
+    [InlineData("R(s.index('tags').getAllKeys())", "[2,1,2]")]
+    [InlineData("R(s.index('byN').get('b'))", """{"id":2,"n":"b","t":["x","y","x"],"u":1}""")]
+    [InlineData("R(s.index('byN').getKey('b'))", "2")]
+    [InlineData("R(s.get(99)).then(String)", "undefined")]
+    [InlineData("Promise.all([R(s.count()), R(s.index('byN').count('b')), R(s.count(1))])", "[5,2,1]")]
+    [InlineData(
+        "walk(s.index('byN').openCursor())",
+        """[[1,[1,"z"]],[3,"1970-01-01T00:00:00.005Z"],["a",1],["b",2],["b","s"]]"""
+    )]
+    [InlineData(
+        "walk(s.index('byN').openCursor(null, 'nextunique'))",
+        """[[1,[1,"z"]],[3,"1970-01-01T00:00:00.005Z"],["a",1],["b",2]]"""
+    )]
+    [InlineData(
+        "walk(s.index('byN').openKeyCursor(null, 'prev'))",
+        """[["b","s"],["b",2],["a",1],[3,"1970-01-01T00:00:00.005Z"],[1,[1,"z"]]]"""
+    )]
+    [InlineData(
+        "walk(s.index('byN').openCursor(null, 'prevunique'))",
+        """[["b",2],["a",1],[3,"1970-01-01T00:00:00.005Z"],[1,[1,"z"]]]"""
+    )]
+    [InlineData("R(s.add({ id: 1 }))", "ConstraintError: Key already exists in the object store.")]
+    [InlineData(
+        "R(s.put({ id: 77, u: 2 }))",
+        "ConstraintError: Unable to add key to index 'u': at least one key does not satisfy the uniqueness requirements."
+    )]
+    [InlineData("Promise.all([R(q.put('a')), R(q.put('b', 7)), R(q.put('c')), R(q.get(8))])", """[1,7,8,"c"]""")]
+    [InlineData("Promise.all([R(ki.put({})), R(ki.getAll())])", """[1,[{"a":{"b":1}}]]""")]
+    [InlineData("(s.delete(IDBKeyRange.bound(1, 2)), R(s.index('tags').count()))", "0")]
+    [InlineData("(s.clear(), Promise.all([R(s.count()), R(s.index('byN').count())]))", "[0,0]")]
+    public void A_transaction_reads_and_writes(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(expected, Last(page, $"use(({{ d, t, s, k, q, ki }}) => {script})"));
+    }
+
+    [Theory]
+    [InlineData(
+        "s.put({ n: 1 })",
+        "DataError: Failed to execute 'put' on 'IDBObjectStore': Evaluating the object store's key path did not yield a value."
+    )]
+    [InlineData(
+        "s.put({ id: 1 }, 1)",
+        "DataError: Failed to execute 'put' on 'IDBObjectStore': The object store uses in-line keys and the key parameter was provided."
+    )]
+    [InlineData(
+        "s.put({ id: 1, f() {} })",
+        "DataCloneError: Failed to execute 'put' on 'IDBObjectStore': f() {} could not be cloned."
+    )]
+    [InlineData("s.get({})", "DataError: Failed to execute 'get' on 'IDBObjectStore': The parameter is not a valid key.")]
+    [InlineData("s.get(NaN)", "DataError: Failed to execute 'get' on 'IDBObjectStore': The parameter is not a valid key.")]
+    [InlineData("s.get(null)", "DataError: Failed to execute 'get' on 'IDBObjectStore': No key or key range specified.")]
+    [InlineData("s.get()", "TypeError: Failed to execute 'get' on 'IDBObjectStore': 1 argument required, but only 0 present.")]
+    [InlineData(
+        "ki.put({ a: 1 })",
+        "DataError: Failed to execute 'put' on 'IDBObjectStore': A generated key could not be inserted into the value."
+    )]
+    [InlineData(
+        "s.count().result",
+        "InvalidStateError: Failed to read the 'result' property from 'IDBRequest': The request has not finished."
+    )]
+    [InlineData(
+        "t.objectStore('x')",
+        "NotFoundError: Failed to execute 'objectStore' on 'IDBTransaction': The specified object store was not found."
+    )]
+    [InlineData(
+        "s.index('x')",
+        "NotFoundError: Failed to execute 'index' on 'IDBObjectStore': The specified index was not found."
+    )]
+    [InlineData(
+        "d.transaction('x')",
+        "NotFoundError: Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found."
+    )]
+    [InlineData(
+        "d.transaction([])",
+        "InvalidAccessError: Failed to execute 'transaction' on 'IDBDatabase': The storeNames parameter was empty."
+    )]
+    [InlineData(
+        "d.transaction('s').objectStore('s').clear()",
+        "ReadOnlyError: Failed to execute 'clear' on 'IDBObjectStore': The transaction is read-only."
+    )]
+    [InlineData(
+        "d.createObjectStore('x')",
+        "InvalidStateError: Failed to execute 'createObjectStore' on 'IDBDatabase': The database is not running a version change transaction."
+    )]
+    [InlineData(
+        "(t.commit(), s.get(1))",
+        "TransactionInactiveError: Failed to execute 'get' on 'IDBObjectStore': The transaction has finished."
+    )]
+    [InlineData(
+        "IDBKeyRange.bound(2, 1)",
+        "DataError: Failed to execute 'bound' on 'IDBKeyRange': The lower key is greater than the upper key."
+    )]
+    [InlineData(
+        "IDBKeyRange.bound(1, 1, true)",
+        "DataError: Failed to execute 'bound' on 'IDBKeyRange': The lower key and upper key are equal and one of the bounds is open."
+    )]
+    [InlineData(
+        "indexedDB.open('a', 0)",
+        "TypeError: Failed to execute 'open' on 'IDBFactory': The version provided must not be 0."
+    )]
+    [InlineData(
+        "[indexedDB.cmp(1, 2), indexedDB.cmp('a', 1), indexedDB.cmp([1], [1]), indexedDB.cmp(new Date(1), 'a')].join()",
+        "-1,1,0,-1"
+    )]
+    [InlineData(
+        "[d.name, d.version, [...d.objectStoreNames], d, d.objectStoreNames.contains('s'), d.objectStoreNames.item(9)].join()",
+        "a,3,k,ki,q,s,[object IDBDatabase],true,"
+    )]
+    [InlineData(
+        "[t.mode, t.durability, t.db === d, t.error, t.objectStore('s') === s, s.keyPath, s.autoIncrement, [...s.indexNames]].join()",
+        "readwrite,default,true,,true,id,false,byN,tags,u"
+    )]
+    public void A_member_answers_or_refuses(string script, string expected)
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(expected, Last(page, $"use(({{ d, t, s, k, q, ki }}) => T(() => {script}))"));
+    }
+
+    [Fact]
+    public void A_database_is_made_before_it_is_open()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            "up 0 3 done versionchange|complete|success null",
+            Last(
+                page,
+                """
+                const o = indexedDB.open('a', 3);
+                o.onupgradeneeded = e => { make(o.result); o.transaction.oncomplete = () => log.push('complete');
+                    log.push(['up', e.oldVersion, e.newVersion, o.readyState, o.transaction.mode].join(' ')) };
+                o.onsuccess = () => { log.push('success ' + o.transaction); console.log(log.join('|')) }
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void Transactions_run_in_the_order_they_were_made()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["t1","t1b","t2 6"]""",
+            Last(
+                page,
+                """
+                use(async ({ d }) => {
+                    const t1 = d.transaction('k', 'readwrite'), t2 = d.transaction('k');
+                    t2.objectStore('k').get('a').onsuccess = e => log.push('t2 ' + e.target.result);
+                    t1.objectStore('k').put(5, 'a').onsuccess = () => { log.push('t1');
+                        t1.objectStore('k').put(6, 'a').onsuccess = () => log.push('t1b') };
+                    await D(t2); return log })
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void An_error_goes_up_to_the_database_and_takes_everything_back()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["abort ConstraintError",["req","tx true","db 3"],1,5]""",
+            Last(
+                page,
+                """
+                use(async ({ d, t, k }) => {
+                    k.put(1, 'a'); await D(t);
+                    const u = d.transaction(['k', 's'], 'readwrite'), s = u.objectStore('k');
+                    u.objectStore('s').clear(); s.put(2, 'a');
+                    const r = s.add(3, 'a'); r.onerror = () => log.push('req');
+                    u.onerror = e => log.push('tx ' + (e.target === r)); d.onerror = e => log.push('db ' + e.eventPhase);
+                    const end = await D(u), v = d.transaction(['k', 's']);
+                    return [end, log, await R(v.objectStore('k').get('a')), await R(v.objectStore('s').index('byN').count())] })
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void An_aborted_transaction_tells_each_request()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["tx error","AbortError truetrue","tx error","tx abort null","db abort true"]""",
+            Last(
+                page,
+                """
+                use(async ({ d, t }) => {
+                    await D(t);
+                    const u = d.transaction('s', 'readwrite'), s = u.objectStore('s');
+                    s.clear(); const r = s.count();
+                    r.onerror = e => log.push(r.error.name + ' ' + e.bubbles + e.cancelable);
+                    u.onerror = () => log.push('tx error'); u.onabort = () => log.push('tx abort ' + u.error);
+                    d.onabort = e => log.push('db abort ' + (e.target === u));
+                    u.abort(); await new Promise(y => setTimeout(y, 50)); return log })
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void A_cursor_changes_and_deletes_what_it_is_at()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["1 DataError InvalidStateError 1","2","s","end",["z",3,"b",1]]""",
+            Last(
+                page,
+                """
+                use(({ s }) => new Promise(y => {
+                    const q = s.openCursor(); let n = 0; const name = f => { try { f() } catch (e) { return e.name } };
+                    q.onsuccess = () => { const c = q.result;
+                        if (!c) { log.push('end'); return s.getAll().onsuccess = e => y([...log, e.target.result.map(v => v.n)]) }
+                        if (n++ == 0) { c.update({ ...c.value, n: 'z' }); const back = name(() => c.continue(0)); c.continue(2);
+                            log.push([1, back, name(() => c.continue()), c.key].join(' ')) }
+                        else if (n == 2) { log.push(String(c.key)); c.delete(); c.advance(2) }
+                        else { log.push(String(c.key)); c.advance(9) } } }))
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void A_new_version_waits_for_the_open_connections()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["AbortError",["vc 3 4","blocked 34","up 3"],3,["k","ki","q","s"],"InvalidStateError"]""",
+            Last(
+                page,
+                """
+                use(async ({ d }) => {
+                    d.onversionchange = e => { log.push(`vc ${e.oldVersion} ${e.newVersion}`); setTimeout(() => d.close(), 20) };
+                    const r = indexedDB.open('a', 4);
+                    r.onblocked = e => log.push('blocked ' + e.oldVersion + e.newVersion);
+                    r.onupgradeneeded = e => { log.push('up ' + e.oldVersion); r.result.deleteObjectStore('q'); r.transaction.abort() };
+                    const end = await R(r).catch(e => e.name), again = await R(indexedDB.open('a'));
+                    return [end, log, again.version, [...again.objectStoreNames], T(() => d.transaction('s')).split(':')[0]] })
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void A_deleted_database_is_gone()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            """["[object IDBVersionChangeEvent]",3,null,"undefined",1,0]""",
+            Last(
+                page,
+                """
+                use(async ({ d }) => {
+                    d.close(); const before = (await indexedDB.databases()).length, r = indexedDB.deleteDatabase('a');
+                    const e = await new Promise(y => r.onsuccess = y);
+                    return [String(e), e.oldVersion, e.newVersion, String(r.result), before, (await indexedDB.databases()).length] })
+                """
+            )
+        );
+    }
+
+    [Fact]
+    public void A_lower_version_is_refused()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal(
+            "VersionError: The requested version (2) is less than the existing version (3).",
+            Last(page, "use(() => R(indexedDB.open('a', 2)))")
+        );
+    }
+
+    [Fact]
+    public void Records_count_on_the_heap()
+    {
+        using Scripted.Page page = Open(
+            new WebLimits
+            {
+                Scripts = new ScriptLimits { MaxTaskAllocation = long.MaxValue, MaxLiveBytes = 24 * 1024 * 1024 },
+            }
+        );
+        page.Do(
+            """
+            use(({ d }) => { let i = 0; const next = () => {
+                const t = d.transaction('k', 'readwrite'); t.objectStore('k').put('x'.repeat(1e6) + i, i++); t.oncomplete = next };
+                next() })
+            """
+        );
+
+        for (int i = 0; i < 400 && page.View.Dom!.Engine.StoppedBy is null; i++)
+            page.Advance(1);
+
+        Assert.Equal(ScriptErrorKind.Limit, page.View.Dom!.Engine.StoppedBy?.Kind);
+    }
+
+    [Fact]
+    public void A_key_that_holds_itself_is_none()
+    {
+        using Scripted.Page page = Open();
+
+        Assert.Equal("DataError", Last(page, "const a = []; a.push(a, a); use(({ s }) => T(() => s.get(a)).split(':')[0])"));
+    }
+}

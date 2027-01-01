@@ -472,6 +472,14 @@ public sealed class WebPageFrameSecurityTests
     }
 
     [Fact]
+    public void A_sandboxed_frame_has_no_databases()
+    {
+        using NetworkPage page = _network.OpenFrame("", FrameSites.Own, "sandbox='allow-scripts'");
+
+        Assert.Equal("SecurityError", page.Frame().Throws("indexedDB.open('a')"));
+    }
+
+    [Fact]
     public void A_sandboxed_frame_has_no_cookies()
     {
         _network.Cookies = "a=1";
