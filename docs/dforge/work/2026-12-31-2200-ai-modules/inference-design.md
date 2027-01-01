@@ -244,6 +244,7 @@ public sealed class MarianTranslatorOptions : ModelLoadOptions
     public Regex? Placeholders { get; set; }
     /// <summary>Finds tags of the text's form, which stay as they are and keep their order, such as colours and line breaks.</summary>
     public Regex? FormatTags { get; set; }
+    public Regex? Formulas { get; set; }       // values with the marker ⦃F0⦄, where the model knows it
     /// <summary>A word for the kind of text that the model was trained with, such as <c>ui</c> or <c>dialog</c>; null for none.</summary>
     public string? Category { get; set; }
     /// <summary>A text that is a term as a whole gets its translation without the model.</summary>
@@ -267,6 +268,7 @@ public static partial class SpaceRangerText
 {
     public static Regex Placeholders { get; }
     public static Regex FormatTags { get; }
+    public static Regex Formulas { get; }
     /// <summary>Both, for a <see cref="ChatTranslatorOptions.ProtectedText"/>.</summary>
     public static Regex ProtectedText { get; }
     public static void Configure(MarianTranslatorOptions options);
@@ -815,7 +817,7 @@ Any other keyword is an `ArgumentException` with its path, because an ignored ru
 `MarianTranslator` does this with each text:
 
 1. Outer white space is taken off and put back. A text without letters outside its tokens comes back as it is. A text that equals a term of `Glossary` gets its translation. Line breaks cut the text; the lines are translated alone and joined again.
-2. **Protection.** Every match of `FormatTags` becomes a marker `⦃T0⦄`, `⦃T1⦄` …, every match of `Placeholders` a marker `⦃V0⦄` …. Each class is numbered from 0, and **every occurrence gets a new number**, also a repeated token. The model knows this form best ([S] 6). `N` is never used, because the model was not trained with it.
+2. **Protection.** Every match of `FormatTags` becomes a marker `⦃T0⦄`, `⦃T1⦄` …, every match of `Formulas` a marker `⦃F0⦄` … (a value for a model without them), every match of `Placeholders` a marker `⦃V0⦄` …. A part whose translation the caller knows (`MarianText.Known`) is a value too, and its translation stands in its place. Each class is numbered from 0, and **every occurrence gets a new number**, also a repeated token. The model knows this form best ([S] 6). `N` is never used, because the model was not trained with it.
 3. `Category`, when set, puts its tag, such as `⦃#dialog⦄`, before the text. The default is none, because the tag changes next to nothing (measured).
 4. A text over 480 tokens, or with more markers of a class than the model has, is cut at sentence ends into parts that fit. Shorter texts stay whole, also with several sentences.
 5. Constrained beam search (13.3, 13.4).
@@ -849,7 +851,7 @@ public static class TranslationChecks { public static IReadOnlyList<string> Find
 
 ### 19.3 Space Rangers
 
-`FormatTags` matches `<br>`, `<clr>`, `<clrEnd>`, `<color=…>` and `</color>`, whatever their case. `Placeholders` matches every other `<…>` and the forms of quests:
+`FormatTags` matches `<br>`, `<clr>`, `<clrEnd>`, `<fix>`, every `</…>` and every `<…=…>`, whatever their case; the training data had them as `T`. `Formulas` matches `{…}`. `Placeholders` matches every other `<…>` and the forms of quests:
 
 `</?[A-Za-z]*\s*(?:=[^<>]*)?>|\[[pd][0-9]+\]|\[d[0-9]+:(?>[^\[\]]+|(?<open>\[)|(?<-open>\]))*(?(open)(?!))\]|\{[^{}]*\}`, less the format tags. This pattern, written for quests, misses 49 of the glossary's 337 distinct tokens (1,108 of 9,283 occurrences, measured), because their names hold digits, underscores or spaces; INF-03 widens the first part to match them all.
 
@@ -1111,8 +1113,8 @@ Each acceptance includes: focused build without warnings, the task's tests green
 
 | Item | State | What settles it |
 |---|---|---|
-| Rules of the modder around the old worker (`rules_version` 1): what it protects, which category it sends, how it checks | Unknown; the worker does none of it, and the modder's sources are not on this host | the owner, or a look at the modder; the options of 5.2 cover what could differ |
-| Quality of the owner's model on unseen text | Unknown; every score here is on text it was trained with | the third set of section 18 |
+| Rules of the modder around the old worker (`rules_version` 1) | read on 2027-01-01 in `TranslationTextProtector`, `MachineTranslator` and `TranslationPipeline`: one category for each text (`name`, `item`, `dialog`, `ui`, `quest`), formulas as `F`, glossary terms locked as `V`, each line alone. `MarianText` and `SpaceRangerText` cover all of it | - |
+| Quality of the owner's model on unseen text | measured on 1,000 of 22,599 pairs from 300 community mods, which were never trained on and whose texts are not in the base game: chrF++ 64.01 (CTranslate2 called as the modder does: 63.47), tokens intact 398 of 398 (370). Without categories 63.84 (63.30) | - |
 | The ban on repetition as a repair | measured: it repairs the 4 texts of 300 that failed ([S] 8.2); its effect on the wording of the 4 to 6 good ones that it changes was not judged | INF-11 |
 | 99 % successes in INF-10 | measured on 2027-01-01 on all 4,313 rows with tokens: 4,311 with 256 bits in the native program, 4,313 with 512 bits; no success has a changed token | settled |
 | Gate A on an idle machine | the runs were on a loaded host | INF-11 |
@@ -1124,10 +1126,3 @@ Each acceptance includes: focused build without warnings, the task's tests green
 | Real decoder weights | equations proved on random weights only ([M] 13) | INF-22 |
 | Tensor names in `pytorch_model.bin` of the base model | from the research, no real file was read here | INF-04 with the file |
 | 18 GB of free disk, 18 GB of memory | models of milestone C are about 4 GB | `models.py` checks the free space first; tests with real models run one at a time |
-
-### Questions for the owner
-
-None of them blocks a task before INF-11.
-
-1. Where are the 500 held-out rows of the model card? Without them, or 200 to 500 other lines with a translation you find good, the quality on unseen text stays unknown.
-2. Does the modder send a category tag, or protect anything beside tags in angle brackets?
