@@ -21,4 +21,11 @@ internal sealed class DeviceOptions
         options.Threads = _threads ?? options.Threads;
         options.Device = _device;
     }
+
+    /// <summary>Tells on the standard error why a model does not run as it was asked to.</summary>
+    internal static void Report(ComputeDevice? device)
+    {
+        if (device?.FallbackReason is { } reason)
+            Console.Error.WriteLine($"darklm: {reason}");
+    }
 }

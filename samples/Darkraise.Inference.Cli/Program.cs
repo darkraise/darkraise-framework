@@ -36,10 +36,10 @@ internal static class Program
                --think, --no-think whether a model that can think first does so; the thoughts go to the standard error
                --raw               goes on from the text as it is, not as a conversation
                --schema FILE       the answer is JSON that fits this JSON Schema
-               --max-tokens N      the longest answer
+               --max-tokens N      the longest answer; one that is cut off there ends the command with 1
                --context N         the most tokens of message and answer together, 4096 at most without it
                --temperature X     0 always takes the likeliest token; without it as the model wants it
-               --seed N            the same seed gives the same answer
+               --seed N            the same seed gives the same answer, 0 or above
         options of a MODEL that is the folder of a translator:
                --beams N           the translations that are followed at the same time, 4 without it
                --space-rangers     keeps the tags and values of the texts of Space Rangers

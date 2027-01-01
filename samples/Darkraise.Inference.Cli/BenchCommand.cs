@@ -16,15 +16,18 @@ internal static class BenchCommand
         int rounds = line.TakeNumber("--rounds") ?? 5;
         int? answer = line.TakeNumber("--max-tokens");
         IReadOnlyList<string> arguments = line.TakeArguments(2, 2);
-        return ModelOptions.IsLanguageModel(arguments[0])
-            ? await ContinueAsync(options, arguments[0], TextFile.Read(arguments[1], out _), rounds, answer ?? UsualAnswer)
-            : await TranslateAsync(options, arguments[0], TextFile.ReadTexts(arguments[1]), rounds);
+        if (ModelOptions.IsLanguageModel(arguments[0]))
+            return await ContinueAsync(options, arguments[0], TextFile.Read(arguments[1], out _), rounds, answer ?? UsualAnswer);
+        if (answer is not null)
+            throw new UsageException("--max-tokens is for a language model");
+        return await TranslateAsync(options, arguments[0], TextFile.ReadTexts(arguments[1]), rounds);
     }
 
     private static async Task<int> TranslateAsync(ModelOptions options, string path, List<string> texts, int rounds)
     {
         Stopwatch clock = Stopwatch.StartNew();
         using MarianTranslator translator = options.Load(path);
+        DeviceOptions.Report(translator.Device);
         double loading = clock.Elapsed.TotalSeconds;
         List<(double Seconds, double ProcessorSeconds)> measured = [];
         int failed = 0;
@@ -63,6 +66,7 @@ internal static class BenchCommand
     {
         Stopwatch clock = Stopwatch.StartNew();
         using LanguageModel model = options.LoadLanguageModel(path);
+        DeviceOptions.Report(model.Device);
         double loading = clock.Elapsed.TotalSeconds;
         List<(int PromptTokens, double PromptSeconds, int AnswerTokens, double AnswerSeconds)> measured = [];
         for (int round = 0; round < rounds; round++)

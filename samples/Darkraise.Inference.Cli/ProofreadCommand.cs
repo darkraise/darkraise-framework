@@ -37,6 +37,8 @@ internal static class ProofreadCommand
         List<IProofreadingCheck> checks = [];
         using GrammarTagger? tagger = grammar is null ? null : GrammarTagger.Load(grammar, device.Configure);
         using LanguageModel? model = chat is null || server is not null ? null : LanguageModel.Load(chat, device.Configure);
+        DeviceOptions.Report(tagger?.Device);
+        DeviceOptions.Report(model?.Device);
         using IChatClient? client = server is null ? model?.AsChatClient() : Connect(server, chat!);
         using NgramModel? characters = ngrams is null ? null : NgramModel.Load(ngrams);
         if (tagger is not null)
@@ -53,7 +55,8 @@ internal static class ProofreadCommand
         TextFile.Write(json => WriteReport(json, report));
         foreach (string problem in report.Problems)
             Console.Error.WriteLine($"darklm: {problem}");
-        return target is null ? 0 : await WriteAsync(file, target, report.Issues);
+        int written = target is null ? 0 : await WriteAsync(file, target, report.Issues);
+        return report.Problems.Count > 0 ? 1 : written;
     }
 
     private static OpenAiCompatibleClient Connect(string server, string model) =>

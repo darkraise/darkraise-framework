@@ -28,6 +28,7 @@ internal static class EvaluateCommand
                 .Where(row => !withTokens || SpaceRangerText.ProtectedText.IsMatch(pairs[row].Text)),
         ];
         using MarianTranslator translator = options.Load(arguments[0]);
+        DeviceOptions.Report(translator.Device);
         Stopwatch clock = Stopwatch.StartNew();
         IReadOnlyList<MarianTranslation> translations = await translator.TranslateManyAsync([
             .. rows.Select(row => pairs[row].Text),
@@ -66,7 +67,7 @@ internal static class EvaluateCommand
             json.WriteNumber("textsPerSecond", Math.Round(rows.Length / seconds, 2));
             json.WriteEndObject();
         });
-        return changed.Length == 0 ? 0 : 1;
+        return done.Length == rows.Length && changed.Length == 0 ? 0 : 1;
     }
 
     private static void WriteRows(Utf8JsonWriter json, string name, IEnumerable<int> rows)

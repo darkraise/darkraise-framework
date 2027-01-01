@@ -8,12 +8,14 @@ namespace Darkraise.Inference.Cli;
 /// <summary>Answers a message with a language model, and writes the answer while it is made.</summary>
 internal static class RunCommand
 {
+    private const string CutOff = "the answer is cut off, because it reached --max-tokens or the end of the context";
+
     internal static async Task<int> RunAsync(CommandLine line)
     {
         DeviceOptions device = new(line);
         int? contextLength = line.TakeNumber("--context"),
             maxTokens = line.TakeNumber("--max-tokens"),
-            seed = line.TakeNumber("--seed");
+            seed = line.TakeNumber("--seed", least: 0);
         double? temperature = ReadTemperature(line.TakeValue("--temperature"));
         string? system = line.TakeValue("--system"),
             schemaFile = line.TakeValue("--schema");
@@ -26,7 +28,7 @@ internal static class RunCommand
         if (isRaw && (system is not null || thinks || thinksNot))
             throw new UsageException("--raw goes without --system, --think and --no-think, which are for a conversation");
         JsonObject? schema = schemaFile is null ? null : ReadSchema(schemaFile);
-        string text = arguments.Count > 1 ? string.Join(' ', arguments.Skip(1)) : await Console.In.ReadToEndAsync();
+        string text = arguments.Count > 1 ? string.Join(' ', arguments.Skip(1)) : TextFile.ReadInput();
 
         using LanguageModel model = LanguageModel.Load(arguments[0], options =>
         {
@@ -34,6 +36,7 @@ internal static class RunCommand
             options.ContextLength = contextLength;
             options.MaxSequences = 1;
         });
+        DeviceOptions.Report(model.Device);
         string? error = isRaw
             ? await ContinueAsync(
                 model,
@@ -56,7 +59,7 @@ internal static class RunCommand
                     Temperature = temperature,
                     Seed = seed,
                     Reasoning =
-                        thinks ? ReasoningEffort.Medium
+                        thinks ? ReasoningEffort.High
                         : thinksNot ? ReasoningEffort.None
                         : null,
                     OutputFormat = schema is null ? null : new ChatOutputFormat("answer", schema),
@@ -89,9 +92,11 @@ internal static class RunCommand
             response = update.Response;
         }
 
+        if (hasReasoned)
+            Console.Error.WriteLine();
         foreach (string warning in response!.Warnings)
             Console.Error.WriteLine($"\ndarklm: {warning}");
-        return response.Error?.Message;
+        return response.Error?.Message ?? (response.FinishReason == ChatFinishReason.Length ? CutOff : null);
     }
 
     private static async Task<string?> ContinueAsync(LanguageModel model, string text, GenerationOptions options)
@@ -103,7 +108,7 @@ internal static class RunCommand
             result = update.Result;
         }
 
-        return result!.Error;
+        return result!.Error ?? (result.End is GenerationEnd.TokenLimit or GenerationEnd.ContextFull ? CutOff : null);
     }
 
     private static double? ReadTemperature(string? text) =>

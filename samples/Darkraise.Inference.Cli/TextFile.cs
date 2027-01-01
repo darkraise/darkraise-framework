@@ -23,7 +23,26 @@ internal static class TextFile
     /// <exception cref="InvalidDataException">The file has another encoding.</exception>
     internal static string Read(string path, out Encoding encoding)
     {
-        byte[] file = File.ReadAllBytes(path);
+        return Decode(File.ReadAllBytes(path), path, out encoding);
+    }
+
+    /// <summary>
+    /// The text of the standard input. What another program writes is read as a file is, because the console of Windows would take
+    /// it for its own old encoding.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The input has another encoding.</exception>
+    internal static string ReadInput()
+    {
+        if (!Console.IsInputRedirected)
+            return Console.In.ReadToEnd();
+        using Stream input = Console.OpenStandardInput();
+        using MemoryStream content = new();
+        input.CopyTo(content);
+        return Decode(content.ToArray(), "the standard input", out _);
+    }
+
+    private static string Decode(byte[] file, string name, out Encoding encoding)
+    {
         encoding = Array.Find(MarkedEncodings, one => file.AsSpan().StartsWith(one.Preamble))
             ?? new UTF8Encoding(false, throwOnInvalidBytes: true);
         try
@@ -33,7 +52,7 @@ internal static class TextFile
         catch (DecoderFallbackException e)
         {
             throw new InvalidDataException(
-                $"{path} is not valid {encoding.WebName}. A file has to be UTF-8, or UTF-16 with a byte order mark.",
+                $"{name} is not valid {encoding.WebName}. It has to be UTF-8, or UTF-16 with a byte order mark.",
                 e
             );
         }
@@ -43,25 +62,48 @@ internal static class TextFile
     /// <exception cref="IOException">There is such a file, or it cannot be written.</exception>
     internal static async Task WriteNewAsync(string path, byte[] content)
     {
-        string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        string temporary = TemporaryOf(path);
         try
         {
             await File.WriteAllBytesAsync(temporary, content);
-            File.Move(temporary, path);
         }
         catch
         {
             File.Delete(temporary);
             throw;
         }
+
+        try
+        {
+            File.Move(temporary, path);
+        }
+        // The content can be the work of hours.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"{e.Message} What was to be written is in {temporary}.", e);
+        }
     }
 
-    /// <exception cref="UsageException">There is such a file.</exception>
+    /// <summary>Finds out before the work whether its result can be written.</summary>
+    /// <exception cref="UsageException">There is such a file or folder.</exception>
+    /// <exception cref="IOException">Its folder is not there.</exception>
+    /// <exception cref="UnauthorizedAccessException">Its folder takes no new file.</exception>
     internal static void RequireNew(string path)
     {
-        if (File.Exists(path))
-            throw new UsageException($"there is a file {path} already");
+        if (Path.Exists(path))
+            throw new UsageException($"{path} is there already");
+        using FileStream probe = new(
+            TemporaryOf(path),
+            new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Options = FileOptions.DeleteOnClose,
+            }
+        );
     }
+
+    private static string TemporaryOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
 
     /// <summary>A list of texts, the names of an object, or the lines of a file that is no JSON.</summary>
     internal static List<string> ReadTexts(string path)

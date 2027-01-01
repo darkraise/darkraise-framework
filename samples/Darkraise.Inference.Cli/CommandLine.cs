@@ -57,10 +57,10 @@ internal sealed class CommandLine
 
     internal string? TakeValue(string option) => _values.Remove(option, out string? value) ? value : null;
 
-    internal int? TakeNumber(string option) =>
+    internal int? TakeNumber(string option, int least = 1) =>
         TakeValue(option) is not { } text ? null
-        : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0 ? number
-        : throw new UsageException($"{option} needs a number above 0");
+        : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= least ? number
+        : throw new UsageException($"{option} needs a whole number, {least} or above");
 
     internal bool TakeFlag(string flag) => _flags.Remove(flag);
 

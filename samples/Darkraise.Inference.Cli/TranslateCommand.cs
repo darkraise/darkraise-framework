@@ -27,10 +27,11 @@ internal static class TranslateCommand
             throw new UsageException("--out is for a quest, which is a .qm or .qmm file");
 
         using MarianTranslator translator = options.Load(arguments[0]);
+        DeviceOptions.Report(translator.Device);
         List<string> texts =
             arguments.Count > 1 ? [.. arguments.Skip(1)]
             : file is not null ? TextFile.ReadTexts(file)
-            : TextFile.ReadLines(Console.In);
+            : TextFile.ReadLines(new StringReader(TextFile.ReadInput()));
         IReadOnlyList<MarianTranslation> translations = await translator.TranslateManyAsync(texts);
         if (file is not null && TextFile.IsJson(file))
         {
@@ -62,6 +63,7 @@ internal static class TranslateCommand
         byte[] quest = await File.ReadAllBytesAsync(file);
         options.IsSpaceRangers = true;
         using MarianTranslator translator = options.Load(model);
+        DeviceOptions.Report(translator.Device);
         QuestTranslation translation = await new QuestTranslator(translator).TranslateAsync(quest);
         await TextFile.WriteNewAsync(target, translation.Data);
         foreach (QuestTextProblem problem in translation.Problems)
