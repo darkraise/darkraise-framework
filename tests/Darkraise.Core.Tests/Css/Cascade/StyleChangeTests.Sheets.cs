@@ -126,12 +126,12 @@ public sealed partial class StyleChangeTests
                 {
                     CssRule moved = sheet.Rules[index];
                     sheet.RemoveAt(index);
-                    sheet.Insert(random.Next(sheet.Rules.Count + 1), moved, 10);
+                    sheet.Insert(random.Next(sheet.Rules.Count + 1), moved);
                 }
                 else
                     foreach (CssRule rule in ScriptedRules.Kept(StyleSheet.Parse(SheetPart(random, animates)).Rules, null))
                     {
-                        sheet.Insert(index, rule, 10);
+                        sheet.Insert(index, rule);
                         if (index == sheet.Rules.Count - 1 && random.Next(2) == 0)
                         {
                             engine.RuleAppended(sheet, rule);
@@ -403,7 +403,7 @@ public sealed partial class StyleChangeTests
         engine.Update();
         int rules = engine.KnownRules!.RuleCount;
         CssRule rule = StyleSheet.Parse("p { left: 2px }").Rules[0];
-        sheet.Insert(1, rule, 10);
+        sheet.Insert(1, rule);
         engine.RuleAppended(sheet, rule);
         for (int steps = 1; steps < 200; steps++)
         {

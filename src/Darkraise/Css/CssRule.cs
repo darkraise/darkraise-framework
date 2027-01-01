@@ -8,5 +8,8 @@ public abstract class CssRule
     // What the cascade read its selector and its own declarations into.
     internal Cascade.ReadRule? Read { get; set; }
 
+    /// <summary>The bytes it takes without the rules in it, where a script wrote it: what a sheet was read from counts elsewhere.</summary>
+    internal long Added { get; set; }
+
     internal CssSourcePosition Position { get; }
 }

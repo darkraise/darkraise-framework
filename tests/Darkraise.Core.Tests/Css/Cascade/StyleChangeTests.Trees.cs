@@ -248,11 +248,11 @@ public sealed partial class StyleChangeTests
             CssRule rule = ReadRule(TreeRule(random));
             if (random.Next(3) == 0)
             {
-                sheet.Insert(random.Next(sheet.Rules.Count + 1), rule, 10);
+                sheet.Insert(random.Next(sheet.Rules.Count + 1), rule);
                 engine.SheetChanged(sheet);
                 return;
             }
-            sheet.Insert(sheet.Rules.Count, rule, 10);
+            sheet.Insert(sheet.Rules.Count, rule);
             engine.RuleAppended(sheet, rule);
         }
     }

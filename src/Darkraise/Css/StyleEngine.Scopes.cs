@@ -303,6 +303,10 @@ public sealed partial class StyleEngine
     internal IReadOnlyCollection<ScriptedSheet> ScriptedSheets => _scripted.Values;
 
     // The sheet a script has of an element, if one asked for it.
+    /// <summary>Whether a sheet counts with the document's: it is still that of its element.</summary>
+    internal bool Holds(ScriptedSheet sheet) =>
+        sheet.Owner is { } owner && ReferenceEquals(_scripted.GetValueOrDefault(owner), sheet);
+
     internal ScriptedSheet? KnownSheetOf(HtmlElement element) => _scripted.GetValueOrDefault(element);
 
     // The sheet of a style or link element for a script; null while it has none.
