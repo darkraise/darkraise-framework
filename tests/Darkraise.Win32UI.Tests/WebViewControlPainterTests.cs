@@ -283,7 +283,7 @@ public sealed class WebViewControlPainterTests
     public void A_text_areas_lines_show_through_its_padding()
     {
         using var page = new Page(
-            "<textarea id=t style='position:absolute;left:0;top:0;width:100px;height:10px;padding:5px;border:0;font:10px/10px a'>a\nb\nc</textarea>"
+            "<textarea id=t style='position:absolute;left:0;top:0;box-sizing:content-box;width:100px;height:10px;padding:5px;border:0;font:10px/10px a'>a\nb\nc</textarea>"
         );
 
         RecordingDrawingContext context = page.Paint();
