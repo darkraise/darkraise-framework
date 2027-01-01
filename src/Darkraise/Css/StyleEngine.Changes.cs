@@ -499,7 +499,8 @@ public sealed partial class StyleEngine
             return true;
         bool moves =
             old.HasBefore == false && Appears(CssPseudoElement.Before, ref now.HasBefore)
-            || old.HasAfter == false && Appears(CssPseudoElement.After, ref now.HasAfter);
+            || old.HasAfter == false && Appears(CssPseudoElement.After, ref now.HasAfter)
+            || ChangesFirstLetter(element, old, now);
         if (old.Pseudo is null)
             return moves;
         foreach ((CssPseudoElement pseudo, ComputedStyle before) in old.Pseudo)

@@ -442,7 +442,7 @@ public sealed partial class StyleEngine : IDisposable
     /// <param name="element">An element of the document, connected to it.</param>
     /// <param name="pseudoElement">
     /// Null for the element, or <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::placeholder</c>,
-    /// <c>::selection</c>, <c>::backdrop</c> or <c>::file-selector-button</c>.
+    /// <c>::selection</c>, <c>::backdrop</c>, <c>::file-selector-button</c> or <c>::first-letter</c>.
     /// </param>
     /// <returns>The style.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
@@ -522,11 +522,32 @@ public sealed partial class StyleEngine : IDisposable
         return kept ??= MatchesContent(element, pseudo, data.Style);
     }
 
+    // Whether a rule gives the element's first letter a style of its own.
+    internal bool HasFirstLetter(HtmlElement element)
+    {
+        Update();
+        if (!_rules!.HasFirstLetter && !_treeRules.Any(rules => rules.HasFirstLetter))
+            return false;
+        return _styles.TryGetValue(element, out ElementStyle? data)
+            && (data.HasFirstLetter ??= MatchesContent(element, CssPseudoElement.FirstLetter, data.Style));
+    }
+
+    // The style of the first letter of an element in a text of another style, which it inherits from.
+    internal ComputedStyle StyleOfFirstLetter(HtmlElement element, ComputedStyle parent)
+    {
+        // Asked for in any case: a restyle compares it.
+        ComputedStyle own = GetComputedStyle(element, "::first-letter");
+        return _halted || !_styles.TryGetValue(element, out ElementStyle? data) || ReferenceEquals(data.Style, parent)
+            ? own
+            : PseudoStyle(element, CssPseudoElement.FirstLetter, parent, out _);
+    }
+
+    // For ::first-letter, which needs none, whether any rule matches.
     private bool MatchesContent(HtmlElement element, CssPseudoElement pseudo, ComputedStyle? style)
     {
         if (ScopesAround(element, out _) is not { } scopes)
             return MatchesContent(_rules!, element, pseudo, RuleReach.Tree, style);
-        if (KeyframesFor(element).Count > 0)
+        if (pseudo != CssPseudoElement.FirstLetter && KeyframesFor(element).Count > 0)
             return true;
         foreach ((CascadeRuleSet rules, HtmlElement? host, RuleReach reach) in scopes)
         {
@@ -553,7 +574,7 @@ public sealed partial class StyleEngine : IDisposable
     )
     {
         _candidates.Clear();
-        rules.CollectCandidates(element, pseudo, withContent: true, reach, _candidates);
+        rules.CollectCandidates(element, pseudo, withContent: pseudo != CssPseudoElement.FirstLetter, reach, _candidates);
         SelectorMatcher.Enter();
         try
         {
@@ -815,6 +836,7 @@ public sealed partial class StyleEngine : IDisposable
         if (
             old.HasBefore == false && BeginsToGenerate(element, CssPseudoElement.Before, now.Style, ref now.HasBefore)
             || old.HasAfter == false && BeginsToGenerate(element, CssPseudoElement.After, now.Style, ref now.HasAfter)
+            || ChangesFirstLetter(element, old, now)
         )
             Raise(StyleImpact.Layout);
         if (old.Pseudo is null || _motion is not null)
@@ -854,6 +876,7 @@ public sealed partial class StyleEngine : IDisposable
         {
             HasBefore = old.HasBefore,
             HasAfter = old.HasAfter,
+            HasFirstLetter = old.HasFirstLetter,
             IsShown = old.IsShown,
         };
         bool passesOn = !ReferenceEquals(style, old.Style) && PassesOn(old.Style, style);
@@ -976,6 +999,10 @@ public sealed partial class StyleEngine : IDisposable
         generates = MatchesContent(element, pseudo, style);
         return generates.Value;
     }
+
+    private bool ChangesFirstLetter(HtmlElement element, ElementStyle old, ElementStyle now) =>
+        old.HasFirstLetter is { } had
+        && had != (now.HasFirstLetter ??= MatchesContent(element, CssPseudoElement.FirstLetter, now.Style));
 
     // Elements that share a style before and after a restyle share the difference.
     private StyleImpact ImpactOf(ComputedStyle before, ComputedStyle after)
@@ -1837,6 +1864,7 @@ public sealed partial class StyleEngine : IDisposable
             "::selection" => CssPseudoElement.Selection,
             "::backdrop" => CssPseudoElement.Backdrop,
             "::file-selector-button" => CssPseudoElement.FileSelectorButton,
+            "::first-letter" or ":first-letter" => CssPseudoElement.FirstLetter,
             _ => throw new ArgumentException($"'{name}' is not a supported pseudo-element.", nameof(name)),
         };
 
@@ -2105,6 +2133,9 @@ public sealed partial class StyleEngine : IDisposable
         internal bool IsShown { get; set; } = true;
 
         internal bool? HasAfter;
+
+        // Whether a rule gives the element a ::first-letter; null until a layout asks.
+        internal bool? HasFirstLetter;
 
         internal Dictionary<CssPseudoElement, ComputedStyle>? Pseudo { get; set; }
     }

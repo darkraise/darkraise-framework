@@ -713,7 +713,8 @@ internal sealed class SelectorParser
             {
                 "before" => CssPseudoElement.Before,
                 "after" => CssPseudoElement.After,
-                "first-line" or "first-letter" => CssPseudoElement.Unsupported,
+                "first-letter" => CssPseudoElement.FirstLetter,
+                "first-line" => CssPseudoElement.Unsupported,
                 _ => CssPseudoElement.None,
             };
         return lower switch
@@ -725,8 +726,8 @@ internal sealed class SelectorParser
             "selection" => CssPseudoElement.Selection,
             "backdrop" => CssPseudoElement.Backdrop,
             "file-selector-button" or "-webkit-file-upload-button" => CssPseudoElement.FileSelectorButton,
+            "first-letter" => CssPseudoElement.FirstLetter,
             "first-line"
-            or "first-letter"
             or "cue"
             or "details-content"
             or "target-text"

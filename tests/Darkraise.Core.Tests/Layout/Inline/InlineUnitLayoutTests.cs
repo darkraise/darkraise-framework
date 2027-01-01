@@ -8,6 +8,7 @@ public sealed class InlineUnitLayoutTests
     [InlineData("lines")]
     [InlineData("white-space")]
     [InlineData("balance")]
+    [InlineData("first-letter")]
     [InlineData("inline-block")]
     [InlineData("clamp")]
     public void Unit_page_matches_Chrome(string page)

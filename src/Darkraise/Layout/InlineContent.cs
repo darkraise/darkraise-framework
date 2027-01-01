@@ -321,7 +321,7 @@ internal sealed class InlineContent
             bool skipSpaces = false;
             for (int index = 0; index < source.Length; index++)
             {
-                _at = origins?[index] ?? index;
+                _at = box.NodeStart + (origins?[index] ?? index);
                 char raw = source[index];
                 // A CRLF pair is one line break: the parser keeps both characters, which HTML reads as a single LF.
                 if (raw == '\r' && index + 1 < source.Length && source[index + 1] == '\n')

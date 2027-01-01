@@ -61,8 +61,12 @@ internal sealed class StyleRebinding(StyleEngine styles, LayoutBudget budget)
             return styles.Inheriting(parent);
         if (box.StyledBy is { } owner)
             return box.Pseudo is { } pseudo ? styles.GetComputedStyle(owner, pseudo) : styles.StyleOf(owner);
+        if (box is { Pseudo: "::first-letter", StyledBy: { } first, Children: [var letter] })
+            return styles.StyleOfFirstLetter(first, HolderOf(letter) is { } around ? styles.StyleOf(around) ?? parent : parent);
         if (box.Element is { } element)
             return styles.StyleOf(element);
-        return box.Node is { } node && FlatTree.Parent(node) is { } holder ? styles.StyleOf(holder) : parent;
+        return !box.IsInFirstLetter && HolderOf(box) is { } holder ? styles.StyleOf(holder) : parent;
     }
 }
+
+    private static HtmlElement? HolderOf(LayoutBox text) => text.Node is { } node ? FlatTree.Parent(node) : null;

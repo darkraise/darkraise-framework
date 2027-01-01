@@ -118,7 +118,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   page runtime answers from the live value of a field: `:placeholder-shown :default :valid :invalid :user-valid
   :user-invalid :in-range :out-of-range` (none matches in an engine without a page); `:modal` (a dialog the page runtime shows as modal); pseudo-elements
   `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
-  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter`, `::highlight()`, `::cue`,
+  `::-webkit-file-upload-button`) `::first-letter`, and the legacy `:before`, `:after` and `:first-letter`. `::first-letter` takes
+  the properties Chrome takes for it (`StyleComputer.AppliesToFirstLetter`). `::first-line`, `::highlight()`, `::cue`,
   the other `::-webkit-` names, the other pseudo-elements of Chrome that are not drawn here and the states of what is not shown
   (`:fullscreen`, `:autofill`, `:picture-in-picture`, `:state()`, …) keep a rule valid and never match; any other unknown name
   makes the selector invalid, and with it the whole of a plain list, while `:is()` and `:where()` drop that part alone.

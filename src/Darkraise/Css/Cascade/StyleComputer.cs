@@ -126,6 +126,36 @@ internal static class StyleComputer
         .. CssProperties.Longhands.Select(p => p != FontWeight && p != LineHeight && !IsLineWidth[p.Id]),
     ];
 
+    // CSS Pseudo-Elements 4 §2.2, as Chrome has it: the others keep what the letter would have without a rule.
+    private static readonly bool[] AppliesToFirstLetter =
+    [
+        .. CssProperties.Longhands.Select(p =>
+            p.Name.StartsWith("background-", StringComparison.Ordinal)
+            || p.Name.StartsWith("border-", StringComparison.Ordinal) && p.Name != "border-collapse"
+            || p.Name.StartsWith("font-", StringComparison.Ordinal)
+            || p.Name.StartsWith("margin-", StringComparison.Ordinal)
+            || p.Name.StartsWith("padding-", StringComparison.Ordinal)
+            || p.Name.StartsWith("text-decoration-", StringComparison.Ordinal)
+            || p.Name.StartsWith("text-underline-", StringComparison.Ordinal)
+            || p.Name
+                is "box-shadow"
+                    or "color"
+                    or "float"
+                    or "letter-spacing"
+                    or "line-height"
+                    or "opacity"
+                    or "perspective-origin"
+                    or "text-justify"
+                    or "text-shadow"
+                    or "text-transform"
+                    or "transform-origin"
+                    or "vertical-align"
+                    or "visibility"
+                    or "word-spacing"
+                    or "-webkit-font-smoothing"
+        ),
+    ];
+
     internal static ComputedStyle Compute(
         CascadedValues cascaded,
         VarResolver variables,
@@ -140,7 +170,12 @@ internal static class StyleComputer
         CssValue?[] specified = cascaded.Specified;
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
         for (int id = 0; id < specified.Length; id++)
-            specified[id] = Specified(cascaded, id, variables, ref substituted, issues);
+            specified[id] =
+                pseudo == Selectors.CssPseudoElement.FirstLetter && !AppliesToFirstLetter[id]
+                    ? CssProperties.Longhands[id].Inherited
+                        ? InheritKeyword
+                        : InitialValues[id]
+                    : Specified(cascaded, id, variables, ref substituted, issues);
         // A header cell (HTML §15.3.8): centred under a parent whose alignment is the initial one, else aligned as it is.
         if (specified[TextAlign.Id] is CssKeyword { Name: "-internal-center" })
             specified[TextAlign.Id] = CssKeyword.Of(
@@ -652,6 +687,9 @@ internal static class StyleComputer
             case CssGradient gradient:
                 lengths.Containers?.Read(gradient, lengths);
                 return gradient;
+            case CssImageSet set:
+                lengths.Meter?.Step(set.Options.Count);
+                return Absolutize(set.Choose(lengths.DevicePixelRatio), lengths, dark);
             case CssPosition position:
                 return new CssPosition(Absolutize(position.X, lengths), Absolutize(position.Y, lengths));
             default:
@@ -687,9 +725,6 @@ internal static class StyleComputer
                 return new CssNumericClamp(
                     Absolutize(clamp.Minimum, lengths),
                     Absolutize(clamp.Value, lengths),
-            case CssImageSet set:
-                lengths.Meter?.Step(set.Options.Count);
-                return Absolutize(set.Choose(lengths.DevicePixelRatio), lengths, dark);
                     Absolutize(clamp.Maximum, lengths),
                     clamp.Kind
                 );

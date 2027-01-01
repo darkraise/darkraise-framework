@@ -34,9 +34,15 @@ internal static class TextBoxes
         while (pending.TryPop(out LayoutBox? container))
         {
             Heap.Step();
+            int others = pending.Count;
+            pending.Push(container);
             foreach (LayoutBox child in container.Children)
-                if (child is { IsAnonymous: true, HidesContent: false } && seen.Add(child))
+                if (!child.HidesContent && (child.IsAnonymous || MayHoldLetter(child)) && seen.Add(child))
                     pending.Push(child);
+            // What floats stands before the lines beside it: the container's turn comes again.
+            if (pending.Count > others + 1)
+                continue;
+            pending.Pop();
             if (!container.ChildrenInline || container.Inline is not { } content)
                 continue;
             IReadOnlyList<float> advances = container.PlacedAdvances ?? content.Advance;
@@ -56,6 +62,10 @@ internal static class TextBoxes
             }
         }
     }
+
+    // A first letter that floats has lines of its own, and may stand in an inline box.
+    private static bool MayHoldLetter(LayoutBox box) =>
+        box is { IsFloat: true, Pseudo: "::first-letter" } or { Kind: BoxKind.Inline, HoldsFloats: true };
 
     // Where a part of a text starts in one of its fragments, and how wide it is there; null when none of it is.
     private static (float Left, float Width)? Within(

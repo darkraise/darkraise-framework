@@ -111,6 +111,12 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A text box's DOM node; null for generated text.
     internal HtmlNode? Node { get; init; }
 
+    // Where a text box's text starts in its node's, which a first letter splits.
+    internal int NodeStart { get; init; }
+
+    // A text box whose style is its box's, the ::first-letter's.
+    internal bool IsInFirstLetter { get; init; }
+
     // The element whose ::before or ::after a generated text box is; null for any other box.
     internal HtmlElement? Origin { get; init; }
 
