@@ -224,8 +224,16 @@ internal sealed class RuleIndex
     private readonly Dictionary<string, List<CascadeRule>> _byType = new(StringComparer.Ordinal);
     private readonly List<CascadeRule> _universal = [];
 
+    // Rules whose rightmost compound names no more than a list, as :is(.a, .b): each under what its selectors name.
+    private RuleIndex? _ofLists;
+    private readonly StringComparer _names;
+
+    // A rule with a list that names more stays among the universal ones: so many entries for each rule of a sheet are its most.
+    private const int MaxListed = 16;
+
     internal RuleIndex(StringComparer names)
     {
+        _names = names;
         _byId = new(names);
         _byClass = new(names);
         _byClassLookup = _byClass.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -234,10 +242,31 @@ internal sealed class RuleIndex
     internal void Add(CascadeRule rule)
     {
         SimpleSelector[] last = rule.Selector.Compounds[^1];
+        if (BucketOf(last) is { } bucket)
+        {
+            bucket.Add(rule);
+            return;
+        }
+        var named = new List<SimpleSelector[]>();
+        int steps = MaxListed;
+        if (!Lists(last, named, ref steps))
+        {
+            _universal.Add(rule);
+            return;
+        }
+        _ofLists ??= new RuleIndex(_names);
+        foreach (SimpleSelector[] compound in named)
+            if (_ofLists.BucketOf(compound) is { } one && (one.Count == 0 || !ReferenceEquals(one[^1], rule)))
+                one.Add(rule);
+    }
+
+    // Where the rules of a compound are by the id, class or type it names; null for one that names none.
+    private List<CascadeRule>? BucketOf(SimpleSelector[] compound)
+    {
         string? id = null;
         string? cls = null;
         string? type = null;
-        foreach (SimpleSelector simple in last)
+        foreach (SimpleSelector simple in compound)
             switch (simple)
             {
                 case IdSelector first:
@@ -250,14 +279,45 @@ internal sealed class RuleIndex
                     type ??= first.LocalName;
                     break;
             }
-        if (id is not null)
-            Bucket(_byId, id).Add(rule);
-        else if (cls is not null)
-            Bucket(_byClass, cls).Add(rule);
-        else if (type is not null)
-            Bucket(_byType, type).Add(rule);
-        else
-            _universal.Add(rule);
+        return id is not null ? Bucket(_byId, id)
+            : cls is not null ? Bucket(_byClass, cls)
+            : type is not null ? Bucket(_byType, type)
+            : null;
+    }
+
+    private static bool NamesAny(SimpleSelector[] compound) =>
+        Array.Exists(compound, simple => simple is IdSelector or ClassSelector or TypeSelector { LocalName: not null });
+
+    // Adds the compounds one of which an element has to match for a list of the compound to hold. False when none of its lists
+    // tells that.
+    private static bool Lists(SimpleSelector[] compound, List<SimpleSelector[]> into, ref int steps)
+    {
+        foreach (SimpleSelector simple in compound)
+        {
+            ComplexSelector[]? list = simple switch
+            {
+                LogicalSelector { Kind: LogicalKind.Is or LogicalKind.Where } any => any.Selectors,
+                NestingSelector { Parent: { } parent } => parent,
+                _ => null,
+            };
+            if (list is null)
+                continue;
+            int known = into.Count;
+            bool isNamed = true;
+            foreach (ComplexSelector selector in list)
+            {
+                SimpleSelector[] last = selector.Compounds[^1];
+                isNamed = --steps >= 0;
+                if (isNamed && NamesAny(last))
+                    into.Add(last);
+                else if (!isNamed || !(isNamed = Lists(last, into, ref steps)))
+                    break;
+            }
+            if (isNamed)
+                return true;
+            into.RemoveRange(known, into.Count - known);
+        }
+        return false;
     }
 
     // The rules that may match the element, in no particular order.
@@ -270,7 +330,24 @@ internal sealed class RuleIndex
         if (_byType.TryGetValue(element.LocalName, out List<CascadeRule>? byType))
             into.AddRange(byType);
         into.AddRange(_universal);
+        if (_ofLists is not { } lists)
+            return;
+        int from = into.Count;
+        lists.Collect(element, into);
+        // One that two of the element's names lead to counts once.
+        if (into.Count - from < 2)
+            return;
+        HashSet<CascadeRule> seen = t_listed ??= new(ReferenceEqualityComparer.Instance);
+        int kept = from;
+        for (int i = from; i < into.Count; i++)
+            if (seen.Add(into[i]))
+                into[kept++] = into[i];
+        into.RemoveRange(kept, into.Count - kept);
+        seen.Clear();
     }
+
+    [ThreadStatic]
+    private static HashSet<CascadeRule>? t_listed;
 
     private void AddClasses(string classes, List<CascadeRule> into)
     {
