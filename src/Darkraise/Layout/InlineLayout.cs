@@ -822,7 +822,10 @@ internal static partial class InlineLayout
                 // A collapsible space that does not wrap takes its room where a line ends behind it.
                 bool isUnwrappedSpace = flags == CharFlags.CollapsibleSpace && !Wraps(item.Style);
                 if (hangs && !overflowing && !isUnwrappedSpace)
-                    Offer(ev, taken <= limit);
+                {
+                    if (levels is null || !between.Fits || !EndsBehindFragment(ev, c, limit - w - rounding))
+                        Offer(ev, taken <= limit);
+                }
                 else
                 {
                     if (isUnwrappedSpace)
@@ -840,6 +843,19 @@ internal static partial class InlineLayout
             return !overflowing && solid && taken > limit && LastEvent(between, within) is >= 0 and int last
                 ? last
                 : events.Length - 1;
+        }
+
+        // Whether boxes end behind a space that is a fragment of its own, being at another level than its word, in room that is
+        // enough for the space and not for their edges. Chrome then ends the line at the break before the word.
+        private bool EndsBehindFragment(int ev, int c, float room)
+        {
+            byte[] levels = content.Levels!;
+            if (room < 0 || c == content.Items[content.ItemOf[c]].Start || levels[c] == levels[c - 1])
+                return false;
+            int end = content.OverCloses(ev);
+            while (ev < end)
+                room -= _endEdge[content.Events[++ev].Item];
+            return room < 0;
         }
 
         // The last event of a line that ends at one of two breaks, the one between words before the one within; -1 for none.

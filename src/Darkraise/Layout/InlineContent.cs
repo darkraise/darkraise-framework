@@ -105,7 +105,8 @@ internal sealed class InlineContent
     // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
     internal byte[]? Levels { get; set; }
 
-    // With levels, those of the floats and the out-of-flow boxes, by item.
+    // With levels, by item: those of the floats, the out-of-flow boxes, the starts of the inline boxes, and the ends of those that
+    // InlineLevels gives control characters.
     internal byte[] ItemLevels { get; private init; } = [];
 
     // With levels: whether the paragraphs run from right to left, and where each one ends and its level if each has its own.

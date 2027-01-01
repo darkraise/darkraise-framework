@@ -43,6 +43,10 @@ internal static partial class InlineLayout
         // An inline box with nothing in it, which has a place all the same.
         Empty,
 
+        // The control character that an inline box starts or ends with for its unicode-bidi. It takes no room, but what is before and
+        // behind it is not put in order together where its level is another one.
+        Border,
+
         // The static position of an out-of-flow box.
         OutOfFlow,
     }
@@ -84,6 +88,12 @@ internal static partial class InlineLayout
     {
         // The fragments of inline boxes on the line placed last, where a box can have several.
         private int _splits;
+
+        // For the level of an empty box that has none of its own.
+        private const byte AsBehind = byte.MaxValue;
+
+        private const CharFlags WhiteSpace =
+            CharFlags.CollapsibleSpace | CharFlags.PreservedSpace | CharFlags.Tab | CharFlags.ForcedBreak;
 
         private readonly List<Piece> _pieces = [];
         private readonly List<BoxOnLine> _boxes = [];
@@ -240,6 +250,7 @@ internal static partial class InlineLayout
         )
         {
             byte[] levels = content.Levels!;
+            (int firstSolid, int lastContent) = (line.FirstSolid, line.LastContent);
             block = -1;
             _pieces.Clear();
             _boxes.Clear();
@@ -261,6 +272,15 @@ internal static partial class InlineLayout
             foreach (int open in _open)
                 AddOpen(open, starts: false, x);
             bool hasContent = false;
+            // The white space that ends the line is beyond its end whatever stands in front of it (rule L1).
+            int trailing = content.Text.Length;
+            for (int ev = line.End; ev >= line.Start; ev--)
+                if (content.Events[ev].Char is >= 0 and int last)
+                {
+                    if ((content.Flags[last] & WhiteSpace) == 0)
+                        break;
+                    trailing = last;
+                }
             // Whether the last piece is a text that goes on.
             bool goesOn = false;
             for (int ev = line.Start; ev <= line.End; ev++)
@@ -280,6 +300,9 @@ internal static partial class InlineLayout
                         Add(new Piece { Kind = PieceKind.OutOfFlow, Level = level });
                         break;
                     case InlineItemKind.Open:
+                        // As in Chrome, those that only embed have a place at the end alone.
+                        if (isSplit && InlineLevels.HasControls(item.Style, out bool isolates) && isolates)
+                            AddBorder(index);
                         AddOpen(index, starts: true, x + StartMargin(item.Style));
                         _open.Add(index);
                         x += _startEdge[index];
@@ -288,15 +311,17 @@ internal static partial class InlineLayout
                     case InlineItemKind.Close:
                         int closed = _openEntries[^1];
                         if (!_boxes[closed].HasPiece)
-                            AddEmpty(item.End);
+                            AddEmpty();
                         CollectionsMarshal.AsSpan(_boxes)[closed].EndItem = index;
                         x += _endEdge[index];
                         _open.RemoveAt(_open.Count - 1);
                         _openEntries.RemoveAt(_openEntries.Count - 1);
+                        if (isSplit && InlineLevels.HasControls(item.Style, out _))
+                            AddBorder(index);
                         goesOn = false;
                         break;
                     default:
-                        if (content.Flags[c] == CharFlags.CollapsibleSpace && (c < line.FirstSolid || c > line.LastContent))
+                        if (IsRemoved(c))
                         {
                             goesOn = false;
                             break;
@@ -309,10 +334,12 @@ internal static partial class InlineLayout
                 }
             }
             if (_openEntries.Count > 0 && !_boxes[_openEntries[^1]].HasPiece)
-                AddEmpty(content.Items[content.Events[line.End].Item].End);
+                AddEmpty();
             for (int i = _entries.Count - 1; i > 0; i--)
                 CollectionsMarshal.AsSpan(_boxes)[_entries[i].Parent].Pieces += _boxes[i].Pieces;
             return true;
+
+            void AddBorder(int item) => Add(new Piece { Kind = PieceKind.Border, Level = content.ItemLevels[item] });
 
             void AddOpen(int item, bool starts, float at)
             {
@@ -328,11 +355,7 @@ internal static partial class InlineLayout
                 float advance = flags == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
                 if (line.Expansion > 0 && c > line.FirstSolid && c < line.LastContent && content.Text[c] is ' ' or '\u00A0')
                     advance += line.Expansion;
-                // White space that hangs is beyond the end of the line whatever stands in front of it (rule L1).
-                byte level =
-                    !isSplit || c > line.LastContent && flags is CharFlags.PreservedSpace or CharFlags.Tab
-                        ? lineLevel
-                        : levels[c];
+                byte level = !isSplit || c >= trailing ? lineLevel : levels[c];
                 switch (item.Kind)
                 {
                     case InlineItemKind.Text:
@@ -401,9 +424,14 @@ internal static partial class InlineLayout
                 x += advance;
             }
 
-            // At the level of the character behind the box.
-            void AddEmpty(int c) =>
-                Add(new Piece { Kind = PieceKind.Empty, Level = isSplit && c < levels.Length ? levels[c] : lineLevel });
+            void AddEmpty()
+            {
+                Entry box = _entries[_openEntries[^1]];
+                bool isOwn = isSplit && InlineLevels.HasControls(box.Style, out _);
+                Add(new Piece { Kind = PieceKind.Empty, Level = isOwn ? content.ItemLevels[box.Item] : AsBehind });
+            }
+
+            bool IsRemoved(int c) => content.Flags[c] == CharFlags.CollapsibleSpace && (c < firstSolid || c > lastContent);
 
             void Add(Piece piece)
             {
@@ -442,8 +470,14 @@ internal static partial class InlineLayout
             if (pieces.IsEmpty)
                 return fragments;
             byte[] levels = new byte[pieces.Length];
-            for (int i = 0; i < pieces.Length; i++)
-                levels[i] = pieces[i].Level;
+            // As in Chrome, a box with nothing in it goes with what is behind it, and beyond the end of the line without that.
+            byte behind = line.Level;
+            for (int i = pieces.Length - 1; i >= 0; i--)
+            {
+                if (pieces[i].Level == AsBehind)
+                    pieces[i].Level = behind;
+                levels[i] = behind = pieces[i].Level;
+            }
             long steps = 0;
             BidiRun[] runs = BidiReordering.Reorder(levels, 0, ref steps);
             context.Step((int)Math.Min(int.MaxValue, steps));
