@@ -112,6 +112,9 @@ internal sealed class StoredModel : IDisposable
             throw MadeForOther();
     }
 
+    /// <exception cref="FileFormatException">A file is damaged or over a limit, or a setting cannot be.</exception>
+    internal GenerationSettings ReadGenerationSettings() => GenerationSettings.Read(_folder);
+
     /// <summary>Reads a small file of the model; null when it is not there.</summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
     internal byte[]? ReadFile(string name) => _folder.ReadFile(name);

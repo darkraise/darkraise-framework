@@ -1,0 +1,140 @@
+using Darkraise.Imaging;
+using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Files;
+using Darkraise.Tests.Inference.Files;
+
+namespace Darkraise.Tests.Inference.Architectures;
+
+public sealed class GenerationSettingsTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("darkraise-settings-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void A_folder_says_how_tokens_are_drawn_and_which_ones_end()
+    {
+        GenerationSettings settings = ReadFolder(
+            """{"do_sample":true,"temperature":0.7,"top_k":20,"top_p":0.8,"repetition_penalty":1.05,"eos_token_id":[7,9]}""",
+            """{"eos_token_id":9}""",
+            """{"eos_token":{"content":"<end>","special":true}}"""
+        );
+
+        Assert.Equal(
+            new SamplingSettings
+            {
+                Temperature = 0.7f,
+                TopK = 20,
+                TopP = 0.8f,
+                RepetitionPenalty = 1.05f,
+            },
+            settings.Sampling
+        );
+        Assert.Equal([7, 9], settings.EndTokens);
+        Assert.Equal("<end>", settings.EndText);
+    }
+
+    [Theory]
+    [InlineData("""{"temperature":0.7}""", 0)]
+    [InlineData("""{"do_sample":false,"temperature":0.7}""", 0)]
+    [InlineData("""{"do_sample":true}""", 1)]
+    [InlineData("""{"do_sample":true,"temperature":null,"top_k":-1}""", 1)]
+    [InlineData("""{}""", 0)]
+    public void Chance_is_only_there_when_the_file_asks_for_it(string generation, float temperature)
+    {
+        GenerationSettings settings = ReadFolder(generation, """{"eos_token_id":3}""", """{"eos_token":"</s>"}""");
+
+        Assert.Equal(new SamplingSettings { Temperature = temperature }, settings.Sampling);
+        Assert.Equal([3], settings.EndTokens);
+        Assert.Equal("</s>", settings.EndText);
+    }
+
+    [Fact]
+    public void A_folder_without_these_files_gives_the_plain_choice()
+    {
+        GenerationSettings settings = ReadFolder(null, null, null);
+
+        Assert.Equal(new SamplingSettings(), settings.Sampling);
+        Assert.Empty(settings.EndTokens);
+        Assert.Null(settings.EndText);
+    }
+
+    [Theory]
+    [InlineData("""{"do_sample":true,"temperature":-1}""", "The temperature is -1 and has to be a number from 0 up.")]
+    [InlineData("""{"top_p":1.5}""", "The top-p is 1.5")]
+    [InlineData("""{"min_p":1e999}""", "The min-p is")]
+    [InlineData("""{"repetition_penalty":0}""", "The repetition penalty is 0")]
+    [InlineData("""{"top_k":"many"}""", "has a top_k that is not a number")]
+    [InlineData("""{"top_k":""", "generation_config.json of the model is damaged")]
+    [InlineData("""[1]""", "is no JSON object")]
+    public void Settings_that_cannot_be_are_refused(string generation, string message) =>
+        Assert.Contains(message, Assert.Throws<MalformedFileException>(() => ReadFolder(generation, null, null)).Message);
+
+    [Fact]
+    public void A_gguf_file_says_the_same_in_its_notes()
+    {
+        GenerationSettings settings = ReadGguf(
+            GgufFile.Item("general.sampling.temp", GgufFile.Fp32, BitConverter.GetBytes(0.7f)),
+            GgufFile.Item("general.sampling.top_k", GgufFile.I32, BitConverter.GetBytes(20)),
+            GgufFile.Item("general.sampling.top_p", GgufFile.Fp32, BitConverter.GetBytes(0.8f)),
+            GgufFile.Item("general.sampling.min_p", GgufFile.Fp32, BitConverter.GetBytes(0.1f)),
+            GgufFile.Item("general.sampling.penalty_repeat", GgufFile.Fp32, BitConverter.GetBytes(1.05f)),
+            GgufFile.Item("tokenizer.ggml.eos_token_id", 7),
+            GgufFile.Item("tokenizer.ggml.eot_token_id", 8),
+            GgufFile.Item("tokenizer.ggml.eom_token_id", 7)
+        );
+
+        Assert.Equal(
+            new SamplingSettings
+            {
+                Temperature = 0.7f,
+                TopK = 20,
+                TopP = 0.8f,
+                MinP = 0.1f,
+                RepetitionPenalty = 1.05f,
+            },
+            settings.Sampling
+        );
+        Assert.Equal([7, 8], settings.EndTokens);
+        Assert.Equal(new SamplingSettings(), ReadGguf().Sampling);
+        Assert.Throws<MalformedFileException>(() =>
+            ReadGguf(GgufFile.Item("general.sampling.temp", GgufFile.Fp32, BitConverter.GetBytes(float.NaN)))
+        );
+    }
+
+    private GenerationSettings ReadFolder(string? generation, string? model, string? tokenizer)
+    {
+        File.WriteAllBytes(
+            Path.Combine(_folder, "model.safetensors"),
+            SafetensorsFile.Write(("a", "F32", [1], BitConverter.GetBytes(1f)))
+        );
+        foreach (
+            (string name, string? json) in new[]
+            {
+                ("generation_config.json", generation),
+                ("config.json", model),
+                ("tokenizer_config.json", tokenizer),
+            }
+        )
+        {
+            if (json is not null)
+                File.WriteAllText(Path.Combine(_folder, name), json);
+        }
+
+        return Read(_folder);
+    }
+
+    private GenerationSettings ReadGguf(params byte[][] items)
+    {
+        string path = Path.Combine(_folder, "model.gguf");
+        File.WriteAllBytes(path, GgufFile.Write(items, ("a", GgufFile.F32, [1], BitConverter.GetBytes(1f))));
+        return Read(path);
+    }
+
+    private static GenerationSettings Read(string path)
+    {
+        using ModelFolder folder = ModelFolder.Open(path, InferenceLimits.Default, TestContext.Current.CancellationToken);
+        return GenerationSettings.Read(folder);
+    }
+}
