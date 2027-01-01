@@ -47,17 +47,11 @@ public sealed partial class ComputedStyle
         KeptHorizontal = physical.KeptHorizontal;
         FileButton = physical.FileButton;
         DeclaredPlacing = physical.DeclaredPlacing;
-        Flow = physical.UsedFlow;
+        Flow = physical.Flow;
     }
 
     // The style of the element itself, which everything but layout reads.
     internal ComputedStyle Physical => _physical ?? this;
-
-    // CSS Writing Modes 4 §5.1: upright letters are set from left to right, though the logical sides go by the direction.
-    internal StyleFlow UsedFlow =>
-        Flow is { IsVertical: true, IsRightToLeft: true } && Get(FlowProperties.TextOrientation) is CssKeyword { Name: "upright" }
-            ? new StyleFlow(false, Flow.Mode)
-            : Flow;
 
     internal bool IsTurned => _physical is not null;
 

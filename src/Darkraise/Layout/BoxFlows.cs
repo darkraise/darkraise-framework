@@ -42,7 +42,7 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
             // An anonymous box and a text take the style of what is around them, whose flow may be the body's.
             bool isPart =
                 box.Element is null && box != step.Parent && ReferenceEquals(box.Style.Physical, step.Parent.Style.Physical);
-            box.Flow = isPart ? step.Parent.Flow : box.Style.UsedFlow;
+            box.Flow = isPart ? step.Parent.Flow : box.Style.Flow;
             box.OuterFlow = step.Outer;
             int changes = step.Changes;
             if (box.Flow.IsVertical || step.Outer.IsVertical)
@@ -131,6 +131,6 @@ internal sealed class BoxFlows(LayoutBudget budget, Action<LayoutIssueKind, stri
         && style.Keyword(BoxStyles.Display) is not ("none" or "contents")
         && !Containment.ContainsStyle(style)
         && !Containment.ContainsStyle(rootStyle)
-            ? style.UsedFlow
-            : rootStyle.UsedFlow;
+            ? style.Flow
+            : rootStyle.Flow;
 }
