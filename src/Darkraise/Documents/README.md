@@ -55,10 +55,11 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
   the documents say, and the other way round.
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
   The languages, authors and subjects of the book are kept. The file of a book that is read from right to left says so (`/Direction
-  /R2L`), and programs show its pages in pairs that way, unless most of its letters run from left to right, as in a Japanese book:
-  readers take every line of such a file for one from right to left, which would put those lines in a wrong order.
-- **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur. A
-  section past a limit of the layout is told by `IsComplete`.
+  /R2L`), and programs show its pages in pairs that way. It does not when most letters of the book run from left to right, as in a
+  Japanese book for vertical writing, whose lines are set from left to right here: readers take every line of such a file for one
+  from right to left, which would put those lines in a wrong order.
+- **Not supported:** vertical writing, columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
+  `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)
 

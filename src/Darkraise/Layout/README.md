@@ -328,6 +328,8 @@ document in eight of every kind and one in twenty-five without tables:
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
 - Ligatures across the border of an inline box.
+- A `div`, a `p` or another block made `inline` is not put in order by itself among text of both directions. Chrome's own sheet
+  gives such elements `unicode-bidi: isolate`; here the style sheet of the page, or a `dir`, has to.
 - Among the pages of the kind `direction`, in about one in a hundred that does not differ from left to right too: where a line
   ends at a width that is that of its words to 1/64 px for each part of one level; the place of an out-of-flow block in the
   middle of a line that wraps; a float wider than its container in front of a block inside an inline.
@@ -345,8 +347,9 @@ document in eight of every kind and one in twenty-five without tables:
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
 - `align-self` and `justify-self` on an absolutely positioned box in a block.
 - From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
-  them to the right by the width of its left border. What a container from right to left holds past its left edge cannot be
-  scrolled to.
+  them to the right by the width of its left border.
+- A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
+  Chrome `scrollLeft` goes below 0 for that.
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line

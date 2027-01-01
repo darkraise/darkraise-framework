@@ -211,6 +211,9 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
   the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
   where another is open is closed.
+- **Keys from right to left.** Without a field editor of the host, the left key goes back by a character in the order of the text
+  and the right key forward, also in a field from right to left, where Chrome goes the way of the arrow. In a range from right to
+  left the left key makes the value smaller, where Chrome makes it larger. Pointers follow what is shown.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
