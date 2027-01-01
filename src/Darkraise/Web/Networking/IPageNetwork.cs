@@ -9,6 +9,11 @@ namespace Darkraise.Web.Networking;
 public interface IPageNetwork
 {
     /// <summary>
+    /// Gets what the servers are told as <c>User-Agent</c>, which a page's scripts read as <c>navigator.userAgent</c>.
+    /// </summary>
+    string UserAgent => PageNetworkOptions.DefaultUserAgent;
+
+    /// <summary>
     /// Sends a request, follows its redirects and gives the answer once its headers are there. An answer the server gives,
     /// whatever its status, is no failure.
     /// </summary>

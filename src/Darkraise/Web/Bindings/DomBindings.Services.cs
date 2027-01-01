@@ -384,7 +384,7 @@ internal sealed partial class DomBindings
         Getter(navigatorPrototype, "onLine", static (realm, _, _) => Of(realm).Page.Identity.HasNetwork);
         Getter(navigatorPrototype, "platform", static (_, _, _) => "");
         AddNavigatorFacts(navigatorPrototype);
-        Getter(navigatorPrototype, "userAgent", static (_, _, _) => "Mozilla/5.0 (compatible; Darkraise)");
+        Getter(navigatorPrototype, "userAgent", static (realm, _, _) => Of(realm).Page.UserAgent);
         Realm.GlobalObject.Add("navigator", navigator.AsValue(), PropertyFlags.Default);
 
         // Other commands edit the page, which nothing here can: they answer false, as for an unsupported one.

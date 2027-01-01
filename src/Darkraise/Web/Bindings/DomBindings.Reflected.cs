@@ -389,7 +389,6 @@ internal sealed partial class DomBindings
                 ("appName", "Netscape"),
                 ("product", "Gecko"),
                 ("productSub", "20030107"),
-                ("appVersion", "5.0 (compatible; Darkraise)"),
                 ("vendorSub", ""),
                 ("webdriver", false),
                 ("pdfViewerEnabled", false),
@@ -399,6 +398,14 @@ internal sealed partial class DomBindings
             }
         )
             Getter(p, name, (_, _, _) => value);
+        Getter(
+            p,
+            "appVersion",
+            static (realm, _, _) =>
+                Of(realm).Page.UserAgent is var agent && agent.StartsWith("Mozilla/", StringComparison.Ordinal)
+                    ? agent["Mozilla/".Length..]
+                    : agent
+        );
         Method(p, "javaEnabled", 0, static (_, _, _) => false);
         foreach (
             (string member, string list, string item) in new[]

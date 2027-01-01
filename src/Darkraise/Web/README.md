@@ -635,7 +635,8 @@ There, and saying no, so that a script goes on as it does where they fail:
   gives null and its `toDataURL()` the empty `data:,`, and `files` of a file field is an empty `FileList`.
 - `document.fonts` is ready at once and holds the `FontFace` objects a script adds; no file is read, so `load()` of one is a
   `NetworkError` (`DomBindings.Fonts.cs`).
-- `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
+- `navigator.userAgent` is what the requests say (`PageNetworkOptions.UserAgent`), in frames too, and `appVersion` the same without
+  `Mozilla/`; `navigator` has no plugins, shows no PDF files and tells four processors for every machine; the document is never full screen
   and supports no editing command but `copy` (`DomBindings.Reflected.cs`, which has the properties that only hold an attribute too).
 - An image's `decode()` settles once its header was read, or failed: the pixels come when it is drawn.
 

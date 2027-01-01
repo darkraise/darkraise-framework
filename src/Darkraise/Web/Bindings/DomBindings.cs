@@ -1229,6 +1229,9 @@ internal interface IScriptPage
     // Where the page is from, and what its addresses start from.
     PageIdentity Identity { get; }
 
+    // What the page's requests and its scripts are told the browser is.
+    string UserAgent { get; }
+
     // The requests of its scripts; null for a page without a network.
     ScriptRequests? Requests { get; }
 

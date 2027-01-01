@@ -1,4 +1,5 @@
 using Darkraise.Web.Bindings;
+using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
 
@@ -7,6 +8,8 @@ public sealed partial class WebPage
     private sealed partial class PageScripting
     {
         private ScriptRequests? _requests;
+
+        public string UserAgent => _page._options.Network?.UserAgent ?? PageNetworkOptions.DefaultUserAgent;
 
         public ScriptRequests? Requests =>
             _requests ??=
