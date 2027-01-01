@@ -136,6 +136,55 @@ public sealed class OnnxContainerTests
         );
     }
 
+    [Fact]
+    public void The_parts_of_a_graph_are_counted()
+    {
+        byte[] empty = Bytes(1, []);
+        InferenceLimits limits = new() { MaxMetadataItems = 3, MaxTensors = 2 };
+        Read(Model(empty, empty, empty), limits).Dispose();
+        Assert.Throws<InferenceLimitExceededException>(() => Read(Model(empty, empty, empty, empty), limits));
+        Assert.Throws<InferenceLimitExceededException>(() => Read(Model(Node("Sum", "", ["", "", ""], "")), limits));
+        Assert.Throws<InferenceLimitExceededException>(() =>
+            Read(Model([.. Enumerable.Repeat(empty, InferenceLimits.Default.MaxMetadataItems + 1)]))
+        );
+
+        byte[][] steps = [.. Enumerable.Range(0, 3).Select(i => Weight($"steps{i}", I64, [1], new byte[8]))];
+        Read(Model(steps[..2]), limits).Dispose();
+        Assert.Throws<InferenceLimitExceededException>(() => Read(Model(steps), limits));
+    }
+
+    [Fact]
+    public void A_long_name_is_refused_before_it_is_copied()
+    {
+        string name = new('n', 1 << 20);
+        byte[] weight = Model(Weight(name, F32, [2, 3], Six));
+        foreach (
+            byte[] file in new[]
+            {
+                weight,
+                Model(Node(name, "", [], "")),
+                Model(Node("Constant", "", [], "", Bytes(1, new byte[1 << 20]))),
+            }
+        )
+        {
+            foreach (
+                InferenceLimits limits in new InferenceLimits[]
+                {
+                    new() { MaxHeaderBytes = 1000 },
+                    new() { MaxStringBytes = 1000 },
+                }
+            )
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Throws<InferenceLimitExceededException>(() => Read(file, limits));
+                Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
+            }
+        }
+
+        using OnnxContainer container = Read(weight, new() { MaxStringBytes = name.Length });
+        Assert.Equal([name], container.Weights.Keys);
+    }
+
     private static string Throws<TException>(byte[] file)
         where TException : Exception => Assert.Throws<TException>(() => Read(file)).Message;
 

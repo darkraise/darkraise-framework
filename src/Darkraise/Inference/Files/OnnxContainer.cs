@@ -31,6 +31,8 @@ internal sealed class OnnxContainer : MappedContainer
     private readonly InferenceLimits _limits;
     private readonly CancellationToken _cancellationToken;
     private long _headerBytes;
+    private int _items;
+    private int _tensors;
 
     internal OnnxContainer(MappedFile file, InferenceLimits limits, CancellationToken cancellationToken)
         : base(file, limits)
@@ -83,6 +85,7 @@ internal sealed class OnnxContainer : MappedContainer
             {
                 ReadOnlySpan<byte> node = graph.ReadBytes();
                 CountHeader(node.Length);
+                CountItem();
                 ReadNode(node);
             }
             else if (graph.Field == 5)
@@ -107,16 +110,17 @@ internal sealed class OnnxContainer : MappedContainer
             switch (node.Field)
             {
                 case 1:
-                    inputs.Add(node.ReadString());
+                    CountItem();
+                    inputs.Add(ReadText(ref node));
                     break;
                 case 2:
-                    output ??= node.ReadString();
+                    output ??= ReadText(ref node);
                     break;
                 case 3:
-                    name = node.ReadString();
+                    name = ReadText(ref node);
                     break;
                 case 4:
-                    operation = node.ReadString();
+                    operation = ReadText(ref node);
                     break;
                 case 5:
                     ReadAttribute(node.ReadBytes(), ref epsilon, ref number);
@@ -133,7 +137,7 @@ internal sealed class OnnxContainer : MappedContainer
         _nodes.Add(new Node(name, operation, inputs, output ?? "", epsilon));
     }
 
-    private static void ReadAttribute(ReadOnlySpan<byte> message, ref float? epsilon, ref long? number)
+    private void ReadAttribute(ReadOnlySpan<byte> message, ref float? epsilon, ref long? number)
     {
         string name = "";
         float? real = null;
@@ -143,7 +147,7 @@ internal sealed class OnnxContainer : MappedContainer
             switch (attribute.Field)
             {
                 case 1:
-                    name = attribute.ReadString();
+                    name = ReadText(ref attribute);
                     break;
                 case 2:
                     real = attribute.ReadSingle();
@@ -160,8 +164,12 @@ internal sealed class OnnxContainer : MappedContainer
 
     private void ReadWeight(ReadOnlySpan<byte> message, int start)
     {
+        if (_tensors++ == _limits.MaxTensors)
+            throw new InferenceLimitExceededException(
+                $"The ONNX model has more weights and numbers than the {_limits.MaxTensors} that are allowed."
+            );
+        CountHeader(message.Length - DataLengthOf(message));
         Tensor tensor = ReadTensor(message);
-        CountHeader(message.Length - Math.Max(0, tensor.DataLength));
         string what = $"the weight {FileCursor.Quote(tensor.Name)}";
         if (tensor.LastNumber is { } number)
             _numbers.TryAdd(tensor.Name, number);
@@ -186,14 +194,23 @@ internal sealed class OnnxContainer : MappedContainer
             throw Damaged(
                 $"{what} has {tensor.DataLength} bytes, which is not its size of [{string.Join(", ", tensor.Shape)}] in {format}"
             );
-        if (_weights.Count == _limits.MaxTensors)
-            throw new InferenceLimitExceededException(
-                $"The ONNX model has more weights than the {_limits.MaxTensors} that are allowed."
-            );
         AddWeight(tensor.Name, new WeightEntry(format, tensor.Shape, start + tensor.DataStart, tensor.DataLength));
     }
 
-    private static Tensor ReadTensor(ReadOnlySpan<byte> message)
+    private static int DataLengthOf(ReadOnlySpan<byte> message)
+    {
+        int length = 0;
+        ProtobufReader tensor = new(message);
+        while (tensor.ReadField())
+        {
+            if (tensor.Field == 9)
+                length = tensor.ReadBytes().Length;
+        }
+
+        return length;
+    }
+
+    private Tensor ReadTensor(ReadOnlySpan<byte> message)
     {
         string name = "";
         List<int> shape = [];
@@ -228,7 +245,7 @@ internal sealed class OnnxContainer : MappedContainer
                     last = tensor.ReadInt64();
                     break;
                 case 8:
-                    name = tensor.ReadString();
+                    name = ReadText(ref tensor);
                     break;
                 case 9:
                     data = tensor.ReadBytes();
@@ -256,6 +273,25 @@ internal sealed class OnnxContainer : MappedContainer
                 throw Damaged("a weight has an impossible size");
             shape.Add((int)dimension);
         }
+    }
+
+    private string ReadText(ref ProtobufReader reader)
+    {
+        ReadOnlySpan<byte> text = reader.PeekBytes();
+        if (text.Length > _limits.MaxStringBytes)
+            throw new InferenceLimitExceededException(
+                $"The ONNX model has a text of {text.Length} bytes, and {_limits.MaxStringBytes} are allowed."
+            );
+        return reader.ReadString();
+    }
+
+    // A node or an input of one takes two bytes in the file and far more in memory.
+    private void CountItem()
+    {
+        if (_items++ == _limits.MaxMetadataItems)
+            throw new InferenceLimitExceededException(
+                $"The ONNX model has more nodes and inputs than the {_limits.MaxMetadataItems} that are allowed."
+            );
     }
 
     private void CountHeader(int bytes)

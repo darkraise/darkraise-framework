@@ -105,6 +105,13 @@ internal ref struct ProtobufReader(ReadOnlySpan<byte> message)
         return ReadRaw(ReadRawVarint());
     }
 
+    /// <summary>The bytes that <see cref="ReadBytes"/> would read, without going behind them.</summary>
+    internal readonly ReadOnlySpan<byte> PeekBytes()
+    {
+        ProtobufReader ahead = this;
+        return ahead.ReadBytes();
+    }
+
     /// <summary>Reads a text.</summary>
     internal string ReadString()
     {
