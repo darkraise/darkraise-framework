@@ -112,6 +112,9 @@ internal sealed class CssKeyframes(
     // The animation-timing-function of each block, for the way from it to the next.
     internal IReadOnlyList<CssValue?> Easings { get; } = easings;
 
+    // What each block does with the value below it, where the block says so itself.
+    internal IReadOnlyList<Motion.MotionComposite?>? Composites { get; init; }
+
     // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
     internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(ISelectorMeter? meter) => _tracks ??= MakeTracks(meter);
 

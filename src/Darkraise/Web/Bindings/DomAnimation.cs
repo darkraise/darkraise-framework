@@ -21,6 +21,9 @@ internal sealed class AnimationFrame
     // Null is linear.
     public CssValue? Easing { get; set; }
 
+    // Null is that of the effect.
+    public MotionComposite? Composite { get; set; }
+
     public List<CascadeDeclaration> Declarations { get; } = [];
 
     public List<(PropertyKey Key, string Text)> Written { get; } = [];
@@ -66,8 +69,7 @@ internal sealed class DomKeyframeEffect : JsObject
 
     public CssPseudoElement Pseudo { get; set; }
 
-    // Kept for scripts to read: every effect replaces what is below it.
-    public string Composite { get; set; } = "replace";
+    public MotionComposite Composite { get; set; }
 
     public List<AnimationFrame> Frames { get; private set; } = [];
 
@@ -110,7 +112,12 @@ internal sealed class DomKeyframeEffect : JsObject
             "",
             [.. frames.Select(frame => (frame.Computed, new DeclarationBlock(frame.Declarations)))],
             [.. frames.Select(frame => frame.Easing ?? Linear)]
-        );
+        )
+        {
+            Composites = frames.Exists(static frame => frame.Composite is not null)
+                ? [.. frames.Select(static frame => frame.Composite)]
+                : null,
+        };
     }
 
     internal static readonly CssValue Linear = CssGrammar.Keyword(
@@ -514,6 +521,7 @@ internal sealed class DomAnimation : ListenerTarget
         _shown ??= new RunningAnimation("", effect.Keyframes) { Easing = DomKeyframeEffect.Linear };
         _shown.Keyframes = effect.Keyframes;
         _shown.Timing = effect.Timing;
+        _shown.Composite = effect.Composite;
         _shown.WholeEasing = effect.Given.Curve;
         _shown.Rate = Rate;
         _shown.Held = _hold ?? double.NaN;

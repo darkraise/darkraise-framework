@@ -11,7 +11,7 @@ internal readonly record struct MotionValue(CssValue Value, ComputedStyle Style)
 /// The value between two computed values of a property (CSS Values 4 §3, Web Animations §5): numbers, lengths with
 /// percentages, colours, transforms, shadows and shapes of the same functions.
 /// </summary>
-internal sealed class ValueInterpolation(ISelectorMeter? meter)
+internal sealed partial class ValueInterpolation(ISelectorMeter? meter)
 {
     // A calc() that no sum of a length and a percentage stands for stays a formula, up to this many terms.
     private const int MaxTerms = 32;
@@ -385,11 +385,11 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
                     ? Shadow(
                         @from with
                         {
-                            Value = i < a.Count ? ShadowOf(a[i]) : Without(ShadowOf(b[i])),
+                            Value = i < a.Count ? DroppedBy(a[i]) : Without(DroppedBy(b[i])),
                         },
                         to with
                         {
-                            Value = i < b.Count ? ShadowOf(b[i]) : Without(ShadowOf(a[i])),
+                            Value = i < b.Count ? DroppedBy(b[i]) : Without(DroppedBy(a[i])),
                         },
                         progress
                     )
@@ -406,24 +406,22 @@ internal sealed class ValueInterpolation(ISelectorMeter? meter)
             filters[i] = new CssFunctionValue(name, [value]);
         }
         return new CssValueList(filters, CssSeparator.Space);
+    }
 
-        static CssShadow ShadowOf(CssValue filter) => (CssShadow)((CssFunctionValue)filter).Arguments[0];
+    private static CssShadow DroppedBy(CssValue filter) => (CssShadow)((CssFunctionValue)filter).Arguments[0];
 
-        // A filter that is not there at all, and one written without its amount, which is 1.
-        static CssNumeric AmountOf(string name, CssValue? filter)
+    // A filter that is not there at all, and one written without its amount, which is 1.
+    private static CssNumeric AmountOf(string name, CssValue? filter)
+    {
+        if (filter is CssFunctionValue { Arguments: [CssNumeric given] })
+            return given is CssNumericLiteral { Unit: CssUnit.Percent } percent ? CssNumeric.Number(percent.Value / 100) : given;
+        return name switch
         {
-            if (filter is CssFunctionValue { Arguments: [CssNumeric given] })
-                return given is CssNumericLiteral { Unit: CssUnit.Percent } percent
-                    ? CssNumeric.Number(percent.Value / 100)
-                    : given;
-            return name switch
-            {
-                "blur" => CssNumeric.Zero,
-                "hue-rotate" => new CssNumericLiteral(0, CssUnit.Deg),
-                "grayscale" or "sepia" or "invert" when filter is null => CssNumeric.Number(0),
-                _ => CssNumeric.Number(1),
-            };
-        }
+            "blur" => CssNumeric.Zero,
+            "hue-rotate" => new CssNumericLiteral(0, CssUnit.Deg),
+            "grayscale" or "sepia" or "invert" when filter is null => CssNumeric.Number(0),
+            _ => CssNumeric.Number(1),
+        };
     }
 
     private static CssShadow Without(CssShadow other) =>

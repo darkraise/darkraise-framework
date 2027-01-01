@@ -626,17 +626,18 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 `indexedDB` (`DomBindings.IndexedDb.cs`, `DomIndexedDb.cs`, `IndexedRecords.cs`) keeps its databases in memory for as long as
 the page is there, as a browser does for a profile that it forgets. Each document has its own: a frame does not see those of
 its page. One request is one task, of which some run in one turn, and the transactions run one after another, also those that could run beside each other.
-What is stored is a copy and counts on the page's heap. An error that a listener throws ends its transaction. A name
-cannot be changed, and `getAllRecords`, `getAll` with an object of options, and more than 2^20 characters of names of databases
-that wait are left out.
+What is stored is a copy and counts on the page's heap. An error that a listener throws ends its transaction. More than
+2^20 characters of names of databases that wait are left out.
 
 `innerText` and `outerText` give the text as it is shown (`RenderedText.cs`, HTML §3.2.7): by the computed styles, without the
 boxes, so `text-transform`, white space, hidden parts and the breaks around blocks, lines and cells count.
 
 `element.animate`, `Animation`, `KeyframeEffect` and `document.timeline` (`DomBindings.Animations.cs`, `DomAnimation.cs`) keep
 their times, promises and events on the page's clock, and the style engine shows what they set as it does the animations of
-sheets. Where a page shows no motion a finite one shows its end at once, and its `finish` still comes in its time. Every
-effect replaces what is below it: `add` and `accumulate` are kept and read, and do the same. `getAnimations` gives the
+sheets. Where a page shows no motion a finite one shows its end at once, and its `finish` still comes in its time. An
+effect or a frame with the composite `add` or `accumulate` goes on top of the value below it
+(`ValueInterpolation.Addition.cs`); transforms to accumulate that are of other functions are joined as with `add`, and a list
+of more than 1,024 parts starts anew. `iterationComposite` is not there. `getAnimations` gives the
 animations of scripts alone, not those that CSS started.
 
 There, and saying no, so that a script goes on as it does where they fail:

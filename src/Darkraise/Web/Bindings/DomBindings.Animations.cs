@@ -340,7 +340,21 @@ internal sealed partial class DomBindings
             static (_, self, _) =>
                 EffectThis(self).Pseudo is var pseudo and not CssPseudoElement.None ? PseudoName(pseudo) : JsValue.Null
         );
-        Getter(p, "composite", static (_, self, _) => EffectThis(self).Composite);
+        Getter(
+            p,
+            "composite",
+            static (_, self, _) => NameOf(EffectThis(self).Composite),
+            static (realm, self, arguments) =>
+            {
+                DomKeyframeEffect effect = EffectThis(self);
+                if (CompositeOf(Text(realm, Argument(arguments, 0))) is { } composite)
+                {
+                    effect.Composite = composite;
+                    effect.Animation?.Changed();
+                }
+                return JsValue.Undefined;
+            }
+        );
         Method(p, "getKeyframes", 0, static (realm, self, _) => Of(realm).KeyframesOf(EffectThis(self)));
         Method(
             p,
@@ -356,6 +370,32 @@ internal sealed partial class DomBindings
             }
         );
     }
+
+    private static MotionComposite? CompositeOf(string name) =>
+        name switch
+        {
+            "replace" => MotionComposite.Replace,
+            "add" => MotionComposite.Add,
+            "accumulate" => MotionComposite.Accumulate,
+            _ => null,
+        };
+
+    private static string NameOf(MotionComposite? composite) =>
+        composite switch
+        {
+            MotionComposite.Replace => "replace",
+            MotionComposite.Add => "add",
+            MotionComposite.Accumulate => "accumulate",
+            _ => "auto",
+        };
+
+    private MotionComposite? ReadComposite(JsValue given, string type, string refusal) =>
+        Text(Realm, given) is var name && name == "auto"
+            ? null
+            : CompositeOf(name)
+                ?? throw JsException.Type(
+                    $"{refusal}Failed to read the 'composite' property from '{type}': The provided value '{RuntimeIssues.Cut(name)}' is not a valid enum value of type CompositeOperationOrAuto."
+                );
 
     private static string PseudoName(CssPseudoElement pseudo) => WebPage.NameOf(pseudo);
 
@@ -377,11 +417,10 @@ internal sealed partial class DomBindings
             return effect;
         if (given.Get("composite") is { IsUndefined: false } composite)
             effect.Composite =
-                Text(Realm, composite) is var way && way is "replace" or "add" or "accumulate"
-                    ? way
-                    : throw JsException.Type(
-                        $"{refusal}Failed to read the 'composite' property from 'KeyframeEffectOptions': The provided value '{Text(Realm, composite)}' is not a valid enum value of type CompositeOperation."
-                    );
+                CompositeOf(Text(Realm, composite))
+                ?? throw JsException.Type(
+                    $"{refusal}Failed to read the 'composite' property from 'KeyframeEffectOptions': The provided value '{RuntimeIssues.Cut(Text(Realm, composite))}' is not a valid enum value of type CompositeOperation."
+                );
         if (given.Get("pseudoElement") is { IsNullish: false } pseudo)
             effect.Pseudo = Text(Realm, pseudo) switch
             {
@@ -528,6 +567,8 @@ internal sealed partial class DomBindings
                     var read = new AnimationFrame { Offset = OffsetOf(frame.Get("offset")) };
                     if (frame.Get("easing") is { IsUndefined: false } easing)
                         (read.EasingText, read.Easing) = ReadEasing(easing, refusal);
+                    if (frame.Get("composite") is { IsUndefined: false } composite)
+                        read.Composite = ReadComposite(composite, "BaseKeyframe", refusal);
                     foreach ((PropertyKey key, string name) in AnimatedNames(frame))
                         Take(read, key, name, Text(Realm, frame.Get(key)));
                     frames.Add(read);
@@ -575,6 +616,12 @@ internal sealed partial class DomBindings
         List<JsValue> easings = ListOf(given.Get("easing"));
         for (int i = 0; easings.Count > 0 && i < frames.Count; i++)
             (frames[i].EasingText, frames[i].Easing) = ReadEasing(easings[i % easings.Count], refusal);
+        MotionComposite?[] composites =
+        [
+            .. ListOf(given.Get("composite")).Select(item => ReadComposite(item, "BasePropertyIndexedKeyframe", refusal)),
+        ];
+        for (int i = 0; composites.Length > 0 && i < frames.Count; i++)
+            frames[i].Composite = composites[i % composites.Length];
     }
 
     private List<JsValue> ListOf(JsValue given)
@@ -669,7 +716,7 @@ internal sealed partial class DomBindings
             var shown = new JsObject(Realm.ObjectPrototype);
             shown.Add("offset", frame.Offset is { } offset ? offset : JsValue.Null, PropertyFlags.Default);
             shown.Add("easing", frame.EasingText, PropertyFlags.Default);
-            shown.Add("composite", "auto", PropertyFlags.Default);
+            shown.Add("composite", NameOf(frame.Composite), PropertyFlags.Default);
             foreach ((PropertyKey key, string text) in frame.Written)
             {
                 Heap.Allocate(Heap.StringBytes(text.Length));
