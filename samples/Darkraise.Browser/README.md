@@ -84,12 +84,14 @@ them, cookies, `localStorage`, `history` and forms, and code that scripts make f
 that a library compiles in the page). `src/Darkraise/Web/README.md` has the whole list, and under "Left out" what a
 script finds undefined. Sites miss most:
 
-- `WebSocket`, `EventSource`, workers, `indexedDB` and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
-- Custom elements and shadow trees, `contentEditable`, and drawing on a `canvas`.
+- `WebSocket`, `EventSource`, workers and notifications: a chat or a live list asks again with `fetch`, or shows nothing new.
+- `contentEditable`, and drawing on a `canvas`.
+- What a page keeps in `indexedDB` is there until the page is left.
 - Files picked in a form.
 - Of a Content-Security-Policy all but who may frame a page, `sandbox` and whether scripts may make code from text: which scripts,
   images and addresses a site allows is not kept.
-- A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null.
+- A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null, but for the blank frames that
+  the page made itself.
 - The font a page brings, while a text field in it is being typed in: the field's text shows in a font of the system until the field
   is left.
 
