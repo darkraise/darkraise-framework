@@ -137,6 +137,25 @@ public sealed class TextTokenizerTests
         Assert.Equal(tokens, Write(Open(json).EncodeWithAddedWords(text)));
     }
 
+    [Theory]
+    [InlineData(false, "acb", "0:0-1 3:1-2 1:2-3")]
+    [InlineData(false, "éab", "3:0-1 3:0-1 2:1-3")]
+    [InlineData(false, "cabcc", "3:0-1 2:1-3 3:3-4 3:4-5")]
+    [InlineData(true, "acb", "0:0-1 3:1-2 1:2-3")]
+    [InlineData(true, "éab", "3:0-1 2:1-3")]
+    [InlineData(true, "cabcc", "3:0-1 2:1-3 3:3-5")]
+    public void Encode_ByteWithoutATokenIsUnknown(bool fuses, string text, string tokens)
+    {
+        JsonObject json = ByteLevel();
+        json["added_tokens"] = new JsonArray();
+        json["model"]!["vocab"] = Numbers([("a", 0), ("b", 1), ("ab", 2), ("<unk>", 3)]);
+        json["model"]!["merges"] = new JsonArray("a b");
+        json["model"]!["unk_token"] = "<unk>";
+        json["model"]!["fuse_unk"] = fuses;
+
+        Assert.Equal(tokens, Write(Open(json).Encode(text, [])));
+    }
+
 
     [Fact]
     public void Encode_ATokenTakesTheSpaceBeforeIt()

@@ -63,21 +63,37 @@ internal sealed class BytePairModel(BytePairVocabulary vocabulary) : TokenModel
     {
         Part[] parts = AllocationHook.Allocate<Part>(word.Length);
         count = 0;
+        bool isAfterUnknown = false;
         for (int start = 0, end = 0; end < word.Length; )
         {
             int token;
             if (vocabulary.Bytes is { } bytes)
             {
-                // A byte without a token is left out before anything is joined, so its neighbours can be: HunYuan has none for
-                // a carriage return, and both ends of a line are one token to it. The place goes to a neighbour.
+                // Where no token stands for what is unknown, a byte without one is left out before anything is joined, so its
+                // neighbours can be: HunYuan has none for a carriage return, and both ends of a line are one token to it. The
+                // place goes to a neighbour.
                 token = bytes[word[end++]];
-                if (token < 0 && end < word.Length)
+                if (token < 0 && vocabulary.Unknown >= 0)
+                {
+                    if (isAfterUnknown && vocabulary.FusesUnknown)
+                    {
+                        parts[count - 1].Length++;
+                        start = end;
+                        continue;
+                    }
+
+                    isAfterUnknown = true;
+                    token = vocabulary.Unknown;
+                }
+                else if (token < 0 && end < word.Length)
                     continue;
-                if (token < 0 && count > 0)
+                else if (token < 0 && count > 0)
                 {
                     parts[count - 1].Length += end - start;
                     break;
                 }
+                else
+                    isAfterUnknown = false;
             }
             else
             {
