@@ -1256,6 +1256,21 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> FontVariantLigatures = KeywordGroups(LigatureGroups, "normal none");
 
+    // normal | [<string> <number>]#, each tag as those of the features.
+    internal static CssValue? FontVariationSettings(CssValueReader reader)
+    {
+        if (reader.TryKeyword("normal"))
+            return CssKeyword.Normal;
+        return CssGrammar.CommaList(
+            reader,
+            r =>
+                Tag(r) is { } tag && CssGrammar.Number(r) is { } value ? new CssValueList([tag, value], CssSeparator.Space) : null
+        );
+    }
+
+    private static CssString? Tag(CssValueReader reader) =>
+        CssGrammar.String(reader) is { Text.Length: 4 } tag && !tag.Text.Any(c => c is < ' ' or > '~') ? tag : null;
+
     // normal | [<string> [<integer [0,∞]> | on | off]?]#, each tag four printable ASCII characters.
     internal static CssValue? FontFeatureSettings(CssValueReader reader)
     {
@@ -1265,7 +1280,7 @@ internal static class CssPropertyGrammars
             reader,
             r =>
             {
-                if (CssGrammar.String(r) is not { } tag || tag.Text.Length != 4 || tag.Text.Any(c => c is < ' ' or > '~'))
+                if (Tag(r) is not { } tag)
                     return null;
                 CssNumeric value = CssNumeric.Number(1);
                 if (r.TryKeyword("off"))

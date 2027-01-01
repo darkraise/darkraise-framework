@@ -13,6 +13,9 @@ internal sealed class CssTokenizer
     private readonly CancellationToken _cancellationToken;
     private int _pos;
 
+    // Inside the value of a unicode-range: only there `U+a` is no selector.
+    private bool _readsRanges;
+
     private CssTokenizer(string text, CancellationToken cancellationToken)
     {
         _text = text;
@@ -107,12 +110,58 @@ internal sealed class CssTokenizer
                 continue;
             }
             int start = _pos;
-            CssToken token = Consume();
+            CssToken token = _readsRanges && ConsumeRange() is { } range ? range : Consume();
+            if (token.Kind == CssTokenKind.Colon)
+                _readsRanges = IsRangeName(tokens);
+            else if (token.Kind is CssTokenKind.Semicolon or CssTokenKind.OpenBrace or CssTokenKind.CloseBrace)
+                _readsRanges = false;
             if (budget?.Take(token) == false)
                 return;
             tokens.Add(token);
             offsets.Add(start);
         }
+    }
+
+    private static bool IsRangeName(List<CssToken> tokens)
+    {
+        int last = tokens.Count - 1;
+        if (last >= 0 && tokens[last].Kind == CssTokenKind.Whitespace)
+            last--;
+        return last >= 0
+            && tokens[last] is { Kind: CssTokenKind.Ident } name
+            && name.Value.Equals("unicode-range", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // §4.3.14: U+ and one to six digits, the last of which may be question marks, or two numbers with a hyphen between them.
+    private CssToken? ConsumeRange()
+    {
+        if (Current is not ('u' or 'U') || At(1) != '+' || !(char.IsAsciiHexDigit(At(2)) || At(2) == '?'))
+            return null;
+        _pos += 2;
+        (int start, int digits) = ConsumeHex(0);
+        int end = start;
+        int wild = 0;
+        for (; digits + wild < MostDigits && Current == '?'; wild++)
+        {
+            (start, end) = (start << 4, (end << 4) | 0xF);
+            _pos++;
+        }
+        if (wild == 0 && Current == '-' && char.IsAsciiHexDigit(At(1)))
+        {
+            _pos++;
+            (end, _) = ConsumeHex(0);
+        }
+        return CssToken.UnicodeRange(start, end);
+    }
+
+    private const int MostDigits = 6;
+
+    private (int Value, int Digits) ConsumeHex(int value)
+    {
+        int digits = 0;
+        for (; digits < MostDigits && char.IsAsciiHexDigit(Current); digits++, _pos++)
+            value = (value << 4) | Convert.ToInt32(Current.ToString(), 16);
+        return (value, digits);
     }
 
     private char Current => _pos < _text.Length ? _text[_pos] : End;

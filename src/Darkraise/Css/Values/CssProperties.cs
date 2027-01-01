@@ -378,6 +378,7 @@ internal static class CssProperties
         L("font-variant-numeric", true, "normal", G.FontVariantNumeric);
         L("font-variant-ligatures", true, "normal", G.FontVariantLigatures);
         L("font-feature-settings", true, "normal", G.FontFeatureSettings);
+        L("font-variation-settings", true, "normal", G.FontVariationSettings);
         Shorthand(
             "font",
             [
@@ -391,6 +392,7 @@ internal static class CssProperties
                 "font-variant-numeric",
                 "font-variant-ligatures",
                 "font-feature-settings",
+                "font-variation-settings",
             ],
             S.Font
         );

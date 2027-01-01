@@ -740,13 +740,7 @@ public sealed class CssCascadeEngineTests
         );
         Assert.Equal("small-caps", Value(engine, document, "a", "font-variant-caps"));
         string[] items = [.. engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject} x{i.Count}")];
-        Assert.Equal(
-            [
-                "NotShown UnsupportedValue font-variant-caps: titling-caps x1",
-                "NotShown UnsupportedValue font-stretch: condensed x2",
-            ],
-            items
-        );
+        Assert.Equal(["NotShown UnsupportedValue font-variant-caps: titling-caps x1"], items);
     }
 
     [Fact]

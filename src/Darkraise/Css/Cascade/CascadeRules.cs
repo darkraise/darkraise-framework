@@ -154,8 +154,23 @@ internal sealed class CssKeyframes(
 }
 
 /// <summary>An <c>@font-face</c> rule's descriptors and the file its <c>url()</c>s are relative to.</summary>
-internal sealed class CssFontFace(IReadOnlyList<(string Name, CssValue Value)> descriptors, string? source)
+internal sealed class CssFontFace(
+    IReadOnlyList<(string Name, CssValue Value)> descriptors,
+    string? source,
+    IReadOnlyList<CssDeclaration>? declarations = null
+)
 {
+    // The rule's own, by which the face is known again when the rules are built anew.
+    private readonly CssDeclaration[] _declarations = [.. declarations ?? []];
+
+    internal object? Key => _declarations.Length > 0 ? _declarations[0] : null;
+
+    // Whether both were read from the same rule, which nothing changed in between.
+    internal bool IsSame(CssFontFace other) =>
+        Source == other.Source
+        && _declarations.Length > 0
+        && _declarations.AsSpan().SequenceEqual(other._declarations, ReferenceEqualityComparer.Instance);
+
     internal IReadOnlyList<(string Name, CssValue Value)> Descriptors { get; } = descriptors;
 
     internal string? Source { get; } = source;
@@ -1332,7 +1347,7 @@ internal sealed class CascadeRuleSet
                 if (CssDescriptors.Parse(declaration.Name, declaration.Value) is { } value)
                     descriptors.Add((declaration.Name, value));
             if (Take(CssMemory.Object + FrameBytes * descriptors.Count))
-                set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source)));
+                set._declaredFaces.Add((_layer, new CssFontFace(descriptors, input.Source, rule.Declarations)));
         }
 
         private DeclarationBlock Block(IReadOnlyList<CssDeclaration> declarations, bool keyframe)
@@ -1432,7 +1447,7 @@ internal static class DeclarationReader
         return new DeclarationBlock(items);
     }
 
-    // Widths, the kinds of capitals but small ones and a perspective, which stay in the computed style though nothing is drawn
+    // The kinds of capitals but small ones and a perspective, which stay in the computed style though nothing is drawn
     // with them.
     private static void ReportUndrawn(
         IReadOnlyList<CssPropertyValue> values,
@@ -1444,7 +1459,7 @@ internal static class DeclarationReader
         {
             (CssProperty property, CssValue value) = values[i];
             if (
-                property.Name is "font-variant-caps" or "font-stretch"
+                property.Name is "font-variant-caps"
                     && value
                         is not (
                             CssKeyword
@@ -1452,7 +1467,6 @@ internal static class DeclarationReader
                                 Name: "normal" or "small-caps" or "all-small-caps" or "petite-caps" or "all-petite-caps"
                             }
                             or CssKeyword { IsCssWide: true }
-                            or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
                         )
                 || property.Name == "perspective" && value is not CssKeyword
             )
