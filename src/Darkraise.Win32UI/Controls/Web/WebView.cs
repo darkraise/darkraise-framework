@@ -41,6 +41,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     private WebPage? _page;
     private IWebTextMeasurer? _measurer;
     private DisplayListPainter? _painter;
+
+    // Frames in a row that had no time for all the text; past the most of them the view waits for its next reason to paint.
+    private const int MostLateFrames = 10;
+    private int _lateFrames;
     private RecordingResourceLoader? _recorder;
     private SvgRasterizerLease? _svg;
     private ITextMeasurer? _textMeasurer;
@@ -555,6 +559,9 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                     Edited = _edited,
                 }
             );
+            _lateFrames = _painter.LacksTime ? _lateFrames + 1 : 0;
+            if (_lateFrames is > 0 and <= MostLateFrames)
+                Host.Post(Invalidate);
         }
         finally
         {

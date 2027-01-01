@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -288,7 +289,14 @@ internal sealed partial class DisplayListPainter
         var outline = new TextOutline();
         // A host's measurer may know no outlines; the letters drawn have some.
         if (run.PageFont is { } own)
+        {
+            if (!MayMakeText())
+                return outline;
+            long start = Stopwatch.GetTimestamp();
             own.WriteOutline(run.Text, run.Advances, outline);
+            _spentOnText += Stopwatch.GetElapsedTime(start);
+            _shownPoints += outline.Points;
+        }
         else if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
             foreach (TextPiece piece in Shaped(run.Text, run.Font, _measurer.FontOf(run.Font), run.Advances))
                 piece.WriteOutline(outline);

@@ -205,6 +205,32 @@ public sealed class WebViewPageFontTests
         Assert.InRange(page.Painter.PageText.Points, 4, 4 * 2 * 69);
     }
 
+    // The font of a page decides what its glyphs cost: what a frame has no time or room for it leaves out, and never gives to the
+    // system.
+    [Fact]
+    public void Letters_past_what_a_frame_may_take_wait_for_the_next()
+    {
+        using Page page = Opened("text-shadow:0 0 9px red", "ab<br>ba");
+        page.Painter.MostTextTime = TimeSpan.Zero;
+
+        RecordingDrawingContext none = page.Paint();
+
+        Assert.Empty(Fills(none));
+        Assert.Empty(none.ShapedDraws);
+        Assert.True(page.Painter.LacksTime);
+
+        page.Painter.MostTextTime = TimeSpan.FromMinutes(1);
+        page.Painter.MostPagePoints = 8;
+        Assert.Single(Fills(page.Paint()));
+        Assert.False(page.Painter.LacksTime);
+
+        page.Painter.MostPagePoints = 1000;
+        page.Painter.MostPagePixels = 1;
+        RecordingDrawingContext whole = page.Paint();
+        Assert.Equal(2, Fills(whole).Length);
+        Assert.Empty(whole.Images);
+    }
+
     // What a selection, a find or a highlight recolours keeps its font.
     [Fact]
     public void Selected_letters_are_filled_in_the_selections_colour()

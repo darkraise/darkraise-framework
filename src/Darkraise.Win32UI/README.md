@@ -247,7 +247,8 @@ drawn form controls, zoom, the page's scripts and modules with the DOM of `src/D
   as a capture needs.
 - Text in a font that the page brings along is filled from the font's outlines, at the place of each glyph to the part of a pixel
   and without hinting; neither DirectWrite nor GDI gets the file. The shapes of up to
-  four million points and 64 MB of pictures (colour glyphs, shadows) are kept for the next frame.
+  eight million points and 128 MB of pictures (colour glyphs, shadows) are kept for the next frame, and a frame shows no more of
+  them. It takes at most a second to make new ones; text past that comes with the next frames.
 - Filters, masks, blend modes and backdrop filters are Direct2D effects on pictures of the visible part of an element, made
   anew in every frame it is painted in. A frame gives them 256 million pixels in all and 48 million at one time; the
   elements past that, and all on a target without effects, show unfiltered.

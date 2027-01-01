@@ -83,6 +83,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(options);
         _frame++;
+        (_shownPoints, _shownPixels, _spentOnText, LacksTime) = (0, 0, default, false);
         float zoom = options.Zoom > 0 && float.IsFinite(options.Zoom) ? options.Zoom : 1;
         float scale = zoom * (options.DeviceScale > 0 && float.IsFinite(options.DeviceScale) ? options.DeviceScale : 1);
         // A raster made for another zoom is not one a group's scale asked for.

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
@@ -14,14 +15,31 @@ internal sealed partial class DisplayListPainter
     private const int PageGlyphsPerPiece = 256;
     private const float PageWidthPerPiece = 4096;
 
-    // What the shapes and the pixels of text on the page may hold; past it all are let go and those that show are made again.
-    private const int MostPagePoints = 4_000_000;
-    private const long MostPagePixels = 64L * 1024 * 1024;
+    // What the shapes and the pixels (in bytes) of text on the page may hold; past it all are let go and those that show are made
+    // again. A frame shows no more of them either: what is past it is left out.
+    internal long MostPagePoints { get; set; } = 8_000_000;
+
+    internal long MostPagePixels { get; set; } = 128L * 1024 * 1024;
 
     private readonly Dictionary<RunKey, PageRun> _pageRuns = [];
     private readonly Dictionary<PageGlyphKey, (PageTextPicture? Picture, long LastUsed)> _pageGlyphs = [];
     private long _pagePoints;
     private long _pagePixels;
+    private long _shownPoints;
+    private long _shownPixels;
+    private TimeSpan _spentOnText;
+
+    // What a frame may take to make glyphs: the font of a page decides what one costs. The next frame goes on.
+    internal TimeSpan MostTextTime { get; set; } = TimeSpan.FromSeconds(1);
+
+    // Whether the last frame left out text that the next one may have the time for.
+    internal bool LacksTime { get; private set; }
+
+    private bool MayMakeText()
+    {
+        LacksTime |= _spentOnText >= MostTextTime;
+        return _spentOnText < MostTextTime && _shownPoints < MostPagePoints;
+    }
 
     private readonly record struct PageGlyphKey(object Outlines, ushort Glyph, float Size, float Scale, DisplayColor Color);
 
@@ -58,7 +76,8 @@ internal sealed partial class DisplayListPainter
     {
         if (run.Advances.Count < run.Text.Length || !Draws(font.Size))
             return true;
-        PageRun placed = PlacedOf(run, font);
+        if (PlacedOf(run, font) is not { } placed)
+            return true;
         if (placed.Pieces.Length == 0)
             return false;
         var shown = new List<PagePiece>(placed.Pieces.Length);
@@ -73,7 +92,7 @@ internal sealed partial class DisplayListPainter
         foreach (PagePiece piece in shown)
         {
             Make(context, piece, font);
-            if (piece.Shape is { } shape)
+            if (piece.Shape is { } shape && Shows(piece))
                 FillText(context, shape, AreaOf(piece, run, font, []), run.X, baseline, ToColor(run.Color));
             foreach (PageGlyph glyph in piece.Pictures)
                 DrawPageGlyph(context, run, font, glyph, baseline);
@@ -94,11 +113,27 @@ internal sealed partial class DisplayListPainter
         );
     }
 
-    private PageRun PlacedOf(TextRunItem run, PageTextFont font)
+    private bool Shows(PagePiece piece)
+    {
+        _shownPoints += piece.Points;
+        return _shownPoints <= MostPagePoints;
+    }
+
+    private bool Shows(PageTextPicture? picture)
+    {
+        _shownPixels += BytesOf(picture);
+        return _shownPixels <= MostPagePixels;
+    }
+
+    // Null where the frame has no time left for it.
+    private PageRun? PlacedOf(TextRunItem run, PageTextFont font)
     {
         var key = RunKey.Of(run);
         if (!_pageRuns.TryGetValue(key, out PageRun? placed))
         {
+            if (!MayMakeText())
+                return null;
+            long began = Stopwatch.GetTimestamp();
             IReadOnlyList<PageGlyph> glyphs = font.Place(run.Text, run.Advances);
             var pieces = new List<PagePiece>();
             for (int start = 0; start < glyphs.Count; )
@@ -114,6 +149,7 @@ internal sealed partial class DisplayListPainter
                 start = end;
             }
             _pageRuns[key.Stored()] = placed = new PageRun([.. pieces]);
+            _spentOnText += Stopwatch.GetElapsedTime(began);
         }
         placed.LastUsed = _frame;
         return placed;
@@ -121,14 +157,15 @@ internal sealed partial class DisplayListPainter
 
     private void Make(IDrawingContext context, PagePiece piece, PageTextFont font)
     {
-        if (piece.IsMade)
+        if (piece.IsMade || !MayMakeText())
             return;
+        long start = Stopwatch.GetTimestamp();
         var outline = new TextOutline();
         var pictures = new List<PageGlyph>();
         foreach (PageGlyph glyph in piece.Glyphs)
             if (font.IsPicture(glyph.Glyph))
                 pictures.Add(glyph);
-            else
+            else if (outline.Points < MostPagePoints)
                 font.WriteGlyph(glyph.Glyph, new MovedOutline(outline, glyph.X, glyph.Y, font.Size));
         if (_pagePoints + outline.Points > MostPagePoints)
             foreach (PageRun run in _pageRuns.Values)
@@ -136,6 +173,7 @@ internal sealed partial class DisplayListPainter
                 ForgetShape(made);
         piece.IsMade = true;
         piece.Pictures = [.. pictures];
+        _spentOnText += Stopwatch.GetElapsedTime(start);
         if (outline.Points == 0)
             return;
         IPathBuilder path = context.CreatePath();
@@ -192,14 +230,16 @@ internal sealed partial class DisplayListPainter
         var key = new PageGlyphKey(font.Outlines, glyph.Glyph, font.Size, PageTextScale, color);
         if (_pageGlyphs.TryGetValue(key, out (PageTextPicture? Picture, long LastUsed) known))
             _pageGlyphs[key] = known with { LastUsed = _frame };
-        else
+        else if (MayMakeText())
         {
+            long start = Stopwatch.GetTimestamp();
             known = (font.DrawGlyph(glyph.Glyph, key.Scale, color), _frame);
+            _spentOnText += Stopwatch.GetElapsedTime(start);
             MakeRoom(BytesOf(known.Picture));
             _pageGlyphs[key] = known;
         }
         float x = run.X + glyph.X;
-        if (known.Picture is { } picture && !run.Color.IsTransparent)
+        if (known.Picture is { } picture && !run.Color.IsTransparent && Shows(picture))
             Draw(context, picture, KeepsPixels ? Snap(x) : x, baseline + glyph.Y, Math.Clamp(run.Color.A, 0, 1));
     }
 
@@ -212,18 +252,22 @@ internal sealed partial class DisplayListPainter
         Make(context, piece, font);
         if (deviation == 0 && piece.Pictures.Length == 0)
         {
-            if (piece.Shape is { } shape)
+            if (piece.Shape is { } shape && Shows(piece))
                 FillText(context, shape, AreaOf(piece, run, font, [shadow]), x, baseline, ToColor(shadow.Color));
             return;
         }
         var key = new PageShadowKey(shadow.Color, deviation, PageTextScale);
         if (!piece.Shadows.TryGetValue(key, out PageTextPicture? picture))
         {
+            if (!MayMakeText() || _shownPixels >= MostPagePixels)
+                return;
+            long start = Stopwatch.GetTimestamp();
             picture = font.DrawShadow(piece.Glyphs, key.Scale, shadow.Color, deviation);
+            _spentOnText += Stopwatch.GetElapsedTime(start);
             MakeRoom(BytesOf(picture));
             piece.Shadows[key] = picture;
         }
-        if (picture is { } pixels)
+        if (picture is { } pixels && Shows(pixels))
             Draw(context, pixels, x, baseline, 1);
     }
 
