@@ -6,7 +6,8 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Tests.Layout;
 
 /// <summary>The room an outside list marker takes, and the pictures of markers, with the boxes Chrome 150 gives.</summary>
-public class ListMarkerRoomTests
+[Trait("Category", "Webview")]
+public sealed class ListMarkerRoomTests
 {
     [Theory]
     [InlineData("<ul><li><p style='font-size:8px;margin:0'>a</p></ul>", "0 16 800 15, 0 16 800 15, 40 16 760 15, 40 23 760 8")]
@@ -122,8 +123,9 @@ public class ListMarkerRoomTests
     [InlineData("1e-300x")]
     public void A_picture_of_an_extreme_density_keeps_finite_boxes(string density)
     {
+        string picture = $"image-set(url(a.png) {density})";
         string html =
-            $"<ul><li style='list-style-image:image-set(url(a.png) {density})'>a<b style='display:inline-block;content:image-set(url(a.png) {density})'></b></ul>";
+            $"<style>p::before {{ content: {picture} }}</style><ul><li style='list-style-image:{picture}'>a</ul><p>b</p>";
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600, background: new ImageSize(30, 30));
         foreach (HtmlElement element in document.Body!.Descendants().OfType<HtmlElement>())
         {

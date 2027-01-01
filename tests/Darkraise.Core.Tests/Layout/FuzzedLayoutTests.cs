@@ -793,9 +793,9 @@ public sealed class FuzzedLayoutTests
     public void A_break_asked_for_in_a_grid_that_its_ratio_sizes_leaves_the_columns_a_height()
     {
         const string Html =
-            "<style>.r { display: grid; grid-template-columns: auto auto; aspect-ratio: 2 }</style>"
-            + "<body style='margin: 0; columns: 3; height: 50px'>a<div class=r><div style='display: flex; align-items: baseline'>"
-            + "<ul class=r><div></div><div class=r style='break-before: column'></div></ul></div></div>";
+            "<style>.r { display: grid; grid-template-columns: auto auto; aspect-ratio: 2 } .f { display: flex; align-items: baseline }"
+            + "</style><body style='columns: 3; column-gap: 4px; height: 50px'>longerword<span class=r><span class=f><ul class=r>"
+            + "<div></div><legend class=r style='break-before: column'></legend></ul></span></span>";
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load("<!DOCTYPE html>" + Html, 800, 600);
         Assert.Equal(50, layout.BorderBox(document.Body!)!.Value.Height);
     }
