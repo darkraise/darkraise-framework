@@ -16,7 +16,8 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
     private readonly StringBuilder _answer = new();
     private StringBuilder? _reasoning;
 
-    // Of the answer what may begin a stop text, and of the reasoning the white space that may be its end.
+    // Of the answer what may begin a stop text or come before the reasoning, and of the reasoning the white space that may be
+    // its end.
     private string _held = "";
 
     /// <summary>Whether the next token belongs to the reasoning.</summary>
@@ -102,7 +103,11 @@ internal sealed class AnswerWriter(GenerationVocabulary vocabulary, IReadOnlyLis
                 end = found;
         }
 
-        int sure = end >= 0 ? end : _held.Length - CountBeginning();
+        // White space before the mark of the reasoning is no part of the answer.
+        int sure =
+            end >= 0 ? end
+            : vocabulary.ReasoningStart >= 0 && CanReason ? 0
+            : _held.Length - CountBeginning();
         Push(_answer, _held[..sure]);
         _held = end >= 0 ? "" : _held[sure..];
         return end >= 0;

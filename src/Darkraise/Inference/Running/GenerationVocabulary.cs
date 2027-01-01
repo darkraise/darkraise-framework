@@ -3,10 +3,10 @@ using Darkraise.Inference.Tokenization;
 
 namespace Darkraise.Inference.Running;
 
-/// <summary>What the tokens of a model mean while it answers. Immutable.</summary>
+/// <summary>What the tokens of a model mean while it answers. Thread-safe.</summary>
 internal sealed class GenerationVocabulary
 {
-    private readonly Lazy<TokenTrie> _trie;
+    private TokenTrie? _trie;
 
     /// <param name="tokenizer">The tokenizer of the model.</param>
     /// <param name="ends">The tokens that end an answer. One that is not in the vocabulary is left out.</param>
@@ -20,10 +20,8 @@ internal sealed class GenerationVocabulary
                 .Range(0, tokenizer.VocabularySize)
                 .Where(token => tokenizer.BytesOf(token) is null && !Ends.Contains(token)),
         ];
-        ReasoningStart = tokenizer.SpecialTokens.GetValueOrDefault("<think>", -1);
         ReasoningEnd = tokenizer.SpecialTokens.GetValueOrDefault("</think>", -1);
-        // This mode keeps no exception, so a shortage of memory fails one request and not all that follow.
-        _trie = new Lazy<TokenTrie>(() => new TokenTrie(tokenizer, Ends), LazyThreadSafetyMode.PublicationOnly);
+        ReasoningStart = ReasoningEnd < 0 ? -1 : tokenizer.SpecialTokens.GetValueOrDefault("<think>", -1);
     }
 
     internal TextTokenizer Tokenizer { get; }
@@ -33,12 +31,21 @@ internal sealed class GenerationVocabulary
     /// <summary>The numbers that no token has.</summary>
     internal IReadOnlyList<int> Unwritten { get; }
 
-    /// <summary>The mark before the reasoning; -1 when the model has none.</summary>
+    /// <summary>The mark before the reasoning; -1 when the model has none, or none behind it.</summary>
     internal int ReasoningStart { get; }
 
     /// <summary>The mark behind the reasoning; -1 when the model has none.</summary>
     internal int ReasoningEnd { get; }
 
-    /// <summary>For constraints. Making it takes some time, which the first caller waits for.</summary>
-    internal TokenTrie Trie => _trie.Value;
+    /// <summary>
+    /// The tokens for constraints. Making them takes some time, which the first caller spends. Two that come together both make
+    /// them.
+    /// </summary>
+    internal TokenTrie TrieFor(CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _trie) is { } known)
+            return known;
+        TokenTrie made = new(Tokenizer, Ends, cancellationToken);
+        return Interlocked.CompareExchange(ref _trie, made, null) ?? made;
+    }
 }

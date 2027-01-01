@@ -43,6 +43,9 @@ internal sealed class GeneratedText
 
     internal CacheSlot Slot { get; }
 
+    /// <summary>Whether the caller gave up while the next token was chosen, so that there is none.</summary>
+    internal bool IsDropped { get; private set; }
+
     /// <summary>The tokens that the model has not read yet.</summary>
     internal ReadOnlySpan<int> Unread => CollectionsMarshal.AsSpan(_tokens)[Slot.Tokens.Count..];
 
@@ -53,7 +56,8 @@ internal sealed class GeneratedText
 
     /// <summary>Chooses the next token. Other texts can do so at the same time.</summary>
     /// <param name="logits">The logits of the last token, which are changed.</param>
-    internal void Choose(Span<float> logits)
+    /// <param name="cancellationToken">Ends the work.</param>
+    internal void Choose(Span<float> logits, CancellationToken cancellationToken)
     {
         logits = logits[.._vocabulary.Tokenizer.VocabularySize];
         foreach (int token in _vocabulary.Unwritten)
@@ -70,7 +74,7 @@ internal sealed class GeneratedText
         if (_next < 0)
             _failure = "The model failed: what it gives for the next token are no numbers.";
         else if (_matcher is not null && !_writer.IsReasoning && !BeginsReasoning(_next) && !_matcher.TryAccept(_next))
-            ChooseAllowed(logits, _matcher);
+            ChooseAllowed(logits, _matcher, cancellationToken);
     }
 
     /// <summary>Adds the chosen token.</summary>
@@ -89,9 +93,14 @@ internal sealed class GeneratedText
             return ToResult(GenerationEnd.StopText);
         if (wasReasoning && !_writer.IsReasoning)
             BeginConstraint();
-        return AnswerTokens == _request.Options.MaxTokens ? Finish(GenerationEnd.TokenLimit)
-            : _tokens.Count == contextLength ? Finish(GenerationEnd.ContextFull)
+        GenerationEnd? limit =
+            AnswerTokens == _request.Options.MaxTokens ? GenerationEnd.TokenLimit
+            : _tokens.Count == contextLength ? GenerationEnd.ContextFull
             : null;
+        if (limit is not { } end)
+            return null;
+        // Nothing is cut off when nothing could follow.
+        return Finish(_matcher is { IsFinished: true } ? GenerationEnd.Complete : end);
     }
 
     /// <summary>The answer up to here, with the reason why it ends here.</summary>
@@ -99,11 +108,25 @@ internal sealed class GeneratedText
 
     private bool BeginsReasoning(int token) => token == _vocabulary.ReasoningStart && _writer.CanReason;
 
-    private void BeginConstraint() => _matcher = _request.Options.Constraint?.Match(_vocabulary.Trie);
+    private void BeginConstraint() => _matcher = _request.Options.Constraint?.Match(_vocabulary.TrieFor(CancellationToken.None));
 
-    private void ChooseAllowed(Span<float> logits, GrammarMatcher matcher)
+    private void ChooseAllowed(Span<float> logits, GrammarMatcher matcher, CancellationToken cancellationToken)
     {
-        bool canGoOn = matcher.Apply(logits);
+        using CancellationTokenSource either = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _request.CancellationToken
+        );
+        bool canGoOn;
+        try
+        {
+            canGoOn = matcher.Apply(logits, either.Token);
+        }
+        catch (OperationCanceledException) when (_request.CancellationToken.IsCancellationRequested)
+        {
+            IsDropped = true;
+            return;
+        }
+
         _next = canGoOn ? _sampler.Draw(logits) : -1;
         // A model without an end cannot say that it is done.
         if (!canGoOn && matcher.IsComplete)

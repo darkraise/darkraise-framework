@@ -34,7 +34,7 @@ public sealed record GenerationResult
 /// <summary>Why an answer ends.</summary>
 public enum GenerationEnd
 {
-    /// <summary>The model ended it.</summary>
+    /// <summary>The model ended it, or nothing more can follow under its constraint.</summary>
     Complete,
 
     /// <summary>One of <see cref="GenerationOptions.StopTexts"/> came.</summary>

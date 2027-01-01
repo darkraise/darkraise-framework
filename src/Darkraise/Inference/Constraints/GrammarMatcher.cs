@@ -13,6 +13,9 @@ internal sealed class GrammarMatcher(GrammarStates states)
     /// <summary>Whether the answer fits the constraint as it is, so that it may end.</summary>
     internal bool IsComplete => _state.IsComplete;
 
+    /// <summary>Whether the answer is complete and nothing can follow it.</summary>
+    internal bool IsFinished => _state.IsComplete && _state.Places.Length == 1;
+
     /// <summary>Takes the next token of the answer when it is allowed. One that ends the answer is, when the answer is complete.</summary>
     internal bool TryAccept(int token)
     {

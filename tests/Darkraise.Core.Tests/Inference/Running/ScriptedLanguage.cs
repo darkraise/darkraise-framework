@@ -170,7 +170,7 @@ internal static class TinyLanguage
 
     internal static TextTokenizer Tokenizer { get; } = CreateTokenizer(LeadingSpaces.AreKept);
 
-    internal static TextTokenizer CreateTokenizer(LeadingSpaces spaces) =>
+    internal static TextTokenizer CreateTokenizer(LeadingSpaces spaces, bool endsReasoning = true) =>
         new(
             new TokenizerParts
             {
@@ -179,7 +179,7 @@ internal static class TinyLanguage
                     new SpecialToken("<s>", 1, IsControl: true),
                     new SpecialToken("</s>", End, IsControl: true),
                     new SpecialToken("<think>", ReasoningStart, IsControl: false),
-                    new SpecialToken("</think>", ReasoningEnd, IsControl: false),
+                    .. endsReasoning ? [new SpecialToken("</think>", ReasoningEnd, IsControl: false)] : (SpecialToken[])[],
                 ],
                 Model = new CharacterModel(),
                 LeadingSpaces = spaces,
@@ -221,10 +221,12 @@ internal static class TinyLanguage
     }
 
     /// <summary>A model whose every next token depends on the whole text before it, has one letter, and is never the end.</summary>
-    internal static ScriptedBackend Mixes() =>
+    /// <param name="watch">Gets each text first; null for nobody.</param>
+    internal static ScriptedBackend Mixes(Action<int[]>? watch = null) =>
         new(
             (text, logits) =>
             {
+                watch?.Invoke(text);
                 int seed = text.Aggregate(17, (hash, token) => unchecked(hash * 31 + token));
                 Random random = new(seed);
                 for (int i = 0; i < logits.Length; i++)

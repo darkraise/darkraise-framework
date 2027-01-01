@@ -13,7 +13,7 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
     // In the order in which they came.
     private readonly List<GeneratedText> _texts = [];
 
-    // The texts of a step with the tokens that are read of each, and those of them whose next token is chosen.
+    // The texts of a step with the tokens that are read of each, and those whose next token is chosen.
     private readonly List<(GeneratedText Text, int Count)> _parts = [];
     private readonly List<GeneratedText> _chosen = [];
 
@@ -74,30 +74,46 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
 
     private void Step(CancellationToken cancellationToken)
     {
-        int rows = PlanStep();
-        FillInputs(rows);
+        PlanStep();
+        // The rows of the cache are written again when a part is read again.
+        SharedStep.Run(
+            _parts,
+            parts => Read(parts, cancellationToken),
+            (part, failure) => End(part.Text, part.Text.Fail(failure))
+        );
+    }
+
+    private void Read(List<(GeneratedText Text, int Count)> parts, CancellationToken cancellationToken)
+    {
+        int rows = parts.Sum(part => part.Count);
+        FillInputs(parts, rows);
         model.Run(rows, _chosen.Count, cancellationToken);
-        foreach ((GeneratedText text, int count) in _parts)
+        foreach ((GeneratedText text, int count) in parts)
             text.MarkRead(count);
         if (_chosen.Count == 0)
             return;
 
-        model.RunOnHost(_chosen.Count, i => _chosen[i].Choose(model.LogitsOf(i)));
+        model.RunOnHost(_chosen.Count, i => _chosen[i].Choose(model.LogitsOf(i), cancellationToken));
         foreach (GeneratedText text in _chosen)
         {
-            if (text.Advance(model.Sizes.ContextLength) is not { } result)
-                continue;
-            // What made the model fail may lie in the cache.
-            if (!result.IsSuccess)
-                text.Slot.Tokens.Clear();
-            Remove(text);
-            text.Item.Finish(result);
+            if (text.IsDropped)
+                End(text, null);
+            else if (text.Advance(model.Sizes.ContextLength) is { } result)
+                End(text, result);
         }
     }
 
+    private void End(GeneratedText text, GenerationResult? result)
+    {
+        // What made the model fail may lie in the cache.
+        if (result is { IsSuccess: false })
+            text.Slot.Tokens.Clear();
+        Remove(text);
+        text.Item.Finish(result);
+    }
+
     /// <summary>Divides the rows of a step among the texts.</summary>
-    /// <returns>The rows that it has.</returns>
-    private int PlanStep()
+    private void PlanStep()
     {
         _parts.Clear();
         int left = model.Sizes.StepRows;
@@ -115,8 +131,6 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
                 Add(text, Math.Min(left, text.Unread.Length));
         }
 
-        return _parts.Sum(part => part.Count);
-
         void Add(GeneratedText text, int count)
         {
             _parts.Add((text, count));
@@ -124,12 +138,12 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
         }
     }
 
-    private void FillInputs(int rows)
+    private void FillInputs(List<(GeneratedText Text, int Count)> parts, int rows)
     {
         _chosen.Clear();
         GenerationInputs inputs = model.InputsFor(rows);
         int row = 0;
-        foreach ((GeneratedText text, int count) in _parts)
+        foreach ((GeneratedText text, int count) in parts)
         {
             ReadOnlySpan<int> tokens = text.Unread;
             int first = text.Slot.Index * model.Sizes.ContextLength;

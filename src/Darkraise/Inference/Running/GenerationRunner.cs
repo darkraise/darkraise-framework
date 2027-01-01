@@ -158,8 +158,11 @@ internal sealed class GenerationRunner : IDisposable
         CancellationToken cancellationToken
     )
     {
+        // The caller may use the list again while the answer runs.
+        if (options.StopTexts is { } stops)
+            options = options with { StopTexts = [.. stops] };
         SamplingSettings sampling = Check(prompt, options);
-        return Stream(prompt, options, sampling, cancellationToken);
+        return StreamCheckedAsync(prompt, options, sampling, cancellationToken);
     }
 
     /// <summary>Waits for the running step. Requests that are not done end with an <see cref="ObjectDisposedException"/>.</summary>
@@ -169,7 +172,7 @@ internal sealed class GenerationRunner : IDisposable
         _model.Dispose();
     }
 
-    private async IAsyncEnumerable<GenerationUpdate> Stream(
+    private async IAsyncEnumerable<GenerationUpdate> StreamCheckedAsync(
         GenerationPrompt prompt,
         GenerationOptions options,
         SamplingSettings sampling,
@@ -190,6 +193,9 @@ internal sealed class GenerationRunner : IDisposable
             yield break;
         }
 
+        // Here and not on the thread of the model, which others wait for.
+        if (options.Constraint is not null)
+            _vocabulary.TrieFor(cancellationToken);
         using CancellationTokenSource abandoned = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         GenerationRequest request = new(prompt, options, sampling, abandoned.Token);
         Task<GenerationResult> answer = _queue.Add(request);
