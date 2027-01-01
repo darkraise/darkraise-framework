@@ -14,7 +14,7 @@ internal sealed partial class DomBindings
 {
     private readonly Dictionary<int, Timer> _timers = [];
     private readonly PriorityQueue<Timer, (TimeSpan Due, long Sequence)> _queue = new();
-    private readonly EventListeners _windowListeners = new();
+    private EventListeners _windowListeners = new();
 
     // How long one update runs what is due before it returns to the host, which paints and passes on input in between, and
     // how far apart the tasks of held timers start.
@@ -108,10 +108,10 @@ internal sealed partial class DomBindings
         _viewport = (media.ViewportWidth, media.ViewportHeight);
         _mediaSeen = (media.ViewportWidth, media.ViewportHeight, media.DevicePixelRatio, media.ColorScheme);
 
-        global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
+        global.Add("window", Realm.GlobalThis.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
         foreach (string name in new[] { "self", "frames" })
-            global.Add(name, global.AsValue(), PropertyFlags.Default);
+            global.Add(name, Realm.GlobalThis.AsValue(), PropertyFlags.Default);
         global.Add("isSecureContext", Page.IsSecure, PropertyFlags.Default);
         Replaceable(global, "origin", static (realm, _, _) => Of(realm).Page.Identity.Origin.ToString());
         AddFrames(global);
@@ -529,6 +529,13 @@ internal sealed partial class DomBindings
         return worked;
     }
 
+    // A blank document is there from the start, and nothing tells of it.
+    public void BeginBlank()
+    {
+        ReadyState = "complete";
+        _hasLoaded = true;
+    }
+
     private void TellLoaded()
     {
         if (!_awaitsLoad || _events.Count > 0 || !IsRunnable || Page.IsReading)
@@ -538,6 +545,11 @@ internal sealed partial class DomBindings
         _times.Complete = _times.LoadStart = Time;
         Fire(null, EventInterface.Event, "load", bubbles: false, cancelable: false);
         _hasLoaded = true;
+        if (_isClosed)
+        {
+            (_opened, _isClosed) = (null, false);
+            Page.Reopened();
+        }
         _times.LoadEnd = Time;
         if (_timing.Count > 0)
             ObserveEntry(PageEntry);
@@ -802,7 +814,7 @@ internal sealed partial class DomBindings
                 return create ? node.Listeners ??= new EventListeners() : node.Listeners;
             case ListenerTarget target:
                 return target.Listeners;
-            case { } obj when ReferenceEquals(obj, Realm.GlobalObject):
+            case { } obj when ReferenceEquals(obj, Realm.GlobalThis):
                 return _windowListeners;
             case null:
                 return _windowListeners;

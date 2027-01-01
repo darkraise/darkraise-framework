@@ -14,7 +14,7 @@ internal sealed partial class DomBindings
     private const long MaxMessageBytes = 64L * 1024 * 1024;
 
     // By the page, so that a message's source is the same object as the frame's contentWindow.
-    private readonly Dictionary<WebPage, DomWindow> _windows = [];
+    private readonly Dictionary<WebPage, DomWindow> _windows;
 
     private readonly MessageQueue _windowMessages = new(MaxMessages, MaxMessageBytes);
 
@@ -23,7 +23,9 @@ internal sealed partial class DomBindings
         if (page is null)
             return JsValue.Null;
         if (ReferenceEquals(page, Page.Window))
-            return Realm.GlobalObject.AsValue();
+            return Realm.GlobalThis.AsValue();
+        if (page.Dom is { } shown && IsKin(shown))
+            return shown.Realm.GlobalThis.AsValue();
         if (_windows.TryGetValue(page, out DomWindow? known))
             return known.AsValue();
         // Frames that scripts take out and put in again leave theirs behind.
@@ -54,9 +56,9 @@ internal sealed partial class DomBindings
         WebPage own = Page.Window;
         global.Add("parent", WindowOf(own.Parent ?? own), PropertyFlags.Default);
         global.Add("top", WindowOf(own.Root), PropertyFlags.Enumerable);
-        global.Add("frameElement", JsValue.Null, PropertyFlags.Default);
+        Getter(global, "frameElement", static (realm, _, _) => Of(realm).Page.Window.ElementFor(realm));
         global.Add("opener", JsValue.Null, PropertyFlags.Default);
-        global.Add("closed", false, PropertyFlags.Default);
+        Getter(global, "closed", static (realm, _, _) => Of(realm).Page.Window.IsGone);
         Replaceable(global, "length", static (realm, _, _) => Of(realm).Page.Frames.Count);
         if (own.Parent is null)
             global.Add("name", "", PropertyFlags.Default);
@@ -97,7 +99,7 @@ internal sealed partial class DomBindings
         Method(window, "blur", 0, static (_, _, _) => JsValue.Undefined);
         Method(window, "close", 0, static (_, _, _) => JsValue.Undefined);
 
-        var location = new DomWindow(this, page);
+        var location = new DomWindow(this, page, isLocation: true);
         NativeCall lead = (realm, _, arguments) =>
         {
             RequireArguments(arguments, 1, "replace", "Location");
@@ -132,6 +134,8 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "postMessage", "Window");
         const string Refusal = "Failed to execute 'postMessage' on 'Window': ";
+        // The window whose script it is, whichever window's function it calls (HTML's incumbent settings object).
+        IScriptPage sender = Of(Realm.Agent.Running.Realm).Page;
         JsValue target = Argument(arguments, 1);
         JsValue transfer = Argument(arguments, 2);
         if (target.ObjectOrNull is { } options)
@@ -139,7 +143,7 @@ internal sealed partial class DomBindings
         string wanted = target.IsUndefined || target.IsNull ? "/" : Text(Realm, target);
         WebOrigin? required = null;
         if (wanted == "/")
-            required = Page.Identity.Origin;
+            required = sender.Identity.Origin;
         else if (wanted != "*")
         {
             if (WebAddress.Parse(wanted, null) is not { } address)
@@ -155,9 +159,9 @@ internal sealed partial class DomBindings
             arguments[0],
             PortsIn(transfer, Refusal),
             Refusal,
-            (Page.Identity.Origin.ToString(), Page.Window)
+            (sender.Identity.Origin.ToString(), sender.Window)
         );
-        Page.Post(window, message, required);
+        sender.Post(window, message, required);
         if (message.Place is null)
             message.Drop(isTold: false);
         return JsValue.Undefined;
@@ -240,9 +244,12 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) => SetText(realm, self, arguments, "sandbox")
         );
         Getter(p, "contentWindow", static (realm, self, _) => Of(realm).WindowOf(Of(realm).Page.FrameOf(ElementThis(self))));
-        Getter(p, "contentDocument", static (_, self, _) => ElementThis(self) is null ? JsValue.Undefined : JsValue.Null);
-        Method(p, "getSVGDocument", 0, static (_, self, _) => ElementThis(self) is null ? JsValue.Undefined : JsValue.Null);
+        Getter(p, "contentDocument", static (realm, self, _) => DocumentIn(realm, self));
+        Method(p, "getSVGDocument", 0, static (realm, self, _) => DocumentIn(realm, self));
     }
+
+    private static JsValue DocumentIn(Realm realm, JsValue self) =>
+        Of(realm).Page.FrameOf(ElementThis(self))?.ReachedFrom(realm)?.DocumentValue ?? JsValue.Null;
 
     private static JsValue SetText(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments, string attribute)
     {
@@ -252,18 +259,52 @@ internal sealed partial class DomBindings
 }
 
 /// <summary>
-/// Another page's window, or its location, as this page's scripts have it: a member that a page of another origin may not read
-/// is a SecurityError.
+/// Another page's window, or its location, as this page's scripts have it. Of a blank frame that the page may reach into it
+/// stands for the global object there, whose scripts have it for their window too; of any other a member that a page of
+/// another origin may not read is a SecurityError.
 /// </summary>
-internal sealed class DomWindow(DomBindings dom, WebPage page) : JsObject((JsObject?)null)
+internal sealed class DomWindow(DomBindings dom, WebPage page, bool isLocation = false) : JsObject((JsObject?)null)
 {
+    private DomBindings? _shown;
+
+    /// <summary>The page shows a document whose scripts share objects with the holder's.</summary>
+    public void Show(DomBindings shown)
+    {
+        _shown = shown;
+        base.SetPrototype(shown.Realm.GlobalObject.Prototype);
+    }
+
+    /// <summary>It shows another one from now on: nothing leads to that through this object.</summary>
+    public void Hide()
+    {
+        _shown = null;
+        base.SetPrototype(null);
+    }
+
+    // The document of a blank frame is made once a script asks for more than any window gives.
+    private JsObject? Inner
+    {
+        get
+        {
+            if (_shown is null && !isLocation)
+                page.ReachedFrom(dom.Realm);
+            return _shown?.Realm.GlobalObject;
+        }
+    }
+
     public override bool TryGetOwnProperty(in PropertyKey key, out PropertyDescriptor descriptor)
     {
+        if (_shown is null)
+        {
+            bool isOwn = base.TryGetOwnProperty(key, out descriptor);
+            // A promise that is given one asks whether it is a promise itself.
+            if (key.IsSymbol || isOwn && key.Name != "location" || key.Name == "then")
+                return isOwn;
+        }
+        if (Inner is { } global)
+            return global.TryGetOwnProperty(key, out descriptor);
         if (base.TryGetOwnProperty(key, out descriptor))
             return true;
-        // A promise that is given one asks whether it is a promise itself.
-        if (key.IsSymbol || key.Name == "then")
-            return false;
         if (
             int.TryParse(key.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
             && page.FramePages is { } frames
@@ -277,7 +318,31 @@ internal sealed class DomWindow(DomBindings dom, WebPage page) : JsObject((JsObj
     }
 
     public override bool DefineOwnProperty(in PropertyKey key, in PropertyDescriptor descriptor) =>
-        throw dom.OtherOrigin(key.IsSymbol ? "Symbol()" : key.Name);
+        Inner is { } global ? global.DefineOwnProperty(key, descriptor) : throw dom.OtherOrigin(NameOf(key));
 
-    public override bool Delete(in PropertyKey key) => throw dom.OtherOrigin(key.IsSymbol ? "Symbol()" : key.Name);
+    public override bool Delete(in PropertyKey key) =>
+        Inner is { } global ? global.Delete(key) : throw dom.OtherOrigin(NameOf(key));
+
+    public override void CollectOwnKeys(List<PropertyKey> keys)
+    {
+        if (Inner is { } global)
+            global.CollectOwnKeys(keys);
+        else
+            base.CollectOwnKeys(keys);
+    }
+
+    // A window keeps its prototype, and cannot be closed to new properties.
+    public override bool SetPrototype(JsObject? prototype) => ReferenceEquals(prototype, Prototype);
+
+    public override bool PreventExtensions() => false;
+
+    public override void Restrict(bool freeze) => throw JsException.Type("Cannot freeze a window");
+
+    private static string NameOf(in PropertyKey key) => key.IsSymbol ? "Symbol()" : key.Name;
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        base.Trace(tracer);
+        tracer.Visit(_shown?.Realm.Root);
+    }
 }

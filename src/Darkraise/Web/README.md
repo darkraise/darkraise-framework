@@ -219,8 +219,15 @@ deep; the others are an empty box and an item of the report.
   it has the focus or the pointer. The host's field editor lies over a frame's field only where the whole field is seen, and the list of a `select` opens only there. `Find` looks into every frame that has a box, after
   the page around it, and shows a match in all pages around it.
 - **Windows** - Pages know each other's windows by `contentWindow`, `parent`, `top` and `window[name]`, whatever their origins: `postMessage` with the origin checked,
-  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin. 1,000 messages or 64 MiB
+  `closed`, `length`, `location` to be set, and nothing else (a `SecurityError`), but for the blank frames that a page made (next). A message takes the ports of a `MessageChannel` along (below). `contentDocument` is null also for a page of the same origin that was loaded. 1,000 messages or 64 MiB
   of them wait for a page at most.
+- **Blank frames** (`WebPage.BlankFrames.cs`, `DomBindings.Kin.cs`) - A page reaches into a frame that it made itself and that shows nothing yet: the element stands
+  in its document, has no `src` or `about:blank`, and nobody but the page, or the blank document there, led the frame anywhere. Neither the page nor the frame is in a sandbox without
+  `allow-same-origin` or `allow-scripts`. `contentWindow` and `contentDocument` are then its window and document, to read, change, call and write anew (`document.open`, `write`, `close`), scripts
+  put there run there, and it has its `parent` and `frameElement`. Its document is made when a script first asks for it, with an engine that shares the page's agent (Scripting,
+  "Engines whose scripts share objects"): one deadline, one heap, one share of the time. Its identity is the page's, so it has no right that the page lacks. A node that goes from one
+  document to the other is its bindings' from then on. The right ends when the frame goes anywhere else: the window object then refuses as any other's, and a node, a function or a timer
+  kept from before belongs to a document that is no longer shown. 30 frames may be taken out in one task before new ones stay empty.
 - **History** - What a frame shows next takes the place of what it showed: the window's Back leaves the page and never goes through a frame, unlike in
   Chrome. A page that the user comes back to has its frames as its markup names them. `pushState` in a frame makes entries of the frame alone.
 
@@ -526,7 +533,8 @@ before. A click or a form there leads nowhere. What the page's `template` elemen
 **`document.write`** (`DomBindings.Writing.cs`): the parser has read the whole document before its first script runs, so what a
 classic script of the markup writes is put in behind that script: at once when every element it began has ended (`WrittenMarkup`), so
 the script finds what it wrote, and the rest once it ends. The scripts among it run after it and before the document's next one. What is written later or by an `async`, deferred or module script is left out and reported;
-`open` and `close` do nothing.
+`open` and `close` do nothing. The document of a blank frame that the page made (Frames) is written anew instead: `open` empties it, what is written is put in when its elements have ended or the
+script has, its scripts run in order, each file before what follows it, and after `close` the window and the frame's element hear `load`.
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,

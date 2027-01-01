@@ -766,7 +766,7 @@ internal sealed partial class DomBindings
         if (ReferenceEquals(child, node))
             return;
         AdoptInto(parent, node);
-        node.ParentNode?.RemoveChild(node);
+        Detach(node);
         HtmlNode? reference = child.NextSibling;
         using ChangeScope change = BeginChange(parent, node, child.PreviousSibling, reference);
         parent.RemoveChild(child);

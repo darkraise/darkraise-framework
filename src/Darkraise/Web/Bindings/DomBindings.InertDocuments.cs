@@ -239,12 +239,12 @@ internal sealed partial class DomBindings
     private void AdoptInto(HtmlNode parent, HtmlNode node)
     {
         if (
-            _definitions.Count == 0
-            || (parent as HtmlDocument ?? parent.OwnerDocument) is not { } document
+            (parent as HtmlDocument ?? parent.OwnerDocument) is not { } document
             || ReferenceEquals(node.OwnerDocument, document)
+            || _definitions.Count == 0 && ReferenceEquals(HomeOf(node), this)
         )
             return;
-        node.ParentNode?.RemoveChild(node);
+        Detach(node);
         // A fragment gives its children away and stays where it is.
         if (node is HtmlDocumentFragment)
             foreach (HtmlNode child in node.ChildNodes)
@@ -259,7 +259,10 @@ internal sealed partial class DomBindings
         if (ReferenceEquals(node.OwnerDocument, document) || node is HtmlDocumentFragment { IsTemplateContent: true })
             return;
         HtmlDocument? old = node.OwnerDocument;
+        DomBindings from = HomeOf(node);
         foreach (HtmlNode _ in Walk(node)) { }
+        if (!ReferenceEquals(from, this))
+            TakeHome(node);
         node.SetOwnerDocument(document);
         if (old is null || _definitions.Count == 0)
             return;
@@ -269,8 +272,10 @@ internal sealed partial class DomBindings
     }
 
     // What changes in such a document concerns scripts alone: their live lists, observers and ranges.
-    private sealed class InertMutations(DomBindings dom) : IHtmlMutationObserver
+    private sealed class InertMutations(DomBindings dom) : IHtmlMutationObserver, IDomObserver
     {
+        public DomBindings Dom => dom;
+
         public void ChildInserted(HtmlNode parent, HtmlNode child)
         {
             dom.TreeChanged(child);

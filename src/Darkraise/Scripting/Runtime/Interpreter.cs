@@ -199,6 +199,7 @@ internal sealed partial class Interpreter(Realm realm)
     private const int MaxEndedSlots = 48;
 
     private readonly Realm _realm = realm;
+
     private int _budget = StepsPerCheck;
 
     // The frames kept for reuse by their number of slots, linked through Caller: under a megabyte in all.
@@ -248,7 +249,12 @@ internal sealed partial class Interpreter(Realm realm)
         new(ScriptErrorKind.Timeout, $"The script ran longer than {_agent.TaskTime.TotalMilliseconds:0} ms", CurrentPosition);
 
     // Makes the next instruction or step check.
-    public void RequestCheck() => _budget = 0;
+    public void RequestCheck()
+    {
+        _budget = 0;
+        // A built-in of another realm was called, whose own loop may run no more.
+        _agent.Running._budget = 0;
+    }
 
     // Counts steps of a native built-in's loop over its input.
     public void Step(int count = 1)

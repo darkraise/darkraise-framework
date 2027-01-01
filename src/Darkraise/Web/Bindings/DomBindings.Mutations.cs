@@ -63,7 +63,7 @@ internal sealed partial class DomBindings
             {
                 DomMutationObserver observer = ObserverThis<DomMutationObserver>(self);
                 HtmlNode target = NodeArgument(arguments, 0, "observe", MutationType);
-                DomBindings dom = Of(realm);
+                DomBindings dom = Of(realm).HomeOf(target);
                 dom.Watch(target, dom.ReadWatch(observer, Argument(arguments, 1)));
                 return JsValue.Undefined;
             }
@@ -75,12 +75,14 @@ internal sealed partial class DomBindings
             static (realm, self, _) =>
             {
                 DomMutationObserver observer = ObserverThis<DomMutationObserver>(self);
-                DomBindings dom = Of(realm);
                 foreach ((HtmlNode node, MutationWatch watch) in observer.Watches)
-                    dom.Unwatch(node, watch);
-                dom.DropLeft(watch => ReferenceEquals(watch.Observer, observer));
+                    Of(realm).HomeOf(node).Unwatch(node, watch);
                 observer.Watches.Clear();
-                dom.TakeRecords(observer);
+                foreach (DomBindings dom in Of(realm).Kin)
+                {
+                    dom.DropLeft(watch => ReferenceEquals(watch.Observer, observer));
+                    dom.TakeRecords(observer);
+                }
                 return JsValue.Undefined;
             }
         );

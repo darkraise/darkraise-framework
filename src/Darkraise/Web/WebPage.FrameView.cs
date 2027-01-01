@@ -195,7 +195,8 @@ public sealed partial class WebPage
     }
 
     // The page's engine when it was stopped for its memory.
-    private ScriptEngine? FullEngine => _current?.Scripting?.Engine is { Realm.Heap.IsFull: true } engine ? engine : null;
+    private ScriptEngine? FullEngine =>
+        _current is { IsBlank: false, Scripting.Engine: var own } && own is { Realm.Heap.IsFull: true } engine ? engine : null;
 
     // A frame's page is about to run its scripts, which ask for its size, and the page around it has not come to it yet.
     private void PlaceOnce(PageFrame frame)

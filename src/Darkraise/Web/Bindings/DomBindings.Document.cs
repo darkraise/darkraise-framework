@@ -79,7 +79,7 @@ internal sealed partial class DomBindings
             }
         );
         Getter(p, "currentScript", static (realm, self, _) => IsInert(self) ? JsValue.Null : CurrentIn(Of(realm)));
-        Getter(p, "defaultView", static (realm, self, _) => IsInert(self) ? JsValue.Null : realm.GlobalObject.AsValue());
+        Getter(p, "defaultView", static (realm, self, _) => IsInert(self) ? JsValue.Null : realm.GlobalThis.AsValue());
         Getter(p, "URL", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
         Getter(p, "documentURI", static (realm, self, _) => DocumentThis(self).Inert?.Address ?? Of(realm).Href());
         Getter(p, "referrer", static (realm, self, _) => IsInert(self) ? "" : Of(realm).Page.Identity.Referrer);
@@ -320,7 +320,7 @@ internal sealed partial class DomBindings
                             "Document",
                             "The node provided is a shadow root, which may not be adopted."
                         );
-                node.ParentNode?.RemoveChild(node);
+                Of(realm).Detach(node);
                 Of(realm).Adopt(node, document);
                 return arguments[0];
             }

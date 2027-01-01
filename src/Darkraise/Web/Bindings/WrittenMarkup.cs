@@ -6,10 +6,10 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Web.Bindings;
 
 /// <summary>
-/// What one script writes into the document. It is read a character at a time only to tell whether every element that was begun
+/// What one script writes into the document, or all of them into one that was opened for it. It is read a character at a time only to tell whether every element that was begun
 /// has ended, which is when the script can find what it wrote; the parser reads it then.
 /// </summary>
-internal sealed class WrittenMarkup(HtmlElement script)
+internal sealed class WrittenMarkup(HtmlElement? script)
 {
     // Markup nested deeper waits for the script's end.
     private const int MaxDepth = 256;
@@ -53,7 +53,7 @@ internal sealed class WrittenMarkup(HtmlElement script)
     // How many of the open elements are an svg or a math.
     private int _foreign;
 
-    public HtmlElement Script => script;
+    public HtmlElement? Script => script;
 
     /// <summary>What was written and is not in the document yet.</summary>
     public StringBuilder Text { get; } = new();

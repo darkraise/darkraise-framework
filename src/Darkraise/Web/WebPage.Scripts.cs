@@ -91,6 +91,9 @@ public sealed partial class WebPage
         // A long one is read into code off the owner thread.
         public bool IsCompiling { get; set; }
 
+        // It stands in markup that was written into a document, and what it writes goes in behind it.
+        public bool IsWritten { get; set; }
+
         public ScriptCode? Code { get; set; }
 
         public bool IsReady => (File is null && !IsModule || IsRead) && !IsCompiling;
@@ -235,10 +238,18 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (!RunsScriptsOf(load) || load.Scripts.Count == 0 && !load.HasHandlers && !_options.KeepsScriptEngine)
+        if (
+            !RunsScriptsOf(load)
+            || load is { IsBlank: false, HasHandlers: false, Scripts.Count: 0 } && !_options.KeepsScriptEngine
+        )
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
+        if (load.IsBlank)
+        {
+            scripting.Dom.BeginBlank();
+            return;
+        }
         scripting.Dom.DetailsMade(load.Document);
         if (load.IsEarly)
         {
@@ -435,6 +446,8 @@ public sealed partial class WebPage
         {
             _page = page;
             _load = load;
+            PageScripting? around = load.IsBlank ? page._place?.Owner._current?.Scripting : null;
+            _main = around?._main ?? this;
             Engine = new ScriptEngine(
                 new ScriptEngineOptions
                 {
@@ -445,18 +458,20 @@ public sealed partial class WebPage
                     ModuleHost = this,
                     CodeFromText = load.Identity.CodePolicy is null ? null : RefuseCode,
                     OriginOfUnasked = new ScriptOrigin(load.FileName, 1, 1) { IsMuted = true },
-                }
+                },
+                around?.Engine
             )
             {
-                TaskEnded = TaskEnded,
-                TaskTime = () => MayTakeLong ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
+                TaskEnded = _main.TaskEnded,
+                TaskTime = _main.TimeOfTask,
             };
             if (page._options.WallClock is { } wallClock)
                 Engine.Realm.WallClock = wallClock;
             if (page._options.RandomNumbers is { } numbers)
                 Engine.Realm.NextRandom = numbers();
             page._engine = Engine;
-            Dom = new DomBindings(Engine, load.Document, this);
+            Dom = new DomBindings(Engine, load.Document, this, around?.Dom);
+            _main._kin.Add(this);
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
             load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);
@@ -492,13 +507,33 @@ public sealed partial class WebPage
         private void TaskEnded(TimeSpan now, TimeSpan length, ScriptError? error)
         {
             Count(now, length, error?.Kind == ScriptErrorKind.Timeout);
-            if (_page._closing is { } gone)
+            foreach (PageScripting one in _kin.ToArray())
             {
-                _page._closing = null;
-                gone.Close();
+                one._page.CloseLeft();
+                one._page.Leave();
             }
-            _page.Leave();
             _page.Root.PostHeld();
+        }
+
+        private TimeSpan TimeOfTask() =>
+            MayTakeLong ? _page._options.Limits.LoadingTaskTimeout : _page._options.Limits.Scripts.TaskTimeout;
+
+        // The page whose scripts reach into this one, a blank frame, else itself: for the scripts of all of them together it
+        // counts the time and ends their tasks.
+        private readonly PageScripting _main;
+        private readonly List<PageScripting> _kin = [];
+
+        /// <summary>The page shows another document, or is gone.</summary>
+        public void End()
+        {
+            if (ReferenceEquals(_main, this))
+            {
+                Engine.Realm.Heap.LeaveShare();
+                return;
+            }
+            _main._kin.Remove(this);
+            Dom.ClearTasks();
+            Dom.Leave(_page.IsGone);
         }
 
         // A layout: its time is the scripts' when they made it necessary, and one a script forced is in its task's. Those between
@@ -510,7 +545,7 @@ public sealed partial class WebPage
                 _documentLayouts += length;
             bool isFree = _ranDocument && _documentLayouts <= MostDocumentLayouts * _page._options.Limits.LayoutTimeout;
             if (_changedByScript && !Engine.IsBusy && !isFree)
-                Count(now, length, timedOut: false);
+                _main.Count(now, length, timedOut: false);
             _changedByScript = _ranDocument = false;
         }
 
@@ -560,12 +595,15 @@ public sealed partial class WebPage
             }
             if (Engine.StoppedBy is null)
                 return;
-            Dom.ClearTasks();
-            _inserted.Clear();
-            ClearDocumentScripts();
+            foreach (PageScripting one in _kin)
+            {
+                one.Dom.ClearTasks();
+                one._inserted.Clear();
+                one.ClearDocumentScripts();
+            }
         }
 
-        public bool AreTimersHeld => _pace.IsHeld(_page._host.Now);
+        public bool AreTimersHeld => _main._pace.IsHeld(_page._host.Now);
 
         public ScriptEngine Engine { get; }
 
@@ -660,6 +698,42 @@ public sealed partial class WebPage
                 }
             );
             ReadInserted();
+        }
+
+        public void RunWritten(HtmlElement element)
+        {
+            string type = (element.GetAttributeValue("type") ?? "").Trim();
+            if (!ReportClassification.ScriptTypes.Contains(type))
+                return;
+            bool isClassic = !(
+                type.Equals("importmap", StringComparison.OrdinalIgnoreCase)
+                || type.Equals("module", StringComparison.OrdinalIgnoreCase)
+            );
+            if (!isClassic || element.HasAttribute("nomodule") || element.HasAttribute("src"))
+            {
+                int known = _inserted.Count;
+                RunInserted(element);
+                if (isClassic && _inserted.Count > known)
+                    _inserted[known].IsWritten = true;
+                return;
+            }
+            var script = new PageScript(element, deferred: false, null) { IsWritten = true };
+            if (!_inserted.Exists(before => before is { IsAsync: false, IsModule: false }))
+            {
+                RunWriting(script);
+                return;
+            }
+            Heap.Allocate(Heap.ObjectBytes);
+            (script.IsAsked, script.Arrived) = (true, _load.NextArrival());
+            _inserted.Add(script);
+        }
+
+        public bool IsBlankDocument => IsShown && _load.IsBlank;
+
+        public void Reopened()
+        {
+            if (IsShown && _page._place is { } place)
+                FrameCompleted(place);
         }
 
         private void NotLoaded(string src, WebReference file, string? reason, NetworkFailure failure = NetworkFailure.None)
@@ -764,7 +838,10 @@ public sealed partial class WebPage
                 RunModule(script);
                 return;
             }
-            Run(script);
+            if (script.IsWritten)
+                RunWriting(script);
+            else
+                Run(script);
             if (IsShown && script.File is not null)
                 Dom.Fire(
                     script.Element,
@@ -793,6 +870,8 @@ public sealed partial class WebPage
         {
             get
             {
+                if (!IsShown)
+                    return default;
                 if (_page._scrollTarget is not null)
                     Layout();
                 return (_page._scrollX, _page._scrollY);

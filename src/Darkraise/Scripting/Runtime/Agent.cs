@@ -52,8 +52,12 @@ internal sealed class Agent
     /// <summary>The interpreter whose loop is the innermost; the main one when none runs.</summary>
     public Interpreter Running { get; private set; } = null!;
 
+    /// <summary>Whether more than one realm has been part of it: objects of one may then be in the hands of another.</summary>
+    public bool IsShared { get; private set; }
+
     public void Join(Realm realm)
     {
+        IsShared |= _realms.Count > 0;
         _realms.Add(realm);
         Running ??= realm.Interpreter;
     }

@@ -72,7 +72,7 @@ internal sealed partial class DomBindings
                     )
                 )
                     pseudo = null;
-                DomBindings dom = Of(realm);
+                DomBindings dom = Of(realm).HomeOf(element);
                 return new DomComputedStyle(dom._stylePrototype, dom, element, pseudo).AsValue();
             }
         );

@@ -18,8 +18,8 @@ internal sealed partial class DomBindings
     private static readonly SearchValues<char> StyleBreaks = SearchValues.Create(" \t\n\f\r;:,()");
 
     private long _changes;
-    private readonly Dictionary<string, long> _followedClasses;
-    private readonly StringComparison _classNames;
+    private Dictionary<string, long> _followedClasses = null!;
+    private StringComparison _classNames;
 
     // Null until an id is first asked for, and while a mutation is under way: a script stopped in the middle of one then
     // leaves no index rather than a wrong one.

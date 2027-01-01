@@ -194,7 +194,7 @@ internal sealed partial class DomBindings
                 if (e.CurrentTarget.ObjectOrNull is ListenerTarget)
                     path.Append(e.CurrentTarget);
                 if (e.ReachesWindow)
-                    path.Append(realm.GlobalObject.AsValue());
+                    path.Append(realm.GlobalThis.AsValue());
                 return path.AsValue();
             }
         );
@@ -302,7 +302,7 @@ internal sealed partial class DomBindings
             Composed = kind.Is(EventInterface.Ui) || type is "input" or "command" or "copy" or "cut" or "paste",
         };
         if (kind.Is(EventInterface.Ui))
-            e.Set("view", Realm.GlobalObject.AsValue());
+            e.Set("view", Realm.GlobalThis.AsValue());
         foreach ((string name, JsValue value) in values)
             e.Set(name, value);
         return e;
@@ -461,7 +461,7 @@ internal sealed partial class DomBindings
 
     private void Deliver(DomEvent e, HtmlNode? target, ListenerTarget? other)
     {
-        JsValue window = Realm.GlobalObject.AsValue();
+        JsValue window = Realm.GlobalThis.AsValue();
         if (other is not null)
         {
             Deliver(e, other);
@@ -764,7 +764,7 @@ internal sealed partial class DomBindings
                 e.Set("returnValue", Text(Realm, asked));
             return;
         }
-        bool isError = e.Kind == EventInterface.Error && ReferenceEquals(current.ObjectOrNull, Realm.GlobalObject);
+        bool isError = e.Kind == EventInterface.Error && ReferenceEquals(current.ObjectOrNull, Realm.GlobalThis);
         JsValue result = function.Call(current, isError ? e.Values : [e.AsValue()]);
         if (isError ? result.IsBoolean && Operations.ToBoolean(result) : result.IsBoolean && !Operations.ToBoolean(result))
             e.Cancel();
