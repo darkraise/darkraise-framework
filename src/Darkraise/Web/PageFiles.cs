@@ -324,7 +324,9 @@ internal sealed class PageFiles(
             NetworkContent content = await response.ReadAsync(MaxBytesOf(request.Destination), null, ended).ConfigureAwait(false);
             file = PageFile.Of(response, content) with
             {
-                IsOpaque = request.Cors is null && !(page.IsOwn(request.Address) && page.IsOwn(response.Address)),
+                IsOpaque =
+                    request.Cors is null
+                    && (response.HasLeftOrigin || !page.IsOwn(request.Address) || !page.IsOwn(response.Address)),
             };
         }
         // Whatever else a network throws: nobody waits for this task, and the page waits for the file.

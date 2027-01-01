@@ -181,6 +181,38 @@ public sealed class WebPageOverNetworkTests
     }
 
     [Fact]
+    public async Task A_sheet_that_another_server_sent_back_to_the_page_s_own_is_not_read_by_its_scripts()
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "www.shop.example",
+            ask =>
+                ask.Target switch
+                {
+                    "/own.css" => PageSites.Reply(302, "", "Location: /b.css"),
+                    "/other.css" => PageSites.Reply(302, "", "Location: https://other.example/"),
+                    "/b.css" => PageSites.Reply(200, "p { color: red }", "Content-Type: text/css"),
+                    _ => PageSites.Reply(
+                        200,
+                        "<link rel=stylesheet href=/own.css><link rel=stylesheet href=/other.css><script></script>",
+                        Html
+                    ),
+                },
+            tls: true
+        );
+        sites.Serve("other.example", _ => PageSites.Reply(302, "", "Location: https://www.shop.example/b.css"), tls: true);
+        using var page = new OpenedPage(sites);
+        page.Load("https://www.shop.example/");
+        page.RunUntil(() => page.View.IsComplete);
+
+        Assert.Equal("1", page.Eval("document.styleSheets[0].cssRules.length"));
+        Assert.Equal(
+            "SecurityError",
+            page.Eval("(() => { try { return document.styleSheets[1].cssRules.length; } catch (e) { return e.name; } })()")
+        );
+    }
+
+    [Fact]
     public async Task Modules_come_from_servers_that_let_the_page_read_them()
     {
         const string Script = "Content-Type: text/javascript";
