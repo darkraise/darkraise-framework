@@ -30,7 +30,9 @@ internal sealed class TokenSampler(SamplingSettings settings, int? seed)
             if (i > 0 && recent[i] == recent[i - 1])
                 continue;
             ref float logit = ref logits[recent[i]];
-            logit = logit < 0 ? logit * penalty : logit / penalty;
+            // An extreme penalty would make a number infinite, which means a banned token or a broken model.
+            if (float.IsFinite(logit))
+                logit = Math.Clamp(logit < 0 ? logit * penalty : logit / penalty, float.MinValue, float.MaxValue);
         }
     }
 

@@ -162,6 +162,20 @@ public sealed class TokenSamplerTests
         Assert.Equal([1, 1, -4, 4, 5], logits);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_penalty_near_nothing_still_leaves_a_token_to_draw(float temperature)
+    {
+        float[] logits = [1, 2, float.NegativeInfinity, 4];
+        TokenSampler sampler = new(new SamplingSettings { Temperature = temperature, RepetitionPenalty = 1e-44f }, seed: 1);
+
+        sampler.Penalize(logits, [1, 2]);
+
+        Assert.Equal(float.NegativeInfinity, logits[2]);
+        Assert.Equal(1, sampler.Draw(logits));
+    }
+
     /// <summary>The definitions of transformers, one after the other on the whole row.</summary>
     private static double[] Distribution(float temperature, float topP, int topK, float minP)
     {
