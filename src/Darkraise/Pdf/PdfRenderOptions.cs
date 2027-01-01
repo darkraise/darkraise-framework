@@ -40,5 +40,5 @@ public sealed record PdfRenderOptions
     } = 1L << 28;
 
     /// <summary>What the canvas of the picture may spend.</summary>
-    public GraphicsLimits Graphics { get; init; } = GraphicsLimits.Default;
+    public GraphicsLimits Limits { get; init; } = GraphicsLimits.Default;
 }

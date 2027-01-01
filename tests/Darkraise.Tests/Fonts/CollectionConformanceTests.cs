@@ -35,9 +35,9 @@ public sealed class CollectionConformanceTests
         FontCorpusCase row = FontCorpus.Case(id);
         FontCorpus.Require(row);
         byte[] data = FontCorpus.Read(row.File);
-        FontFile collection = FontFile.Load(data, cancellationToken: Token);
+        FontFile collection = FontFile.Read(data, cancellationToken: Token);
         using IByteSource source = ByteSource.FromMemory(data);
-        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontLoadOptions(), Token);
+        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontReadOptions(), Token);
 
         Assert.Equal((2, 2, 2), (row.Faces.Count, collection.Faces.Count, infos.Count));
         Assert.NotEqual(collection.Faces[0].Names.FullName, collection.Faces[1].Names.FullName);

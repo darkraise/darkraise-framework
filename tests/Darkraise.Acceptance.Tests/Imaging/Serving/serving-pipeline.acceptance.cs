@@ -289,7 +289,7 @@ public sealed class ServingPipelineAcceptanceTests
         PixelBuffer? converted = null;
         if (toProfile is not null)
         {
-            ColorProfile from = decoded.IccProfile is { } icc ? ColorProfile.Parse(icc) : ColorProfile.SRgb;
+            ColorProfile from = decoded.IccProfile is { } icc ? ColorProfile.Read(icc) : ColorProfile.SRgb;
             ColorTransform transform = ColorTransform.Create(from, resized.Format, toProfile, resized.Format);
             converted = PixelBuffer.Allocate(resized.Width, resized.Height, resized.Format);
             int rowBytes = resized.Width * resized.Format.BytesPerPixel(0);
@@ -795,7 +795,7 @@ public sealed class ServingPipelineAcceptanceTests
         using PixelBuffer decoded = Decode(source);
         using PixelBuffer actual = Decode(png.ToArray());
         Assert.Equal((decoded.Width, decoded.Height), (actual.Width, actual.Height));
-        ColorProfile from = ColorProfile.Parse(info.IccProfile!);
+        ColorProfile from = ColorProfile.Read(info.IccProfile!);
         ColorTransform transform = ColorTransform.Create(from, decoded.Format, ColorProfile.SRgb, decoded.Format);
         int rowBytes = decoded.Width * decoded.Format.BytesPerPixel(0);
         var expected = new byte[rowBytes];

@@ -115,7 +115,7 @@ public sealed class PdfPage
         PixelBuffer picture = PixelBuffer.Allocate(Math.Max(1, (int)width), Math.Max(1, (int)height), PixelFormat.Rgba8);
         try
         {
-            var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
+            var canvas = new Canvas(picture, default, options.Limits, cancellationToken);
             if (options.Background is { } background)
                 canvas.FillClip(new SolidPaint(background));
             // The page fills whole pixels, as far as it is stretched for that.

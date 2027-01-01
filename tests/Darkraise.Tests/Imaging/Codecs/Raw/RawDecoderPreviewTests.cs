@@ -273,7 +273,7 @@ public class RawDecoderPreviewTests
         }
 
         byte[] icc = Assert.IsType<byte[]>(preview.IccProfile);
-        Assert.Equal(name, ColorProfile.Parse(icc).Description);
+        Assert.Equal(name, ColorProfile.Read(icc).Description);
         // The three s15Fixed16 numbers of the tag rXYZ, behind its type and four zero bytes.
         int entry = icc.AsSpan().IndexOf("rXYZ"u8);
         int tag = BinaryPrimitives.ReadInt32BigEndian(icc.AsSpan(entry + 4));

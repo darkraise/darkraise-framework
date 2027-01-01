@@ -261,7 +261,7 @@ internal static class PdfChecks
 
     private static void Writing(CheckContext context)
     {
-        ShapingFont font = ShapingFont.Create(FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance);
+        ShapingFont font = ShapingFont.Create(FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance);
         byte[] file = Write(null, page => page.DrawText("A", font, 40, new PointD(10, 60), s_red));
         using PdfDocument first = PdfDocument.Open(file, new PdfOpenOptions { Password = "open" });
         byte[] longer = Write(

@@ -102,7 +102,7 @@ public sealed class AudioClip
     /// <param name="path">The file.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The clip.</returns>
-    public static AudioClip ReadFile(AudioDecoderRegistry decoders, string path, CancellationToken cancellationToken = default)
+    public static AudioClip Read(AudioDecoderRegistry decoders, string path, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(decoders);
         using AudioStream stream = decoders.OpenFile(path, cancellationToken: cancellationToken);

@@ -368,7 +368,7 @@ public sealed class CffOutlineTests
             using var load = new CancellationTokenSource();
             AllocationHook.Requested = _ => load.Cancel();
             Assert.Throws<OperationCanceledException>(() =>
-                FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff }, load.Token)
+                FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff }, load.Token)
             );
         }
         finally
@@ -386,13 +386,13 @@ public sealed class CffOutlineTests
         SfntBuilder tables = font.Wrap()
             .Set("vhea", Header(500, -500, 0, 4))
             .Set("vmtx", Words(1000, 50, 1000, 40, 1000, 30, 1000, 20));
-        FontInstance instance = FontFile.Load(tables.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance instance = FontFile.Read(tables.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
 
         Assert.Equal(750, instance.GetVerticalOrigin(0));
         Assert.Equal(40, instance.GetVerticalOrigin(1));
         Assert.Throws<MalformedFileException>(() => instance.GetVerticalOrigin(2));
         Assert.Null(instance.GetVerticalOrigin(4));
-        Assert.Null(FontFile.Load(font.Wrap().Build(), cancellationToken: Token).Faces[0].DefaultInstance.GetVerticalOrigin(0));
+        Assert.Null(FontFile.Read(font.Wrap().Build(), cancellationToken: Token).Faces[0].DefaultInstance.GetVerticalOrigin(0));
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public sealed class CffOutlineTests
     private static FontFace Load(CffBuilder font, FontLimits? limits = null) => Load(font.Build(), limits);
 
     private static FontFace Load(byte[] font, FontLimits? limits = null) =>
-        FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
+        FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
             0
         ];
 

@@ -384,7 +384,7 @@ def tag_entries(profile):
 
 
 def malformed_profiles(profiles):
-    """The hand-written list: (name, bytes, the exception ColorProfile.Parse raises), each one named edit of a
+    """The hand-written list: (name, bytes, the exception ColorProfile.Read raises), each one named edit of a
     generated profile (profiles maps a stem to its bytes)."""
     srgb = profiles["srgb-lcms"]
     table = profiles["rgb-lut8"]

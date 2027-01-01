@@ -149,7 +149,7 @@ public sealed class ShapingLimitsTests
             .Set("gvar", Gvar(1, [], [], variations))
             .Build();
         FontInstance heavy = FontFile
-            .Load(font, cancellationToken: Token)
+            .Read(font, cancellationToken: Token)
             .Faces[0]
             .CreateInstance(new FontVariation("wght", 900));
 
@@ -178,7 +178,7 @@ public sealed class ShapingLimitsTests
         {
             var cff = new CffBuilder { Glyphs = [Code("endchar"), Code(outline)] };
             byte[] font = cff.Wrap().Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1))))).Build();
-            return FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
+            return FontFile.Read(font, cancellationToken: Token).Faces[0].DefaultInstance;
         }
 
         bool Shapes(FontInstance face, int work)
@@ -317,7 +317,7 @@ public sealed class ShapingLimitsTests
             builder.Set(tag, data);
         }
 
-        FontFace face = FontFile.Load(builder.Build(), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(builder.Build(), cancellationToken: Token).Faces[0];
         return face.CreateInstance(new FontVariation("wght", 900));
     }
 

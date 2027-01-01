@@ -60,7 +60,7 @@ Drawing reads the page anew each time. Different pages may be drawn at once, and
 ## Writing
 
 ```csharp
-ShapingFont font = ShapingFont.Create(FontFile.Load(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
+ShapingFont font = ShapingFont.Create(FontFile.Read(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
 var black = new SolidPaint(new ColorRgba(0, 0, 0, 255));
 
 using FileStream output = File.Create("report.pdf");

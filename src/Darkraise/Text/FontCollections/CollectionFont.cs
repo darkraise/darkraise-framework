@@ -54,7 +54,7 @@ public sealed class CollectionFont
         }
 
         ReadOnlyMemory<byte> bytes = Path is null ? _bytes : File.ReadAllBytes(Path);
-        FontFile file = FontFile.Load(bytes, cancellationToken: cancellationToken);
+        FontFile file = FontFile.Read(bytes, cancellationToken: cancellationToken);
         face =
             FaceIndex < file.Faces.Count
                 ? file.Faces[FaceIndex]

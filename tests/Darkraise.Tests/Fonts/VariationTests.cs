@@ -956,12 +956,12 @@ public sealed class VariationTests
         (string, float, float, float)[] axes = [.. Enumerable.Repeat(("wght", 100f, 400f, 900f), 60)];
         byte[] fvar = [.. Fvar(axes, [.. Enumerable.Repeat(new float[60], 1_000)]), .. new byte[256]];
         byte[] font = new SfntBuilder().Set("fvar", fvar).BuildOverlappingCollection(256, "fvar");
-        var options = new FontLoadOptions { Limits = new FontLimits { MaxDecompressedBytes = 16 << 20 } };
+        var options = new FontReadOptions { Limits = new FontLimits { MaxDecompressedBytes = 16 << 20 } };
         long requested = 0;
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<LimitExceededException>(() => FontFile.Load(font, options));
+            Assert.Throws<LimitExceededException>(() => FontFile.Read(font, options));
             using IByteSource source = ByteSource.FromMemory(font);
             Assert.Throws<LimitExceededException>(() =>
                 FontFile.ReadInfo(source, options with { Limits = options.Limits with { MaxFileBytes = 1 << 28 } }, Token)
@@ -981,7 +981,7 @@ public sealed class VariationTests
         byte[] gvar = Gvar(1, [], Variations(new GlyphVariation([1], Points(0), Deltas((10, 0)))));
         byte[] font = new SfntBuilder().Glyphs(Square).Set("fvar", WeightAxis).Set("gvar", gvar).BuildCollection(3);
 
-        FontFile loaded = FontFile.Load(font, cancellationToken: Token);
+        FontFile loaded = FontFile.Read(font, cancellationToken: Token);
 
         Assert.All(
             loaded.Faces,
@@ -1064,7 +1064,7 @@ public sealed class VariationTests
     }
 
     private static FontFace Load(SfntBuilder builder, FontLimits? limits = null) =>
-        Assert.Single(FontFile.Load(builder.Build(), new FontLoadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces);
+        Assert.Single(FontFile.Read(builder.Build(), new FontReadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces);
 
     private static string Draw(FontInstance instance, int glyph)
     {

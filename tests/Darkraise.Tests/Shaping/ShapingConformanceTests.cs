@@ -277,7 +277,7 @@ public sealed partial class ShapingConformanceTests
             $"{path}#{c.FaceIndex}#{variations}",
             _ =>
             {
-                FontFile file = Files.GetOrAdd(path, p => FontFile.Load(File.ReadAllBytes(p)));
+                FontFile file = Files.GetOrAdd(path, p => FontFile.Read(File.ReadAllBytes(p)));
                 FontFace face = file.Faces[c.FaceIndex];
                 FontVariation[] settings =
                 [

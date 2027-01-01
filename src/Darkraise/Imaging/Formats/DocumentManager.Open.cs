@@ -349,7 +349,7 @@ namespace Darkraise.Imaging.Documents
                             : Pixels.PixelFormat.Bgra8,
                     Limits = ColorProfileLimits.From(limits),
                 };
-                ColorProfile profile = ColorProfile.Parse(icc, options.Limits, ct);
+                ColorProfile profile = ColorProfile.Read(icc, options.Limits, ct);
                 bool converts =
                     !profile.IsMatrixShaper
                     && identified.PixelFormat.Layout == Pixels.PixelLayout.Interleaved
@@ -667,7 +667,7 @@ namespace Darkraise.Imaging.Documents
 
             try
             {
-                var profile = ColorEngine.LoadProfile(iccBytes);
+                var profile = ColorProfile.Read(iccBytes);
                 if (!profile.IsMatrixShaper)
                 {
                     return ColorProfileId.SRgb;

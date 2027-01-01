@@ -749,12 +749,12 @@ Not in this module: resize modes (fit, cover, pad), EXIF orientation as a pixel 
 `Darkraise.Imaging.Color` reads ICC v2 and v4 profiles and converts pixels between any two. Nothing converts unless
 asked: a decode delivers the file's pixels with the file's profile in `ImageInfo.IccProfile`.
 
-- **Profiles:** `ColorProfile.Parse` reads input, display, output and colour-space profiles of gray, RGB, CMYK, Lab
+- **Profiles:** `ColorProfile.Read` reads input, display, output and colour-space profiles of gray, RGB, CMYK, Lab
   and XYZ data, matrix/tone-curve and lookup-table (`lut8`, `lut16`, `lutAToB`, `lutBToA`) alike, under
   `ColorProfileLimits` (size and tag count). A malformed profile throws `MalformedFileException`, an unsupported
   one (a device link, an abstract or named-colour profile, version 5) `UnsupportedFormatException`. The built-ins
   are `SRgb`, `AdobeRgbCompatible`, `DisplayP3` and `LabD50`; `ToIcc()` writes a built-in as a version 4 profile, and
-  `Parse` of those bytes returns the built-in itself.
+  `Read` of those bytes returns the built-in itself.
 - **Transforms:** `ColorTransform.Create(source, sourceFormat, target, targetFormat, options)` links two profiles at
   the intent of `ColorConversionOptions` (default relative colorimetric with black point compensation), as Little
   CMS 2.19.1 does: tables interpolated tetrahedrally, absolute colorimetric scaled by the media white points, black

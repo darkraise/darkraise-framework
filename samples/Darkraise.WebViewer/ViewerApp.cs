@@ -127,7 +127,7 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
         page.LoadFailed += (_, e) => done.TrySetResult($"{e.Path}: {e.Reason}");
         if (arguments.FontOverride is { } font)
         {
-            page.TextMeasurer = new FontFileTextMeasurer(FontFile.Load(File.ReadAllBytes(font)).Faces[0]);
+            page.TextMeasurer = new FontFileTextMeasurer(FontFile.Read(File.ReadAllBytes(font)).Faces[0]);
             string family = Path.GetFileNameWithoutExtension(font);
             page.LoadHtml(WithFontSheet(File.ReadAllText(arguments.Page), family), Path.GetDirectoryName(arguments.Page)!);
         }

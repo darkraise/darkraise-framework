@@ -33,7 +33,7 @@ public sealed class FontHintingTests
         string path = f[0].Contains('/', StringComparison.Ordinal)
             ? $"conformance/fonts/cases/{f[0]}"
             : $"graphics/hinting/{f[0]}";
-        FontFace face = FontFile.Load(File.ReadAllBytes(VerificationAssets.Path(path)), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(File.ReadAllBytes(VerificationAssets.Path(path)), cancellationToken: Token).Faces[0];
         FontVariation[] variations =
             f[2] == "-"
                 ? []
@@ -78,7 +78,7 @@ public sealed class FontHintingTests
     public void A_glyph_is_the_same_whatever_was_hinted_before_it()
     {
         FontInstance font = FontFile
-            .Load(File.ReadAllBytes(Reference("programs-native.ttf")), cancellationToken: Token)
+            .Read(File.ReadAllBytes(Reference("programs-native.ttf")), cancellationToken: Token)
             .Faces[0]
             .DefaultInstance;
         HintedFont used = font.Hint(13, Token)!;
@@ -198,7 +198,7 @@ public sealed class FontHintingTests
     public void A_font_that_knows_whole_sizes_alone_says_which_it_took()
     {
         byte[] file = File.ReadAllBytes(VerificationAssets.Path("conformance/fonts/cases/small/roboto-flex-small.ttf"));
-        FontInstance font = FontFile.Load(file, cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance font = FontFile.Read(file, cancellationToken: Token).Faces[0].DefaultInstance;
 
         Assert.Equal(14, font.Hint(13.5, Token)!.Size);
         Assert.Equal(13.5, Font(MoveTop).Hint(13.5, Token)!.Size);
@@ -213,7 +213,7 @@ public sealed class FontHintingTests
         // INSTCTRL: from here on no glyph is hinted.
         Assert.Null(Font(MoveTop, prepare: [0xB1, 1, 1, 0x8E]).Hint(10, Token));
         byte[] postScript = File.ReadAllBytes(VerificationAssets.Path("conformance/fonts/cases/small/noto-sans-small.otf"));
-        Assert.Null(FontFile.Load(postScript, cancellationToken: Token).Faces[0].DefaultInstance.Hint(10, Token));
+        Assert.Null(FontFile.Read(postScript, cancellationToken: Token).Faces[0].DefaultInstance.Hint(10, Token));
     }
 
     [Theory]
@@ -241,8 +241,8 @@ public sealed class FontHintingTests
             .Set("prep", prepare ?? [])
             .Set("cvt ", Words(100, 200))
             .Build();
-        FontLoadOptions options = limits is null ? new() : new() { Limits = limits };
-        return FontFile.Load(file, options, Token).Faces[0].DefaultInstance;
+        FontReadOptions options = limits is null ? new() : new() { Limits = limits };
+        return FontFile.Read(file, options, Token).Faces[0].DefaultInstance;
     }
 
     private static string Describe(ushort id, HintedGlyph glyph)

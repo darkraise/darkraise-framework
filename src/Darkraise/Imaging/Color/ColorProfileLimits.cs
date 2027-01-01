@@ -3,7 +3,7 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Color;
 
-/// <summary>What <see cref="ColorProfile.Parse"/> accepts of an ICC profile before it reads it.</summary>
+/// <summary>What <see cref="ColorProfile.Read"/> accepts of an ICC profile before it reads it.</summary>
 public sealed record ColorProfileLimits
 {
     internal static ColorProfileLimits Default { get; } = new();

@@ -115,7 +115,7 @@ public sealed class Type1FontTests
         using IByteSource source = ByteSource.FromMemory(font);
 
         FontFace face = Load(font);
-        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token));
 
         Assert.Equal(("Hand-Bold", "Hand Sans"), (face.Names.PostScriptName, face.Names.Family));
         Assert.Equal(("Hand Sans Bold", "1.5"), (face.Names.FullName, face.Names.Version));
@@ -171,7 +171,7 @@ public sealed class Type1FontTests
 
         // A font without names is of use, and one whose glyphs cannot be told apart is not.
         using IByteSource source = ByteSource.FromMemory(font);
-        Assert.Null(Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token)).Names.FullName);
+        Assert.Null(Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token)).Names.FullName);
         Assert.Throws<MalformedFileException>(() => Load(font));
     }
 
@@ -476,7 +476,7 @@ public sealed class Type1FontTests
     public async Task A_font_as_long_as_the_file_cap_loads_everywhere()
     {
         byte[] font = new Type1Builder { Glyphs = [(".notdef", Empty)] }.Build();
-        var exact = new FontLoadOptions { Limits = new FontLimits { MaxFileBytes = font.Length } };
+        var exact = new FontReadOptions { Limits = new FontLimits { MaxFileBytes = font.Length } };
         using IByteSource source = ByteSource.FromMemory(font);
         using var stream = new MemoryStream(font);
 
@@ -498,7 +498,7 @@ public sealed class Type1FontTests
         };
         try
         {
-            Assert.Throws<OperationCanceledException>(() => FontFile.Load(font, cancellationToken: cancelling.Token));
+            Assert.Throws<OperationCanceledException>(() => FontFile.Read(font, cancellationToken: cancelling.Token));
         }
         finally
         {
@@ -587,7 +587,7 @@ public sealed class Type1FontTests
     private static FontFace Load(Type1Builder font) => Load(font.Build());
 
     private static FontFace Load(byte[] font, FontLimits? limits = null) =>
-        FontFile.Load(font, new FontLoadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
+        FontFile.Read(font, new FontReadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
 
     // A font whose encrypted part is this text.
     private static FontFace LoadSecret(string text) => Load(Secret(text));

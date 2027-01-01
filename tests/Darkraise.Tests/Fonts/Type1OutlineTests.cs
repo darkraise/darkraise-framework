@@ -289,7 +289,7 @@ public sealed class Type1OutlineTests
         );
 
     private static FontFace Load(Type1Builder font, FontLimits? limits = null) =>
-        FontFile.Load(font.Build(), new FontLoadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
+        FontFile.Read(font.Build(), new FontReadOptions { Limits = limits ?? FontLimits.Default }, Token).Faces[0];
 
     private static string Outline(FontFace face, int glyph)
     {

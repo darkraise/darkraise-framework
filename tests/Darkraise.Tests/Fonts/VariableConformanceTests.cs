@@ -63,7 +63,7 @@ public sealed class VariableConformanceTests
         }
 
         using IByteSource source = ByteSource.FromMemory(FontCorpus.Read(FontCorpus.Case(id).File));
-        Assert.Equal(face.Axes, Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token)).Axes);
+        Assert.Equal(face.Axes, Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token)).Axes);
     }
 
     [Theory]

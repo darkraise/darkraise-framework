@@ -39,7 +39,7 @@ public static class IccProfileTarget
     internal static Action<string, int>? RunHook;
 
     public static FuzzTarget Target { get; } =
-        TargetFor(static (bytes, limits, token) => ColorProfile.Parse(bytes, limits, token));
+        TargetFor(static (bytes, limits, token) => ColorProfile.Read(bytes, limits, token));
 
     internal static FuzzTarget TargetFor(Func<ReadOnlyMemory<byte>, ColorProfileLimits, CancellationToken, ColorProfile> parse) =>
         new(

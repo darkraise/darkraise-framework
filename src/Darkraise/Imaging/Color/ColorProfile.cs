@@ -25,7 +25,7 @@ public enum ColorSpaceClass : byte
 
 /// <summary>
 /// A colour profile: a built-in (<see cref="SRgb"/>, <see cref="AdobeRgbCompatible"/>, <see cref="DisplayP3"/>,
-/// <see cref="LabD50"/>) or an ICC v2 or v4 profile read by <see cref="Parse"/>. <see cref="ColorTransform.Create"/>
+/// <see cref="LabD50"/>) or an ICC v2 or v4 profile read by <see cref="Read"/>. <see cref="ColorTransform.Create"/>
 /// converts between any two.
 /// </summary>
 public sealed class ColorProfile
@@ -106,7 +106,7 @@ public sealed class ColorProfile
     }
 
     /// <summary>
-    /// Parses an ICC profile: version 2 or 4; an input, display, output or colour-space profile; gray, RGB, CMYK, Lab
+    /// Reads an ICC profile: version 2 or 4; an input, display, output or colour-space profile; gray, RGB, CMYK, Lab
     /// or XYZ device values; a matrix with tone curves or lookup tables. The profile keeps <paramref name="icc"/>
     /// without copying it. Bytes equal to a built-in's <see cref="ToIcc"/> give that built-in itself.
     /// </summary>
@@ -119,7 +119,7 @@ public sealed class ColorProfile
     /// The version, class or colour space is not one of those above, or the profile has neither its three colourants
     /// nor a lookup table.
     /// </exception>
-    public static ColorProfile Parse(
+    public static ColorProfile Read(
         ReadOnlyMemory<byte> icc,
         ColorProfileLimits? limits = null,
         CancellationToken cancellationToken = default
@@ -130,10 +130,10 @@ public sealed class ColorProfile
     }
 
     /// <summary>
-    /// The profile as ICC bytes: the bytes a parsed profile was read from, and for a built-in a version 4 profile
+    /// The profile as ICC bytes: the bytes a profile was read from, and for a built-in a version 4 profile
     /// (a display profile with its colourants and parametric curves; <see cref="LabD50"/> a colour-space profile
     /// with identity tables). A built-in's bytes are the same on every call and in every process, and
-    /// <see cref="Parse"/> of them returns the built-in.
+    /// <see cref="Read"/> of them returns the built-in.
     /// </summary>
     public ReadOnlyMemory<byte> ToIcc()
     {

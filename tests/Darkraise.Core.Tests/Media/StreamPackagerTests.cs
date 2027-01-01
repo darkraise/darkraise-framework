@@ -561,7 +561,7 @@ public class StreamPackagerTests
             string source = Path.Combine(folder.FullName, "video-1.mp4");
             byte[] file = File(2, MediaCodecs.H264);
             System.IO.File.WriteAllBytes(source, file);
-            using (MediaReader reader = MediaReader.OpenFile(source))
+            using (MediaReader reader = MediaReader.Open(source))
             {
                 StreamPackager.Write([reader], Path.Combine(folder.FullName, "out"), s_short);
                 Assert.Throws<IOException>(() =>

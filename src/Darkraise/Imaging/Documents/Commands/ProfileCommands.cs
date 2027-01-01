@@ -329,7 +329,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
 
 internal static class ProfileCommandRules
 {
-    // Doc 03:49 — LoadProfile accepts RGB and Gray working/display profiles and CMYK for IMPORT
+    // Doc 03:49 — ColorProfile.Read accepts RGB and Gray working/display profiles and CMYK for IMPORT
     // conversion only; a CMYK, device-link, abstract or named-colour profile is never a document's
     // own profile. Gray is refused too until FR-COLR-05 gives the engine a grayscale document mode:
     // tagging an RGB document with a Gray profile would make every later transform meaningless. An RGB

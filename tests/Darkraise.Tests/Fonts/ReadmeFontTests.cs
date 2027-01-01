@@ -18,7 +18,7 @@ public sealed class ReadmeFontTests
         AssertTheReadmeShows("# Darkraise.Text.Fonts", "fonts");
         string path = Corpus("small-sans-ttf");
         // README:fonts
-        FontFile font = FontFile.Load(File.ReadAllBytes(path));
+        FontFile font = FontFile.Read(File.ReadAllBytes(path));
         FontFace face = font.Faces[0];
         string title = $"{face.Names.Family} {face.Names.Subfamily}, weight {face.Style.WeightClass}";
 
@@ -63,7 +63,7 @@ public sealed class ReadmeFontTests
     public void Hinting_sample()
     {
         AssertTheReadmeShows("## Hinting", "hinting");
-        FontInstance font = FontFile.Load(File.ReadAllBytes(Corpus("small-sans-ttf"))).Faces[0].DefaultInstance;
+        FontInstance font = FontFile.Read(File.ReadAllBytes(Corpus("small-sans-ttf"))).Faces[0].DefaultInstance;
         const ushort glyphId = 1;
         var sink = new SvgPath();
         // README:hinting
@@ -79,7 +79,7 @@ public sealed class ReadmeFontTests
     public void Variable_fonts_sample()
     {
         AssertTheReadmeShows("## Variable fonts", "variable-fonts");
-        FontFace face = FontFile.Load(File.ReadAllBytes(Corpus("small-flex"))).Faces[0];
+        FontFace face = FontFile.Read(File.ReadAllBytes(Corpus("small-flex"))).Faces[0];
         // README:variable-fonts
         string[] axes =
         [

@@ -71,7 +71,7 @@ public sealed class ShapingMalformedTests
             .Set("fvar", Fvar(("wght", 100, 400, 900)))
             .Set("gvar", Gvar(1, [], [], variations))
             .Build();
-        FontFace face = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Single(
             ShapingLimitsTests.Shape(ShapingFont.Create(face.DefaultInstance, cancellationToken: Token), "a").Glyphs.ToArray()
@@ -91,7 +91,7 @@ public sealed class ShapingMalformedTests
             .Set("vmtx", Words(1_000, 680, 1_000, 680))
             .Build();
         ShapingFont shaping = ShapingFont.Create(
-            FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance,
+            FontFile.Read(font, cancellationToken: Token).Faces[0].DefaultInstance,
             cancellationToken: Token
         );
 

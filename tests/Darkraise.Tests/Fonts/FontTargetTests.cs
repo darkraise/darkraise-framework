@@ -250,7 +250,7 @@ public sealed class FontTargetTests
 
     private static byte[] Table(ReadOnlyMemory<byte> font, string tag)
     {
-        Assert.True(FontFile.Load(font, cancellationToken: Token).Faces[0].TryGetTable(tag, out ReadOnlyMemory<byte> table));
+        Assert.True(FontFile.Read(font, cancellationToken: Token).Faces[0].TryGetTable(tag, out ReadOnlyMemory<byte> table));
         return table.ToArray();
     }
 }

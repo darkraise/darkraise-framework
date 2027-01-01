@@ -449,7 +449,7 @@ public sealed class BookPages : IDisposable
             return null;
         try
         {
-            return FontFile.Load(file.Content, cancellationToken: _cancellationToken).Faces is [{ } face, ..] ? face : null;
+            return FontFile.Read(file.Content, cancellationToken: _cancellationToken).Faces is [{ } face, ..] ? face : null;
         }
         catch (FileFormatException)
         {

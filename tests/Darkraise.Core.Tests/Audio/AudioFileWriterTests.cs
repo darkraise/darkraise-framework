@@ -22,7 +22,7 @@ public sealed class AudioFileWriterTests
             using (AudioStream sound = new AudioClip(Rate, 2, samples).OpenStream())
                 AudioFileWriter.Encode(path, sound, new FlacEncoderOptions());
 
-            AudioClip clip = AudioClip.ReadFile(AudioDecoderRegistry.CreateDefault(), path);
+            AudioClip clip = AudioClip.Read(AudioDecoderRegistry.CreateDefault(), path);
             Assert.Equal((2, Rate), (clip.Channels, clip.SampleRate));
             Assert.Equal(samples, clip.Samples.ToArray());
         }

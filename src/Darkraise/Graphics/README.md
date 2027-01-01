@@ -36,7 +36,7 @@ canvas.EndGroup();
 `Darkraise.Graphics.Text` draws a font's glyphs on a canvas.
 
 ```csharp
-FontFace face = FontFile.Load(File.ReadAllBytes("NotoSans-Regular.ttf")).Faces[0];
+FontFace face = FontFile.Read(File.ReadAllBytes("NotoSans-Regular.ttf")).Faces[0];
 GlyphRun run = TextShaper.Shape(ShapingFont.Create(face.DefaultInstance), "Hello", 0, 5, new ShapingOptions());
 var painter = new GlyphPainter(face.DefaultInstance);
 PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(new ColorRgba(0, 0, 0, 255)));

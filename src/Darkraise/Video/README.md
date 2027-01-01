@@ -5,7 +5,7 @@ system, and encodes VP9, AV1, H.264 and HEVC ([below](#encoding)). It takes the 
 and Matroska, MP4, MPEG transport streams and IVF.
 
 ```csharp
-using VideoReader reader = VideoReader.OpenFile("clip.webm");
+using VideoReader reader = VideoReader.Open("clip.webm");
 reader.Seek(TimeSpan.FromSeconds(30));
 while (reader.TryRead(out VideoFrame? frame))
 {
@@ -78,7 +78,7 @@ decodes them has to see to the licences, which are separate for the two. A host 
 VideoDecodeOptions options = VideoDecodeOptions.Default
     .WithH264()    // Darkraise.Video.H264
     .WithHevc();   // Darkraise.Video.Hevc
-using VideoReader reader = VideoReader.OpenFile("clip.mp4", options);
+using VideoReader reader = VideoReader.Open("clip.mp4", options);
 ```
 
 Of H.264 are not supported, with an `UnsupportedFormatException`: slices divided into partitions, pictures for switching between streams, colours of

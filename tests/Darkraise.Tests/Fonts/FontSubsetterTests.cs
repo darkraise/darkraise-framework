@@ -30,7 +30,7 @@ public sealed class FontSubsetterTests
         Assert.True(subset.TryGetGlyph(2, out ushort id));
         Assert.Equal(2, id);
         Assert.False(subset.TryGetGlyph(5, out _));
-        FontInstance read = FontFile.Load(subset.Data).Faces[0].DefaultInstance;
+        FontInstance read = FontFile.Read(subset.Data).Faces[0].DefaultInstance;
         Assert.Equal(Outline(font, 2), Outline(read, 2));
         Assert.Equal(Outline(font, 4), Outline(read, 1));
         Assert.Equal([500, 540, 520, 510, 530], Enumerable.Range(0, 5).Select(glyph => read.GetAdvanceWidth((ushort)glyph)));
@@ -53,7 +53,7 @@ public sealed class FontSubsetterTests
                 )
             );
 
-        FontFace face = FontFile.Load(FontSubsetter.Create(Load(builder), [1], Token).Data).Faces[0];
+        FontFace face = FontFile.Read(FontSubsetter.Create(Load(builder), [1], Token).Data).Faces[0];
 
         Assert.True(face.TryGetTable("fpgm", out ReadOnlyMemory<byte> program));
         Assert.Equal([1, 2, 3], program.ToArray());
@@ -247,12 +247,12 @@ public sealed class FontSubsetterTests
 
     private static byte[] Square(int size) => Simple([3], (0, 0, true), (0, size, true), (size, size, true), (size, 0, true));
 
-    private static FontInstance Load(ReadOnlyMemory<byte> file) => FontFile.Load(file).Faces[0].DefaultInstance;
+    private static FontInstance Load(ReadOnlyMemory<byte> file) => FontFile.Read(file).Faces[0].DefaultInstance;
 
-    private static FontInstance Load(SfntBuilder builder) => FontFile.Load(builder.Build()).Faces[0].DefaultInstance;
+    private static FontInstance Load(SfntBuilder builder) => FontFile.Read(builder.Build()).Faces[0].DefaultInstance;
 
     private static FontInstance LoadCff(byte[] font) =>
-        FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff }).Faces[0].DefaultInstance;
+        FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff }).Faces[0].DefaultInstance;
 
     private static string Outline(FontInstance font, ushort glyph)
     {

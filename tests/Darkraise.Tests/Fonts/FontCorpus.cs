@@ -55,7 +55,7 @@ internal static class FontCorpus
     }
 
     public static FontFile LoadFont(FontCorpusCase row, CancellationToken cancellationToken) =>
-        FontFile.Load(Read(row.File), new FontLoadOptions { Format = row.IsBareCff ? FontFormat.Cff : null }, cancellationToken);
+        FontFile.Read(Read(row.File), new FontReadOptions { Format = row.IsBareCff ? FontFormat.Cff : null }, cancellationToken);
 
     public static byte[] Read(string file) => File.ReadAllBytes(MetadataCorpus.ConformancePath("fonts/" + file));
 

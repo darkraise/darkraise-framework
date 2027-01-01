@@ -21,7 +21,7 @@ internal static class WebUnitLayout
         "*, *::before, *::after, *::marker, *::placeholder { font-family: WebBox !important; } * { scroll-behavior: auto !important; }";
 
     private static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))).Faces[0]
+        FontFile.Read(File.ReadAllBytes(RepositoryFiles.Path("tests/assets/verification/webview/WebBox.ttf"))).Faces[0]
     );
 
     internal static FontFileTextMeasurer Measurer() => new(BoxFont.Value);

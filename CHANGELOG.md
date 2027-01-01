@@ -295,7 +295,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TreeNode.IsTextTrimmed`: whether the last paint trimmed the node's label. The tree's own paint sets it each paint; a
   `PaintContent` hook that trims its own text sets it itself.
 
-- Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
+- Font files (`Darkraise.Text.Fonts`): `FontFile.Read` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
   style, metrics, character maps, glyph names, tables and outlines sent to an `IGlyphOutlineSink`;
   `FontFace.CreateInstance` gives a variable font at a location, and `FontFile.ReadInfoAsync` describes a font without
@@ -316,14 +316,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   CMYK and Lab format, premultiplied, with scalar, 128-bit and 256-bit passes. Checked against `stb_image_resize2.h`
   by the `conformance/resample` corpus, benchmarked by the `resample.*` rows and checked under NativeAOT
   (`src/Darkraise/Imaging/README.md` § Resampling).
-- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Parse` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
+- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Read` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
   XYZ profiles, matrix and lookup-table alike, under `ColorProfileLimits`; `ColorTransform.Create` converts between
   any two at four rendering intents with black point compensation, as Little CMS 2.19.1 does;
   `ColorConvertingSink`, `DecodeToProfile` (`CodecRegistryColorExtensions`) and `ColorConverter.Convert` apply it only
   when asked and report a `ColorConversionOutcome`; `ColorProfile.ToIcc()` writes the built-ins and the new built-in
   `ColorProfile.LabD50`. Checked against Little CMS by the `conformance/icc` corpus, fuzzed as `icc-profile`,
   benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
-  management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
+  management). The editor's `ColorEngine` now parses through `ColorProfile.Read`, opening a file whose profile
   cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
 
 - `ImageInspector` (`Darkraise.Win32UI.Controls`, `View.ImageInspector()`): a canvas that shows one image for
@@ -758,6 +758,13 @@ The names that changed in the core library, for a search and replace in an appli
 | `Darkraise.Imaging.ImageLimitExceededException` | `Darkraise.IO.LimitExceededException` |
 | `Darkraise.Imaging.Documents.GradientSpec` | `Darkraise.Imaging.Documents.FillGradientSpec` |
 | `Darkraise.Imaging.Documents.GradientPlacement` | `Darkraise.Imaging.Documents.FillGradientPlacement` |
+| `FontFile.Load` | `FontFile.Read` |
+| `FontLoadOptions` | `FontReadOptions` |
+| `ColorProfile.Parse`, `ColorEngine.LoadProfile` | `ColorProfile.Read` |
+| `MediaReader.OpenFile` | `MediaReader.Open` |
+| `VideoReader.OpenFile` | `VideoReader.Open` |
+| `AudioClip.ReadFile` | `AudioClip.Read` |
+| `PdfRenderOptions.Graphics` | `PdfRenderOptions.Limits` |
 
 - **Breaking:** `ImageLimitExceededException` is `LimitExceededException`, because archives, PDF files, fonts, sound and video throw it too.
   It moved to `Darkraise.IO`, so a file that catches it needs `using Darkraise.IO;`. It is still a `FileFormatException`, and
@@ -765,6 +772,10 @@ The names that changed in the core library, for a search and replace in an appli
 - **Breaking:** the two records of `FillContent.GradientFill` are `FillGradientSpec` and `FillGradientPlacement`. `GradientSpec` and
   `GradientPlacement` are only those of `Darkraise.Imaging.Ops.Paint` now, which the gradient tool, shapes and the renderer take, so an
   alias that told them apart can go. `.dfp` files are read and written as before.
+- **Breaking:** the openers have one rule. `Open` gives an object that reads on while it is used, `Read` reads the whole, `Parse` takes
+  text, and a path, a source or bytes are overloads of the one name. `...File` stays where a text would be taken for a path
+  (`HtmlDocument.ParseFile`) and on the registries of decoders and model readers. `ColorEngine.LoadProfile` did what
+  `ColorProfile.Parse` did and is gone. Limits stand in the property `Limits` of the options.
 - **Breaking:** the constructor of `AudioClip` is `AudioClip(int sampleRate, int channels, float[] samples)`, with the rate before the
   channels as everywhere else in the audio module. It was `(samples, channels, sampleRate)`; the samples moved to the end too, so a
   call in the old order does not compile, where two swapped numbers would have been a wrong sound.

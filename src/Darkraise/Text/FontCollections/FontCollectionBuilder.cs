@@ -104,7 +104,7 @@ public sealed class FontCollectionBuilder
             try
             {
                 using IByteSource source = path is null ? ByteSource.FromMemory(bytes) : ByteSource.FromFile(path);
-                IReadOnlyList<FontInfo> faces = FontFile.ReadInfo(source, new FontLoadOptions(), cancellationToken);
+                IReadOnlyList<FontInfo> faces = FontFile.ReadInfo(source, new FontReadOptions(), cancellationToken);
                 for (int i = 0; i < faces.Count; i++)
                 {
                     fonts.Add(new CollectionFont(path, bytes, i, faces[i]));
