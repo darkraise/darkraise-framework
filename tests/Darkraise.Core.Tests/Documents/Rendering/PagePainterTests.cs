@@ -21,7 +21,8 @@ public sealed class PagePainterTests
 
         internal List<RectD> Fills { get; } = [];
 
-        internal override void Fill(GraphicsPath path, Paint paint, FillRule rule = FillRule.NonZero) => Fills.Add(path.GetControlBounds());
+        internal override void Fill(GraphicsPath path, Paint paint, FillRule rule = FillRule.NonZero) =>
+            Fills.Add(path.GetControlBounds());
 
         internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
         {
