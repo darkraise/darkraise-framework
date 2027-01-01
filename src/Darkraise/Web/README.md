@@ -459,7 +459,7 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
-  field's value, placeholder (of `::placeholder` the colour alone) or chosen option. What the user enters is cut at `maxlength`, and a number
+  field's value, placeholder (in the font, colour, opacity, spacing, alignment and decorations of `::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
   field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
   text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move; it keeps its size, and
   `resize` shows no grip. Radio buttons are one group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.

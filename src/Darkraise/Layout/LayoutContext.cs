@@ -426,7 +426,7 @@ internal sealed class LayoutContext
 /// <summary>What a form field shows, as the page's field state gives it.</summary>
 /// <param name="Text">The text drawn in the field (a value, a masked password, a placeholder or a chosen option); null for none.</param>
 /// <param name="IsPlaceholder">Whether the text is the placeholder.</param>
-/// <param name="TextColor">The text's colour when it is not the field's own (the placeholder's).</param>
+/// <param name="TextStyle">The text's style when it is not the field's own (the placeholder's).</param>
 /// <param name="IsChecked">Whether a checkbox or radio button is checked.</param>
 /// <param name="Fraction">A range's position from 0 to 1.</param>
 /// <param name="List">A list box's options.</param>
@@ -434,7 +434,7 @@ internal sealed class LayoutContext
 internal readonly record struct FieldPaint(
     string? Text,
     bool IsPlaceholder,
-    Painting.DisplayColor? TextColor,
+    ComputedStyle? TextStyle,
     bool IsChecked,
     float Fraction,
     FieldOptions? List = null,

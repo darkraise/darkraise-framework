@@ -1105,7 +1105,7 @@ public sealed partial class WebPage
             return null;
         string? text = null;
         bool placeholder = false;
-        DisplayColor? colour = null;
+        ComputedStyle? style = null;
         switch (field.Kind)
         {
             case FormFieldKind.TextField or FormFieldKind.TextArea when field.Value.Length > 0:
@@ -1114,7 +1114,7 @@ public sealed partial class WebPage
             case FormFieldKind.TextField or FormFieldKind.TextArea when field.Placeholder is { Length: > 0 } hint:
                 text = FormFieldState.StripNewlines(hint);
                 placeholder = true;
-                colour = _current!.Styles.GetComputedStyle(element, "::placeholder").TextColor();
+                style = _current!.Styles.GetComputedStyle(element, "::placeholder");
                 break;
             case FormFieldKind.Select when field.SelectedIndex >= 0:
                 text = field.Options[field.SelectedIndex];
@@ -1125,7 +1125,7 @@ public sealed partial class WebPage
         return new FieldPaint(
             text,
             placeholder,
-            colour,
+            style,
             field.IsChecked,
             field.Kind == FormFieldKind.Range ? field.Fraction : 0,
             field.List,

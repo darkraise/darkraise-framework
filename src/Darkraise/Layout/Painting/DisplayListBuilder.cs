@@ -2208,7 +2208,7 @@ internal sealed partial class DisplayListBuilder
                 if (field?.List is { } list)
                     PaintOptions(element!, box, content, list);
                 if (field?.Text is { Length: > 0 } text && box.Replaced is not (ReplacedKind.ListBox or ReplacedKind.Range))
-                    PaintFieldText(element!, box, content, text, field.Value.TextColor ?? style.TextColor());
+                    PaintFieldText(element!, box, content, text, field.Value.TextStyle ?? style);
                 break;
         }
     }
@@ -2275,9 +2275,11 @@ internal sealed partial class DisplayListBuilder
 
     // A field's text in its font, clipped to its content box: one line centred in a text field or a select. A text area's
     // lines run from the top, moved by its scroll offset, and show through its padding; text-indent moves the first one.
-    private void PaintFieldText(HtmlElement element, LayoutBox box, DisplayRect content, string text, DisplayColor color)
+    private void PaintFieldText(HtmlElement element, LayoutBox box, DisplayRect content, string text, ComputedStyle style)
     {
-        ComputedStyle style = box.Style;
+        DisplayColor color = style.TextColor();
+        if (style != box.Style)
+            color = color with { A = color.A * style.OpacityOf() };
         FontInfo font = _context.FontOf(style);
         BoxEdges padding = box.Padding;
         float align = style.FieldAlign();
@@ -2289,7 +2291,7 @@ internal sealed partial class DisplayListBuilder
         if (box.Replaced == ReplacedKind.TextArea)
         {
             float first = content.Y + font.HalfLeading(font.LineHeight) - box.ScrollY;
-            FieldLines lines = _layout.LinesOf(box, text);
+            FieldLines lines = _layout.LinesOf(box, text, style);
             int above = font.LineHeight > 0 ? (int)Math.Max(0, (clip.Y - content.Y + box.ScrollY) / font.LineHeight) : 0;
             for (int i = above; lines[i] is var (start, length); i++)
             {

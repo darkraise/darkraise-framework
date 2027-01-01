@@ -616,10 +616,11 @@ internal sealed class DocumentLayout
     private readonly Dictionary<LayoutBox, FieldLines> _areaLines = new(ReferenceEqualityComparer.Instance);
 
     // The lines of the text a text area shows, found once for a text.
-    internal FieldLines LinesOf(LayoutBox area, string text)
+    internal FieldLines LinesOf(LayoutBox area, string text, ComputedStyle? style = null)
     {
-        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text))
-            _areaLines[area] = lines = new FieldLines(Context!, area, text);
+        style ??= area.Style;
+        if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text, style))
+            _areaLines[area] = lines = new FieldLines(Context!, area, style, text);
         return lines;
     }
 
@@ -629,7 +630,7 @@ internal sealed class DocumentLayout
 
     // Whether the lines of a text area's text are known, all of them.
     internal bool IsMeasured(LayoutBox area) =>
-        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area));
+        _areaLines.TryGetValue(area, out FieldLines? lines) && lines.IsComplete && lines.IsOf(AreaText(area), area.Style);
 
     // Where the line that holds a place in a text area's text stands in what it scrolls over, the padding at either end with
     // the first and the last line.
