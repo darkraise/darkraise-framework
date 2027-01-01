@@ -264,15 +264,22 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
     {
         if (cookie.SameSite == CookieSameSite.None && !cookie.IsSecure)
             return false;
-        bool isSecure = Begins(cookie.Name, "__Secure-");
+        // A server alone sets those, never a script.
+        bool isHttp = Begins(cookie.Name, "__Http-") || Begins(cookie.Name, "__Host-Http-");
         bool isHost = Begins(cookie.Name, "__Host-");
+        bool isSecure = isHttp || isHost || Begins(cookie.Name, "__Secure-");
         // A server reads "=a=b", a cookie without a name, as one with it.
         if (
             cookie.Name.Length == 0
-            && (cookie.Value.Contains('=') || Begins(cookie.Value, "__Secure-") || Begins(cookie.Value, "__Host-"))
+            && (
+                cookie.Value.Contains('=')
+                || Begins(cookie.Value, "__Secure-")
+                || Begins(cookie.Value, "__Host-")
+                || Begins(cookie.Value, "__Http-")
+            )
         )
             return false;
-        return !(isSecure || isHost) || cookie.IsSecure && (!isHost || !hasDomain && isRoot);
+        return (!isSecure || cookie.IsSecure) && (!isHttp || cookie.IsHttpOnly) && (!isHost || !hasDomain && isRoot);
 
         static bool Begins(string text, string prefix) => text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
