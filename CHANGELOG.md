@@ -768,7 +768,7 @@ The names that changed in the core library, for a search and replace in an appli
 
 - **Breaking:** `ImageLimitExceededException` is `LimitExceededException`, because archives, PDF files, fonts, sound and video throw it too.
   It moved to `Darkraise.IO`, so a file that catches it needs `using Darkraise.IO;`. It is still a `FileFormatException`, and
-  `MetadataWarning.ExceptionType` has the new name.
+  `MetadataWarning.ExceptionType`, `CommandFailure.Code` and the `exception` of an EPUB check's message have the new name.
 - **Breaking:** the two records of `FillContent.GradientFill` are `FillGradientSpec` and `FillGradientPlacement`. `GradientSpec` and
   `GradientPlacement` are only those of `Darkraise.Imaging.Ops.Paint` now, which the gradient tool, shapes and the renderer take, so an
   alias that told them apart can go. `.dfp` files are read and written as before.
