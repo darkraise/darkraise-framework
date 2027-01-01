@@ -137,7 +137,7 @@ internal static class StyleComputer
         CssIssueLog issues
     )
     {
-        var specified = new CssValue?[cascaded.Slots.Length];
+        CssValue?[] specified = cascaded.Specified;
         Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
         for (int id = 0; id < specified.Length; id++)
             specified[id] = Specified(cascaded, id, variables, ref substituted, issues);
@@ -693,11 +693,7 @@ internal static class StyleComputer
                 );
             case CssNumericFunction function:
                 lengths.Meter?.Step(function.Arguments.Count);
-                return new CssNumericFunction(
-                    function.Function,
-                    [.. function.Arguments.Select(a => Absolutize(a, lengths))],
-                    function.Kind
-                );
+                return new CssNumericFunction(function.Function, Absolutize(function.Arguments, lengths), function.Kind);
             default:
                 return numeric;
         }

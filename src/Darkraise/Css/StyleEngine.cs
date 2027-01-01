@@ -1309,6 +1309,7 @@ public sealed partial class StyleEngine : IDisposable
             environment,
             _styleIssues
         );
+        cascaded.Release();
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
         Kept?.Invoke(bytes);
