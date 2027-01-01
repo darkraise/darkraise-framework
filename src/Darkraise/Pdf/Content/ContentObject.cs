@@ -160,6 +160,7 @@ internal sealed class ContentMark
         Around = around;
         OptionalContent = name == "OC" ? properties : null;
         Layer = OptionalContent is null ? around?.Layer : this;
+        Reversed = name == "ReversedChars" ? this : around?.Reversed;
         if (properties?["ActualText"] is PdfString text)
         {
             ActualText = TextString.Read(text.Bytes, work);
@@ -185,6 +186,12 @@ internal sealed class ContentMark
 
     /// <summary>Whether <see cref="ActualText"/> has a character that is seen.</summary>
     internal bool ReplacesWithText { get; }
+
+    /// <summary>
+    /// The nearest mark, this one or one around it, that says that a run read from right to left is shown from left to right
+    /// (ISO 32000-1, 14.8.2.3.3).
+    /// </summary>
+    internal ContentMark? Reversed { get; }
 
     /// <summary>The nearest mark with an <see cref="ActualText"/>, this one or one around it.</summary>
     internal ContentMark? Replacing { get; }

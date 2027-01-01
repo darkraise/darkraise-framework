@@ -32,6 +32,13 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
   so it is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
   numbers in a margin join the line beside them, and tables come row by row.
 
+Lines with text from right to left come in the order they are read. A file does not say which way a line runs: as in PDFium, it is
+the way that more of its parts run, and from left to right when they are as many, so that a short line such as an Arabic word and an
+English one can come with the two exchanged. Inside a line the words of each language keep their order, and a bracket or a blank
+between two languages goes with the line; PDFium turns both round in some of these lines. A run that the file marks as
+`ReversedChars`, as Chrome's files do, is turned round as a whole, its marks and ligatures in the order of the text. Without that
+mark, an `ActualText` from right to left for a part of a word is taken as PDFium takes it, which puts some marks before their letter.
+
 Characters come from `ActualText`, a font's `ToUnicode` map, its encoding and glyph names, Adobe's maps of Chinese, Japanese and
 Korean characters, or the font program itself. A font that is not in the file is measured with the stand-in PDFium uses, so its
 glyphs' boxes are only near. Text in pictures is not found.
@@ -85,12 +92,9 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   as a picture of `PdfWriterOptions.PaintResolution` pixels an inch.
 - **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
   font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
-  included, so it can be searched and copied. A bracket in a run from right to left is written as the one that is seen, since a
-  reader of the file turns it round; which way a line of both directions runs, each reader guesses. Readers that turn such a run
-  round also turn the letters of its ligatures, such as a lam with an alef, and can put a mark beside another letter than its own:
-  pdftotext and PDFium do. A null paint writes text that is found and not seen. Colour
-  glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
-  embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
+  included, so it can be searched and copied (see "Text from right to left"). A null paint writes text that is found and not
+  seen. Colour glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's
+  licence allows embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
 - **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
   as it is, so a turn that its EXIF data asks for is the caller's to make. Any number of pages may show one picture.
 - **Scans.** `writer.AddScan(picture, page, dotsPerInch)` (namespace `Darkraise.Pdf.Ocr`) adds a page that shows a scanned picture
@@ -118,6 +122,21 @@ taken gets another (`name-2`), and a copied signature loses its value. What a re
 copy of the other pages into a new file is without it.
 
 Not in it: tags for screen readers, and PDF/A.
+
+### Text from right to left
+
+Glyphs are written from the left to the right, and readers turn what runs from right to left round by themselves. Each letter has a
+code of its own for that: where a glyph stands for several letters, such as a lam with an alef, or several glyphs for one, such as
+a letter with its marks, the embedded font gets a glyph composed of them, and a blank for each further letter. The marks of a
+letter share one code. No part of a word is off the line or in an `ActualText`, which readers put at other places.
+
+- pdftotext, PDFium and this module read Hebrew with points and Arabic with marks and ligatures in the order of the text. pdftotext
+  gives the marks of one letter the other way round, which Unicode takes as the same text when they are of different kinds.
+- A bracket is written as the one that is seen. This module and PDFium turn it round; pdftotext does not, and gives the other one.
+- Which way a line of both directions runs, each reader guesses, and pdftotext puts the blanks and points beside a number or a
+  word of the other direction on its other side. PDFium, and so Chrome, gives the words of an English phrase in an Arabic line
+  from the last to the first, and reads a word with points backwards in a line that runs from left to right.
+- A font holds 16,384 composed glyphs. After that, and for a letter with more than 64 glyphs, an `ActualText` stands in.
 
 ## Forms
 
