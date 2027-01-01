@@ -401,6 +401,29 @@ public sealed class VulkanNodeTests
     }
 
     [Fact]
+    public void GeluTanh_IsExactAndNotTheOtherGelu()
+    {
+        const int columns = 2001;
+        using VulkanModel model = new();
+        GraphAxis rows = model.Builder.Axis("rows", 1);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, rows, columns);
+        GraphValue near = model.Builder.Unary("near", x, UnaryKind.GeluTanh);
+        model.Builder.Output(near);
+        model.Builder.Output(model.Builder.Unary("exact", x, UnaryKind.Gelu));
+        VulkanPlan plan = model.Compile();
+        model.Set(x, [.. Enumerable.Range(0, columns).Select(i => (i - 1000) / 100f)]);
+
+        model.RunBoth(new AxisCount(rows, 1));
+
+        float[] plain = model.Plain.Read(near),
+            other = plan.Read(model.Graph!.Outputs[1]).ToArray(),
+            actual = plan.Read(near).ToArray();
+        for (int i = 0; i < columns; i++)
+            Assert.Equal(plain[i], actual[i], 1e-5f);
+        Assert.InRange(actual.Zip(other, (a, b) => Math.Abs(a - b)).Max(), 1e-4f, 1e-3f);
+    }
+
+    [Fact]
     public void AddNormalizeAddSliceAndSelectRows_OverViewsOfViews_EqualPlainLoops()
     {
         using VulkanModel model = new();

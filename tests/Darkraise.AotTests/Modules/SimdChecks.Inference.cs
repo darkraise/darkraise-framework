@@ -594,6 +594,7 @@ internal static unsafe partial class SimdChecks
             foreach (UnaryKind kind in Enum.GetValues<UnaryKind>())
                 Compare(x, kind);
             Compare(InferenceFloats(random, columns, 3e38f), UnaryKind.Swish);
+            Compare(InferenceFloats(random, columns, 3e38f), UnaryKind.GeluTanh);
         }
 
         void Compare(float[] x, UnaryKind kind) =>

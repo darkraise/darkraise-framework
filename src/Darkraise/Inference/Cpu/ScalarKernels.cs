@@ -198,6 +198,7 @@ internal static unsafe class ScalarKernels
             {
                 UnaryKind.Swish => Activate(x[i], Activation.Swish),
                 UnaryKind.Gelu => Activate(x[i], Activation.Gelu),
+                UnaryKind.GeluTanh => Activate(x[i], Activation.GeluTanh),
                 _ => MathF.Tanh(x[i]),
             };
         }
@@ -361,6 +362,8 @@ internal static unsafe class ScalarKernels
             Activation.Relu => MathF.Max(x, 0),
             Activation.Swish => x / (1 + MathF.Exp(-x)),
             Activation.Gelu => Gelu(x),
+            // (1 + tanh(u)) / 2 is 1 / (1 + e^-2u), in which nothing cancels out.
+            Activation.GeluTanh => x / (1 + MathF.Exp(-x * (0.07135482f * x * x + 1.5957691f))),
             _ => x,
         };
 

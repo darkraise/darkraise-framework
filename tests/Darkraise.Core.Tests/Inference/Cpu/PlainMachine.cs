@@ -267,6 +267,7 @@ internal sealed class PlainMachine
                         Activation.Relu => Math.Max(y, 0),
                         Activation.Swish => Apply(UnaryKind.Swish, y),
                         Activation.Gelu => Apply(UnaryKind.Gelu, y),
+                        Activation.GeluTanh => Apply(UnaryKind.GeluTanh, y),
                         _ => y,
                     }
                 );
@@ -299,6 +300,7 @@ internal sealed class PlainMachine
         {
             UnaryKind.Swish => x / (1 + Math.Exp(-x)),
             UnaryKind.Gelu => x * (1 + Erf(x / Math.Sqrt(2))) / 2,
+            UnaryKind.GeluTanh => x / 2 * (1 + Math.Tanh(Math.Sqrt(2 / Math.PI) * (x + 0.044715 * x * x * x))),
             _ => Math.Tanh(x),
         };
 

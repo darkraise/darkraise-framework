@@ -45,6 +45,10 @@ internal static unsafe class KernelMath
     private const float Tail3 = -1.453152027f;
     private const float Tail4 = 1.061405429f;
 
+    // 2u = Steep0 x + Steep1 x^3 in the other form of Gelu, x / 2 * (1 + tanh u) = x / (1 + e^-2u).
+    private const float Steep0 = 1.5957691f;
+    private const float Steep1 = 0.07135482f;
+
     // tanh x = x + x^3 * (H0 + H1 x^2 + H2 x^4 + H3 x^6 + H4 x^8) below the limit, and 1 - 2 / (e^2x + 1) above it.
     private const float TanhLimit = 0.625f;
     private const float H0 = -3.33332819422e-1f;
@@ -122,6 +126,7 @@ internal static unsafe class KernelMath
             Activation.Relu => Vector128.MaxNative(Vector128<float>.Zero, x),
             Activation.Swish => SwishV128(x),
             Activation.Gelu => GeluV128(x),
+            Activation.GeluTanh => GeluTanhV128(x),
             _ => x,
         };
 
@@ -132,6 +137,7 @@ internal static unsafe class KernelMath
             Activation.Relu => Avx.Max(Vector256<float>.Zero, x),
             Activation.Swish => SwishV256(x),
             Activation.Gelu => GeluV256(x),
+            Activation.GeluTanh => GeluTanhV256(x),
             _ => x,
         };
 
@@ -142,6 +148,7 @@ internal static unsafe class KernelMath
             Activation.Relu => Avx512F.Max(Vector512<float>.Zero, x),
             Activation.Swish => SwishV512(x),
             Activation.Gelu => GeluV512(x),
+            Activation.GeluTanh => GeluTanhV512(x),
             _ => x,
         };
 
@@ -286,28 +293,57 @@ internal static unsafe class KernelMath
         return Avx512F.Or(Avx512F.Multiply(number, Vector512.Create(HalfScale)).AsInt32(), special).AsSingle();
     }
 
-    // Where the power stays at its highest, it is infinite instead, so that no x is large enough to come back from it.
     [MethodImpl(Inline)]
-    private static Vector128<float> SwishV128(Vector128<float> x)
+    private static Vector128<float> SwishV128(Vector128<float> x) => GateV128(x, x);
+
+    [MethodImpl(Inline)]
+    private static Vector128<float> GeluTanhV128(Vector128<float> x) =>
+        GateV128(x, Vector128.MultiplyAddEstimate(x * x, Vector128.Create(Steep1), Vector128.Create(Steep0)) * x);
+
+    // x / (1 + e^-y). Where the power stays at its highest, it is infinite instead, so that no x is large enough to come back
+    // from it.
+    [MethodImpl(Inline)]
+    private static Vector128<float> GateV128(Vector128<float> x, Vector128<float> y)
     {
-        Vector128<float> power = Vector128<float>.One + ExpV128(-x);
-        Vector128<float> isFar = Vector128.LessThan(x, Vector128.Create(-HighestExponent));
+        Vector128<float> power = Vector128<float>.One + ExpV128(-y);
+        Vector128<float> isFar = Vector128.LessThan(y, Vector128.Create(-HighestExponent));
         return x / Vector128.ConditionalSelect(isFar, Vector128.Create(float.PositiveInfinity), power);
     }
 
     [MethodImpl(Inline)]
-    private static Vector256<float> SwishV256(Vector256<float> x)
+    private static Vector256<float> SwishV256(Vector256<float> x) => GateV256(x, x);
+
+    [MethodImpl(Inline)]
+    private static Vector256<float> GeluTanhV256(Vector256<float> x)
     {
-        Vector256<float> power = Avx.Add(Vector256.Create(1f), ExpV256(Avx.Xor(x, Vector256.Create(-0f))));
-        Vector256<float> isFar = Avx.CompareLessThan(x, Vector256.Create(-HighestExponent));
+        Vector256<float> slope = Fma.MultiplyAdd(Avx.Multiply(x, x), Vector256.Create(Steep1), Vector256.Create(Steep0));
+        return GateV256(x, Avx.Multiply(slope, x));
+    }
+
+    [MethodImpl(Inline)]
+    private static Vector256<float> GateV256(Vector256<float> x, Vector256<float> y)
+    {
+        Vector256<float> power = Avx.Add(Vector256.Create(1f), ExpV256(Avx.Xor(y, Vector256.Create(-0f))));
+        Vector256<float> isFar = Avx.CompareLessThan(y, Vector256.Create(-HighestExponent));
         return Avx.Divide(x, Avx.BlendVariable(power, Vector256.Create(float.PositiveInfinity), isFar));
     }
 
     [MethodImpl(Inline)]
-    private static Vector512<float> SwishV512(Vector512<float> x)
+    private static Vector512<float> SwishV512(Vector512<float> x) => GateV512(x, x);
+
+    [MethodImpl(Inline)]
+    private static Vector512<float> GeluTanhV512(Vector512<float> x)
     {
-        Vector512<float> power = Avx512F.Add(Vector512.Create(1f), ExpV512(Avx512F.Subtract(Vector512<float>.Zero, x)));
-        Vector512<float> isFar = Avx512F.CompareLessThan(x, Vector512.Create(-HighestExponent));
+        Vector512<float> squares = Avx512F.Multiply(x, x);
+        Vector512<float> slope = Avx512F.FusedMultiplyAdd(squares, Vector512.Create(Steep1), Vector512.Create(Steep0));
+        return GateV512(x, Avx512F.Multiply(slope, x));
+    }
+
+    [MethodImpl(Inline)]
+    private static Vector512<float> GateV512(Vector512<float> x, Vector512<float> y)
+    {
+        Vector512<float> power = Avx512F.Add(Vector512.Create(1f), ExpV512(Avx512F.Subtract(Vector512<float>.Zero, y)));
+        Vector512<float> isFar = Avx512F.CompareLessThan(y, Vector512.Create(-HighestExponent));
         return Avx512F.Divide(x, Avx512F.BlendVariable(power, Vector512.Create(float.PositiveInfinity), isFar));
     }
 

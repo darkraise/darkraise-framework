@@ -42,6 +42,7 @@ internal sealed class PlanCompiler
     private const uint SwishFunction = 2;
     private const uint GeluFunction = 3;
     private const uint TanhFunction = 4;
+    private const uint GeluTanhFunction = 5;
 
     // Wider heads would not fit into the memory of a group on every card.
     private const int MostHeadWidth = 1024;
@@ -472,6 +473,7 @@ internal sealed class PlanCompiler
             Activation.Relu => 1,
             Activation.Swish => SwishFunction,
             Activation.Gelu => GeluFunction,
+            Activation.GeluTanh => GeluTanhFunction,
             _ => throw new NotSupportedException(
                 $"Product '{node.Name}': the graphics card's backend does not know the activation {node.Activation}."
             ),
@@ -825,6 +827,7 @@ internal sealed class PlanCompiler
             UnaryKind.Swish => SwishFunction,
             UnaryKind.Gelu => GeluFunction,
             UnaryKind.Tanh => TanhFunction,
+            UnaryKind.GeluTanh => GeluTanhFunction,
             _ => throw new NotSupportedException(
                 $"Unary '{node.Name}': the graphics card's backend does not know the function {node.Kind}."
             ),

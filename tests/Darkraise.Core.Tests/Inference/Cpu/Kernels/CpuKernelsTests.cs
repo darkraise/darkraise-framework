@@ -115,6 +115,11 @@ public sealed unsafe class CpuKernelsTests
             double[] exact = [.. sums.Select(x => x * Normal(x))];
             for (int i = 0; i < sums.Length; i++)
                 AssertNear(kernels, sums[i], exact[i], results[i], 0, 2.5e-7 * Math.Abs(sums[i]) + 1e-7 * Math.Abs(exact[i]));
+
+            Run(kernels, Activation.GeluTanh);
+            for (int i = 0; i < sums.Length; i++)
+                AssertNear(kernels, sums[i], GeluTanh(sums[i]), results[i], 0, 1e-5);
+            Assert.True(results.Zip(exact, (near, far) => Math.Abs(near - far)).Max() > 1e-4);
         }
 
         void Run(CpuKernels kernels, Activation activation)
@@ -125,6 +130,8 @@ public sealed unsafe class CpuKernelsTests
             )
                 kernels.FinishFloatSums(s, null, activation, r, sums.Length);
         }
+
+        static double GeluTanh(double x) => x / 2 * (1 + Math.Tanh(Math.Sqrt(2 / Math.PI) * (x + 0.044715 * x * x * x)));
     }
 
     [Fact]

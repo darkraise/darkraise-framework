@@ -25,6 +25,9 @@ internal enum Activation
 
     /// <summary>The exact form, <c>x</c> times the normal distribution's integral up to <c>x</c>.</summary>
     Gelu,
+
+    /// <summary>What comes near to it, <c>x / 2 * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x³)))</c>.</summary>
+    GeluTanh,
 }
 
 /// <summary>Rows of a weight or a constant, as F32 and times a factor. The row -1 is zeros.</summary>
@@ -78,6 +81,9 @@ internal enum UnaryKind
 
     /// <summary>The hyperbolic tangent.</summary>
     Tanh,
+
+    /// <inheritdoc cref="Activation.GeluTanh"/>
+    GeluTanh,
 }
 
 /// <summary>A function of each number.</summary>
