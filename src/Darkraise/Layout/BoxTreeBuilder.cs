@@ -477,7 +477,7 @@ internal sealed class BoxTreeBuilder(
         _budget.Step(built.Decorations.Count);
         _spanArea += built.SpanArea;
         IsMisled |= !_budget.TakeContent(built.ContentBytes) || _spanArea > LayoutLimits.MaxTableSpanArea;
-        built.IsTaken = true;
+        (built.IsTaken, box.IsTakenOver) = (true, true);
         // What the box it was in gave it.
         (box.Justify, box.ItemArea) = (null, null);
         box.SetStaticPosition(default, StaticEdge.Start, StaticEdge.Start);

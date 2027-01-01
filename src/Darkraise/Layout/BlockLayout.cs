@@ -150,7 +150,7 @@ internal static class BlockLayout
             )
         )
             return margins;
-        (box.IsSettled, box.LaidOutPass) = (false, context.Pass);
+        (box.IsSettled, box.IsPlaced, box.Reached, box.LaidOutPass) = (false, false, null, context.Pass);
         if (box.IsColumnFlow && contentWidth is null)
             return ColumnLayout.Layout(box, cbWidth, cbHeight, context);
         box.DropSlices(context);

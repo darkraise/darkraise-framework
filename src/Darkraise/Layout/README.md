@@ -377,7 +377,10 @@ more of them).
 - A box taken over keeps its layout while it is asked for the same one (`KeptLayout` for blocks, `ItemLayout` for flex and grid
   items) and stood by itself: nothing in it was placed by a box around it, no float from outside reaches into it, and no columns
   around it cut it. Its intrinsic widths, its lines' content and a table's columns stand in any case.
-- Positioning leaves such a box alone too. The scrollable areas and where each box is on the screen are found again for all.
+- What answers for an element (`DocumentLayout.BoxOf`, `BorderBox`, `ScrollerOf`) is handed on from the last layout, less the
+  boxes that are gone. The walk that places the boxes passes over a settled one that stands where it stood, unless something in it
+  is scrolled or sticky, and a settled box remembers what it overflows by.
+- Positioning leaves such a box alone too.
 - The whole document is laid out again after a layout that was cut short or reached a limit, for another viewport, top layer or
   `lang`, for a page that turned to quirks mode, and where the boxes turn out not to fit after all.
 
