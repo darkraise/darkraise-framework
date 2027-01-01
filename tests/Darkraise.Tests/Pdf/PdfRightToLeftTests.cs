@@ -173,8 +173,48 @@ public sealed class PdfRightToLeftTests
         "/ReversedChars BMC /Span<</ActualText<FEFF05D105B805C1>>> BDC 2 4 Td <0004> Tj -2 -4 Td <0002> Tj EMC 5 0 Td <0003> Tj EMC",
         "\u05D0\u05D1\u05B8\u05C1"
     )]
+    [InlineData(
+        "/Span<</ActualText<FEFF05D105B8>>> BDC 2 4 Td /F 4 Tf <0004> Tj -2 -4 Td /F 10 Tf <0002> Tj EMC"
+            + " /ReversedChars BMC 5 0 Td <0001> Tj 5 0 Td <0003> Tj EMC",
+        "\u05D0\u05D2\u05D1\u05B8"
+    )]
+    [InlineData(
+        "<0003> Tj /ReversedChars BMC /Span<</ActualText<FEFF05D105B8>>> BDC 8 4 Td /F 4 Tf <0004> Tj -3 -4 Td /F 10 Tf <0002> Tj EMC"
+            + " 5 0 Td <0001> Tj EMC",
+        "\u05D2\u05D1\u05B8\u05D0"
+    )]
     public void Runs_that_are_marked_as_shown_backwards_are_turned_round(string content, string expected) =>
         Assert.Equal(expected, Read($"BT /F 10 Tf 50 500 Td {content} ET"));
+
+    [Fact]
+    public void A_run_on_a_line_that_is_turned_stays_one() =>
+        Assert.Equal(
+            "\u05D0\u05D1\u05D2\u05D1\u05D2",
+            Read(
+                "BT /F 10 Tf 0 1 -1 0 50 500 Tm /ReversedChars BMC <0001> Tj 5 0 Td <0002> Tj 5 0 Td <0001> Tj 5 0 Td <0002> Tj"
+                    + " 5 0 Td <0003> Tj EMC ET"
+            )
+        );
+
+    [Theory]
+    [InlineData("05D00020003100320020003A", "\u05D0 12 :")]
+    [InlineData("002805D00029", "(\u05D0)")]
+    [InlineData("0028D802DD000029", "(\uD802\uDD00)")]
+    [InlineData("05D0000A05D1", "\u05D0 \u05D1")]
+    public void What_the_file_says_in_place_of_glyphs_keeps_its_order(string text, string expected) =>
+        Assert.Equal(
+            $"\u05D0{expected}\u05D1",
+            Read(
+                $"BT /F 10 Tf 50 500 Td <0002> Tj /Span<</ActualText<FEFF{text}>>> BDC 5 0 Td <000100010001> Tj EMC 15 0 Td /ReversedChars BMC <0003> Tj EMC ET"
+            )
+        );
+
+    [Fact]
+    public void A_number_behind_a_word_that_is_shown_with_it_is_read_with_it() =>
+        Assert.Equal(
+            "\u05D1 e 1 \u05D2",
+            Read("BT /F 10 Tf 50 500 Td <0001000A> Tj 10 0 Td <0008000A000B> Tj 15 0 Td <000A0002> Tj ET")
+        );
 
     [Fact]
     public void A_mark_stays_with_its_letter_from_left_to_right_too() =>
@@ -279,8 +319,8 @@ public sealed class PdfRightToLeftTests
     private static string Read(string content, CancellationToken cancellationToken = default)
     {
         const string Map =
-            "10 beginbfchar <0001> <05D2> <0002> <05D1> <0003> <05D0> <0004> <05B8> <0005> <06440627> <0006> <0029> <0007> <0028> "
-            + "<0008> <0065> <0009> <0301> <000A> <0020> endbfchar";
+            "11 beginbfchar <0001> <05D2> <0002> <05D1> <0003> <05D0> <0004> <05B8> <0005> <06440627> <0006> <0029> <0007> <0028> "
+            + "<0008> <0065> <0009> <0301> <000A> <0020> <000B> <0031> endbfchar";
         using PdfDocument document = PdfDocument.Open(
             PdfFiles.Show(content, "/Font<</F 5 0 R>>", $"<<{Composite}/ToUnicode 6 0 R>>", PdfFiles.Stream("", Map)),
             cancellationToken: cancellationToken

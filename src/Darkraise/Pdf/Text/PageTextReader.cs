@@ -69,6 +69,9 @@ internal readonly record struct PageGlyph(
     /// <summary>Whether it is in a run that the page marks as one from right to left.</summary>
     internal bool IsReversed => Text?.Mark?.Reversed is not null;
 
+    /// <summary>Whether it is a <see cref="GlyphKind.Replacement"/> that stands among the glyphs of its line as it is seen.</summary>
+    internal bool IsTurned { get; init; }
+
     /// <summary>The box that the font's height and the glyph's advance make, with the glyph's own.</summary>
     internal ContentBox GetFullBox()
     {
@@ -119,6 +122,9 @@ internal sealed class PageTextReader
     private const int BytesPerGlyph = 128;
 
     private readonly bool _runsToLeft;
+
+    // Whether the page marks the runs that it shows from right to left. Chrome does so for all but those of one letter.
+    private bool _marksRuns;
     private readonly int _width;
     private readonly int _height;
     private readonly Matrix3x2 _display;
@@ -197,6 +203,7 @@ internal sealed class PageTextReader
     {
         var reader = new PageTextReader(page, runsToLeft, work, cancellationToken);
         reader._direction = reader.FindDirection(objects);
+        reader._marksRuns = MarksRuns(objects);
         reader.Add(objects, Matrix3x2.Identity);
         reader.AddNear();
         reader.CloseLine();
@@ -276,39 +283,55 @@ internal sealed class PageTextReader
         {
             if (objects[i] is FormObject form)
                 Add(form.Objects, form.Matrix * matrix);
-            else if (objects[i] is TextObject { Mark.Reversed: not null })
+            else if (
+                _marksRuns && objects[i] is TextObject { Mark: { Reversed: not null } or { Replacing.ReplacesToLeft: true } }
+            )
                 i = AddRun(objects, i, matrix);
             else if (objects[i] is TextObject text)
                 Add(text, matrix, objects, i);
         }
     }
 
-    // Takes the texts of a run that the page marks as one from right to left, until one is on another line, and returns the index of
-    // the last. Their places do not say which mark belongs to which letter, so they stay together.
+    private static bool MarksRuns(IReadOnlyList<ContentObject> objects) =>
+        objects.Any(item => item.Mark?.Reversed is not null || (item is FormObject form && MarksRuns(form.Objects)));
+
+    // Takes the texts of a run that the page marks as one from right to left, or that it gives such a text for, until one is on
+    // another line, and returns the index of the last. Their places do not say which mark belongs to which letter, so they stay
+    // together.
     private int AddRun(IReadOnlyList<ContentObject> objects, int first, in Matrix3x2 matrix)
     {
         var texts = new List<TextObject> { (TextObject)objects[first] };
-        ContentMark run = texts[0].Mark!.Reversed!;
+        ContentMark? reversed = texts[0].Mark!.Reversed;
+        ContentMark run = reversed ?? texts[0].Mark!.Replacing!;
         int last = first;
-        for (int i = first + 1; i < objects.Count && objects[i].Mark?.Reversed == run; i++)
+        for (
+            int i = first + 1;
+            i < objects.Count && (reversed is null ? objects[i].Mark?.Replacing : objects[i].Mark?.Reversed) == run;
+            i++
+        )
         {
             if (objects[i] is not TextObject text)
                 break;
-            Vector2 apart = Vector2.TransformNormal(text.Position - texts[0].Position, matrix * _display);
-            if (!(Math.Abs(apart.Y) <= Math.Abs(texts[0].Size) * PdfMatrix.GetScale(texts[0].Matrix * matrix)))
+            if (!(Math.Abs(Above(text, texts[0])) <= Math.Abs(texts[0].Size)))
                 break;
             texts.Add(text);
             last = i;
         }
 
-        // The place of the run is that of its first letter on the line.
+        // The place of the run is that of its first letter on the line, and not of a mark of it, which is drawn before it.
         TextObject widest = GetWidest(texts);
         TextObject place = texts.First(text =>
-            Math.Abs(text.Box.Width) >= SmallSize && Math.Abs(text.Position.Y - widest.Position.Y) < SmallSize || text == widest
+            Math.Abs(text.Box.Width) >= SmallSize && Math.Abs(Above(text, widest)) < SmallSize || text == widest
         );
+        if (place.Mark!.Replacing is { ActualText.Length: > 0 } replacing)
+            place = GetWidest(texts.Where(text => text.Mark!.Replacing == replacing));
         Add(place, matrix, objects, last, texts);
         return last;
     }
+
+    // How far a text is above the line of another, whichever way that one is turned, in its own space.
+    private static float Above(TextObject text, TextObject other) =>
+        Vector2.TransformNormal(text.Position - other.Position, Invert(other.Matrix)).Y;
 
     private static TextObject GetWidest(IEnumerable<TextObject> texts) => texts.MaxBy(text => Math.Abs(text.Box.Width))!;
 
@@ -463,12 +486,18 @@ internal sealed class PageTextReader
                 box = box.Union(run[next].Box);
             if (!mark.ReplacesWithText || mark == replaced)
                 continue;
-            int first = _lineGlyphs.Count;
             TextObject text = GetWidest(run.Skip(i).Take(next - i));
+            replaced = mark;
+            if (text.Mark!.Reversed is null)
+            {
+                AddTurned(text, box, text.Matrix * formMatrix);
+                continue;
+            }
+
+            int first = _lineGlyphs.Count;
             AddReplacement(text, box, text.Matrix * formMatrix, isReversed: true);
             _lineGlyphs.Reverse(first, _lineGlyphs.Count - first);
             _lineText.Reverse(first, _lineText.Count - first);
-            replaced = mark;
         }
     }
 
@@ -481,6 +510,42 @@ internal sealed class PageTextReader
         if (mark.ActualText!.Length == 0)
             return ReplacementState.None;
         return mark.ReplacesWithText ? ReplacementState.IsDue : ReplacementState.IsDone;
+    }
+
+    // Adds what the file says in place of some texts as it would be seen. PDFium takes it as it is read.
+    private void AddTurned(TextObject text, in ContentBox box, in Matrix3x2 matrix)
+    {
+        string replacement = text.Mark!.Replacing!.ActualText!;
+        _work.Charge((long)replacement.Length * BytesPerGlyph);
+        char[] letters = replacement.ToCharArray();
+        foreach (ref char letter in letters.AsSpan())
+            letter = letter is < ' ' or (>= '\u007F' and <= '\u009F') or '\u2028' or '\u2029' ? ' ' : letter;
+        var paragraph = BidiParagraph.Create(letters, BidiDirection.Auto, _cancellationToken);
+        float step = box.Width / letters.Length,
+            left = box.Left;
+        foreach (BidiRun run in paragraph.GetVisualRuns(0, letters.Length))
+        {
+            for (int i = 0, length; i < run.Length; i += length)
+            {
+                ReadOnlySpan<char> rest = letters.AsSpan(run.Start + (run.IsRightToLeft ? 0 : i), run.Length - i);
+                Rune rune;
+                if (run.IsRightToLeft)
+                    Rune.DecodeLastFromUtf16(rest, out rune, out length);
+                else
+                    Rune.DecodeFromUtf16(rest, out rune, out length);
+                int value = run.IsRightToLeft && BidiParagraph.TryGetMirror(rune.Value, out int mirror) ? mirror : rune.Value;
+                ContentBox place = box with { Left = left, Right = left += step * length };
+                if (value is >= 0xFFFD and <= 0xFFFF)
+                    continue;
+                _lineText.Add(value);
+                _lineGlyphs.Add(
+                    new PageGlyph(GlyphKind.Replacement, PageGlyph.NoCode, value, text.Position, place, matrix, text)
+                    {
+                        IsTurned = true,
+                    }
+                );
+            }
+        }
     }
 
     private bool AddReplacement(TextObject text, in Matrix3x2 matrix)
@@ -899,7 +964,7 @@ internal sealed class PageTextReader
 
     // PDFium leaves a run as it is that begins with what the file says in place of glyphs.
     private static bool IsInOrder(in PageGlyph first) =>
-        first is { Kind: GlyphKind.Replacement, IsReversed: false, Text: { } text }
+        first is { Kind: GlyphKind.Replacement, IsReversed: false, IsTurned: false, Text: { } text }
         && !IsLigature(text, text.Mark!.Replacing!.ActualText!);
 
     private void RemoveDoubleBlanks()
@@ -948,7 +1013,7 @@ internal sealed class PageTextReader
     /// <param name="Text">The text.</param>
     /// <param name="Matrix">From the space of its content to the page's.</param>
     /// <param name="Position">Where it begins when the page is shown, down from the top.</param>
-    /// <param name="Run">All the texts of a run that is marked as one from right to left, or null.</param>
+    /// <param name="Run">All the texts of a run from right to left that are one for the page, or null.</param>
     private readonly record struct PlacedText(TextObject Text, Matrix3x2 Matrix, Vector2 Position, List<TextObject>? Run);
 }
 
@@ -964,13 +1029,14 @@ internal enum BidiSide
 internal sealed class BidiSegments
 {
     private readonly List<int> _text;
+    private readonly List<PageGlyph>? _glyphs;
     private readonly bool _hasRight;
 
     /// <param name="text">The characters of a line.</param>
     /// <param name="glyphs">What they come from, which may say their side, or null.</param>
     internal BidiSegments(List<int> text, List<PageGlyph>? glyphs = null)
     {
-        _text = text;
+        (_text, _glyphs) = (text, glyphs);
         int right = 0;
         for (int i = 0; i < text.Count; i++)
         {
@@ -1027,7 +1093,12 @@ internal sealed class BidiSegments
 
                 if (other == BidiSide.Left && last + 1 < Items.Count && (IsMarks(last + 1) || IsNumber(last + 1)))
                     last++;
-                while (other == BidiSide.Left && last + 2 < Items.Count && IsSign(last + 1) && IsNumber(last + 2))
+                while (
+                    other == BidiSide.Left
+                    && last + 2 < Items.Count
+                    && IsNumber(last + 2)
+                    && (IsSign(last + 1) || IsOneText(last, last + 2))
+                )
                     last += 2;
             }
             else
@@ -1057,6 +1128,12 @@ internal sealed class BidiSegments
 
         // As in an address that ends with a number.
         bool IsSign(int item) => Items[item] is { Side: BidiSide.Neutral, Count: 1 } && !IsBlank(Items[item].Start);
+
+        // A number behind a word and a blank can be before it or behind it as it is read: programs show what runs one way at once.
+        bool IsOneText(int item, int next) =>
+            _glyphs is not null
+            && _glyphs[Items[next].Start].Text is { } text
+            && _glyphs[Items[item].Start + Items[item].Count - 1].Text == text;
 
         bool IsNumber(int item) => _hasRight && Items[item].Side == BidiSide.LeftWeak && IsDigit(Items[item].Start);
     }
