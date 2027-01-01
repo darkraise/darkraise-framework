@@ -441,12 +441,8 @@ internal static partial class GridLayout
             )
                 return Total(columns);
             AlignTracks(columns, Total(columns), "start");
-            // Measuring the items leaves them other than they were placed, for good or by this pass.
-            bool isLaidOut = box.LaidOutPass == context.Pass;
-            context.IsUnsettled |= box.IsSettled || isLaidOut;
+            List<LaidOutItem>? before = box.LaidOutPass == context.Pass ? LaidOutItems() : null;
             MeasureAll();
-            if (isLaidOut)
-                context.Overwrites++;
             float? height = box.StyledHeight;
             rows.Gap = GapOf(Rows, height);
             SizeTracks(rows, Rows, height, height is null ? Mode.Indefinite : Mode.Definite);
@@ -455,7 +451,37 @@ internal static partial class GridLayout
                 ColumnContributions();
                 SizeTracks(columns, Columns, null, mode);
             }
+            if (before is not null)
+                LayOutAgain(before);
             return Total(columns);
+        }
+
+        private readonly record struct LaidOutItem(
+            LayoutBox Box,
+            ItemLayout.Sizes Sizes,
+            LayoutResult Result,
+            float? HeightBasis,
+            float? StyledHeight
+        );
+
+        private List<LaidOutItem> LaidOutItems()
+        {
+            var items = new List<LaidOutItem>(_items.Count);
+            foreach (Item item in _items)
+                if (item.Box is var child && child.Item?.LaidOutSizes(context) is { } sizes)
+                    items.Add(new(child, sizes, LayoutResult.Of(child), child.HeightBasis, child.StyledHeight));
+            return items;
+        }
+
+        // Measuring the items leaves them other than this pass had laid them out, which the boxes around may have remembered.
+        private void LayOutAgain(List<LaidOutItem> items)
+        {
+            foreach (LaidOutItem item in items)
+            {
+                StyledHeights.Give(item.Box, item.HeightBasis, item.StyledHeight, context);
+                ItemLayout.Run(item.Box, item.Sizes, context, measure: false, canSkip: false);
+                item.Result.Restore(item.Box);
+            }
         }
 
         // Grids inside one another all hold their tracks and line names while the innermost is laid out.

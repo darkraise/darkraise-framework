@@ -80,6 +80,9 @@ internal static class ItemLayout
 
         internal bool IsOverwritten(LayoutContext context) => _content.IsOverwritten(context);
 
+        // What this pass laid the content out for last.
+        internal Sizes? LaidOutSizes(LayoutContext context) => _content.Pass == context.Pass ? _content.Sizes : null;
+
         // What is in the box was laid out without it.
         internal void Forget() => _content.Pass = -1;
 
