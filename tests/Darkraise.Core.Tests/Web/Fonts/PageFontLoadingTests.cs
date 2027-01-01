@@ -50,6 +50,35 @@ public sealed class PageFontLoadingTests
         Assert.Equal(30, WidthOf(page));
     }
 
+    // An inline box is as high as its own font, so the font is asked for though another one sets all of its text.
+    [Theory]
+    [InlineData("<i><b>x</b></i>", "", true)]
+    [InlineData("<i></i>", "", true)]
+    [InlineData("<i style='line-height:1;visibility:hidden'><b>x</b></i>", "", true)]
+    [InlineData("<i><b>x</b></i>", "unicode-range:U+20", true)]
+    [InlineData("<i><b>x</b></i>", "unicode-range:U+61", false)]
+    [InlineData("<i style='display:none'>a</i>", "", false)]
+    [InlineData("<i style='display:block'></i>", "", false)]
+    [InlineData("<i style='display:flex'><b>x</b></i>", "", false)]
+    public void A_box_asks_for_the_font_of_its_lines(string body, string more, bool isAsked)
+    {
+        FakeNetwork network = new FakeNetwork().Give(Site + "a", "font/ttf", Narrow);
+        using NetworkPage page = network.OpenHtml(
+            $"<!doctype html><style>{Face("url(a)", more)} i{{font-family:X}} b{{font-family:Y}}</style><p>{body}</p><script></script>"
+        );
+        page.Settle();
+        Assert.Equal(isAsked ? [Site + "a"] : [], FontsOf(network));
+    }
+
+    [Fact]
+    public void The_fragment_of_an_address_is_none_of_the_fonts_bytes()
+    {
+        string source = $"url('data:font/ttf;base64,{Convert.ToBase64String(Narrow)}#iefix')";
+        using NetworkPage page = new FakeNetwork().OpenHtml(Page(Face(source), "<span id=s>a</span>"));
+        page.Settle();
+        Assert.Equal(30, WidthOf(page));
+    }
+
     [Fact]
     public void A_font_is_asked_for_with_its_servers_leave()
     {

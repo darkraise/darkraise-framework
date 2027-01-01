@@ -148,6 +148,9 @@ internal sealed class PageFonts
 
     internal FontLineMetrics Lines(FontLineMetrics metrics) => _options.PageFontLines?.Invoke(metrics) ?? metrics;
 
+    /// <summary>The size that text of a size is measured at.</summary>
+    internal float Measured(float size) => _options.PageFontSize?.Invoke(size) ?? size;
+
     internal static bool IsBroken(PageFontFace face) => face.Status == FontFaceStatus.Error;
 
     /// <summary>A file that says it is a font and then cannot set the text.</summary>
@@ -452,7 +455,9 @@ internal sealed class PageFonts
                 continue;
             }
             string? sheet = url.Sheet ?? face.Rule?.Source;
-            WebReference resolved = _page.Resolve(url.Address, sheet);
+            // A file is asked for without the part behind '#', which in a data: address is none of its bytes either.
+            int fragment = url.Address.IndexOf('#');
+            WebReference resolved = _page.Resolve(fragment > 0 ? url.Address[..fragment] : url.Address, sheet);
             wasTried = true;
             if (!resolved.IsLoadable)
             {

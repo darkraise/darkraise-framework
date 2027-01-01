@@ -76,6 +76,8 @@ internal static class Cli
                 Network = network,
                 LoadsFonts = options.LoadsFonts,
                 PageFontLines = options.HasLinuxLines ? LinuxLines : null,
+                // FreeType, which Chrome measures with on Linux, cuts a size to 1/64 px.
+                PageFontSize = options.HasLinuxLines ? size => MathF.Floor(size * 64) / 64 : null,
                 ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
                 WallClock = () => host.WallClock,
                 RandomNumbers = network is null ? null : RecordedRandom.Numbers,

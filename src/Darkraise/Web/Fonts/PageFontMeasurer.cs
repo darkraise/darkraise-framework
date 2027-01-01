@@ -127,6 +127,7 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
     {
         if (EntryOf(font) is not { } entry)
             return host.GetMetrics(HostFontOf(font));
+        bool isAwaited = false;
         for (int i = 0; i < entry.OwnEnd; i++)
         {
             if (entry.Families[i].Faces is not { } faces)
@@ -138,7 +139,15 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
             foreach (PageFontFace face in faces)
             {
                 fonts.Step(1);
-                if (!face.InUse || !face.Covers(' '))
+                if (!face.Covers(' '))
+                    continue;
+                // A box without text of its own asks for its font too: its lines are as high as that.
+                if (!face.InUse && !isAwaited)
+                {
+                    fonts.Ask(face);
+                    isAwaited = face is { Status: FontFaceStatus.Loading or FontFaceStatus.Loaded, IsLate: false };
+                }
+                if (!face.InUse)
                     continue;
                 float size = SizeOf(entry, face);
                 if (InstalledOf(face, size) is { } installed)

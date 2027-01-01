@@ -25,6 +25,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
     private readonly PageFonts _owner;
     private readonly FontFeature[] _features;
     private readonly FontLineMetrics _metrics;
+    private readonly float _measured;
 
     internal ShapedPageFont(PageFonts owner, PageFontFace face, ShapedFont font, float size, string features)
         : base(size)
@@ -37,6 +38,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
                 .Select(setting => new FontFeature(setting.Tag, (uint)Math.Clamp(setting.Value, 0, ushort.MaxValue))),
         ];
         FontLineMetrics metrics = font.GetMetrics(size);
+        _measured = owner.Measured(size);
         _metrics = owner.Lines(Overridden(metrics, face, size));
     }
 
@@ -73,7 +75,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
                 int end = PartEnd(text, start);
                 ReadOnlySpan<char> part = text[start..end];
                 Span<float> offsets = carets[start..(end + 1)];
-                ShapedText.Measure(Shape(part.ToString()), Size, part, offsets);
+                ShapedText.Measure(Shape(part.ToString()), _measured, part, offsets);
                 foreach (ref float offset in offsets)
                     offset += left;
                 left = offsets[^1];

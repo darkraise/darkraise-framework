@@ -82,6 +82,9 @@ public sealed class WebPageOptions
     // Another browser's rounding of the lines of page fonts, for a comparison with it.
     internal Func<FontLineMetrics, FontLineMetrics>? PageFontLines { get; init; }
 
+    // And of the size their characters' widths are measured at.
+    internal Func<float, float>? PageFontSize { get; init; }
+
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;
 
