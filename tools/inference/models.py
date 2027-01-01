@@ -72,6 +72,23 @@ SETS = {
             },
         ),
     ],
+    "encoders": [
+        Model(
+            "gector-bert-ru",
+            "proofbird/gector-bert-ru",
+            "f29585ab19b80f9072acd24d98f3879882acc72b",
+            "",
+            "Apache-2.0, CC-BY-SA-3.0",
+            {
+                "config.json": (31051, "87824097aa1f88a11e5ae01478644d282048aa79b56dba11b99c1008c67699a2"),
+                "gector-meta.json": (1418, "558f220336a6c3dd18cf137b4c6b1977b66ae19583fdf63f3860d508ba9d8214"),
+                "language-rules.json": (889, "23bf89d8f3eb128431d95245cadab037fa232378582fe62eb62b427b4c49abd5"),
+                "model.onnx": (713540004, "47f169c95d90c7866d3f311ba10d8bd177d2f9f4c64605c1a077aecac99d5229"),
+                "tokenizer.json": (3714604, "a04ff4ab9f216e558457245c0e16d360716d9fc763124405674ef2c51b4b0a50"),
+                "verb-form-vocab.txt": (10352409, "42c8ff964e733250eb6732c84557587788075855a2989c42342a74fcc9b6d84d"),
+            },
+        ),
+    ],
     "templates": [
         Model(
             "Qwen2.5-0.5B-Instruct",
