@@ -27,4 +27,35 @@ public sealed class UnicodeLineBreakerTests
 
         Assert.Equal(breaks ? LineBreakKind.Allowed : LineBreakKind.None, found[2]);
     }
+
+    [Theory]
+    [InlineData("\u05D0-(ab)", 1, true)]
+    [InlineData("\u05D0-\"ab", 1, true)]
+    [InlineData("\u05D0-/ab", 1, false)]
+    [InlineData("\u05D0-$ab", 1, false)]
+    [InlineData("\u05D0- ab", 1, false)]
+    [InlineData("\u05D0-\u00E9", 1, false)]
+    [InlineData("\u05D0\t(ab", 1, true)]
+    [InlineData("\u05D0\t)ab", 1, true)]
+    [InlineData("\u05D0\t\u00A0ab", 1, true)]
+    [InlineData("\u05D0\t ab", 1, false)]
+    [InlineData("\u05D0\u200E\t13", 2, true)]
+    [InlineData("-\u05D0\u05D1", 0, false)]
+    [InlineData("ab -\u05D0\u05D1", 3, false)]
+    [InlineData("ab\t-\u05D0\u05D1", 3, false)]
+    [InlineData("ab\u00A0-\u05D0\u05D1", 3, false)]
+    [InlineData("\uFFFC-\u05D0\u05D1", 1, false)]
+    [InlineData("ab -\u200F\u05D0", 4, false)]
+    [InlineData("ab \u2010\u05D0", 3, false)]
+    [InlineData("ab-\u05D0\u05D1", 2, true)]
+    [InlineData("\u05D0-", 1, false)]
+    [InlineData("\u05D0\u05D1", 0, false)]
+    public void Lines_end_beside_Hebrew_as_in_Chrome(string text, int behind, bool breaks)
+    {
+        var found = new LineBreakKind[text.Length];
+
+        UnicodeLineBreaker.Instance.FindBreaks(text, found);
+
+        Assert.Equal(breaks ? LineBreakKind.Allowed : LineBreakKind.None, found[behind]);
+    }
 }
