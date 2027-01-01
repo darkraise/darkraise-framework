@@ -91,14 +91,23 @@ public static class JsParseTarget
 
     private static int Visit(Node node)
     {
-        int count = 1;
-        if (node is Identifier { Binding: { } binding })
-            count += binding.Name.Length;
-        foreach (Node? child in node.Children())
+        var counter = new Counter();
+        counter.Take(node);
+        return counter.Count;
+    }
+
+    private sealed class Counter : NodeVisitor
+    {
+        public int Count { get; private set; }
+
+        public override void Take(Node? child)
         {
-            if (child is not null)
-                count += Visit(child);
+            if (child is null)
+                return;
+            Count++;
+            if (child is Identifier { Binding: { } binding })
+                Count += binding.Name.Length;
+            child.ShowChildren(this);
         }
-        return count;
     }
 }
