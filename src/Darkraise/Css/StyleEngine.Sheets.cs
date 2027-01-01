@@ -88,9 +88,7 @@ public sealed partial class StyleEngine
             _forced.Add(host!);
         else
         {
-            MarkMatching(changes.Rules, tree, host);
-            if (changes.Keyframes.Count > 0)
-                MarkAnimated(changes.Keyframes);
+            MarkChanged(changes, tree, host);
         }
         // Last, since the rules that went were asked just now.
         if (!before.Features.HasNoListBut(after.Features))
@@ -100,6 +98,13 @@ public sealed partial class StyleEngine
                 Context.Meter
             );
         _allDirty = false;
+    }
+
+    private void MarkChanged(RuleChanges changes, HtmlShadowRoot? tree, HtmlElement? host)
+    {
+        MarkMatching(changes.Rules, tree, host);
+        if (changes.Keyframes.Count > 0)
+            MarkAnimated(changes.Keyframes);
     }
 
     // The elements that one of the rules matches as the document is now, whatever pseudo-element or container it is for.

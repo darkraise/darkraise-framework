@@ -88,5 +88,12 @@ internal sealed class ScriptedSheet
     /// <summary>Its rules as a sheet, another object after each change.</summary>
     internal StyleSheet Sheet => _sheet ??= new StyleSheet([.. Rules], CssLimitHits.None) { Bytes = Bytes };
 
-    internal void Changed() => _sheet = null;
+    /// <summary>Another after each change.</summary>
+    internal int Version { get; private set; }
+
+    internal void Changed()
+    {
+        _sheet = null;
+        Version++;
+    }
 }
