@@ -17,6 +17,9 @@ public sealed class FontFace
     // False for an sfnt without hhea or hmtx, whose advances read as 0.
     internal bool HasHorizontalMetrics => Data is not SfntFace sfnt || sfnt.HasHorizontalMetrics;
 
+    // Whether the font says how high its glyphs are; else upright text takes the height of a line for each.
+    internal bool HasVerticalMetrics => Data is SfntFace { HasVerticalMetrics: true };
+
     // The tables, for a face that has some.
     internal SfntFace Sfnt => (SfntFace)Data;
 
