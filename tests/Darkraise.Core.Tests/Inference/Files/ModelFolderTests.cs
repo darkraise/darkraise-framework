@@ -171,6 +171,16 @@ public sealed class ModelFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_file_that_cannot_be_read_is_an_IOException()
+    {
+        // No system opens a folder as a file, whoever asks.
+        Directory.CreateDirectory(Path.Combine(_folder, "part.safetensors"));
+        Put("model.safetensors.index.json", SafetensorsFile.Index(("w", "part.safetensors")));
+
+        Assert.Contains("part.safetensors", Assert.ThrowsAny<IOException>(() => Open(_folder)).Message);
+    }
+
+    [Fact]
     public void A_file_that_is_refused_is_closed_again()
     {
         string file = Path.Combine(_folder, "model.bin");

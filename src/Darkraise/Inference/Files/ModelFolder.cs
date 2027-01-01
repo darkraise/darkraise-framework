@@ -86,7 +86,7 @@ internal sealed class ModelFolder : IDisposable
         string path = Path.Combine(folder, name);
         if (!File.Exists(path))
             return null;
-        using MappedFile file = MappedFile.Open(path);
+        using MappedFile file = OpenFile(path);
         if (file.Length > Math.Min(most, Array.MaxLength))
             throw new InferenceLimitExceededException($"The file {name} has {file.Length} bytes, and {most} are allowed.");
         return file.Slice(0, (int)file.Length).ToArray();
@@ -95,7 +95,7 @@ internal sealed class ModelFolder : IDisposable
     // The first kind that is there counts.
     private static IWeightContainer OpenWeights(string folder, InferenceLimits limits, CancellationToken cancellationToken)
     {
-        GgufName[] models = [.. Directory.EnumerateFiles(folder, "*.gguf", AnyCase).Select(GgufName.Parse).Distinct()];
+        GgufName[] models = [.. Find(folder, "*.gguf").Select(GgufName.Parse).Distinct()];
         if (models.Length > 0)
             return OpenGguf(Single(folder, models, model => model.Model + model.Extension), limits, cancellationToken);
 
@@ -116,7 +116,7 @@ internal sealed class ModelFolder : IDisposable
 
         string[] safetensors = File.Exists(weights = Path.Combine(folder, SafetensorsFile))
             ? [weights]
-            : [.. Directory.EnumerateFiles(folder, "*.safetensors", AnyCase)];
+            : Find(folder, "*.safetensors");
         if (safetensors.Length > 0)
             return OpenAll([Single(folder, safetensors, file => Path.GetFileName(file))], files => new SafetensorsContainer(
                 files,
@@ -138,6 +138,23 @@ internal sealed class ModelFolder : IDisposable
         );
     }
 
+    private static string[] Find(string folder, string pattern) => Reach(() => Directory.GetFiles(folder, pattern, AnyCase));
+
+    private static MappedFile OpenFile(string path) => Reach(() => MappedFile.Open(path));
+
+    // The BCL has an exception beside IOException for what the user may not read.
+    private static T Reach<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            throw new IOException(e.Message, e);
+        }
+    }
+
     private static T Single<T>(string folder, T[] found, Func<T, string> nameOf) =>
         found.Length == 1
             ? found[0]
@@ -154,7 +171,7 @@ internal sealed class ModelFolder : IDisposable
         try
         {
             foreach (string path in paths)
-                files.Add(MappedFile.Open(path));
+                files.Add(OpenFile(path));
             return read(files);
         }
         catch
