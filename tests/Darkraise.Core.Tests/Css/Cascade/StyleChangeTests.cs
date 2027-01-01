@@ -410,6 +410,23 @@ public sealed partial class StyleChangeTests
         Assert.Equal(restyled, isDirty ? engine.RestyledCount : 0);
     }
 
+    [Theory]
+    [InlineData(":nth-child(1 of .x) { left: 1px }")]
+    [InlineData("html:nth-last-child(1 of .x) { left: 1px }")]
+    [InlineData(":nth-child(1 of :hover:lang(en)) { left: 1px }")]
+    public void The_document_element_counts_among_its_siblings(string css)
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<!DOCTYPE html><style>{css}</style><p>");
+        HtmlElement root = document.DocumentElement!;
+        using var engine = new StyleEngine(document);
+        engine.SetHovered(root);
+        engine.Update();
+        Assert.Equal("auto", engine.GetComputedStyle(root).GetPropertyValue("left"));
+        root.SetAttribute("class", "x");
+        root.SetAttribute("lang", "en");
+        Assert.Equal("1px", engine.GetComputedStyle(root).GetPropertyValue("left"));
+    }
+
     // The elements styled again for one change of a page, whatever its sheet holds beside the names of the change.
     [Theory]
     [InlineData("", "class", "x", 0)]

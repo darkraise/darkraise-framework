@@ -171,6 +171,15 @@ public sealed partial class StyleEngine
     // Where the siblings of an element are, itself among them.
     private static HtmlNode GroupOf(HtmlNode node) => node.ParentNode is HtmlElement or HtmlShadowRoot ? node.ParentNode : node;
 
+    // The same for a change that the element itself may match by: one without a parent is in no group that is searched.
+    private HtmlNode MarkAlone(HtmlNode node)
+    {
+        HtmlNode group = GroupOf(node);
+        if (ReferenceEquals(group, node))
+            _dirty.Add(Styled(node));
+        return group;
+    }
+
     // What is in a shadow tree is styled again from its host.
     private static HtmlElement Styled(HtmlNode node) => node as HtmlElement ?? ((HtmlShadowRoot)node).Host;
 
@@ -188,11 +197,11 @@ public sealed partial class StyleEngine
         if (reach.AllAround)
             Force(GroupOf(node));
         else if (reach.Around.Count > 0)
-            Search(GroupOf(node), reach.Around);
+            Search(MarkAlone(node), reach.Around);
         foreach (SimpleSelector[] subject in reach.Children)
             SearchNear(node, subject);
         foreach (SimpleSelector[] subject in reach.Siblings)
-            SearchNear(GroupOf(node), subject);
+            SearchNear(MarkAlone(node), subject);
         if (node is HtmlElement element)
             foreach (HasList list in reach.Has)
                 Ask(list, element);
@@ -205,7 +214,7 @@ public sealed partial class StyleEngine
             _dirty.Add(element);
             return;
         }
-        HtmlNode root = reach.Kind is ReachKind.Around or ReachKind.Siblings ? GroupOf(element) : element;
+        HtmlNode root = reach.Kind is ReachKind.Around or ReachKind.Siblings ? MarkAlone(element) : element;
         if (reach.Kind is ReachKind.Children or ReachKind.Siblings)
             SearchNear(root, reach.Subject);
         else if (SelectorSubject.IsTelling(reach.Subject))
