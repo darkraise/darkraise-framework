@@ -70,20 +70,24 @@ internal sealed class ModelFolder : IDisposable
     /// </summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
     /// <exception cref="InferenceLimitExceededException">The file is larger than <see cref="InferenceLimits.MaxConfigBytes"/>.</exception>
-    internal byte[]? ReadFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits);
+    internal byte[]? ReadFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits.MaxConfigBytes);
+
+    /// <summary>
+    /// Reads a file with the lists of a tokenizer as <see cref="ReadFile(string)"/> does. It can be longer than the others, so
+    /// its limit is <see cref="InferenceLimits.MaxHeaderBytes"/>, the one for the same lists in a <c>.gguf</c> file.
+    /// </summary>
+    internal byte[]? ReadTokenizerFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits.MaxHeaderBytes);
 
     public void Dispose() => Weights.Dispose();
 
-    private static byte[]? ReadFile(string folder, string name, InferenceLimits limits)
+    private static byte[]? ReadFile(string folder, string name, long most)
     {
         string path = Path.Combine(folder, name);
         if (!File.Exists(path))
             return null;
         using MappedFile file = MappedFile.Open(path);
-        if (file.Length > Math.Min(limits.MaxConfigBytes, Array.MaxLength))
-            throw new InferenceLimitExceededException(
-                $"The file {name} has {file.Length} bytes, and {limits.MaxConfigBytes} are allowed."
-            );
+        if (file.Length > Math.Min(most, Array.MaxLength))
+            throw new InferenceLimitExceededException($"The file {name} has {file.Length} bytes, and {most} are allowed.");
         return file.Slice(0, (int)file.Length).ToArray();
     }
 
@@ -98,7 +102,7 @@ internal sealed class ModelFolder : IDisposable
         if (File.Exists(weights))
             return OpenAll([weights], files => new Ct2Container(files[0], limits, cancellationToken));
 
-        if (ReadFile(folder, SafetensorsIndex.FileName, limits) is { } json)
+        if (ReadFile(folder, SafetensorsIndex.FileName, limits.MaxConfigBytes) is { } json)
         {
             SafetensorsIndex index = SafetensorsIndex.Read(json, limits, cancellationToken);
             return OpenAll(index.Files.Select(name => Path.Combine(folder, name)), files => new SafetensorsContainer(

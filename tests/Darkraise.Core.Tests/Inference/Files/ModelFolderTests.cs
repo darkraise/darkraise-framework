@@ -144,7 +144,15 @@ public sealed class ModelFolderTests : IDisposable
         }
 
         using (ModelFolder folder = Open(_folder, InferenceLimits.Default with { MaxConfigBytes = 1 }))
+        {
             Assert.Throws<InferenceLimitExceededException>(() => folder.ReadFile("config.json"));
+            // The lists of a tokenizer have the limit of the same lists in a GGUF file.
+            Assert.Equal("{}"u8.ToArray(), folder.ReadTokenizerFile("config.json")!);
+        }
+
+        File.WriteAllBytes(Path.Combine(_folder, "tokenizer.json"), new byte[Ct2.Length + 1]);
+        using (ModelFolder folder = Open(_folder, InferenceLimits.Default with { MaxHeaderBytes = Ct2.Length }))
+            Assert.Throws<InferenceLimitExceededException>(() => folder.ReadTokenizerFile("tokenizer.json"));
     }
 
     [Fact]
