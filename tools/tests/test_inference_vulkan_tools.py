@@ -208,7 +208,7 @@ class ShadersTests(unittest.TestCase):
             shaders.require_tools()
         except shaders.ShaderError as error:
             self.skipTest(str(error))
-        self.assertEqual(b"\x03\x02\x23\x07", shaders.compile_module(shaders.FOLDER, "add.comp", [])[:4])
+        self.assertEqual(b"\x03\x02\x23\x07", shaders.compile_module(shaders.FOLDER, "elementwise.comp", [])[:4])
         self.write("one.comp", "#version 460\nvoid main() { wrong; }\n")
         code, error = quietly(shaders.main, ["build", "--folder", self.folder])
         self.assertEqual(1, code)
