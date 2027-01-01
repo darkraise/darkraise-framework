@@ -435,6 +435,7 @@ internal sealed class BoxTreeBuilder(
         {
             "-webkit-center" => StaticEdge.Center,
             "-webkit-right" => StaticEdge.End,
+            "-webkit-left" when box.Style.Flow.IsRightToLeft => StaticEdge.Start,
             _ => null,
         };
         foreach (LayoutBox child in box.Children)
@@ -447,13 +448,16 @@ internal sealed class BoxTreeBuilder(
             if (value.StartsWith("legacy", StringComparison.Ordinal))
                 value = value.Length > 7 ? value[7..] : "";
             if (value is "" or "normal" or "auto")
-                child.Justify = text is { } edge ? new Justification(edge, IsSafe: true, FitsContent: false) : null;
+                child.Justify = text is { } edge
+                    ? new Justification(edge, IsSafe: true, FitsContent: false, Basis: EdgeBasis.Physical)
+                    : null;
             else if (value == "stretch")
                 child.Justify = new Justification(StaticEdge.Start, IsSafe: true, FitsContent: false, Stretches: true);
             else
             {
                 bool safe = value.StartsWith("safe ", StringComparison.Ordinal);
-                child.Justify = new Justification(EdgeOf(value[(value.LastIndexOf(' ') + 1)..]), safe, FitsContent: true);
+                string position = value[(value.LastIndexOf(' ') + 1)..];
+                child.Justify = new Justification(EdgeOf(position), safe, FitsContent: true, Basis: BasisOf(position));
             }
         }
     }
@@ -464,6 +468,14 @@ internal sealed class BoxTreeBuilder(
             "center" => StaticEdge.Center,
             "end" or "self-end" or "flex-end" or "right" => StaticEdge.End,
             _ => StaticEdge.Start,
+        };
+
+    private static EdgeBasis BasisOf(string position) =>
+        position switch
+        {
+            "left" or "right" => EdgeBasis.Physical,
+            "self-start" or "self-end" => EdgeBasis.Own,
+            _ => EdgeBasis.Container,
         };
 
     private static TablePart PartOf(string display) =>

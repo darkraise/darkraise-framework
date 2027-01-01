@@ -64,13 +64,18 @@ internal static class FloatLayout
     private static void NotePlace(LayoutBox child, FloatSpace.Level level, float width)
     {
         LayoutBox box = level.Box;
-        child.StaticX = box.ContentLeft;
+        (float left, float right) = (box.ContentLeft, box.ContentLeft + width);
         if (child.Style.OriginallyInline)
         {
-            (float left, float cut) = TakenBeside(level, width);
-            child.StaticX += left + InlineLayout.EmptyLineStart(box.Style, width - cut);
+            (float taken, float cut) = TakenBeside(level, width);
+            left = right = left + (taken + InlineLayout.EmptyLineStart(box.Style, width - cut));
         }
-        child.StaticY = level.Top is { } top ? level.Space.Edge + level.Space.Strut.Value - top : box.ContentTop;
+        child.SetStaticStart(
+            left,
+            right,
+            level.Top is { } top ? level.Space.Edge + level.Space.Strut.Value - top : box.ContentTop,
+            box.Flow.IsRightToLeft
+        );
     }
 
     // How much of a container's width floats take at its left, and in all, where the flow is.
@@ -197,7 +202,8 @@ internal static class FloatLayout
             if (!isWhole)
             {
                 float taken = BlockLayout.WidthIn(child, width, height, room.Width, context);
-                if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || from > left) && space.NextBottom(y) is { } next)
+                bool isPushed = child.OuterFlow.IsRightToLeft ? to < right : from > left;
+                if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || isPushed) && space.NextBottom(y) is { } next)
                 {
                     if (onlyHere)
                         return false;
@@ -224,12 +230,16 @@ internal static class FloatLayout
     {
         if (isWhole)
             child.X = left + child.Margin.Left + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, width));
+        else if (child.OuterFlow.IsRightToLeft)
+            child.X =
+                room.End - child.Width - (!child.IsAnonymous && child.Style.Margin(1, width) is null ? child.Margin.Right : 0);
         else
             child.X = room.Start + (!child.IsAnonymous && child.Style.Margin(3, width) is null ? child.Margin.Left : 0);
     }
 
-    // Where a box starts beside floats, how wide it may be, and that with its margins, which it takes them from again.
-    private readonly record struct Room(float Start, float Free, float Width);
+    // Where a box starts beside floats and ends at most, how wide it may be, and that with its margins, which it takes them
+    // from again.
+    private readonly record struct Room(float Start, float End, float Free, float Width);
 
     // Margins count from the container's edges, not from the floats, which lie on them.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -239,8 +249,10 @@ internal static class FloatLayout
         float before = child.IsAnonymous ? 0 : style.Margin(3, width) ?? 0;
         float behind = child.IsAnonymous ? 0 : style.Margin(1, width) ?? 0;
         float start = Math.Max(from, left + Math.Max(0, before));
-        float end = Math.Min(to, right - Math.Max(0, behind));
-        return new Room(start, Math.Max(from, to) - start, Math.Max(0, Math.Max(0, end - start) + before + behind));
+        // Floats that leave nothing leave it at their left, from right to left too.
+        float end = Math.Min(child.OuterFlow.IsRightToLeft ? Math.Max(from, to) : to, right - Math.Max(0, behind));
+        float free = child.OuterFlow.IsRightToLeft ? end - from : Math.Max(from, to) - start;
+        return new Room(start, end, free, Math.Max(0, Math.Max(0, end - start) + before + behind));
     }
 
     // The min-content and max-content widths of block-level children among floats: floats and what stands beside them add up

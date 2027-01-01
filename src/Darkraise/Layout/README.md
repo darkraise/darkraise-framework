@@ -9,8 +9,10 @@ columns and rows, are in units of 1/64 device pixel.
 ## Text
 
 Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body. They
-are worked out (`BoxFlows`) only once a style runs from right to left. So far only `float` and `clear` go by them, with
-`inline-start` and `inline-end`; everything else is laid out from left to right.
+are worked out (`BoxFlows`) only once a style runs from right to left. X counts from the left all the same: each layout works
+from the start of its lines and turns a place round where it sets X. The container's flow says which margin gives way, where floats
+of `inline-start`, static positions, columns, tracks and items begin, and which of two insets wins; a box's own flow says so
+for what it holds and for `self-start` and `self-end`. `left` and `right` stay what they are.
 
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
@@ -330,7 +332,10 @@ document in eight of every kind and one in twenty-five without tables:
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
   that is, and boxes with edges or another line height open behind it.
 - A wrapping flex column whose items are stretched, or a percentage `gap` in a wrapping flex row, inside a grid.
-- `align-self` on an absolutely positioned box in a block.
+- `align-self` and `justify-self` on an absolutely positioned box in a block.
+- From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
+  them to the right by the width of its left border. What a container from right to left holds past its left edge cannot be
+  scrolled to.
 
 ## Painting
 
