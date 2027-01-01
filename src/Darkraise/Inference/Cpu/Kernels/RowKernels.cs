@@ -99,6 +99,12 @@ internal static unsafe class RowKernels
             KernelMath.SumV128(squares),
             epsilon
         );
+        if (moments.IsTooLarge)
+        {
+            ScalarKernels.AddNormalize(x, y, gamma, beta, epsilon, result, columns);
+            return;
+        }
+
         Vector128<float> rest = Vector128.Create(moments.Rest),
             factor = Vector128.Create(moments.Factor);
         for (i = 0; i < whole; i += 4)
@@ -150,6 +156,12 @@ internal static unsafe class RowKernels
             KernelMath.SumV256(squares),
             epsilon
         );
+        if (moments.IsTooLarge)
+        {
+            ScalarKernels.AddNormalize(x, y, gamma, beta, epsilon, result, columns);
+            return;
+        }
+
         Vector256<float> rest = Vector256.Create(moments.Rest),
             factor = Vector256.Create(moments.Factor);
         for (i = 0; i < whole; i += 8)
@@ -202,6 +214,12 @@ internal static unsafe class RowKernels
             KernelMath.SumV512(squares),
             epsilon
         );
+        if (moments.IsTooLarge)
+        {
+            ScalarKernels.AddNormalize(x, y, gamma, beta, epsilon, result, columns);
+            return;
+        }
+
         Vector512<float> rest = Vector512.Create(moments.Rest),
             factor = Vector512.Create(moments.Factor);
         for (i = 0; i < whole; i += 16)
@@ -256,6 +274,12 @@ internal static unsafe class RowKernels
         }
 
         float factor = RootFactor(KernelMath.SumV128(squares), x, i, columns, epsilon);
+        if (factor == 0)
+        {
+            ScalarKernels.Normalize(x, weight, epsilon, result, columns);
+            return;
+        }
+
         Vector128<float> factors = Vector128.Create(factor);
         for (i = 0; i <= columns - 4; i += 4)
             (Vector128.Load(x + i) * factors * Vector128.Load(weight + i)).Store(result + i);
@@ -275,6 +299,12 @@ internal static unsafe class RowKernels
         }
 
         float factor = RootFactor(KernelMath.SumV256(squares), x, i, columns, epsilon);
+        if (factor == 0)
+        {
+            ScalarKernels.Normalize(x, weight, epsilon, result, columns);
+            return;
+        }
+
         Vector256<float> factors = Vector256.Create(factor);
         for (i = 0; i <= columns - 8; i += 8)
             Avx.Store(result + i, Avx.Multiply(Avx.Multiply(Avx.LoadVector256(x + i), factors), Avx.LoadVector256(weight + i)));
@@ -294,6 +324,12 @@ internal static unsafe class RowKernels
         }
 
         float factor = RootFactor(KernelMath.SumV512(squares), x, i, columns, epsilon);
+        if (factor == 0)
+        {
+            ScalarKernels.Normalize(x, weight, epsilon, result, columns);
+            return;
+        }
+
         Vector512<float> factors = Vector512.Create(factor);
         for (i = 0; i <= columns - 16; i += 16)
             Avx512F.Store(
@@ -592,7 +628,8 @@ internal static unsafe class RowKernels
             _ => KernelMath.TanhV512(x),
         };
 
-    // One by the root of the mean of the squares, of which those behind the whole vectors are still to be added.
+    // One by the root of the mean of the squares, of which those behind the whole vectors are still to be added. It is zero
+    // when F32 is too small for their sum.
     private static float RootFactor(float squares, float* x, int whole, int columns, float epsilon)
     {
         for (int i = whole; i < columns; i++)
@@ -638,6 +675,9 @@ internal static unsafe class RowKernels
         internal float Rest { get; }
 
         internal float Factor { get; }
+
+        /// <summary>Whether F32 is too small for the sums, or a number is none.</summary>
+        internal bool IsTooLarge => !(Factor > 0);
 
         internal void Finish(float* gamma, float* beta, float* row, int whole, int columns)
         {

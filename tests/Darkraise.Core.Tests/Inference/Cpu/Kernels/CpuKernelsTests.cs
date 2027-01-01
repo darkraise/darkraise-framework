@@ -197,6 +197,71 @@ public sealed unsafe class CpuKernelsTests
         }
     }
 
+    [Fact]
+    public void Swish_FarBelowZero_IsZeroUnlessItIsInfinite()
+    {
+        float[] numbers = [-100, -1e10f, -1e37f, -3e38f, 90, 3e38f, float.NegativeInfinity, float.PositiveInfinity, float.NaN];
+        foreach (CpuKernels kernels in All)
+        {
+            // Each in every place of a vector, and in what is left behind the vectors.
+            foreach (int count in new[] { 16, 19 })
+            {
+                float[] x = new float[count],
+                    results = new float[count];
+                foreach (float number in numbers)
+                {
+                    Array.Fill(x, number);
+                    fixed (
+                        float* s = x,
+                            r = results
+                    )
+                        kernels.Apply(s, UnaryKind.Swish, r, count);
+                    foreach (float result in results)
+                    {
+                        if (float.IsFinite(number))
+                            AssertNear(kernels, number, Math.Max(number, 0), result, 1e-6, 1e-30);
+                        else
+                            Assert.False(float.IsFinite(result), $"{kernels.Tier} gives {result:R} for {number}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-3e19f, 3e19f)]
+    [InlineData(-3e38f, 3e38f)]
+    [InlineData(-1e38f, 3e38f)]
+    public void Norms_OfRowsWhoseSquaresPassF32_EqualTheExactOnes(float low, float high)
+    {
+        foreach (CpuKernels kernels in All)
+        {
+            foreach (int columns in new[] { 16, 38 })
+            {
+                float[] x = [.. Enumerable.Range(0, columns).Select(i => i < columns / 2 ? low : high)],
+                    zeros = new float[columns],
+                    ones = new float[columns],
+                    results = new float[columns];
+                Array.Fill(ones, 1);
+                double root = Math.Sqrt(((double)low * low + (double)high * high) / 2);
+                fixed (
+                    float* s = x,
+                        z = zeros,
+                        o = ones,
+                        r = results
+                )
+                {
+                    kernels.Normalize(s, o, 1e-6f, r, columns);
+                    for (int i = 0; i < columns; i++)
+                        AssertNear(kernels, x[i], x[i] / root, results[i], 1e-6);
+                    kernels.AddNormalize(s, z, o, z, 1e-6f, r, columns);
+                    for (int i = 0; i < columns; i++)
+                        AssertNear(kernels, x[i], x[i] == low ? -1 : 1, results[i], 1e-6);
+                }
+            }
+        }
+    }
+
     private static float[] Attend(CpuKernels kernels, float[] query, float[] keys, float[] values, int width, int count)
     {
         float[] scores = new float[AttentionRows.ScoreNumbers(1, 1, count)],

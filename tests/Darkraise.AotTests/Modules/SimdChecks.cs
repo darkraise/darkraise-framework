@@ -376,6 +376,9 @@ internal static partial class SimdChecks
                 "KernelMath.GeluV128",
                 "KernelMath.GeluV256",
                 "KernelMath.GeluV512",
+                "KernelMath.SwishV128",
+                "KernelMath.SwishV256",
+                "KernelMath.SwishV512",
             ],
             ["simd ByteKernels.MultiplyFourRows"] =
             [
@@ -402,6 +405,9 @@ internal static partial class SimdChecks
                 "KernelMath.GeluV128",
                 "KernelMath.GeluV256",
                 "KernelMath.GeluV512",
+                "KernelMath.SwishV128",
+                "KernelMath.SwishV256",
+                "KernelMath.SwishV512",
             ],
             ["simd G8Kernels.MultiplyFourRows"] =
             [
@@ -520,6 +526,9 @@ internal static partial class SimdChecks
                 "KernelMath.GeluV128",
                 "KernelMath.GeluV256",
                 "KernelMath.GeluV512",
+                "KernelMath.SwishV128",
+                "KernelMath.SwishV256",
+                "KernelMath.SwishV512",
                 "KernelMath.TanhV128",
                 "KernelMath.TanhV256",
                 "KernelMath.TanhV512",

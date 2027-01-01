@@ -120,7 +120,7 @@ internal static unsafe class KernelMath
         activation switch
         {
             Activation.Relu => Vector128.MaxNative(Vector128<float>.Zero, x),
-            Activation.Swish => x / (Vector128<float>.One + ExpV128(-x)),
+            Activation.Swish => SwishV128(x),
             Activation.Gelu => GeluV128(x),
             _ => x,
         };
@@ -130,7 +130,7 @@ internal static unsafe class KernelMath
         activation switch
         {
             Activation.Relu => Avx.Max(Vector256<float>.Zero, x),
-            Activation.Swish => Avx.Divide(x, Avx.Add(Vector256.Create(1f), ExpV256(Avx.Xor(x, Vector256.Create(-0f))))),
+            Activation.Swish => SwishV256(x),
             Activation.Gelu => GeluV256(x),
             _ => x,
         };
@@ -140,10 +140,7 @@ internal static unsafe class KernelMath
         activation switch
         {
             Activation.Relu => Avx512F.Max(Vector512<float>.Zero, x),
-            Activation.Swish => Avx512F.Divide(
-                x,
-                Avx512F.Add(Vector512.Create(1f), ExpV512(Avx512F.Subtract(Vector512<float>.Zero, x)))
-            ),
+            Activation.Swish => SwishV512(x),
             Activation.Gelu => GeluV512(x),
             _ => x,
         };
@@ -287,6 +284,31 @@ internal static unsafe class KernelMath
         );
         Vector512<float> number = Avx512F.And(bits, Vector512.Create(HalfBits)).AsSingle();
         return Avx512F.Or(Avx512F.Multiply(number, Vector512.Create(HalfScale)).AsInt32(), special).AsSingle();
+    }
+
+    // Where the power stays at its highest, it is infinite instead, so that no x is large enough to come back from it.
+    [MethodImpl(Inline)]
+    private static Vector128<float> SwishV128(Vector128<float> x)
+    {
+        Vector128<float> power = Vector128<float>.One + ExpV128(-x);
+        Vector128<float> isFar = Vector128.LessThan(x, Vector128.Create(-HighestExponent));
+        return x / Vector128.ConditionalSelect(isFar, Vector128.Create(float.PositiveInfinity), power);
+    }
+
+    [MethodImpl(Inline)]
+    private static Vector256<float> SwishV256(Vector256<float> x)
+    {
+        Vector256<float> power = Avx.Add(Vector256.Create(1f), ExpV256(Avx.Xor(x, Vector256.Create(-0f))));
+        Vector256<float> isFar = Avx.CompareLessThan(x, Vector256.Create(-HighestExponent));
+        return Avx.Divide(x, Avx.BlendVariable(power, Vector256.Create(float.PositiveInfinity), isFar));
+    }
+
+    [MethodImpl(Inline)]
+    private static Vector512<float> SwishV512(Vector512<float> x)
+    {
+        Vector512<float> power = Avx512F.Add(Vector512.Create(1f), ExpV512(Avx512F.Subtract(Vector512<float>.Zero, x)));
+        Vector512<float> isFar = Avx512F.CompareLessThan(x, Vector512.Create(-HighestExponent));
+        return Avx512F.Divide(x, Avx512F.BlendVariable(power, Vector512.Create(float.PositiveInfinity), isFar));
     }
 
     [MethodImpl(Inline)]

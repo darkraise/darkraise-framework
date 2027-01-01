@@ -496,13 +496,13 @@ internal static unsafe partial class SimdChecks
             float[] gamma = InferenceFloats(random, columns, 2),
                 beta = InferenceFloats(random, columns, 2),
                 y = InferenceFloats(random, columns, 1);
-            // The mean of the last one is far larger than what the numbers differ by.
-            foreach (float offset in new[] { 0f, 1f, 1000f })
+            // The mean of the third one is far larger than what the numbers differ by, and the squares of the last one pass F32.
+            foreach ((float range, float offset) in new[] { (1f, 0f), (1f, 1f), (1f, 1000f), (3e38f, 0f) })
             {
-                float[] x = [.. InferenceFloats(random, columns, 1).Select(v => v + offset)];
+                float[] x = [.. InferenceFloats(random, columns, range).Select(v => v + offset)];
                 InferenceCompare(
                     context,
-                    $"RowKernels.AddNormalize of {columns} around {offset}",
+                    $"RowKernels.AddNormalize of {columns} up to {range} around {offset}",
                     columns,
                     InferenceTolerance,
                     (kernels, result) =>
@@ -564,7 +564,7 @@ internal static unsafe partial class SimdChecks
         foreach (int columns in InferenceColumns)
         {
             float[] weight = InferenceFloats(random, columns, 2);
-            foreach (float range in new[] { 0f, 1e-3f, 1, 1000 })
+            foreach (float range in new[] { 0f, 1e-3f, 1, 1000, 3e38f })
             {
                 float[] x = InferenceFloats(random, columns, range);
                 InferenceCompare(
@@ -592,18 +592,22 @@ internal static unsafe partial class SimdChecks
         {
             float[] x = InferenceFloats(random, columns, 12);
             foreach (UnaryKind kind in Enum.GetValues<UnaryKind>())
-                InferenceCompare(
-                    context,
-                    $"RowKernels.Apply of {columns}, {kind}",
-                    columns,
-                    InferenceTolerance,
-                    (kernels, result) =>
-                    {
-                        fixed (float* a = x)
-                            kernels.Apply(a, kind, (float*)result, columns);
-                    }
-                );
+                Compare(x, kind);
+            Compare(InferenceFloats(random, columns, 3e38f), UnaryKind.Swish);
         }
+
+        void Compare(float[] x, UnaryKind kind) =>
+            InferenceCompare(
+                context,
+                $"RowKernels.Apply of {x.Length}, {kind}",
+                x.Length,
+                InferenceTolerance,
+                (kernels, result) =>
+                {
+                    fixed (float* a = x)
+                        kernels.Apply(a, kind, (float*)result, x.Length);
+                }
+            );
     }
 
     private static void InferenceRotate(CheckContext context)
