@@ -11,9 +11,20 @@ namespace Darkraise.Layout.Text;
 /// <param name="Features">The OpenType features (<see cref="Setting"/>).</param>
 /// <param name="Variations">The places on the font's axes (<see cref="Setting"/>).</param>
 /// <param name="IsSizedOptically">Whether a font that is drawn for sizes takes the text's.</param>
-internal sealed record FontTraits(float Stretch, float? Angle, string Features, string Variations, bool IsSizedOptically = true)
+/// <param name="Alternates">The alternate glyphs by the names a family's rules have for them (<see cref="ReadAlternates"/>).</param>
+internal sealed record FontTraits(
+    float Stretch,
+    float? Angle,
+    string Features,
+    string Variations,
+    bool IsSizedOptically = true,
+    string Alternates = ""
+)
 {
     internal const float NormalStretch = 100;
+
+    private const char Named = '\u0001';
+    private const char Ended = '\u0002';
 
     private static readonly CssProperty FontStretch = CssProperties.Find("font-stretch")!;
     private static readonly CssProperty FeatureSettings = CssProperties.Find("font-feature-settings")!;
@@ -21,6 +32,7 @@ internal sealed record FontTraits(float Stretch, float? Angle, string Features, 
     private static readonly CssProperty OpticalSizing = CssProperties.Find("font-optical-sizing")!;
     private static readonly CssProperty Ligatures = CssProperties.Find("font-variant-ligatures")!;
     private static readonly CssProperty Numeric = CssProperties.Find("font-variant-numeric")!;
+    private static readonly CssProperty VariantAlternates = CssProperties.Find("font-variant-alternates")!;
 
     private static readonly Dictionary<string, string> FeaturesOfKeywords = new(StringComparer.Ordinal)
     {
@@ -54,9 +66,37 @@ internal sealed record FontTraits(float Stretch, float? Angle, string Features, 
             spacing + Words(style.Get(Ligatures)) + Words(style.Get(Numeric)) + Settings(style.Get(FeatureSettings));
         string variations = Settings(style.Get(VariationSettings));
         bool isSizedOptically = style.Keyword(OpticalSizing) != "none";
-        return stretch == NormalStretch && angle is null && features.Length == 0 && variations.Length == 0 && isSizedOptically
+        string alternates = AlternatesOf(style.Get(VariantAlternates));
+        return
+            stretch == NormalStretch
+            && angle is null
+            && features.Length == 0
+            && variations.Length == 0
+            && isSizedOptically
+            && alternates.Length == 0
             ? null
-            : new FontTraits(stretch, angle, features, variations, isSizedOptically);
+            : new FontTraits(stretch, angle, features, variations, isSizedOptically, alternates);
+    }
+
+    private static string AlternatesOf(CssValue value)
+    {
+        if (value is CssKeyword { Name: "normal" })
+            return "";
+        var names = new StringBuilder();
+        foreach (CssValue item in value is CssValueList list ? list.Items : [value])
+            if (item is CssFunctionValue function)
+                foreach (CssValue name in function.Arguments)
+                    names.Append(function.Name).Append(Named).Append(name).Append(Ended);
+            else
+                names.Append(item).Append(Named).Append(Ended);
+        return names.ToString();
+    }
+
+    internal static IEnumerable<(string Kind, string Name)> ReadAlternates(string alternates)
+    {
+        foreach (string item in alternates.Split(Ended, StringSplitOptions.RemoveEmptyEntries))
+            if (item.Split(Named) is [var kind, var name])
+                yield return (kind, name);
     }
 
     /// <summary>A tag's four characters with its value, and a semicolon: the settings of a font are some of these in a row.</summary>

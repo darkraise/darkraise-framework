@@ -369,7 +369,13 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         ShapedFont? font = size > 0 && face.File is not null ? fonts.Open(face, file => Make(file, entry, face, size)) : null;
         return entry.Fonts[face] = font is null
             ? null
-            : new ShapedPageFont(fonts, face, font, size, face.Features + entry.Query.Traits?.Features);
+            : new ShapedPageFont(
+                fonts,
+                face,
+                font,
+                size,
+                face.Features + face.FeaturesOf(entry.Query.Traits?.Alternates ?? "") + entry.Query.Traits?.Features
+            );
     }
 
     private static ShapedFont Make(PageFontFile file, Entry entry, PageFontFace face, float size)

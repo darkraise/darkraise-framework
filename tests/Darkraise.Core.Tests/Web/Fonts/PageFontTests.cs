@@ -12,6 +12,7 @@ public sealed class PageFontTests
     private static readonly string Variable = Url(new TestFont { Axis = "wght" }.With("abc ", 400));
     private static readonly string Sized = Url(new TestFont { Axis = "opsz" }.With("abc ", 400));
     private static readonly string Ligated = Url(new TestFont { Ligature = "fi" }.With("abfi ", 500));
+    private static readonly string Kerned = Url(new TestFont { Kerned = "ab" }.With("ab \u2010", 600));
     private static readonly string WithoutA = Url(TestFont.Of("bc", 600));
     private static readonly string Tall = Url(
         new TestFont
@@ -46,6 +47,7 @@ public sealed class PageFontTests
         @font-face{font-family:W6;src:{{Middle}}}
         @font-face{font-family:'w6';src:{{Narrow}};unicode-range:U+7A}
         @font-face{font-family:L;src:{{Ligated}}}
+        @font-face{font-family:K;src:{{Kerned}}}
         @font-face{font-family:LO;src:{{Ligated}};font-feature-settings:'liga' 0}
         @font-face{font-family:B;src:url(x.eot) format('embedded-opentype'),url(nope.ttf),{{Middle}} tech(graphite),local('No Such Font'),{{Wide}} format(truetype)}
         @font-face{font-family:C;src:{{Middle}} format('collection')}
@@ -144,6 +146,80 @@ public sealed class PageFontTests
     }
 
     private static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
+    // Chrome shapes the text of two boxes as one unless something stands between them.
+    [Theory]
+    [InlineData("ab", 100)]
+    [InlineData("a<i>b</i>", 100)]
+    [InlineData("<i>a</i>b", 100)]
+    [InlineData("<i>a</i><i>b</i>", 100)]
+    [InlineData("a<i></i>b", 100)]
+    [InlineData("a<i style='position:relative;color:red'>b</i>", 100)]
+    [InlineData("a<i style='padding-top:10px;white-space:nowrap'>b</i>", 100)]
+    [InlineData("a<i style='padding-left:10px'>b</i>", 130)]
+    [InlineData("a<i style='padding-right:10px'>b</i>", 110)]
+    [InlineData("<i style='padding-right:10px'>a</i>b", 130)]
+    [InlineData("a<i style='margin-left:-10px;padding-left:10px'>b</i>", 120)]
+    [InlineData("a<i style='vertical-align:super'>b</i>", 120)]
+    [InlineData("a<i style='display:inline-block'>b</i>", 120)]
+    [InlineData("a<i style='letter-spacing:10px'>b</i>", 130)]
+    [InlineData("a<i dir=ltr>b</i>", 120)]
+    [InlineData("a<i lang=fr>b</i>", 120)]
+    [InlineData("a<i style='position:absolute'></i>b", 120)]
+    [InlineData("a<wbr>b", 120)]
+    public void Letters_of_two_boxes_are_kerned_with_each_other(string text, double width) =>
+        Assert.Equal(width, Measure("font-family:K", $"<style>i{{font-style:normal}}</style>{text}").Width, tolerance: 0.02);
+
+    // The names that @font-feature-values gives a family's alternate glyphs; the font has 'ss02', 'cv07' or 'salt' make one
+    // glyph of two.
+    [Theory]
+    [InlineData("ss02", "@styleset{a:2}", "styleset(a)", 70)]
+    [InlineData("ss02", "@styleset{a:2}", "styleset(A)", 100)]
+    [InlineData("ss02", "@styleset{a:2}", "normal", 100)]
+    [InlineData("ss02", "@styleset{a:2}", "stylistic(a)", 100)]
+    [InlineData("ss02", "@styleset{a:3 2}", "styleset(a)", 70)]
+    [InlineData("ss02", "@styleset{a:3;b:2}", "styleset(a, b)", 70)]
+    [InlineData("ss02", "@styleset{a:100 2}", "styleset(a)", 70)]
+    [InlineData("ss02", "@styleset{a:2;b:2 x}", "styleset(a)", 100)]
+    [InlineData("ss02", "@styleset{a:2;b:-1}", "styleset(a)", 100)]
+    [InlineData("ss02", "@styleset{a:2 !important}", "styleset(a)", 100)]
+    [InlineData("ss02", "@styleset{a:2.0}", "styleset(a)", 100)]
+    [InlineData("ss02", "@styleset{a:2}@styleset{a:3}", "styleset(a)", 100)]
+    [InlineData("ss02", "@STYLESET{a:3}@bogus{x:1}@styleset{a:2}", "styleset(a)", 70)]
+    [InlineData("ss02", "@styleset{a:2}", "styleset(a);font-feature-settings:'ss02' 0", 100)]
+    [InlineData("ss02", "@styleset{a:2}", "styleset(a);font-variant:normal", 100)]
+    [InlineData("ss02", "@styleset{a:2}", "normal;font-variant:tabular-nums styleset(a)", 70)]
+    [InlineData("ss02", "@styleset{a:2}}@layer y{@font-feature-values N{@styleset{a:3}}", "styleset(a)", 70)]
+    [InlineData("cv07", "@character-variant{a:7}", "character-variant(a)", 70)]
+    [InlineData("cv07", "@character-variant{a:7 0}", "character-variant(a)", 100)]
+    [InlineData("cv07", "@character-variant{a:7 1 1}", "character-variant(a)", 100)]
+    [InlineData("salt", "@stylistic{a:1}", "stylistic(a)", 70)]
+    [InlineData("salt", "@stylistic{a:0}", "stylistic(a)", 100)]
+    [InlineData("salt", "@stylistic{a:1 1}", "stylistic(a)", 100)]
+    [InlineData("hist", "", "historical-forms styleset(a)", 70)]
+    [InlineData("swsh", "@swash{a:1}", "swash(a)", 70)]
+    [InlineData("ornm", "@ornaments{a:1}", "ornaments(a)", 70)]
+    [InlineData("nalt", "@annotation{a:1}", "annotation(a)", 70)]
+    public void A_style_names_the_alternate_glyphs_of_a_font(string feature, string rules, string alternates, double width)
+    {
+        string font = Url(new TestFont { Ligature = "fi", LigatureFeature = feature }.With("fi ", 500));
+        using Scripted.Page page = Scripted.OpenHtml(
+            $"<style>@font-face{{font-family:N;src:{font}}}@font-feature-values n{{{rules}}}</style>"
+                + $"<span id=s style=\"font:100px N;font-variant-alternates:{alternates}\">fi</span><script></script>"
+        );
+        page.Settle();
+
+        Assert.Equal(width, Number(page.Eval("s.getBoundingClientRect().width")), tolerance: 0.02);
+    }
+
+    // A font without these has them from its space and its hyphen.
+    [Theory]
+    [InlineData("&nbsp;", 60)]
+    [InlineData("&#x2009;", 20)]
+    [InlineData("&#x2003;", 100)]
+    [InlineData("&#x2011;", 60)]
+    public void Spaces_and_hyphens_a_font_lacks_are_made_from_those_it_has(string text, double width) =>
+        Assert.Equal(width, Measure("font-family:K", "a" + text).Width - 60, tolerance: 0.02);
 
     // An inline box around one whose font has other heights has the box of its own font.
     [Theory]

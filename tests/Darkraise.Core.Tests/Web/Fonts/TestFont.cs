@@ -23,8 +23,14 @@ internal sealed class TestFont
     /// <summary>Two characters that <c>liga</c> puts one glyph of 700 units for.</summary>
     public string? Ligature { get; init; }
 
+    /// <summary>The feature that the ligature belongs to.</summary>
+    public string LigatureFeature { get; init; } = "liga";
+
     /// <summary>A character whose glyph is the first character's bar in red under the second one's in the text's colour.</summary>
     public char? Colored { get; init; }
+
+    /// <summary>Two characters that stand 200 units nearer to each other.</summary>
+    public string? Kerned { get; init; }
 
     public static TestFont Of(string characters, int advance) => new TestFont().With(characters, advance);
 
@@ -87,11 +93,16 @@ internal sealed class TestFont
                 .I16(1, 0, 2, 0xFFFF);
             tables["CPAL"] = new Data().I16(0, 1, 1, 1).U32(14).I16(0).Raw(0, 0, 255, 255);
         }
+        if (Kerned is { } near)
+            tables["kern"] = new Data()
+                .I16(0, 1, 0, 20, 1, 1, 6, 0, 0)
+                .I16(Array.IndexOf(characters, near[0]) + 1, Array.IndexOf(characters, near[1]) + 1, -200);
         if (Ligature is { } pair)
             tables["GSUB"] = Ligatures(
                 Array.IndexOf(characters, pair[0]) + 1,
                 Array.IndexOf(characters, pair[1]) + 1,
-                advances.Length - 1
+                advances.Length - 1,
+                LigatureFeature
             );
         return File(tables);
     }
@@ -145,7 +156,7 @@ internal sealed class TestFont
             .I16(new int[glyphs + 1]);
     }
 
-    private static Data Ligatures(int first, int second, int made) =>
+    private static Data Ligatures(int first, int second, int made, string feature) =>
         new Data()
             .U32(0x10000)
             .I16(10, 30, 44)
@@ -153,7 +164,7 @@ internal sealed class TestFont
             .Raw("DFLT"u8.ToArray())
             .I16(8, 4, 0, 0, 0xFFFF, 1, 0)
             .I16(1)
-            .Raw("liga"u8.ToArray())
+            .Raw(Encoding.ASCII.GetBytes(feature))
             .I16(8, 0, 1, 0)
             .I16(1, 4, 4, 0, 1, 8)
             .I16(1, 8, 1, 14, 1, 1, first, 1, 4, made, 2, second);

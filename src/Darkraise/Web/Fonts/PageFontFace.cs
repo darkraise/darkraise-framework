@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Values;
@@ -40,6 +41,9 @@ internal readonly record struct FontRange(float Least, float Most)
 internal sealed class PageFontFace
 {
     internal const float ItalicAngle = 14;
+
+    // The numbers of a style's alternates together: each is a feature that text is shaped with.
+    private const int MostAlternates = 128;
 
     // Chrome's: how long text waits, where it waits at all.
     private static readonly TimeSpan ShortWait = TimeSpan.FromMilliseconds(100);
@@ -120,13 +124,51 @@ internal sealed class PageFontFace
 
     internal string Variations { get; private set; } = "";
 
+    /// <summary>The features of the alternate glyphs that a style names (<see cref="FontTraits.Alternates"/>).</summary>
+    internal string FeaturesOf(string alternates)
+    {
+        if (alternates.Length == 0)
+            return "";
+        var features = new StringBuilder();
+        int count = 0;
+        foreach ((string kind, string name) in FontTraits.ReadAlternates(alternates))
+        {
+            if (kind == "historical-forms")
+                features.Append(FontTraits.Setting("hist", 1));
+            int[] numbers = Rule?.FeatureValues?.NumbersOf(kind, name) ?? [];
+            if (numbers.Length == 0 || (count += numbers.Length) > MostAlternates)
+                continue;
+            switch (kind)
+            {
+                case "styleset":
+                    foreach (int set in numbers)
+                        if (set is >= 1 and <= 20)
+                            features.Append(FontTraits.Setting($"ss{set:00}", 1));
+                    break;
+                case "character-variant":
+                    if (numbers is [>= 1 and <= 99, ..] and { Length: <= 2 })
+                        features.Append(FontTraits.Setting($"cv{numbers[0]:00}", numbers.Length > 1 ? numbers[1] : 1));
+                    break;
+                case "stylistic":
+                    features.Append(FontTraits.Setting("salt", numbers[0]));
+                    break;
+                case "swash":
+                    features.Append(FontTraits.Setting("swsh", numbers[0])).Append(FontTraits.Setting("cswh", numbers[0]));
+                    break;
+                case "ornaments":
+                    features.Append(FontTraits.Setting("ornm", numbers[0]));
+                    break;
+                case "annotation":
+                    features.Append(FontTraits.Setting("nalt", numbers[0]));
+                    break;
+            }
+        }
+        return features.ToString();
+    }
+
     internal static PageFontFace? Of(CssFontFace rule)
     {
-        string? family = null;
-        foreach ((string name, CssValue value) in rule.Descriptors)
-            if (name == "font-family")
-                family = NameOf(value);
-        if (family is null)
+        if (rule.Family is not { } family)
             return null;
         var face = new PageFontFace(family) { Rule = rule };
         foreach ((string name, CssValue value) in rule.Descriptors)
@@ -135,15 +177,6 @@ internal sealed class PageFontFace
     }
 
     internal static PageFontFace OfScript(string family, ReadOnlyMemory<byte>? given) => new(family) { Given = given };
-
-    internal static string? NameOf(CssValue value) =>
-        value switch
-        {
-            CssString quoted => quoted.Text,
-            CssCustomIdent ident => ident.Name,
-            CssKeyword keyword => keyword.Name,
-            _ => null,
-        };
 
     internal CssValue? Get(string descriptor) => _descriptors.GetValueOrDefault(descriptor);
 

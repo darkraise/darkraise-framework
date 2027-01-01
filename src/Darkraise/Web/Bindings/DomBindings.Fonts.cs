@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Cascade;
 using Darkraise.Css.Syntax;
 using Darkraise.Css.Values;
 using Darkraise.Layout.Text;
@@ -451,7 +452,7 @@ internal sealed partial class DomBindings
             : FontTraits.NormalStretch;
         Page.Styles.Update();
         return Page.Fonts.FacesFor(
-            [.. families.Items.Select(PageFontFace.NameOf).OfType<string>()],
+            [.. families.Items.Select(CssFontFace.NameOf).OfType<string>()],
             new FaceRequest(weight, stretch, slope),
             text
         );

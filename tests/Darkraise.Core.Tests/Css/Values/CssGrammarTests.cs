@@ -118,12 +118,12 @@ public sealed class CssGrammarTests
         "italic bold 12px/1.5 \"Helvetica Neue\", sans-serif",
         "font-style=italic font-variant-caps=normal font-weight=bold font-stretch=normal font-size=12px "
             + "line-height=1.5 font-family=\"Helvetica Neue\", sans-serif font-variant-numeric=normal "
-            + "font-variant-ligatures=normal font-feature-settings=normal font-variation-settings=normal font-optical-sizing=auto"
+            + "font-variant-ligatures=normal font-variant-alternates=normal font-feature-settings=normal font-variation-settings=normal font-optical-sizing=auto"
     )]
     [InlineData(
         "font-variant",
         "small-caps tabular-nums",
-        "font-variant-caps=small-caps font-variant-numeric=tabular-nums font-variant-ligatures=normal"
+        "font-variant-caps=small-caps font-variant-numeric=tabular-nums font-variant-ligatures=normal font-variant-alternates=normal"
     )]
     [InlineData(
         "text-decoration",

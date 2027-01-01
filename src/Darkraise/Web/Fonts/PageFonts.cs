@@ -406,7 +406,7 @@ internal sealed class PageFonts
     {
         if (
             face.Sources[source] is not CssFunctionValue { Arguments: [var named] }
-            || PageFontFace.NameOf(named) is not { } name
+            || CssFontFace.NameOf(named) is not { } name
             || _options.TextMeasurer.ResolveInstalled(name, 16) is null
         )
             return false;
@@ -639,7 +639,7 @@ internal sealed class PageFonts
         foreach (CssValue hint in items)
             if (hint is CssFunctionValue { Name: var name, Arguments: var names })
                 foreach (CssValue item in names)
-                    if (!IsRead(name, PageFontFace.NameOf(item) ?? ""))
+                    if (!IsRead(name, CssFontFace.NameOf(item) ?? ""))
                         return null;
         return url;
     }
