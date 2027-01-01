@@ -364,4 +364,22 @@ public sealed class WebPageHighlightTests
 
         Assert.True(Assert.IsType<DisplayList>(page.View.Update()).Items.Count < 1_000_000);
     }
+
+    // What a frame holds of them does not grow with the names that one set of ranges has.
+    [Fact]
+    public void One_highlight_under_many_names_is_held_to_what_a_frame_has_room_for()
+    {
+        using NetworkPage page = Open("::highlight(h0) { color: red }", $"<p id=p>{new string('a', 5000)}</p><b id=b></b>");
+        page.Run(
+            "h = new Highlight(); for (let n = 0; n < 5000; n += 2) h.add(range(t, n, t, n + 1)); CSS.highlights.set('h0', h)"
+        );
+        Assert.NotNull(page.View.Update());
+        page.Run("for (let i = 1; i < 2000; i++) CSS.highlights.set('h' + i, h)");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        DisplayList frame = Assert.IsType<DisplayList>(page.View.Update());
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
+        Assert.Contains(frame.Items.OfType<TextRunItem>(), run => run.Color.R == 1);
+    }
 }

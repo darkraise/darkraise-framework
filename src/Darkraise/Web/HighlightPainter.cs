@@ -26,6 +26,10 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
     // What a frame has room for: parts of runs, their lines and their shadows. Text behind that is drawn as it is.
     private int _room = 250_000;
 
+    // And for ranges and styles: one set of ranges can be registered under many names.
+    private const int MostStyles = 250_000;
+    private int _roomForSpans = 250_000;
+
     // A place in the text of the page: the number of its text and the offset in it.
     private readonly record struct Spot(int Text, int Offset) : IComparable<Spot>
     {
@@ -70,8 +74,13 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
         foreach ((TextAnchor from, TextAnchor to) in ranges)
         {
             _meter?.Step(1);
+            if (_roomForSpans <= 0)
+                break;
             if (SpotOf(from) is { } start && SpotOf(to) is { } end && start.CompareTo(end) < 0)
+            {
                 spans.Add((start, end));
+                _roomForSpans--;
+            }
         }
         _meter?.Step(spans.Count);
         spans.Sort(static (a, b) => a.Start.CompareTo(b.Start));
@@ -111,7 +120,7 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
             int at = FirstBehind(spans, first);
             if (at == spans.Count || spans[at].Start.CompareTo(last) > 0)
                 continue;
-            if (styles.HighlightOf(element, layer.Name, _styles) is not { } style)
+            if (_styles.Count > MostStyles || styles.HighlightOf(element, layer.Name, _styles) is not { } style)
                 continue;
             if (units is null)
             {
