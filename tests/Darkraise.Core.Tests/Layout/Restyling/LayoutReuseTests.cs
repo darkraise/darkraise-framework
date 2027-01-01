@@ -260,6 +260,22 @@ public sealed partial class LayoutReuseTests
         "will-change: position",
         "height: stretch",
         "text-box-trim: trim-both",
+        "list-style-image: url(p.png)",
+        "list-style: square inside url(p.png)",
+        "text-wrap: pretty; width: 130px",
+        "display: inline-grid",
+        "display: grid; grid-template-columns: auto auto; aspect-ratio: 2",
+        "position: relative; display: grid; grid: 20px 30px / 40px 50px",
+        "position: absolute; grid-area: 2 / 2; inset: 0",
+        "border-image: linear-gradient(red, blue) 1 / 5px",
+    ];
+
+    private static readonly string[] Letters =
+    [
+        "font-size: 30px",
+        "float: left; font-size: 30px",
+        "color: red",
+        "text-transform: uppercase; margin-right: 4px",
     ];
 
     private static readonly string[] Pseudos =
@@ -345,6 +361,8 @@ public sealed partial class LayoutReuseTests
                     CultureInfo.InvariantCulture,
                     $".c{i}::{Pick(random, ["before", "after"])} {{ {Pick(random, Pseudos)} }}"
                 );
+            if (random.Next(12) == 0)
+                css.Append(CultureInfo.InvariantCulture, $".c{i}::first-letter {{ {Pick(random, Letters)} }}");
             if (random.Next(10) == 0)
                 css.Append(
                     CultureInfo.InvariantCulture,
@@ -389,12 +407,13 @@ public sealed partial class LayoutReuseTests
             head.RemoveChild(Pick(random, [.. head.ChildNodes.Skip(1)]));
             return "a sheet less";
         }
-        string at = random.Next(3) > 0 ? "" : Pick(random, ["::before", "::after"]);
+        string at = random.Next(3) > 0 ? "" : Pick(random, ["::before", "::after", "::first-letter"]);
         string text = random.Next(4) switch
         {
             0 => $"@keyframes k {{ to {{ {Pick(random, random.Next(2) == 0 ? Pseudos : Declarations)} }} }}",
             1 => $".c{random.Next(Classes)}{at} {{ animation: k 1s both }}",
-            _ => $".c{random.Next(Classes)}{at} {{ {Pick(random, at.Length > 0 ? Pseudos : Declarations)} }}",
+            _ =>
+                $".c{random.Next(Classes)}{at} {{ {Pick(random, at switch { "" => Declarations, "::first-letter" => Letters, _ => Pseudos })} }}",
         };
         HtmlElement style = document.CreateElement("style");
         style.AppendChild(document.CreateTextNode(text));
@@ -571,10 +590,22 @@ public sealed partial class LayoutReuseTests
         Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
     }
 
+    [Fact]
+    public void A_box_looked_through_for_a_first_letter_keeps_the_numbers_before_it()
+    {
+        using var page = new Page(
+            "<!DOCTYPE html><style>#a::first-letter { color: red } #b { position: absolute }</style>"
+                + "<ol><div id=a><li id=b>x</li><div>y</div></div><li id=c>z</li></ol>"
+        );
+        page["c"].AppendChild(page.Document.CreateTextNode("!"));
+        Assert.Null(Difference(page.Again(), page.Whole()));
+    }
+
     // Boxes that no change of their element tells of: a sheet gives them, or the frame of an animation that a pseudo-element names.
     [Theory]
     [InlineData("#x::before { content: 'x' }", 3)]
     [InlineData("#x { color: red }", 3)]
+    [InlineData("#x::first-letter { font-size: 30px }", 3)]
     [InlineData("#x { height: 50px }", 3)]
     [InlineData("#none, .none::before { content: 'x' }", 0)]
     [InlineData("@keyframes k { to { content: 'x' } }", 3)]
@@ -590,22 +621,10 @@ public sealed partial class LayoutReuseTests
         {
             if (comes)
                 page.Document.QuerySelector("head")!.AppendChild(style);
-    [Fact]
-    public void A_box_looked_through_for_a_first_letter_keeps_the_numbers_before_it()
-    {
-        using var page = new Page(
-            "<!DOCTYPE html><style>#a::first-letter { color: red } #b { position: absolute }</style>"
-                + "<ol><div id=a><li id=b>x</li><div>y</div></div><li id=c>z</li></ol>"
-        );
-        page["c"].AppendChild(page.Document.CreateTextNode("!"));
-        Assert.Null(Difference(page.Again(), page.Whole()));
-    }
-
             else
                 style.ParentNode!.RemoveChild(style);
             DocumentLayout layout = page.Again();
             Assert.Null(Difference(layout, page.Whole()));
-    [InlineData("#x::first-letter { font-size: 30px }", 3)]
             Assert.InRange(layout.Context!.BoxLayouts, laidOut, laidOut + 3);
         }
     }
