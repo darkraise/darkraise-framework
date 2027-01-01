@@ -1,5 +1,7 @@
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Compute;
+using Darkraise.Inference.Cpu;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Tokenization;
 
@@ -12,6 +14,7 @@ internal static partial class InferenceChecks
         checks.Add(
             new("Inference/Architectures", "a Marian model gives the translation and the score of CTranslate2", FindScore)
         );
+        checks.Add(new("Inference/Architectures", "a GGUF language model gives the tokens of transformers", ReadOn));
         checks.Add(new("Inference/Running", "a translation has its markers, and is the same alone and in a batch", Translate));
     }
 
@@ -41,6 +44,60 @@ internal static partial class InferenceChecks
                 && Math.Abs(best.Score - -0.25633335f) < 3e-5f
                 && !best.IsComplete,
             $"the translation is {string.Join(' ', best.Tokens)} with the score {best.Score}"
+        );
+    }
+
+    private static void ReadOn(CheckContext context)
+    {
+        const string name = "llama3.gguf";
+        using Stream stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("decoders." + name)
+            ?? throw new CheckFailedException($"{name} is not built in");
+        byte[] file = new byte[stream.Length];
+        stream.ReadExactly(file);
+        string directory = context.CreateTempDirectory();
+        context.WriteFile(directory, name, file);
+        using StoredModel stored = StoredModel.Open(
+            Path.Combine(directory, name),
+            InferenceLimits.Default,
+            CancellationToken.None
+        );
+
+        // The tokens, the likeliest next ones and the largest logit of the last row are from the corpus.
+        int[] tokens = [67, 89, 73, 93, 23, 82, 8, 66, 68, 15, 91, 87, 28, 48, 12, 67, 32],
+            expected = [49, 71, 12, 69, 87, 53, 3, 18, 5, 50, 66, 41, 74, 49, 16, 71, 62];
+        int rows = tokens.Length;
+        WeightSet weights = stored.Weights(WeightForm.AsStored, outputTokens: null);
+        LanguageGraph graph = stored.Graphs.Language(weights.Requests, rows, rows, rows, TensorType.F32);
+        using CpuBackend backend = new(threads: 2);
+        IComputePlan plan = backend.Compile(
+            graph.Graph,
+            weights.Sources.ToDictionary(
+                weight => weight.Request.Name,
+                weight => backend.LoadWeight(weight.Request, weight.Source)
+            ),
+            stored.Graphs.LanguageStates(rows, TensorType.F32).ToDictionary(state => state.Name, backend.CreateState)
+        );
+        tokens.CopyTo(plan.Integers(graph.Ids));
+        for (int row = 0; row < rows; row++)
+        {
+            plan.Integers(graph.Positions)[row] = row;
+            plan.Integers(graph.Targets)[row] = row;
+            plan.Integers(graph.Ranges)[2 * row] = 0;
+            plan.Integers(graph.Ranges)[2 * row + 1] = row + 1;
+            plan.Integers(graph.Choice)[row] = row;
+        }
+
+        plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, rows)], CancellationToken.None);
+        float[] logits = plan.Read(graph.Logits).ToArray();
+        int columns = stored.Spec.TokenRows;
+        int[] next =
+        [
+            .. Enumerable.Range(0, rows).Select(row => Probabilities.IndexOfLargest(logits.AsSpan(row * columns, columns))),
+        ];
+        float largest = logits[^columns..].Max();
+        context.Require(
+            next.SequenceEqual(expected) && Math.Abs(largest - 6.701205f) < 1e-3f,
+            $"the next tokens are {string.Join(' ', next)}, the last with the logit {largest}"
         );
     }
 

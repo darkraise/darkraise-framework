@@ -74,6 +74,10 @@
       Include="../assets/verification/conformance/inference/cases/encoders/gector/*"
       LogicalName="gector.%(Filename)%(Extension)"
     />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/decoders/llama3.gguf"
+      LogicalName="decoders.%(Filename)%(Extension)"
+    />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
