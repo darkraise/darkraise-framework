@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Tests.Css.Cascade;
@@ -102,6 +103,42 @@ public sealed class AutoDirectionTests
         Assert.Equal("rtl isolate", Of(engine, document, "f"));
     }
 
+    // A script can run out of time in the walk that looks for the element with dir=auto.
+    [Fact]
+    public void A_change_whose_walk_is_ended_early_still_restyles_what_changed()
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<style>.r { color: red } .r * { width: 9px }</style><p dir=auto>12<b id=b></b></p>"
+        );
+        var meter = new EndingMeter();
+        var engine = new StyleEngine(document) { Context = { Meter = meter } };
+        HtmlElement b = document.GetElementById("b")!;
+        Assert.Equal("ltr normal", Of(engine, document, "b"));
+
+        HtmlElement added = document.CreateElement("i");
+        meter.Ends = true;
+        Assert.Throws<TimeoutException>(() => b.AppendChild(added));
+        Assert.Throws<TimeoutException>(() => b.SetAttribute("dir", "rtl"));
+        meter.Ends = false;
+
+        Assert.Equal("rtl isolate", Of(engine, document, "b"));
+        b.SetAttribute("class", "r");
+        Assert.Equal("9px", engine.GetComputedStyle(added).GetPropertyValue("width"));
+    }
+
+    private sealed class EndingMeter : ISelectorMeter
+    {
+        public bool Ends { get; set; }
+
+        public void Step(int count)
+        {
+            if (Ends)
+                throw new TimeoutException();
+        }
+
+        public void Allocate(long bytes) { }
+    }
+
     [Fact]
     public void Letters_from_left_to_right_leave_no_trace()
     {
@@ -111,6 +148,20 @@ public sealed class AutoDirectionTests
 
         Assert.False(engine.HasFlow);
         Assert.Same(styles[^3], styles[^2]);
+    }
+
+    // A page can say dir on each of its paragraphs.
+    [Theory]
+    [InlineData("ltr")]
+    [InlineData("rtl")]
+    public void A_direction_it_has_already_leaves_an_element_its_shared_style(string dir)
+    {
+        HtmlDocument document = HtmlDocument.Parse($"<div dir={dir}><p id=a dir={dir}>a</p><p id=b dir={dir}>b</p></div>");
+        var engine = new StyleEngine(document);
+
+        ComputedStyle style = engine.GetComputedStyle(document.GetElementById("a")!);
+        Assert.Equal(dir, style.GetPropertyValue("direction"));
+        Assert.Same(style, engine.GetComputedStyle(document.GetElementById("b")!));
     }
 
     [Fact]

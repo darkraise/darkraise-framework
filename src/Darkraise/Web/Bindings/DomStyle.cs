@@ -299,6 +299,8 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
             return;
         if (overridden is not null)
             entries.RemoveAll(entry => overridden.Contains(entry.Name));
+        if (CssProperties.Find(name) is { } shorthand)
+            entries.RemoveAll(entry => IsLogicalPart(shorthand, entry));
         // A shorthand with var() sets every longhand it has, so it is kept in the order it was set.
         if (set[0].Shared is not null)
             entries.RemoveAll(entry => set.Exists(e => e.Name == entry.Name));
@@ -331,6 +333,10 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         return overridden;
     }
 
+    // "all" is made of the physical longhands alone, but leaves nothing of the logical ones either.
+    private static bool IsLogicalPart(CssProperty shorthand, Entry entry) =>
+        shorthand.Name == "all" && entry.Property is { IsLogical: true };
+
     private static bool IsOtherForm(Entry entry, string group, bool isLogical) =>
         entry.Property is { } property && property.Group == group && property.IsLogical != isLogical;
 
@@ -339,7 +345,10 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         List<Entry> entries = Entries;
         CssProperty? property = CssProperties.Find(name);
         Heap.Step(entries.Count);
-        bool Removes(Entry entry) => property is null ? entry.Name == name : property.Longhands.Contains(entry.Property!);
+        bool Removes(Entry entry) =>
+            property is null
+                ? entry.Name == name
+                : property.Longhands.Contains(entry.Property!) || IsLogicalPart(property, entry);
         // What is left of a shorthand with var() cannot be written.
         HashSet<Shared?> split = [.. entries.Where(Removes).Select(entry => entry.Shared)];
         split.Remove(null);
@@ -440,13 +449,15 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
     {
         int first = entries.Count;
         int last = 0;
+        bool hasSides = false;
         foreach (CssProperty longhand in shorthand.Longhands)
         {
-            if (longhand.Group is null)
-                return false;
+            hasSides |= longhand.Group is not null;
             int index = longhands[longhand].Index;
             (first, last) = (Math.Min(first, index), Math.Max(last, index));
         }
+        if (!hasSides)
+            return false;
         Heap.Step(1 + last - first);
         for (int i = first + 1; i < last; i++)
             if (

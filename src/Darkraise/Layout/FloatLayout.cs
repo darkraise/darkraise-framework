@@ -68,7 +68,9 @@ internal static class FloatLayout
         if (child.Style.OriginallyInline)
         {
             (float taken, float cut) = TakenBeside(level, width);
-            left = right = left + (taken + InlineLayout.EmptyLineStart(box.Style, width - cut));
+            // Floats that leave nothing have a line from right to left begin at their left end, as they have a box (RoomOf).
+            float free = box.Flow.IsRightToLeft ? Math.Max(0, width - cut) : width - cut;
+            left = right = left + (taken + InlineLayout.EmptyLineStart(box.Style, free));
         }
         child.SetStaticStart(
             left,

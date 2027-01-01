@@ -8,11 +8,12 @@ columns and rows, are in units of 1/64 device pixel.
 
 ## Text
 
-Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body. They
-are worked out (`BoxFlows`) only once a style runs from right to left. X counts from the left all the same: each layout works
-from the start of its lines and turns a place round where it sets X. The container's flow says which margin gives way, where floats
-of `inline-start`, static positions, columns, tracks and items begin, and which of two insets wins; a box's own flow says so
-for what it holds and for `self-start` and `self-end`. `left` and `right` stay what they are.
+Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body,
+unless the body has no box or one of them is a container. They are worked out (`BoxFlows`) only once a style runs from right to
+left. X counts from the left all the same: each layout works from the start of its lines and turns a place round where it sets
+X. The container's flow says which margin gives way, where floats of `inline-start`, static positions, columns, tracks and items
+begin, and which of two insets wins; a box's own flow says so for what it holds and for `self-start` and `self-end`. `left` and
+`right` stay what they are.
 
 `InlineLevels.AreNeeded` decides whether a paragraph gets embedding levels (UAX #9). Without them a line is placed as it is read.
 With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the

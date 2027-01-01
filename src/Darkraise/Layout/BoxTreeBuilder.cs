@@ -38,6 +38,9 @@ internal sealed class BoxTreeBuilder(
     private long _spanArea;
     private ItemScope _around;
 
+    // The root's style and the flow of the page, once a style has one.
+    private (ComputedStyle? Style, StyleFlow Flow) _page;
+
     internal IReadOnlyList<LayoutIssue> Issues => _issues;
 
     // The boxes of the top layer (the modal dialogs), the lowest first, each after its backdrop: outside the root's tree,
@@ -52,13 +55,15 @@ internal sealed class BoxTreeBuilder(
         if (style.Keyword(BoxStyles.Display) == "none")
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
+        if (styles.HasFlow)
+            _page = (style, box.Flow = BoxFlows.OfPage(styles, root, style));
         Generated.Count(root, style);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
         if (_top.Count > 0)
             OrderTopLayer();
         if (styles.HasFlow)
-            new BoxFlows(styles, _budget).Assign(box, _top);
+            new BoxFlows(_budget).Assign(box, _top);
         return box;
     }
 
@@ -499,6 +504,8 @@ internal sealed class BoxTreeBuilder(
         if (columns.Count > 0)
             table.Children.RemoveAll(IsColumn);
         FixParts(table, TablePart.RowGroup);
+        // Its borders ask for the flow before the walk over the finished tree.
+        table.Flow = ReferenceEquals(table.Style, _page.Style) ? _page.Flow : table.Style.Flow;
         table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget, columns);
     }
 

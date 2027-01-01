@@ -196,7 +196,7 @@ public sealed class LogicalPropertyTests
     }
 
     [Fact]
-    public void A_page_that_turns_every_element_costs_no_more_than_twice_the_cascade()
+    public void A_page_that_turns_every_element_costs_about_twice_the_cascade()
     {
         long Steps(string attribute)
         {
@@ -214,7 +214,7 @@ public sealed class LogicalPropertyTests
 
         long plain = Steps("title=a");
         long turned = Steps("dir=rtl");
-        Assert.InRange(turned, plain + 20_000 * 16, 3 * plain);
+        Assert.InRange(turned, plain + 20_000 * 16, 2 * plain + plain / 10);
     }
 
     internal sealed class Counter : ISelectorMeter

@@ -140,6 +140,26 @@ public sealed partial class ElementStyleTests
         );
     }
 
+    // "all" stands for the logical sides too, and is not written in front of one that it stands behind in part.
+    [Theory]
+    [InlineData("margin-inline-start: 7px", "st.style.all = 'initial'", "all: initial; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "st.style.all = 'initial'", "all: initial; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "st.style.marginLeft = 'initial'", "0px")]
+    [InlineData("all: initial; margin-inline-start: 7px; --a: 1", "st.style.removeProperty('all')", "--a: 1; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "0", "all: initial; margin-inline-start: 7px; 7px")]
+    public void All_takes_the_place_of_the_logical_sides(string css, string change, string expected)
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.EndsWith(
+            expected,
+            ElementPages.Answer(
+                page,
+                $"(st.style.cssText = '{css}', {change}, st.style.cssText = st.style.cssText, "
+                    + "st.style.cssText + ' ' + getComputedStyle(st).marginLeft)"
+            )
+        );
+    }
+
     // What stood before a shorthand with var() still does when another declaration takes a side of it.
     [Fact]
     public void A_parted_shorthand_keeps_its_place()
