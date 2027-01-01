@@ -50,7 +50,10 @@ void main() {
         largest = max(largest, parts[i]);
 
     // Numbers that are so near to zero count as zeros.
-    float scale = largest < 1e-35 ? 0 : 127 / largest;
+    // A card may divide by multiplying with a reciprocal, and takes that of a number above 8.5e37 as zero. A sixteenth of both
+    // numbers has the same quotient.
+    precise float sixteenth = largest * 0.0625;
+    float scale = largest < 1e-35 ? 0 : 7.9375 / sixteenth;
     uint at = row * y_words;
     int sum[SUMS];
     [[unroll]] for (uint g = 0; g < SUMS; g++)

@@ -1,6 +1,7 @@
 // Attention with one softmax over the keys so far, whose largest score weighs 1. The keys of a row are taken in parts of 16 from
 // its first one. The sums of a part are added to those of the parts before it, which are made smaller when the part has a larger
-// score. Both shaders do this with the same steps in the same order, so a row has the same bits in both.
+// score. Both shaders do this with the same steps in the same order, so a row had the same bits in both on the cards that were
+// tried. Nothing guarantees it, because a card may round an fma once or twice.
 #include "common.glsl"
 
 layout(constant_id = 1) const uint WIDTH = 64;

@@ -47,7 +47,10 @@ void main() {
 
     // A row that is so near to zero counts as zeros.
     bool is_zero = largest < 1e-35;
-    float scale = is_zero ? 0 : 127 / largest;
+    // A card may divide by multiplying with a reciprocal, and takes that of a number above 8.5e37 as zero. A sixteenth of both
+    // numbers has the same quotient.
+    precise float sixteenth = largest * 0.0625;
+    float scale = is_zero ? 0 : 7.9375 / sixteenth;
     for (uint i = lane; i < reads; i += gl_WorkGroupSize.x) {
         // As the processor's backend rounds. Without "precise" the two steps could become one.
         precise vec4 shifted = read_x(row, i) * scale;

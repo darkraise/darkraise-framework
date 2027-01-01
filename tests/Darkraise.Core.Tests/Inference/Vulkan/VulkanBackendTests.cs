@@ -159,6 +159,32 @@ public sealed class VulkanBackendTests
         Assert.Throws<InvalidOperationException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
     }
 
+    [Theory]
+    [InlineData(8e37f, 1)]
+    [InlineData(9e37f, 9)]
+    [InlineData(3.4e38f, 1)]
+    [InlineData(3.4e38f, 9)]
+    public void Run_ARowWithAVeryLargeNumber_IsNotTakenAsZeros(float large, int count)
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", count);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 32);
+        model.Builder.Output(model.Builder.Product("blocks", x, model.Weight("b", TensorType.Q8_0, 6, 32)));
+        model.Compile();
+        float[] numbers = new float[count * 32];
+        for (int row = 0; row < count; row++)
+            numbers[(row * 32) + row] = large;
+        model.Set(x, numbers);
+        model.RunBoth(new AxisCount(axis, count));
+
+        // The sum of whole numbers times the scale of the row is too large here, as it is on the processor.
+        model.Builder.Output(model.Builder.Product("bytes", x, model.Weight("w", TensorType.I8Row, 6, 32)));
+        VulkanPlan plan = model.Compile();
+        numbers.CopyTo(plan.Floats(x));
+        NotFiniteNumberException e = Assert.Throws<NotFiniteNumberException>(() => plan.Run([new(axis, count)], default));
+        Assert.Equal("Product 'bytes' gave a value that is not finite.", e.Message);
+    }
+
     [Fact]
     public void Run_CancelledOrWithAWrongIndex_LeavesThePlanUsable()
     {
