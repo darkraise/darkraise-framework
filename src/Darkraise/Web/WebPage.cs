@@ -326,6 +326,9 @@ public sealed partial class WebPage : IDisposable
 
     private const int MaxHoverPasses = 4;
 
+    // For a picture of more of the page than the window shows.
+    internal bool PaintsWhole { get; set; }
+
     private bool PaintFrame(Load page, DocumentLayout layout)
     {
         TimeSpan start = _host.Now;
@@ -336,7 +339,7 @@ public sealed partial class WebPage : IDisposable
                 () =>
                 {
                     _paintDirty = false;
-                    DisplayList frame = layout.Paint();
+                    DisplayList frame = layout.Paint(whole: PaintsWhole);
                     inTime = frame.Cut != DisplayListCut.Time;
                     if (!inTime)
                     {

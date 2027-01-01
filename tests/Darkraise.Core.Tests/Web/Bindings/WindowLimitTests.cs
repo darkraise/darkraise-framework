@@ -124,7 +124,7 @@ public sealed class WindowLimitTests
     {
         var limits = new WebLimits { LayoutTimeout = TimeSpan.FromMilliseconds(100) };
         using Scripted.Page page = Scripted.Open("<div style='height:5000px'>before</div>", limits: limits);
-        page.Eval("document.body.append('after')");
+        page.Eval("document.body.prepend('after')");
         page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(200);
         page.Eval("scrollTo(0, 10)");
         page.Host.AdvancePerCheck = TimeSpan.Zero;

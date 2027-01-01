@@ -153,6 +153,9 @@ counts its parts each time it is worked out, and keeps the last result for the n
 
 A display list that ends early, for its size or its time, says so in `DisplayList.Cut`.
 
+A page's frame leaves out the text, backgrounds and borders of boxes that lie further than a window away from the window on any
+side. Images, form fields, frames and what has a shadow, a background image, a transform or a filter stay in it wherever they are.
+
 ## Scroll containers and sticky positioning
 
 A box whose `overflow` is neither `visible` nor `clip` on either axis is a scroll container

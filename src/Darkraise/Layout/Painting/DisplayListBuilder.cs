@@ -45,6 +45,12 @@ internal sealed class DisplayListBuilder
     // Inside a transform a fixed background moves with its box, as in browsers.
     private bool _isTransformed;
 
+    // Where what is painted can be seen; null where all of it is wanted.
+    private readonly DisplayRect? _seen;
+
+    // Inside a picture, whose filters may move what it holds.
+    private bool _isInPicture;
+
     private readonly Dictionary<LayoutBox, Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>> _texts = new(
         ReferenceEqualityComparer.Instance
     );
@@ -67,21 +73,30 @@ internal sealed class DisplayListBuilder
     // Chrome's, in device pixels.
     private const float MostInkMargin = 13;
 
-    private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room)
+    private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room, bool whole)
     {
         _room = room;
+        // A window more on each side holds what letters and lines reach past their boxes, and a pointer dragged out of the window.
+        if (!whole)
+            _seen = new DisplayRect(0, 0, layout.ViewportWidth, layout.ViewportHeight).Inflate(
+                layout.ViewportHeight,
+                layout.ViewportWidth,
+                layout.ViewportHeight,
+                layout.ViewportWidth
+            );
         _layout = layout;
         _context = context;
     }
 
-    internal static DisplayList Build(DocumentLayout layout, long most)
+    // Not whole, it leaves out the text and the boxes that are far from the window, but for their pictures.
+    internal static DisplayList Build(DocumentLayout layout, long most, bool whole)
     {
         DisplayItem[] items = [];
         HitRegion[] hits = [];
         var cut = DisplayListCut.None;
         if (layout.Root is { } root && layout.Context is { } context)
         {
-            var builder = new DisplayListBuilder(layout, context, most);
+            var builder = new DisplayListBuilder(layout, context, most, whole);
             cut = builder.Paint(root);
             if (builder._hasLayers)
                 LayerBounds.Measure(builder._items, builder.ReachOf);
@@ -106,6 +121,17 @@ internal sealed class DisplayListBuilder
         float height = Math.Max(1, metrics.Ascent + metrics.Descent);
         return new DisplayRect(run.X - height, run.Baseline - 2 * height, run.Width + 2 * height, 3 * height);
     }
+
+    private bool IsFar(DisplayRect rect) =>
+        _seen is { } seen
+        && !_isTransformed
+        && !_isInPicture
+        && (rect.Bottom < seen.Y || rect.Y > seen.Bottom || rect.Right < seen.X || rect.X > seen.Right);
+
+    // Whether a box has nothing to paint but what is inside of its border, and no picture that is to be read.
+    private static bool IsPlain(ComputedStyle style) =>
+        style.Get(PaintStyles.BoxShadow) is CssKeyword
+        && style.Get(PaintStyles.BackgroundImage) is CssKeyword or CssValueList { Items: [CssKeyword] };
 
     private DisplayListCut Paint(LayoutBox root)
     {
@@ -378,7 +404,7 @@ internal sealed class DisplayListBuilder
         }
         LayoutBox box = layer.Box;
         int effects = 0;
-        bool isTransformed = _isTransformed;
+        (bool isTransformed, bool isInPicture) = (_isTransformed, _isInPicture);
         int clipBase = _clipBase;
         int outlineBase = _outlines.Count;
         if (layer.IsStackingContext)
@@ -416,7 +442,7 @@ internal sealed class DisplayListBuilder
         }
         Pop(effects);
         Pop(clips);
-        _isTransformed = isTransformed;
+        (_isTransformed, _isInPicture) = (isTransformed, isInPicture);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -456,7 +482,7 @@ internal sealed class DisplayListBuilder
         bool isRoot = layer.Context is null && ReferenceEquals(box, _layout.Root);
         if (LayerOf(layer, border, opacity, isRoot) is { } picture)
         {
-            _hasLayers = true;
+            _hasLayers = _isInPicture = true;
             OpenGroup(picture);
             count++;
         }
@@ -870,6 +896,8 @@ internal sealed class DisplayListBuilder
     private void PaintDecorations(LayoutBox box, DisplayRect rect)
     {
         ComputedStyle style = box.Style;
+        if (IsFar(rect) && IsPlain(style))
+            return;
         // As in Chrome, what of a table is in no cell and no caption is the table's, not a row's.
         if (
             (box.Element ?? box.HitElement) is { } element
@@ -1634,6 +1662,8 @@ internal sealed class DisplayListBuilder
     {
         ComputedStyle style = box.Style;
         List<LayoutRect> fragments = box.Fragments ?? [];
+        if (fragments.TrueForAll(one => IsFar(DisplayRect.Of(one.Offset(box.PaintX, box.PaintY)))) && IsPlain(style))
+            return;
         bool visible = style.IsVisible() && !box.IsAnonymous;
         BoxEdges border = style.BorderWidths();
         BoxEdges padding = style.PaddingEdges(container.ContentWidth);
@@ -1712,6 +1742,8 @@ internal sealed class DisplayListBuilder
         foreach ((LineBox line, LineFragment fragment) in fragments)
         {
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
+            if (shadows.Count == 0 && IsFar(rect))
+                continue;
             if (hits && !rect.IsEmpty)
                 AddHit(new HitRegion(_items.Count, rect, default, element!));
             if (!visible)

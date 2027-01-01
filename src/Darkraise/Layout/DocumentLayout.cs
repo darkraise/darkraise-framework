@@ -357,9 +357,9 @@ internal sealed class DocumentLayout
     private void Report(LayoutIssueKind kind, string subject) => Issues = [.. Issues, new LayoutIssue(kind, subject)];
 
     // The display list of the current frame, at the current scroll offsets, cut short past `most` bytes.
-    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes)
+    internal DisplayList Paint(long most = LayoutLimits.MaxDisplayBytes, bool whole = true)
     {
-        DisplayList frame = DisplayListBuilder.Build(this, most);
+        DisplayList frame = DisplayListBuilder.Build(this, most, whole);
         if (frame.Cut == DisplayListCut.Size && Issues.All(issue => issue.Kind != LayoutIssueKind.DisplaySize))
             Report(LayoutIssueKind.DisplaySize, "");
         return frame;
