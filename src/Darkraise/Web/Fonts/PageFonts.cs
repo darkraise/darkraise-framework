@@ -255,7 +255,11 @@ internal sealed class PageFonts
         if (face.Status != FontFaceStatus.Unloaded)
             return;
         // As in Chrome what a script gives is there at once, unless it takes long to read.
-        if (face.Given is { Length: <= ReadAtOnce } bytes && HeldBytes + bytes.Length < _options.Limits.FontMemoryBudget)
+        if (
+            _options.LoadsFonts
+            && face.Given is { Length: <= ReadAtOnce } bytes
+            && HeldBytes + bytes.Length < _options.Limits.FontMemoryBudget
+        )
         {
             (face.File, string? reason) = PageFontFile.Read(bytes, UnpackedShare * ReadAtOnce, TimeAtOnce);
             face.Status = face.File is null ? FontFaceStatus.Error : FontFaceStatus.Loaded;
@@ -423,7 +427,16 @@ internal sealed class PageFonts
             }
             PageFontFace? face = null;
             if (rule.Key is { } key && known.TryGetValue(key, out List<PageFontFace>? same))
-                face = same.Find(old => old.Rule!.IsSame(rule) && !faces.Contains(old));
+            {
+                int place = same.FindIndex(old => old.Rule!.IsSame(rule));
+                Step(1 + (place < 0 ? same.Count : place));
+                if (place >= 0)
+                {
+                    face = same[place];
+                    face.Rule = rule;
+                    same.RemoveAt(place);
+                }
+            }
             if ((face ?? PageFontFace.Of(rule)) is { } made)
                 faces.Add(made);
         }

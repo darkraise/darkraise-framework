@@ -55,7 +55,7 @@ internal sealed class PageFontFace
     private PageFontFace(string family) => Family = family;
 
     /// <summary>The rule it is from; null for one that a script made.</summary>
-    internal CssFontFace? Rule { get; private init; }
+    internal CssFontFace? Rule { get; set; }
 
     /// <summary>The bytes that a script gave in the place of an address.</summary>
     internal ReadOnlyMemory<byte>? Given { get; init; }

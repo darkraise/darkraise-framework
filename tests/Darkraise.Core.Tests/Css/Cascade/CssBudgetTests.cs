@@ -135,4 +135,33 @@ public sealed class CssBudgetTests
 
         Assert.InRange(CssMemory.Of(set.Choose(1)), 40_000, 42_000);
     }
+
+    [Fact]
+    public void Names_for_the_glyphs_of_many_families_are_counted()
+    {
+        string names = string.Concat(Enumerable.Range(0, 100).Select(i => $"n{i}:1;"));
+        long one = Taken("A");
+        Assert.Equal(one, Taken(string.Join(',', Enumerable.Repeat("A", 500))));
+        Assert.Equal(one, Taken("A,a"));
+        Assert.InRange(
+            Taken(string.Join(',', Enumerable.Range(0, 500).Select(i => $"A{i}"))) - one,
+            499 * 100 * 32,
+            long.MaxValue
+        );
+
+        long Taken(string families)
+        {
+            var input = new CssSheetInput(
+                StyleSheet.Parse($"@font-feature-values {families}{{@styleset{{{names}}}}}"),
+                CssOrigin.Author,
+                MediaQueryList.All,
+                null,
+                0,
+                0
+            );
+            var reading = new CssBudget(100_000_000, meter: null);
+            CascadeRuleSet.Build([input], CssMedia.Default, null, new CssIssueLog(), reading: reading);
+            return reading.Taken;
+        }
+    }
 }

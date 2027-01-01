@@ -185,4 +185,12 @@ public sealed class CssGrammarTests
 
     private static CssParsedDeclaration Parse(string property, string value) =>
         CssDeclarationParser.Parse(property, CssDeclarationParser.Components(value));
+
+    [Theory]
+    [InlineData("historical-forms", true)]
+    [InlineData("styleset(a) historical-forms stylistic(b)", true)]
+    [InlineData("historical-forms historical-forms", false)]
+    [InlineData("historical-forms styleset(a) historical-forms", false)]
+    public void Each_part_of_the_alternate_glyphs_stands_once(string text, bool isValid) =>
+        Assert.Equal(isValid, Parse("font-variant-alternates", text).Status == CssDeclarationStatus.Valid);
 }

@@ -510,7 +510,7 @@ internal sealed class CascadeRuleSet
     private readonly CascadeLayer _layers = new();
     private readonly List<(CascadeLayer Layer, CssKeyframes Keyframes)> _declaredKeyframes = [];
     private readonly List<(CascadeLayer Layer, CssFontFace Face)> _declaredFaces = [];
-    private readonly List<(CascadeLayer Layer, string Family, CssAtRule Rule)> _featureValues = [];
+    private readonly List<(CascadeLayer Layer, string Family, CssFeatureRule Rule)> _featureValues = [];
     private readonly Dictionary<string, RegisteredProperty> _registered = new(StringComparer.Ordinal);
     private readonly PageRules _pages = new();
     private readonly List<CascadeRule> _all = [];
@@ -814,7 +814,7 @@ internal sealed class CascadeRuleSet
                 _keyframes[keyframes.Name] = keyframes;
             }
         var named = new Dictionary<string, CssFeatureValues>(StringComparer.OrdinalIgnoreCase);
-        foreach ((_, string family, CssAtRule rule) in _featureValues.OrderBy(values => values.Layer.Rank))
+        foreach ((_, string family, CssFeatureRule rule) in _featureValues.OrderBy(values => values.Layer.Rank))
         {
             if (!named.TryGetValue(family, out CssFeatureValues? values))
                 named[family] = values = new CssFeatureValues();
@@ -1392,9 +1392,15 @@ internal sealed class CascadeRuleSet
         private void FeatureValues(CssAtRule rule)
         {
             string?[] families = [.. ConditionReader.SplitCommas(rule.Prelude).Select(FamilyOf)];
-            if (Array.IndexOf(families, null) < 0 && Take(CssMemory.Object * (1 + families.Length)))
-                foreach (string? family in families)
-                    set._featureValues.Add((_layer, family!, rule));
+            if (Array.IndexOf(families, null) >= 0)
+                return;
+            string[] named = [.. families.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+            long names = rule.Rules.OfType<CssAtRule>().Sum(block => 1L + block.Declarations.Count);
+            if (!Take(CssMemory.Object * (1 + named.Length * (1 + names))))
+                return;
+            var read = new CssFeatureRule(rule);
+            foreach (string family in named)
+                set._featureValues.Add((_layer, family, read));
         }
 
         private static string? FamilyOf(List<CssComponentValue> part)

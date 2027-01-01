@@ -1268,6 +1268,8 @@ internal static class CssPropertyGrammars
         {
             if (CssGrammar.Keyword(reader, "historical-forms") is { } historical)
             {
+                if (found.Contains(historical))
+                    return null;
                 found.Add(historical);
                 continue;
             }

@@ -8,15 +8,21 @@ namespace Darkraise.Css.Cascade;
 /// </summary>
 internal sealed class CssFeatureValues
 {
-    // More than a font needs: a style set or a character variant has two digits.
-    private const int MaxNumbers = 99;
-
-    private readonly List<CssAtRule> _rules = [];
+    private readonly List<CssFeatureRule> _rules = [];
     private Dictionary<(string Kind, string Name), int[]>? _numbers;
+    private (CssFeatureValues Other, bool IsSame)? _compared;
 
-    internal void Add(CssAtRule rule) => _rules.Add(rule);
+    internal void Add(CssFeatureRule rule) => _rules.Add(rule);
 
-    internal bool IsSame(CssFeatureValues other) => _rules.SequenceEqual(other._rules);
+    // All faces of a family have the same values, so the last answer is the next one's too.
+    internal bool IsSame(CssFeatureValues other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (_compared is not { } known || !ReferenceEquals(known.Other, other))
+            _compared = known = (other, _rules.Select(rule => rule.Rule).SequenceEqual(other._rules.Select(rule => rule.Rule)));
+        return known.IsSame;
+    }
 
     /// <summary>The numbers of a name, the last rule's; none for one that no rule has.</summary>
     /// <param name="kind">The function that names it, such as <c>styleset</c>.</param>
@@ -27,11 +33,32 @@ internal sealed class CssFeatureValues
     private Dictionary<(string Kind, string Name), int[]> Read()
     {
         var found = new Dictionary<(string, string), int[]>();
-        foreach (CssAtRule family in _rules)
-        foreach (CssRule rule in family.Rules)
-            if (rule is CssAtRule { HasBlock: true } block && NamesIn(block) is { } names)
+        foreach (CssFeatureRule rule in _rules)
+        foreach ((string kind, string name, int[] numbers) in rule.Names)
+            found[(kind, name)] = numbers;
+        return found;
+    }
+}
+
+/// <summary>One <c>@font-feature-values</c> rule, read once for all the families that it is for.</summary>
+internal sealed class CssFeatureRule(CssAtRule rule)
+{
+    // More than a font needs: a style set or a character variant has two digits.
+    private const int MaxNumbers = 99;
+
+    private List<(string Kind, string Name, int[] Numbers)>? _names;
+
+    internal CssAtRule Rule => rule;
+
+    internal List<(string Kind, string Name, int[] Numbers)> Names => _names ??= Read();
+
+    private List<(string Kind, string Name, int[] Numbers)> Read()
+    {
+        var found = new List<(string, string, int[])>();
+        foreach (CssRule inner in rule.Rules)
+            if (inner is CssAtRule { HasBlock: true } block && NamesIn(block) is { } names)
                 foreach ((string name, int[] numbers) in names)
-                    found[(block.Name, name)] = numbers;
+                    found.Add((block.Name, name, numbers));
         return found;
     }
 

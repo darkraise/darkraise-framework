@@ -182,4 +182,22 @@ public sealed class ScriptedFontTests
         page.Settle();
         Assert.Equal(["NetworkError"], page.Log);
     }
+
+    // What a script gives is otherwise read at once.
+    [Fact]
+    public void A_page_without_its_fonts_does_not_read_the_ones_a_script_makes()
+    {
+        FakeNetwork network = new FakeNetwork();
+        string bytes = string.Join(',', Narrow);
+        network.Html(
+            Site + "page.html",
+            $"<!doctype html><script>const f = new FontFace('X', new Uint8Array([{bytes}])); console.log(f.status); f.loaded.catch(e => console.log(e.name));</script>"
+        );
+        using NetworkPage page = network.Page(fonts: false);
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        Assert.DoesNotContain("loaded", page.Log);
+        Assert.Equal("SyntaxError", page.Log[^1]);
+        Assert.Equal(0, page.View.Dom!.Page.Fonts.HeldBytes);
+    }
 }

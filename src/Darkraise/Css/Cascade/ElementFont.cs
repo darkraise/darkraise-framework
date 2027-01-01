@@ -10,6 +10,17 @@ namespace Darkraise.Css.Cascade;
 /// <param name="meter">Counts the work.</param>
 internal sealed class FontUnits(ISelectorMeter? meter)
 {
+    /// <summary>
+    /// So many fonts are measured at their own size. A measurer keeps every font that it is asked for, and a script can ask for
+    /// another size as often as it likes: later ones are measured at one size, and half an em stands in past as many of those.
+    /// </summary>
+    internal const int MostMeasured = 4096;
+
+    private const double OneSize = 16;
+
+    private readonly Dictionary<ElementFont, (double Ex, double Ch)> _known = [];
+    private int _measured;
+
     private Func<ElementFont, (double Ex, double Ch)> _measure = font => (font.Size / 2, font.Size / 2);
 
     internal object? Measurer { get; private set; }
@@ -34,13 +45,28 @@ internal sealed class FontUnits(ISelectorMeter? meter)
     {
         Generation++;
         IsRead = false;
+        _known.Clear();
     }
 
     internal (double Ex, double Ch) Measure(ElementFont font)
     {
         IsRead = true;
         meter?.Step(1 + ((font.Family as CssValueList)?.Items.Count ?? 0));
-        return _measure(font);
+        if (_measured < MostMeasured)
+            return AtOwnSize(font);
+        double scale = font.Size / OneSize;
+        (double ex, double ch) = AtOwnSize(new ElementFont(this, font.Family, OneSize, font.Weight, font.Style, font.Stretch));
+        return (ex * scale, ch * scale);
+    }
+
+    private (double Ex, double Ch) AtOwnSize(ElementFont font)
+    {
+        if (_known.TryGetValue(font, out (double Ex, double Ch) known))
+            return known;
+        if (_measured == 2 * MostMeasured)
+            return (font.Size / 2, font.Size / 2);
+        _measured++;
+        return _known[font] = _measure(font);
     }
 }
 
