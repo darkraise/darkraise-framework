@@ -187,7 +187,7 @@ public sealed class RightToLeftBookTests
 
         PdfDictionary preferences = after.File.Root.GetDictionary("ViewerPreferences")!;
         Assert.Equal(expected, preferences.GetName("Direction"));
-        Assert.True(preferences.GetBoolean("HideMenubar"));
+        Assert.True(preferences.GetBoolean("HideMenubar", false));
     }
 
     private static string Section(string body) =>
