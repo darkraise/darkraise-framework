@@ -15229,10 +15229,10 @@
    },
    "expected": {
     "outcome": "exception",
-    "exception": "ImageLimitExceededException"
+    "exception": "LimitExceededException"
    },
    "ruling": "D10: more than 8 frame headers in one temporal unit",
-   "difference": "libavif decodes it; the decoder refuses it with ImageLimitExceededException",
+   "difference": "libavif decodes it; the decoder refuses it with LimitExceededException",
    "primary": 1,
    "payloads": [
     {

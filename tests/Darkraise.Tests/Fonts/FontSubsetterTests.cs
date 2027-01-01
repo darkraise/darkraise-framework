@@ -265,7 +265,7 @@ public sealed class FontSubsetterTests
     public void A_composed_glyph_of_a_variable_font_is_written_from_the_outlines()
     {
         byte[] file = File.ReadAllBytes(VerificationAssets.Path("conformance/fonts/cases/small/roboto-flex-small.ttf"));
-        FontFace face = FontFile.Load(file).Faces[0];
+        FontFace face = FontFile.Read(file).Faces[0];
         FontInstance font = face.CreateInstance([new FontVariation(face.Axes[0].Tag, face.Axes[0].Maximum)]);
 
         FontInstance read = Compose(font, FontSubsetFormat.TrueType, out _);
