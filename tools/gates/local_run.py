@@ -60,7 +60,7 @@ OWN_JOBS = {
     "fuzz-floor": {"steps": [{"name": "Fuzz floor", "run": "python3 tools/gates/fuzz_floor.py", "timeout-minutes": 75}]}
 }
 # Jobs of the workflow that this machine cannot run, or that run for the Remote programme alone.
-ELSEWHERE = ("macos", "test-remote", "remote", "remote-sample", "remote-windows", "remote-sample-windows")
+ELSEWHERE = ("macos", "inference-vulkan", "test-remote", "remote", "remote-sample", "remote-windows", "remote-sample-windows")
 # Steps that only prepare a hosted runner or report on its page.
 SKIPPED = (
     "Remove the image's .NET",

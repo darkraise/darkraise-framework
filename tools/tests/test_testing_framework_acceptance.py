@@ -173,6 +173,9 @@ class TestingFrameworkAcceptance(unittest.TestCase):
                 # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
                 if "--trait Category=RemoteServer" in command:
                     continue
+                # The inference-vulkan job runs one namespace, with a floor of its own.
+                if " --filter Inference.Vulkan " in command:
+                    continue
                 if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)

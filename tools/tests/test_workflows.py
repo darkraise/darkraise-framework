@@ -430,6 +430,7 @@ class WorkflowTests(unittest.TestCase):
             "framework-jit": FRAMEWORK_LFS_INCLUDE,
             "framework-aot": FRAMEWORK_LFS_INCLUDE,
             "framework-coverage": FRAMEWORK_LFS_INCLUDE,
+            "inference-vulkan": "$(python3 tools/lfs-include.py --asset conformance.inference)",
         }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
@@ -2950,6 +2951,7 @@ class RemoteServersTests(unittest.TestCase):
             ("remote", "Remote tests (JIT)"),
             ("remote", "Remote tests (linux-x64)"),
             ("webview", "Webview tests (JIT)"),
+            ("inference-vulkan", "Vulkan tests (lavapipe)"),
         }
         found = {}
         for name in ("portable-tests.yml", "ci.yml"):

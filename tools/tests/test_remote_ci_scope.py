@@ -20,7 +20,7 @@ WINDOWS_SAMPLE = "samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.Window
 REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app"}
 REMOTE |= {"remote", "remote-sample", "remote-windows", "remote-sample-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
-REST = {"tools", "test", "framework-coverage", "webview", "sqlite-reference"} | DATA
+REST = {"tools", "test", "framework-coverage", "webview", "inference-vulkan", "sqlite-reference"} | DATA
 # The tool tests of other areas (imaging, data, benchmarks, scenes, captures, assets). A file moves here only when it reads
 # neither a workflow nor gates.md; a new file runs at every push.
 REST_FILES = [
