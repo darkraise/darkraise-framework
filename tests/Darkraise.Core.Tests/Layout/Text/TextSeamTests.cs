@@ -57,6 +57,8 @@ public sealed class TextSeamTests
         float[] offsets = new float[5];
         measurer.MeasureRun(font, "\U0001F600\u00ADa", offsets, out _);
         Assert.Equal([0f, 0, 10, 10, 20], offsets);
+        measurer.MeasureRun(font, "a\uFE0Eb", offsets, out _);
+        Assert.Equal([0f, 10, 10, 20], offsets[..4]);
         Assert.Equal(font, measurer.ResolveFont(new FontQuery(["monospace"], 10)));
         Assert.Throws<ArgumentException>(() => measurer.MeasureRun(font, "ab", new float[2], out _));
     }

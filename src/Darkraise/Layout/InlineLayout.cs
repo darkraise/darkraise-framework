@@ -146,13 +146,14 @@ internal static partial class InlineLayout
                 continue;
             // FindEnd takes up to 1/64 px for each text fragment after a line's first, and the widths made of these sums are
             // truncated to layout units: rounded up here, a box at its max-content width keeps its line.
+            float added = 0;
             if (item.Kind == InlineItemKind.Text && itemIndex != textItem)
             {
                 textItem = itemIndex;
                 if (lineText)
                     lineRounding += TextRounding;
-                if (pieceText)
-                    pieceRounding += TextRounding;
+                added = pieceText ? TextRounding : 0;
+                pieceRounding += added;
                 lineText = pieceText = true;
                 widest = textEdges = 0;
                 isTextFirst = piece == 0;
@@ -167,6 +168,7 @@ internal static partial class InlineLayout
             if (flags == CharFlags.CollapsibleSpace && pieceStart && kind != LineBreakKind.Mandatory)
             {
                 line += content.Advance[c];
+                pieceText = false;
                 continue;
             }
             float maxAdvance;
@@ -196,7 +198,7 @@ internal static partial class InlineLayout
             piece += minAdvance;
             // Preserved white space counts at the end of a line that nothing but a forced break ends.
             if (flags != CharFlags.ForcedBreak)
-                pieceTrailing = hangs ? pieceTrailing + minAdvance : 0;
+                pieceTrailing = hangs ? pieceTrailing + minAdvance + added : 0;
             lineStart = pieceStart = false;
             // A text that goes on behind a break is a fragment of the new piece as well.
             if (item.Kind == InlineItemKind.Text)

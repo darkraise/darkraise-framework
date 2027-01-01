@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Text.Fonts;
+using Darkraise.Text.Shaping;
 
 namespace Darkraise.Layout.Text;
 
@@ -131,12 +132,15 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
             ? _sizes[font.Value]
             : throw new ArgumentException("The handle is not one this measurer returned.", nameof(font));
 
-    // In font units; a character the face lacks takes the advance of its missing glyph.
+    // In font units; a character the face lacks takes the advance of its missing glyph, and one that shows nothing by itself,
+    // such as a variation selector, none.
     private float AdvanceOf(int codePoint)
     {
         if (!_advances.TryGetValue(codePoint, out float advance))
         {
-            _advances[codePoint] = advance = _instance.GetAdvanceWidth(GlyphOf(codePoint));
+            _advances[codePoint] = advance = UnicodeFunctions.IsDefaultIgnorable(codePoint)
+                ? 0
+                : _instance.GetAdvanceWidth(GlyphOf(codePoint));
         }
         return advance;
     }
