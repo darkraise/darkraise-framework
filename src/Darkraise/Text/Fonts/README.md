@@ -183,13 +183,13 @@ file, and refuses programs that calculate or build an accented letter from two o
   do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings`
   names it. Of a `cmap` with a damaged subtable the others stay, and of a `post` with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
-  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep
+  font past a cap fails with `LimitExceededException` before memory is allocated for it. It also caps how deep
   the components and subroutines of a glyph and the procedures of a Type1 font nest, the points of a glyph and the
   steps one outline may take.
 - After a load, only three members throw because of what the font holds, since glyphs are read when asked for:
   `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone. Away
   from a variable font's default, every member that takes a glyph can: what `HVAR` and `VVAR` do not say is read from it.
-  They throw `MalformedFileException` for a damaged glyph and `ImageLimitExceededException` for one past a cap. Such a
+  They throw `MalformedFileException` for a damaged glyph and `LimitExceededException` for one past a cap. Such a
   glyph sends nothing, and the font's other glyphs still work.
 - The advances of a font that stands alone are read with the font, and so are a Type1 font's side bearings. A damaged
   glyph of a CFF font has its dictionary's default advance, and one of a Type1 font 0 for both.

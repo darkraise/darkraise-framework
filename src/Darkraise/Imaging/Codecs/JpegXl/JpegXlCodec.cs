@@ -37,7 +37,7 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// <see cref="DecodeExtraChannels"/>. <see cref="TryReconstructJpeg"/> rebuilds a recompressed JPEG from its
 /// <c>jbrd</c> box.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
-/// <see cref="ImageLimitExceededException"/>. <see cref="Encode"/> writes a picture or an animation, at a visual
+/// <see cref="LimitExceededException"/>. <see cref="Encode"/> writes a picture or an animation, at a visual
 /// distance (<see cref="JpegXlEncoderOptions.Distance"/>) or without any loss
 /// (<see cref="JpegXlEncoderOptions.Lossless"/>), and <see cref="TryRecompressJpeg"/> stores a JPEG in less space so that
 /// <see cref="TryReconstructJpeg"/> gives its bytes back.
@@ -84,7 +84,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
         Read(source, limits, cancellationToken).ToImageInfo();
@@ -96,7 +96,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public JpegXlInfo ReadInfo(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
         Read(source, limits, cancellationToken).ToJpegXlInfo();
@@ -111,7 +111,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <returns>The image's description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist or the region misses the image.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
@@ -134,7 +134,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <returns>The channels in the file's order, empty when it has none; the caller disposes each.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist or the region misses the image.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public IReadOnlyList<JpegXlExtraChannel> DecodeExtraChannels(
@@ -195,7 +195,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <returns>The image's description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The region misses the image.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
@@ -241,7 +241,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <returns>False, writing nothing to <paramref name="sink"/>, when the file has no preview.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public bool DecodePreview(IByteSource source, IPixelSink sink, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -273,7 +273,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <exception cref="MalformedFileException">The file is not a valid JPEG XL file, or its <c>jbrd</c> box is
     /// damaged or disagrees with the codestream.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a part of the format not decoded yet.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The rebuild was cancelled.</exception>
     public bool TryReconstructJpeg(IByteSource source, Stream output, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -392,7 +392,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// components, a sampling factor above 2, a damaged ICC profile, or data its decoder would not write back alike.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid JPEG, or <paramref name="source"/> gives fewer bytes
     /// than its length.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>, or its scans visit its
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>, or its scans visit its
     /// blocks more than 64 times each, the limit of <see cref="Codecs.Jpeg.JpegCodec"/> too.</exception>
     /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
     public bool TryRecompressJpeg(
@@ -471,7 +471,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
         long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
         if (length > limit)
         {
-            throw new ImageLimitExceededException($"The JPEG is {length} bytes; the limit is {limit}.");
+            throw new LimitExceededException($"The JPEG is {length} bytes; the limit is {limit}.");
         }
 
         byte[] file = AllocationHook.Allocate<byte>(length);
@@ -726,7 +726,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         if (length > limits.MaxMetadataBytes - kept)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL box at {box.Offset} brings the file's metadata to {kept + length} bytes, over the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
             );
         }
@@ -738,7 +738,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     {
         if (length > limits.MaxMetadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A JPEG XL metadata box at {offset} holds {length} bytes, over the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
             );
         }
@@ -808,7 +808,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
             {
                 if (output.Length + read > room)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The JPEG XL brob box at {box.Offset} inflates past the {room} bytes left under the MaxMetadataBytes limit of {limits.MaxMetadataBytes}."
                     );
                 }

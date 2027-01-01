@@ -243,7 +243,7 @@ public class RawBitReaderTests
         Assert.Equal(0xFF00u, reader.Bits(16));
 
         DecodeLimits limits = DecodeLimits.Default with { MaxInputBytes = 5 };
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new RawBitReader(file, 0, 6, RawBitOrder.Bytes, false, Context(limits: limits))
         );
     }

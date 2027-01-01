@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Sfnt;
@@ -42,7 +41,7 @@ public sealed class FontLimitsTests
         Assert.Contains(row.Asked, asked);
 
         asked = Read(row, row.With(row.Needed - 1), out Exception? passed);
-        Assert.IsType<ImageLimitExceededException>(passed);
+        Assert.IsType<LimitExceededException>(passed);
         Assert.All(asked, bytes => Assert.True(bytes < row.Asked, $"{bytes} bytes were asked for"));
     }
 

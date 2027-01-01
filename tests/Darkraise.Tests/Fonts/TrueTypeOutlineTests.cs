@@ -260,7 +260,7 @@ public sealed class TrueTypeOutlineTests
         byte[][] chain = [Triangle, .. Enumerable.Range(0, 17).Select(k => Composite(10, Part(Offsets, k, 0, 0)))];
 
         Assert.Equal("M 10 0 L 110 0 L 60 100 Z", Outline(Load(chain), 16).Text);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(chain), 17));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(chain), 17));
         Assert.NotNull(Outline(Load(new FontLimits { MaxCompositeDepth = 17 }, chain), 17).Box);
         Assert.Throws<ArgumentOutOfRangeException>(() => new FontLimits { MaxCompositeDepth = 257 });
     }
@@ -272,15 +272,15 @@ public sealed class TrueTypeOutlineTests
         FontFace face = Load(Triangle, many, Composite(0, Part(Offsets, 1, 0, 0), Part(Offsets, 1, 0, 0)), Repeated(65_536));
         Assert.Equal(60_000, Read(face, 1).Points.Length);
         Assert.NotNull(Outline(face, 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(face, 2));
+        Assert.Throws<LimitExceededException>(() => Outline(face, 2));
 
         long largest = 0;
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Outline(face, 3));
+            Assert.Throws<LimitExceededException>(() => Outline(face, 3));
             FontFace tight = Load(new FontLimits { MaxPointsPerGlyph = 2 }, Triangle);
-            Assert.Throws<ImageLimitExceededException>(() => Outline(tight, 0));
+            Assert.Throws<LimitExceededException>(() => Outline(tight, 0));
             // A glyph that declares the points and does not hold them allocates no more than its contours.
             Assert.Throws<MalformedFileException>(() => Outline(Load(Words(1, 0, 0, 0, 0, 65_000, 0, 0)), 0));
         }
@@ -299,9 +299,7 @@ public sealed class TrueTypeOutlineTests
         byte[] endless = [.. Words(-1, 0, 0, 0, 0), .. Enumerable.Range(0, 100).SelectMany(_ => Part(Offsets | 0x20, 0, 0, 0))];
 
         Assert.Throws<MalformedFileException>(() => Outline(Load(Triangle, endless), 1));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Outline(Load(new FontLimits { MaxGlyphWork = 10 }, Triangle, endless), 1)
-        );
+        Assert.Throws<LimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = 10 }, Triangle, endless), 1));
     }
 
     // Each of 16 levels names the one below 4 times, and the last names a glyph of 32,767 empty contours: 4^16 visits in
@@ -320,7 +318,7 @@ public sealed class TrueTypeOutlineTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Outline(face, 16));
+            Assert.Throws<LimitExceededException>(() => Outline(face, 16));
         }
         finally
         {
@@ -339,7 +337,7 @@ public sealed class TrueTypeOutlineTests
         byte[][] glyphs = [Triangle, Composite(10, Part(Offsets, 0, 0, 0), Part(Offsets, 0, 9, 0))];
 
         Assert.NotNull(Outline(Load(new FontLimits { MaxGlyphWork = cost }, glyphs), 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = cost - 1 }, glyphs), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(new FontLimits { MaxGlyphWork = cost - 1 }, glyphs), 1));
     }
 
     [Fact]
@@ -422,7 +420,7 @@ public sealed class TrueTypeOutlineTests
                 {
                     box = face.DefaultInstance.GetOutline((ushort)glyph, sink, Token);
                 }
-                catch (FileFormatException e) when (e is MalformedFileException or ImageLimitExceededException)
+                catch (FileFormatException e) when (e is MalformedFileException or LimitExceededException)
                 {
                     Assert.Empty(sink.Steps);
                     refused++;

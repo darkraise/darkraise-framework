@@ -8,6 +8,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Type1;
 
@@ -162,7 +163,7 @@ internal ref struct PostScriptScanner(ReadOnlySpan<byte> data, LoadContext conte
             };
             if (depth > context.Limits.MaxPostScriptNesting)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The Type1 font nests procedures and arrays more than {context.Limits.MaxPostScriptNesting} levels deep."
                 );
             }

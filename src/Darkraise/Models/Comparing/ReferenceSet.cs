@@ -445,7 +445,7 @@ public sealed class ReferenceSet
             (byte[] upright, int width, int height) = Upright(picture);
             return new LoadedPicture(upright, width, height, SHA256.HashData(encoded));
         }
-        catch (ImageLimitExceededException error)
+        catch (LimitExceededException error)
         {
             throw new ModelLimitExceededException($"{place}: {error.Message}");
         }

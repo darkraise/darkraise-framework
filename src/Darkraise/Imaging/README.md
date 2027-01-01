@@ -125,7 +125,7 @@ libjpeg-turbo's compressor at the same quality, subsampling and Huffman mode.
   `UnsupportedFormatException`, each naming the marker and its byte offset. Beyond the usual size limits,
   `DecodeLimits.MaxMetadataBytes` (16 MiB) caps the metadata a file keeps and `DecodeLimits.MaxScans` (1,000) its
   scan headers, and a file whose scans visit each block more than 64 times on average is refused although
-  libjpeg-turbo decodes it; going over any of these fails with `ImageLimitExceededException`. Hierarchical frames,
+  libjpeg-turbo decodes it; going over any of these fails with `LimitExceededException`. Hierarchical frames,
   arithmetic-coded lossless frames and lossless frames that need a YCbCr or YCCK conversion are refused, as
   libjpeg-turbo refuses them. A progressive or multi-scan file holds its coefficients for the whole image, two bytes
   per sample, charged to `DecodeLimits.MaxDecompressedBytes` from its frame header alone: lower that limit when
@@ -193,7 +193,7 @@ It writes stills and animations, lossy or lossless, with the choices cjxl makes 
   `MaxMetadataBytes` caps ICC, EXIF and XMP together, and the ICC profile's encoded size and entropy-code tables: the
   tables of a profile of a few kilobytes take up to about five times its size, so a cap of a few kilobytes can refuse
   a smaller profile (the metadata module's `MaxBlockBytes` does the same). Failures are `MalformedFileException`,
-  `UnsupportedFormatException` and `ImageLimitExceededException`.
+  `UnsupportedFormatException` and `LimitExceededException`.
 - **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
   global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per
   64 KiB written.
@@ -267,7 +267,7 @@ encodes are pinned by SHA-256 on the `png-encode` corpus, each checked against t
   range, a broken sequence, too few or too many frames, missing frame data) opens as its still image with one
   `png.animation-ignored` warning naming the defect and its byte offset or sequence number; the engine's import
   reports it as `ImportWarningKind.RecoveredCorruptData`. An `acTL` frame count over `DecodeLimits.MaxFrames` is
-  refused with `ImageLimitExceededException`, never a fallback.
+  refused with `LimitExceededException`, never a fallback.
 - **Limits:** `DecodeLimits.MaxMetadataBytes` caps the chunks the codec keeps, the first `iCCP`, `eXIf` and XMP
   `iTXt` together. Each is charged its stored length before its body is allocated, and an `iCCP` or compressed XMP is
   charged again for what its inflated size adds, so a chunk costs the larger of the two; every other ancillary chunk
@@ -328,7 +328,7 @@ cases `conformance/gif/source.json` lists as `excluded`; its encodes are pinned 
   `gif.corrupt-frame-data` (`frame <i>, image descriptor at byte <offset>: <detail>`) comes from a decode, which leaves
   the rest of that frame's region as it was. The engine's import reports each as `ImportWarningKind.RecoveredCorruptData`.
   Malformed input that cannot be recovered fails with `MalformedFileException`, limits with
-  `ImageLimitExceededException`.
+  `LimitExceededException`.
 - **Limits:** the logical screen and each frame's size are checked against `MaxWidth`, `MaxHeight` and `MaxPixels`
   before anything is allocated, and the walk refuses a file when it meets frame `MaxFrames + 1`. Each decode call
   charges `MaxDecompressedBytes` the canvas plus one copy of the largest disposal-3 region it needs, before the canvas
@@ -471,7 +471,7 @@ code.
   comes from a decode of that frame. Every other recovery (bytes past the RIFF size, skipped chunks, a dropped
   duplicate) is silent. The engine's import reports each warning as `ImportWarningKind.RecoveredCorruptData`.
   Malformed input fails with `MalformedFileException`, an unsupported bitstream with `UnsupportedFormatException`,
-  limits with `ImageLimitExceededException`.
+  limits with `LimitExceededException`.
 - **Limits:** the canvas and each frame are checked against `MaxWidth`, `MaxHeight` and `MaxPixels` before anything is
   allocated, and the walk refuses a file when it meets frame `MaxFrames + 1`. Each decode call charges
   `MaxDecompressedBytes` the canvas, then each frame's rectangle cumulatively, before they are allocated, and a frame's
@@ -909,7 +909,7 @@ resampling, colour and metadata modules and uses no document model; nothing else
   of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
   `MaxDecompressedBytes`. JPEG, AVIF and HEIC code whole blocks, so the table counts a target's sides rounded up to 8
-  samples, or to 16 for a JPEG with subsampled chroma. A request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
+  samples, or to 16 for a JPEG with subsampled chroma. A request that cannot fit is refused with `LimitExceededException` before any pixel is
   read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
   state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
@@ -1012,7 +1012,7 @@ semantics, and its planes are bit-exact with dav1d's on the conformance corpora 
 - **Untrusted input:** every cap of `DecodeLimits` is checked before the allocation it sizes (image and superres
   sizes, grid output, items, auxiliary items, item and input bytes, frames, nesting), every plane, reference slot and
   working buffer is charged to `MaxDecompressedBytes` first, and an item or sample may hold at most eight frame
-  headers. Failures are `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+  headers. Failures are `MalformedFileException`, `UnsupportedFormatException` and `LimitExceededException`.
 - **Cancellation:** the token is checked per superblock row of each tile and of the deblocking and CDEF passes, per
   restoration stripe, per superres row band, per 32-row film-grain band, per converted band, per grid tile and per
   frame.
@@ -1053,7 +1053,7 @@ shared HEIF layer AVIF uses.
   every picture, coding map and canvas is charged to `MaxDecompressedBytes` first, and the counts and value ranges of
   the parameter sets and slice headers are checked where they are parsed, before they size or index anything; the
   container's caps are the layer's (items, auxiliary items, item and input bytes, grid output, nesting). Failures are
-  `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`.
+  `MalformedFileException`, `UnsupportedFormatException` and `LimitExceededException`.
 - **Cancellation:** the token is checked per NAL unit, per CTU row of each tile, per CTU row of the deblocking and SAO
   passes, per grid tile and per converted band.
 
@@ -1161,7 +1161,7 @@ corpora (`conformance/tiff`, and `conformance/tiff-full` in the nightly corpus).
   `MaxDecompressedBytes`, which a JPEG segment's coefficient store and a JPEG tile's decoded samples share while they
   are held) and the bytes read (against `MaxInputBytes`) are checked before they allocate or run, and a JPEG strip or
   tile holds at most the larger of `MaxPixels` and 1,048,576 pixels. Failures are `MalformedFileException`,
-  `UnsupportedFormatException` and `ImageLimitExceededException`.
+  `UnsupportedFormatException` and `LimitExceededException`.
 - **Cancellation:** the token is checked per directory, per band of rows, per tile and per fax line.
 - **On Windows** the portable codec decodes and encodes TIFF too; a host that wants WIC adds `WicTiffCodec` above
   `CodecPriority.Default`, which then reads every TIFF WIC reads.
@@ -1376,7 +1376,7 @@ nightly corpus), and with the same parameters its codestreams are `opj_compress`
   orientation rather than lose them (`ArgumentException`). A JP2 is held in memory until it is complete, because its box states
   its length first; a bare codestream is written tile by tile.
 - **Untrusted input:** the size, the tiles, the metadata, the boxes and everything a decode holds are checked against
-  `DecodeLimits` before they allocate. Beyond those, a file is refused with `ImageLimitExceededException` when all its
+  `DecodeLimits` before they allocate. Beyond those, a file is refused with `LimitExceededException` when all its
   tiles, components and resolutions together pass a sixteenth of `MaxPixels` (at least 65,536), or its components
   together 32 times `MaxPixels` samples. A file within all of them can still be slow: one of some 50 KB takes about
   14 seconds under `DecodeLimits.Default`, and `MaxPixels` scales that. Give an untrusted decode a cancellation token with

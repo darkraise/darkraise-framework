@@ -126,9 +126,9 @@ public sealed class BmpIccTests
         var limits = DecodeLimits.Default with { MaxMetadataBytes = 1024 };
 
         using var identified = new RecordingByteSource(ByteSource.FromMemory(file));
-        Assert.Throws<ImageLimitExceededException>(() => Codec.Identify(identified, limits, default));
+        Assert.Throws<LimitExceededException>(() => Codec.Identify(identified, limits, default));
         using var decoded = new RecordingByteSource(ByteSource.FromMemory(file));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(decoded, limits));
+        Assert.Throws<LimitExceededException>(() => Decode(decoded, limits));
 
         foreach (var source in (RecordingByteSource[])[identified, decoded])
         {

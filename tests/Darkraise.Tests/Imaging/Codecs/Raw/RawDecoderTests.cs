@@ -234,7 +234,7 @@ public class RawDecoderTests
         using IByteSource source = ByteSource.FromMemory(file);
         foreach (
             Exception failure in (Exception[])
-                [new UnsupportedFormatException("no"), new MalformedFileException("no"), new ImageLimitExceededException("no")]
+                [new UnsupportedFormatException("no"), new MalformedFileException("no"), new LimitExceededException("no")]
         )
         {
             var sink = new RefusingSink(member, failure);
@@ -274,8 +274,8 @@ public class RawDecoderTests
         DecodeLimits limits = DecodeLimits.Default with { MaxInputBytes = file.Length - 1 };
         long requested = DngTestFile.Requested(() =>
         {
-            Assert.Throws<ImageLimitExceededException>(() => host.Decoder.ReadCameraColor(source, limits));
-            Assert.Throws<ImageLimitExceededException>(() => host.Decoder.DecodeCameraSpace(source, limits, sink));
+            Assert.Throws<LimitExceededException>(() => host.Decoder.ReadCameraColor(source, limits));
+            Assert.Throws<LimitExceededException>(() => host.Decoder.DecodeCameraSpace(source, limits, sink));
         });
         Assert.Null(host.Seen);
         Assert.Equal(0, requested);

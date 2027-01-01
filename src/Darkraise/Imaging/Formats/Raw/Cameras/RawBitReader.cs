@@ -71,7 +71,7 @@ internal sealed class RawBitReader : IDisposable
     /// </param>
     /// <param name="context">The decode; the token is checked at each new window.</param>
     /// <exception cref="MalformedFileException">The range starts outside the file.</exception>
-    /// <exception cref="ImageLimitExceededException">The range is longer than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The range is longer than MaxInputBytes.</exception>
     public RawBitReader(
         IByteSource source,
         long offset,
@@ -93,7 +93,7 @@ internal sealed class RawBitReader : IDisposable
         length = Math.Min(length, source.Length - offset);
         if (length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

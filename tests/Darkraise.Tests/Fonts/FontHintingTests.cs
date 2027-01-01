@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.TrueType;
 using Darkraise.Text.Fonts.TrueType.Hinting;
@@ -163,10 +163,10 @@ public sealed class FontHintingTests
         HintedFont hinted = font.Hint(10, Token)!;
         var recorder = new OutlineRecorder();
 
-        Assert.Throws<ImageLimitExceededException>(() => hinted.GetOutline(1, recorder, Token));
+        Assert.Throws<LimitExceededException>(() => hinted.GetOutline(1, recorder, Token));
         Assert.Equal("", recorder.ToString());
         Assert.NotNull(font.GetOutline(1, recorder, Token));
-        Assert.Throws<ImageLimitExceededException>(() => Font(MoveTop, prepare: endless, limits: limits).Hint(10, Token));
+        Assert.Throws<LimitExceededException>(() => Font(MoveTop, prepare: endless, limits: limits).Hint(10, Token));
     }
 
     // Contours may end at the same point, so that few points have many of them.
@@ -178,7 +178,7 @@ public sealed class FontHintingTests
         byte[] glyph = [.. Words(Contours, 0, 0, 0, 0), .. new byte[2 * Contours], .. Words(program.Length), .. program, 0x31];
         HintedFont hinted = Load(glyph).Hint(10, Token)!;
 
-        Assert.Throws<ImageLimitExceededException>(() => hinted.GetOutline(1, new OutlineRecorder(), Token));
+        Assert.Throws<LimitExceededException>(() => hinted.GetOutline(1, new OutlineRecorder(), Token));
     }
 
     [Fact]

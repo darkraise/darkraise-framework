@@ -249,7 +249,7 @@ public sealed class SfntTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(font));
         }
         finally
         {

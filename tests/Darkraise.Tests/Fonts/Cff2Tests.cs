@@ -197,9 +197,7 @@ public sealed class Cff2Tests
         var font = new Cff2Builder { Glyphs = [Code("10 20 1 blend hmoveto 5 hlineto")], Store = Regions };
 
         Assert.NotEqual("", Draw(Load(font, new FontLimits { MaxGlyphWork = 9 }).DefaultInstance, 0));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0)
-        );
+        Assert.Throws<LimitExceededException>(() => Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0));
     }
 
     // Blending 500 values by no region changes nothing, and takes as long as if it did.
@@ -211,7 +209,7 @@ public sealed class Cff2Tests
         var font = new Cff2Builder { Glyphs = [Code($"0 hmoveto 2 vsindex {values} {blends} rlineto")], Store = Regions };
 
         Assert.NotEqual("", Draw(Load(font).DefaultInstance, 0));
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(Load(font, new FontLimits { MaxGlyphWork = 50_000 }).DefaultInstance, 0)
         );
     }
@@ -423,7 +421,7 @@ public sealed class Cff2Tests
         Assert.InRange(drawn, 500, int.MaxValue);
         Assert.InRange(refused, 100, int.MaxValue);
 
-        static bool IsExpected(FileFormatException e) => e is MalformedFileException or ImageLimitExceededException;
+        static bool IsExpected(FileFormatException e) => e is MalformedFileException or LimitExceededException;
     }
 
     private static FontFace Load(Cff2Builder font, FontLimits? limits = null) =>

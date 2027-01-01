@@ -435,8 +435,8 @@ public sealed class Type1FontTests
     public void Procedures_nest_up_to_their_limit()
     {
         Assert.Equal(1, Nested(64, FontLimits.Default).GlyphCount);
-        Assert.Throws<ImageLimitExceededException>(() => Nested(65, FontLimits.Default));
-        Assert.Throws<ImageLimitExceededException>(() => Nested(3, new FontLimits { MaxPostScriptNesting = 2 }));
+        Assert.Throws<LimitExceededException>(() => Nested(65, FontLimits.Default));
+        Assert.Throws<LimitExceededException>(() => Nested(3, new FontLimits { MaxPostScriptNesting = 2 }));
         Assert.Equal(256, new FontLimits { MaxPostScriptNesting = 256 }.MaxPostScriptNesting);
         Assert.Throws<ArgumentOutOfRangeException>(() => new FontLimits { MaxPostScriptNesting = 257 });
 
@@ -462,7 +462,7 @@ public sealed class Type1FontTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Load(font, new FontLimits { MaxDecompressedBytes = 10_000 }));
+            Assert.Throws<LimitExceededException>(() => Load(font, new FontLimits { MaxDecompressedBytes = 10_000 }));
         }
         finally
         {
@@ -574,7 +574,7 @@ public sealed class Type1FontTests
         Assert.InRange(drawn, 500, int.MaxValue);
         Assert.InRange(refused, isSecretDamaged ? 20 : 0, int.MaxValue);
 
-        static bool IsExpected(FileFormatException e) => e is MalformedFileException or ImageLimitExceededException;
+        static bool IsExpected(FileFormatException e) => e is MalformedFileException or LimitExceededException;
     }
 
     private static IReadOnlyList<string?>? Encoding(string entry) =>

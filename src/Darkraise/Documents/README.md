@@ -24,7 +24,7 @@ using FileStream file = File.Create("other.fb2");
 made.Save(file);
 ```
 
-A damaged file throws a `FileFormatException`; one over a limit throws `ImageLimitExceededException`. A book is used by one
+A damaged file throws a `FileFormatException`; one over a limit throws `LimitExceededException`. A book is used by one
 thread at a time.
 The opening of Kindle books, comics, DjVu and Office files takes a `CancellationToken`, and so does the saving of Office files. It
 holds for that call only, not for what the open book reads later.

@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -96,8 +97,8 @@ public sealed class ColorProfileParseTests
             { "table channels", typeof(MalformedFileException) },
             { "non-finite curve", typeof(MalformedFileException) },
             { "non-finite table curve", typeof(MalformedFileException) },
-            { "17 MiB", typeof(ImageLimitExceededException) },
-            { "101 tags", typeof(ImageLimitExceededException) },
+            { "17 MiB", typeof(LimitExceededException) },
+            { "101 tags", typeof(LimitExceededException) },
         };
 
     [Theory]
@@ -123,7 +124,7 @@ public sealed class ColorProfileParseTests
 
         Assert.NotNull(thrown);
         Assert.IsType(expected, thrown);
-        if (expected == typeof(ImageLimitExceededException))
+        if (expected == typeof(LimitExceededException))
             Assert.True(allocated < 16 * 1024, $"{name}: the refusal allocated {allocated} bytes");
     }
 
@@ -132,10 +133,10 @@ public sealed class ColorProfileParseTests
     {
         byte[] profile = IccProfileBuilder.Matrix(4).Build();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length - 1 })
         );
-        Assert.Throws<ImageLimitExceededException>(() => ColorProfile.Parse(profile, new ColorProfileLimits { MaxTags = 7 }));
+        Assert.Throws<LimitExceededException>(() => ColorProfile.Parse(profile, new ColorProfileLimits { MaxTags = 7 }));
         Assert.True(
             ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = 8 }).IsMatrixShaper
         );

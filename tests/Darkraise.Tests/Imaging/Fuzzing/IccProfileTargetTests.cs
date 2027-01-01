@@ -4,6 +4,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Fuzzing;
@@ -19,7 +20,7 @@ public sealed partial class IccProfileTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static string Repo() => Path.GetFullPath(Path.Combine(VerificationAssets.Locate().Root, "..", "..", ".."));

@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Demosaic;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw.Demosaic;
 
@@ -292,9 +292,7 @@ public class RawDemosaicTests
         Assert.Equal([worker, worker], Rented(new DecodeLimits { MaxDecompressedBytes = Held + 3 * worker - 1 }));
         Assert.Equal([worker], Rented(new DecodeLimits { MaxDecompressedBytes = Held + worker }));
         var taken = new List<long>();
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Rented(new DecodeLimits { MaxDecompressedBytes = Held + worker - 1 }, taken)
-        );
+        Assert.Throws<LimitExceededException>(() => Rented(new DecodeLimits { MaxDecompressedBytes = Held + worker - 1 }, taken));
         Assert.Empty(taken);
 
         List<long> Rented(DecodeLimits limits, List<long>? into = null)

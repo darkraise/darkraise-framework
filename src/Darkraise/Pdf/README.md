@@ -238,7 +238,7 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 bookmarks and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each
 step of its unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use,
 `MaxDrawingWork` the steps that drawing one takes, and `MaxPages`. `PdfRenderOptions.MaxPixels` bounds the picture itself. Past
-one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
+one, `LimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
 read until they take about 256 MiB, and reads them again after that.
 
 ## Inside

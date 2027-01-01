@@ -2,8 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Games.SpaceRanger.Res.Compression;
 
@@ -28,7 +28,7 @@ public static class Zl01Stream
     /// The header is cut short, the magic is not "ZL01", the header declares more bytes than one array holds, or the
     /// stream is corrupt or does not inflate to exactly the declared size.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The declared size passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
     /// </exception>
     public static byte[] Decompress(ReadOnlySpan<byte> input) => Decompress(input, DecodeLimits.Default, CancellationToken.None);
@@ -46,7 +46,7 @@ public static class Zl01Stream
     /// The header is cut short, the magic is not "ZL01", the header declares more bytes than one array holds, or the
     /// stream is corrupt or does not inflate to exactly the declared size.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The declared size passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>

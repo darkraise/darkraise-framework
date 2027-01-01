@@ -922,7 +922,7 @@ public sealed class Woff2Tests
             FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions { Limits = limits }, Token));
             Assert.Equal("Family", info.Names.Family);
             limits = new FontLimits { MaxDecompressedBytes = needed - 1 };
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 FontFile.ReadInfo(source, new FontLoadOptions { Limits = limits }, Token)
             );
         }
@@ -983,10 +983,10 @@ public sealed class Woff2Tests
         int total = tables.Sum(table => table.Data.Length) + rebuilt + glyphs.LocaLength + 12;
 
         Assert.Single(FontFile.Load(packed, Limits(total), Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(packed, Limits(total - 1), Token));
+        Assert.Throws<LimitExceededException>(() => FontFile.Load(packed, Limits(total - 1), Token));
         int count = tables.Length;
         Assert.Single(FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count } }, Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count - 1 } }, Token)
         );
 
@@ -1003,7 +1003,7 @@ public sealed class Woff2Tests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(packed, cancellationToken: Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(packed, cancellationToken: Token));
         }
         finally
         {
@@ -1025,12 +1025,12 @@ public sealed class Woff2Tests
         }.Build();
 
         Assert.Equal(2, Load(new FontLimits { MaxFaces = 2, MaxTables = 7 }).Faces.Count);
-        Assert.Throws<ImageLimitExceededException>(() => Load(new FontLimits { MaxFaces = 1 }));
-        Assert.Throws<ImageLimitExceededException>(() => Load(new FontLimits { MaxTables = 6 }));
+        Assert.Throws<LimitExceededException>(() => Load(new FontLimits { MaxFaces = 1 }));
+        Assert.Throws<LimitExceededException>(() => Load(new FontLimits { MaxTables = 6 }));
 
         // The directory is capped before it is read, by as many tables as the faces may hold.
         byte[] spare = new Woff2Builder { Tables = [.. tables, new("GSUB", [])], Collection = [1, .. member] }.Build();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             FontFile.Load(
                 spare,
                 new FontLoadOptions
@@ -1137,7 +1137,7 @@ public sealed class Woff2Tests
                     loaded++;
                 }
                 catch (FileFormatException e)
-                    when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException)
+                    when (e is MalformedFileException or UnsupportedFormatException or LimitExceededException)
                 {
                     refused++;
                 }

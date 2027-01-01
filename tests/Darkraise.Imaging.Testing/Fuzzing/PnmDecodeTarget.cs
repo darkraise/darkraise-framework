@@ -84,7 +84,7 @@ public static class PnmDecodeTarget
             "pnm-decode.dict",
             false,
             (input, context) => Run(input, context, createCodec),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the

@@ -121,19 +121,19 @@ public sealed class IsoBmffReaderTests
         IsoBmffReader deep = Open(nested, Limits with { MaxNestingDepth = 2 });
         IsoBox level1 = Assert.Single(deep.Children(deep.TopLevel()[0]));
         IsoBox level2 = Assert.Single(deep.Children(level1));
-        var nesting = Assert.Throws<ImageLimitExceededException>(() => deep.Children(level2));
+        var nesting = Assert.Throws<LimitExceededException>(() => deep.Children(level2));
         Assert.Contains("box 'cccc'", nesting.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxNestingDepth cap of 2", nesting.Message, StringComparison.Ordinal);
 
         IsoBmffReader capped = Open(Box("ftyp", Bytes(16)), Limits with { MaxValueBytes = 8 });
-        var value = Assert.Throws<ImageLimitExceededException>(() => capped.ReadPayload(capped.TopLevel()[0]));
+        var value = Assert.Throws<LimitExceededException>(() => capped.ReadPayload(capped.TopLevel()[0]));
         Assert.Contains("box 'ftyp' at 0", value.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxValueBytes cap of 8", value.Message, StringComparison.Ordinal);
 
         byte[] three = [.. Box("free", Bytes(1)), .. Box("free", Bytes(1)), .. Box("skip", Bytes(1))];
         Assert.Equal(3, Open(three, Limits with { MaxEntries = 3 }).TopLevel().Count);
         IsoBmffReader counted = Open(three, Limits with { MaxEntries = 2 });
-        var entries = Assert.Throws<ImageLimitExceededException>(() => counted.TopLevel());
+        var entries = Assert.Throws<LimitExceededException>(() => counted.TopLevel());
         Assert.Contains("box 'skip' at 18", entries.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxEntries cap of 2", entries.Message, StringComparison.Ordinal);
 

@@ -1155,7 +1155,7 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
             return IsUsableCameraColor(camera.CamMul, camera.PreMul, camera.RgbCam) ? camera : null;
         }
         catch (Exception ex)
-            when (ex is RawDecodeException or ImageLimitExceededException or IOException or UnauthorizedAccessException)
+            when (ex is RawDecodeException or LimitExceededException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

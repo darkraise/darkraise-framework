@@ -1,5 +1,5 @@
 using System.Globalization;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Text;
 using Xunit;
@@ -183,7 +183,7 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 100_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class PdfTextTests
 
         PdfPageText text = document.Pages[0].GetText(TestContext.Current.CancellationToken);
 
-        Assert.Throws<ImageLimitExceededException>(() => text.GetBlocks(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => text.GetBlocks(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 20_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
     }
 
     [Fact]

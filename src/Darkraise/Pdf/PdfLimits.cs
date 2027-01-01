@@ -1,6 +1,6 @@
 namespace Darkraise.Pdf;
 
-/// <summary>What reading a PDF file may cost. Past one, it fails with <see cref="Imaging.ImageLimitExceededException"/>.</summary>
+/// <summary>What reading a PDF file may cost. Past one, it fails with <see cref="Darkraise.IO.LimitExceededException"/>.</summary>
 public sealed record PdfLimits
 {
     /// <summary>The limits used unless others are given.</summary>

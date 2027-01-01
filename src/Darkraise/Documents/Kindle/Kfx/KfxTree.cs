@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Documents.Kindle.Ion;
 using Darkraise.Documents.Kindle.Mobi;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
 namespace Darkraise.Documents.Kindle.Kfx;
@@ -39,7 +39,7 @@ internal sealed class KfxTree(KfxContainer container)
             _texts.Add(name, texts = [.. container.Find(Content, name)[ContentList].Items.Take(MaxTexts - _textCount + 1)]);
             _textCount += texts.Length;
             if (_textCount > MaxTexts)
-                throw new ImageLimitExceededException("The book has too many texts.");
+                throw new LimitExceededException("The book has too many texts.");
         }
 
         return index < texts.Length && texts[index].Kind == IonKind.Text ? texts[index] : default;

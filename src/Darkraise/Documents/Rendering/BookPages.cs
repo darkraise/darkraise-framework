@@ -7,6 +7,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
 using Darkraise.Layout;
 using Darkraise.Layout.Paging;
 using Darkraise.Layout.Painting;
@@ -173,7 +174,7 @@ public sealed class BookPages : IDisposable
     /// <param name="scale">How many pixels a CSS pixel becomes.</param>
     /// <returns>The picture, opaque.</returns>
     /// <exception cref="ArgumentOutOfRangeException">There is no such page, or the scale is not from 0.01 to 20.</exception>
-    /// <exception cref="ImageLimitExceededException">What is drawn together needs too much memory at this scale.</exception>
+    /// <exception cref="LimitExceededException">What is drawn together needs too much memory at this scale.</exception>
     public PixelBuffer Render(int page, double scale = 1)
     {
         if (!(scale is >= 0.01 and <= 20))
@@ -341,7 +342,7 @@ public sealed class BookPages : IDisposable
             _files.Read(section.Path)
             ?? throw (
                 _files.HasRefused
-                    ? new ImageLimitExceededException($"The file '{section.Path}' is over the limits the book was opened with.")
+                    ? new LimitExceededException($"The file '{section.Path}' is over the limits the book was opened with.")
                     : new MalformedFileException($"The book has no file '{section.Path}'.")
             );
         return SectionHtml.Write(XmlText.Decode(bytes), css, _options.Css ?? "", ReadReference, out viewport, _cancellationToken);

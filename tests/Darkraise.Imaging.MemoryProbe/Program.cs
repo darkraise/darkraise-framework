@@ -281,7 +281,7 @@ internal static class Program
             decode();
             return true;
         }
-        catch (ImageLimitExceededException)
+        catch (LimitExceededException)
         {
             return false;
         }

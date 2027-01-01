@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
@@ -76,7 +77,7 @@ public static class IccProfileTarget
             "icc-profile.dict",
             false,
             (input, context) => Run(input, context, parse),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     private static void Run(

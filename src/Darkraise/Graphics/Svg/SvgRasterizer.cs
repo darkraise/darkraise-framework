@@ -38,7 +38,7 @@ public sealed class SvgRasterizer : ISvgRasterizer
     public IReadOnlySet<string> SupportedElements => Supported;
 
     /// <inheritdoc/>
-    /// <exception cref="Darkraise.Imaging.ImageLimitExceededException">Drawing the document is past the options' limits.</exception>
+    /// <exception cref="Darkraise.IO.LimitExceededException">Drawing the document is past the options' limits.</exception>
     public PixelBuffer Rasterize(
         ReadOnlyMemory<byte> document,
         SvgDocumentInfo info,

@@ -72,7 +72,7 @@ public class Vc5DecoderTests
         var file = new GprFile(Smallest);
         byte[] tags = [.. Enumerable.Repeat(Hex("FF380000"), 5000).SelectMany(pair => pair)];
 
-        AssertRefused<ImageLimitExceededException>(file.End([.. file.Bytes.AsSpan(GprFile.StreamOffset, 40), .. tags]));
+        AssertRefused<LimitExceededException>(file.End([.. file.Bytes.AsSpan(GprFile.StreamOffset, 40), .. tags]));
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public class Vc5DecoderTests
         DecodeLimits limits = DecodeLimits.Default with { MaxPixels = long.MaxValue };
 
         long requested = Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => new DngReader().ReadFrame(file, Context(limits: limits)))
+            Assert.Throws<LimitExceededException>(() => new DngReader().ReadFrame(file, Context(limits: limits)))
         );
 
         Assert.InRange(requested, 0, 100_000);
@@ -142,9 +142,7 @@ public class Vc5DecoderTests
         DecodeLimits enough = DecodeLimits.Default with { MaxDecompressedBytes = Picture + needed };
         DecodeLimits tooFew = enough with { MaxDecompressedBytes = Picture + needed - 1 };
         long held = Requested(() => file.Decode(frame, Context(workers, enough)));
-        long refused = Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => file.Decode(frame, Context(workers, tooFew)))
-        );
+        long refused = Requested(() => Assert.Throws<LimitExceededException>(() => file.Decode(frame, Context(workers, tooFew))));
 
         Assert.InRange(needed, 2_600_000, 2_700_000);
         Assert.Equal(needed, held);
@@ -161,7 +159,7 @@ public class Vc5DecoderTests
         long length = file.Bytes.Length - GprFile.StreamOffset;
 
         file.Decode(frame, Context(limits: DecodeLimits.Default with { MaxInputBytes = length }));
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             file.Decode(frame, Context(limits: DecodeLimits.Default with { MaxInputBytes = length - 1 }))
         );
     }

@@ -57,9 +57,9 @@ public sealed class HeifLayerContractTests
 
         // The item's 13 bytes and the 4-byte av1C payload are read under MaxItemBytes, before any decoder call.
         Run small = Open(Single(image), DecodeLimits.Default with { MaxItemBytes = 12 });
-        Assert.Throws<ImageLimitExceededException>(() => small.Composer.Identify(CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => small.Composer.Identify(CancellationToken.None));
         Assert.Empty(small.Decoder.Headers);
-        Assert.Throws<ImageLimitExceededException>(() => Open(Single(image), DecodeLimits.Default with { MaxItemBytes = 3 }));
+        Assert.Throws<LimitExceededException>(() => Open(Single(image), DecodeLimits.Default with { MaxItemBytes = 3 }));
     }
 
     [Theory]
@@ -252,7 +252,7 @@ public sealed class HeifLayerContractTests
         }
 
         byte[] chain = chained.Item(6, "av01", tile.Data(), F.Av1C(), F.Ispe(64, 64)).Build();
-        Assert.Throws<ImageLimitExceededException>(() => Open(chain, DecodeLimits.Default with { MaxNestingDepth = 4 }));
+        Assert.Throws<LimitExceededException>(() => Open(chain, DecodeLimits.Default with { MaxNestingDepth = 4 }));
         Open(chain, DecodeLimits.Default with { MaxNestingDepth = 5 });
         Assert.Throws<UnsupportedFormatException>(() =>
             Open(
@@ -397,11 +397,11 @@ public sealed class HeifLayerContractTests
         var limits = DecodeLimits.Default with { MaxFrames = 1, MaxItems = 5 };
         Assert.Equal(5, new HeifDecodeBudget(limits).ContainerLimits.MaxChainLength);
         Compose(Open(file, limits));
-        Assert.Throws<ImageLimitExceededException>(() => Open(file, limits with { MaxItems = 4 }));
+        Assert.Throws<LimitExceededException>(() => Open(file, limits with { MaxItems = 4 }));
 
         // All item data read in one call: the grid's 8 bytes and four tiles of 13.
         Compose(Open(file, DecodeLimits.Default with { MaxInputBytes = 60 }));
-        Assert.Throws<ImageLimitExceededException>(() => Compose(Open(file, DecodeLimits.Default with { MaxInputBytes = 59 })));
+        Assert.Throws<LimitExceededException>(() => Compose(Open(file, DecodeLimits.Default with { MaxInputBytes = 59 })));
 
         var image = new FakeImage(64, 64);
         var mask = new FakeImage(64, 64, YuvLayout.Mono, Seed: 2);
@@ -413,9 +413,7 @@ public sealed class HeifLayerContractTests
             .Reference("auxl", 3, 1)
             .Build();
         Assert.Equal(2, Open(twoAuxiliaries, DecodeLimits.Default with { MaxAuxiliaryItems = 2 }).Description.Auxiliaries.Count);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Open(twoAuxiliaries, DecodeLimits.Default with { MaxAuxiliaryItems = 1 })
-        );
+        Assert.Throws<LimitExceededException>(() => Open(twoAuxiliaries, DecodeLimits.Default with { MaxAuxiliaryItems = 1 }));
     }
 
     [Fact]
@@ -475,7 +473,7 @@ public sealed class HeifLayerContractTests
         const long tile = (64 * 64 + 2 * 32 * 32) * 2;
         const long alphaCanvas = 128 * 128 * 2;
         Assert.Equal(canvas + tile + alphaCanvas, run.Budget.Charged);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Compose(Open(file, DecodeLimits.Default with { MaxDecompressedBytes = canvas + tile + alphaCanvas - 1 }))
         );
     }
@@ -486,8 +484,8 @@ public sealed class HeifLayerContractTests
     {
         var budget = new HeifDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = 100 });
         budget.Charge(60, "a frame");
-        Assert.Throws<ImageLimitExceededException>(() => budget.Charge(41, "a second frame"));
-        Assert.Throws<ImageLimitExceededException>(() => budget.Allocate<ushort>(21, "a plane"));
+        Assert.Throws<LimitExceededException>(() => budget.Charge(41, "a second frame"));
+        Assert.Throws<LimitExceededException>(() => budget.Allocate<ushort>(21, "a plane"));
         budget.Refund(60);
         Assert.Equal(0, budget.Charged);
         Assert.Equal(50, budget.Allocate<ushort>(50, "a plane").Length);

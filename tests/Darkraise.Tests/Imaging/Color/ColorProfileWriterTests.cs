@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Color.Icc;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -35,10 +36,10 @@ public sealed class ColorProfileWriterTests
         Assert.True(parsed.IccBytes.IsEmpty);
 
         // Limits hold for a built-in's bytes as for any profile's.
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             ColorProfile.Parse(first, new ColorProfileLimits { MaxProfileBytes = first.Length - 1 })
         );
-        Assert.Throws<ImageLimitExceededException>(() => ColorProfile.Parse(first, new ColorProfileLimits { MaxTags = 4 }));
+        Assert.Throws<LimitExceededException>(() => ColorProfile.Parse(first, new ColorProfileLimits { MaxTags = 4 }));
     }
 
     [Theory]

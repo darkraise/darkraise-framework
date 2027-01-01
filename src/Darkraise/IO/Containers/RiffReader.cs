@@ -111,7 +111,7 @@ internal sealed class RiffReader
 
         if (depth > _limits.MaxNestingDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"chunk list at {offset} is nested {depth} deep, over the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
             );
         }
@@ -192,7 +192,7 @@ internal sealed class RiffReader
 
         if (_yieldedCount >= _limits.MaxEntries)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"chunk '{FourCcOf(id)}' at {position} would be chunk {_yieldedCount + 1}, over the MaxEntries cap of {_limits.MaxEntries}."
             );
         }

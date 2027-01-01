@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Media.Mp4;
 
@@ -106,7 +107,7 @@ internal static class Mp4Fragment
         // Samples of which the run says nothing cost the file nothing.
         long cost = (head & 0xF00) == 0 ? left * 8L : left;
         if (cost > MostSamples - count)
-            throw new ImageLimitExceededException("A fragment of the media file has too many samples.");
+            throw new LimitExceededException("A fragment of the media file has too many samples.");
         count += (int)cost;
         int entry = (int)Math.Clamp(defaults.Entry - 1L, 0, int.MaxValue);
         for (; left > 0; left--)

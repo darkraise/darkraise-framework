@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
@@ -147,7 +147,7 @@ public sealed partial class ShapingConformanceTests
             {
                 TextShaper.Shape(font, text.ToString(), start, length, shaping);
             }
-            catch (ImageLimitExceededException) { }
+            catch (LimitExceededException) { }
             return null;
         }
 

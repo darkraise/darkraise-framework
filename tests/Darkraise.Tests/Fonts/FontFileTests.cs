@@ -58,10 +58,10 @@ public sealed class FontFileTests
         AllocationHook.Requested = requested.Add;
         try
         {
-            await Assert.ThrowsAsync<ImageLimitExceededException>(() => FontFile.ReadAsync(Open(), tight, Token));
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, tight, Token));
+            await Assert.ThrowsAsync<LimitExceededException>(() => FontFile.ReadAsync(Open(), tight, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(font, tight, Token));
             using IByteSource source = ByteSource.FromMemory(font);
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.ReadInfo(source, tight, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.ReadInfo(source, tight, Token));
         }
         finally
         {
@@ -80,7 +80,7 @@ public sealed class FontFileTests
         byte[] font = new SfntBuilder().Set("name", Names((3, 1, 0x0409, 1, Utf16("Family")))).Build();
 
         Assert.Single(FontFile.Load(font, Limits(24), Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, Limits(23), Token));
+        Assert.Throws<LimitExceededException>(() => FontFile.Load(font, Limits(23), Token));
 
         static FontLoadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
     }

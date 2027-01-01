@@ -157,7 +157,7 @@ namespace Darkraise.Imaging.Documents
         /// The runtime has the engine's own decoder, which does not read the file's camera raw format; only the header was read.
         /// </exception>
         /// <exception cref="RawDecodeException">The file is damaged, or is no camera raw file the decoder reads.</exception>
-        /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+        /// <exception cref="LimitExceededException">The file passes a limit.</exception>
         public async Task<OpenResult> OpenRawAsync(
             string path,
             IProgress<OperationProgress>? progress = null,

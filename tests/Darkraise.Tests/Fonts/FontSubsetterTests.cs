@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.Subsetting;
@@ -227,7 +228,7 @@ public sealed class FontSubsetterTests
         ];
         var builder = new CffBuilder { Glyphs = [Empty, Code("0 hmoveto -107 callsubr endchar")], Subroutines = subroutines };
 
-        Assert.Throws<ImageLimitExceededException>(() => FontSubsetter.Create(LoadCff(builder.Build()), [1], Token));
+        Assert.Throws<LimitExceededException>(() => FontSubsetter.Create(LoadCff(builder.Build()), [1], Token));
     }
 
     // Every glyph runs the same subroutine, which writes nothing and stays under the limit of one glyph.
@@ -241,7 +242,7 @@ public sealed class FontSubsetterTests
         ushort[] glyphs = [.. Enumerable.Range(0, 2_000).Select(id => (ushort)id)];
 
         Assert.Equal(2, FontSubsetter.Create(font, [1], Token).Glyphs.Count);
-        Assert.Throws<ImageLimitExceededException>(() => FontSubsetter.Create(font, glyphs, Token));
+        Assert.Throws<LimitExceededException>(() => FontSubsetter.Create(font, glyphs, Token));
     }
 
     private static byte[] Square(int size) => Simple([3], (0, 0, true), (0, size, true), (size, size, true), (size, 0, true));

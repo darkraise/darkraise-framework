@@ -58,7 +58,7 @@ public sealed class ArchiveFile : IDisposable
     /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="MalformedFileException">The archive is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">It is no archive, or one of a kind that is not read.</exception>
-    /// <exception cref="ImageLimitExceededException">It needs more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">It needs more than the options allow.</exception>
     /// <exception cref="ArchivePasswordException">Its list is encrypted, and the password is missing or wrong.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static ArchiveFile Open(string path, ArchiveOptions? options = null, CancellationToken cancellationToken = default)
@@ -229,13 +229,13 @@ public sealed class ArchiveFile : IDisposable
             source.Dispose();
     }
 
-    internal static ImageLimitExceededException TooLarge(ArchiveOptions options) =>
+    internal static LimitExceededException TooLarge(ArchiveOptions options) =>
         new($"More than {options.MaxExpandedBytes} bytes would have to be decoded for one entry.");
 
-    internal static ImageLimitExceededException TooManyHeaders(ArchiveOptions options) =>
+    internal static LimitExceededException TooManyHeaders(ArchiveOptions options) =>
         new($"The headers of the archive have more than the {options.MaxHeaderBytes} bytes that are allowed.");
 
-    private static ImageLimitExceededException TooLong(int max) => new($"The entry has more than {max} bytes.");
+    private static LimitExceededException TooLong(int max) => new($"The entry has more than {max} bytes.");
 
     private static ArchiveReader ReaderFor(
         IReadOnlyList<IByteSource> sources,

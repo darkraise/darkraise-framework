@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Spreadsheet;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Documents.Office;
 
@@ -161,7 +162,7 @@ public sealed class WorkbookTests
             ("xl/sharedStrings.xml", $"<sst {OfficeArchive.Sheet}><si><t>{new string('a', 200_000)}</t></si></sst>")
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => workbook.Sheets[0].GetText());
+        Assert.Throws<LimitExceededException>(() => workbook.Sheets[0].GetText());
         Assert.Equal(3000, workbook.Sheets[0].ReadRows().Count());
     }
 
@@ -365,6 +366,6 @@ public sealed class WorkbookTests
             $"<sheetData><row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"0\">\"{new string('a', 8000)}\"</f></c>"
                 + $"{string.Concat(Enumerable.Repeat("<c><f t=\"shared\" si=\"0\"/></c>", 5000))}</row></sheetData>"
         );
-        Assert.Throws<ImageLimitExceededException>(() => shared.Sheets[0].ReadRows().Count());
+        Assert.Throws<LimitExceededException>(() => shared.Sheets[0].ReadRows().Count());
     }
 }

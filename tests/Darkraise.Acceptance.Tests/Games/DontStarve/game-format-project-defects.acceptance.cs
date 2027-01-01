@@ -3,6 +3,7 @@ using Darkraise.Games.DontStarve.Anim;
 using Darkraise.Games.DontStarve.Formats;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Games.DontStarve;
@@ -269,7 +270,7 @@ public sealed class GameFormatProjectDefectsKtexAcceptanceTests
                 Assert.True(viaTry < 8 * 1024, $"{format} TryDecode allocated {viaTry}");
 
                 var viaDecode = Measure(() => file.Decode(0, KtexAlpha.Straight, limits), out var thrown);
-                Assert.IsType<ImageLimitExceededException>(thrown);
+                Assert.IsType<LimitExceededException>(thrown);
                 Assert.True(viaDecode < 8 * 1024, $"{format} Decode allocated {viaDecode}");
             }
 

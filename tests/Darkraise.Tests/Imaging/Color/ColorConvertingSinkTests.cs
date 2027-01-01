@@ -244,8 +244,8 @@ public sealed class ColorConvertingSinkTests
         (string Name, Type Thrown)[] cases =
         [
             ("truncated", typeof(MalformedFileException)),
-            ("17 MiB", typeof(ImageLimitExceededException)),
-            ("101 tags", typeof(ImageLimitExceededException)),
+            ("17 MiB", typeof(LimitExceededException)),
+            ("101 tags", typeof(LimitExceededException)),
             ("abstract class", typeof(UnsupportedFormatException)),
             ("cmyk profile on rgb", typeof(UnsupportedFormatException)),
             ("cmyk truncated", typeof(MalformedFileException)),

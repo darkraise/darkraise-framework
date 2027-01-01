@@ -285,7 +285,7 @@ public sealed class ExportMetadataTests
     {
         byte[] exif = ExifWithSubIfds(257);
         var blocks = new ImageMetadata(Exif: exif);
-        Assert.Throws<ImageLimitExceededException>(() => MetadataReader.Parse(blocks));
+        Assert.Throws<LimitExceededException>(() => MetadataReader.Parse(blocks));
 
         var (kept, keptWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.Preserve);
         var (dropped, droppedWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.StripLocation);

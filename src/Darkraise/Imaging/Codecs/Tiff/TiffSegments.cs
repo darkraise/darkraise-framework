@@ -20,9 +20,7 @@ internal sealed class TiffBudget(DecodeLimits limits)
         if (bytes > limits.MaxDecompressedBytes - _decompressed - _held)
         {
             string before = _decompressed > 0 ? $", after {_decompressed} bytes of the pages before it" : "";
-            throw new ImageLimitExceededException(
-                $"{what}{before}; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
-            );
+            throw new LimitExceededException($"{what}{before}; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}.");
         }
 
         _decompressed += (long)bytes;
@@ -43,7 +41,7 @@ internal sealed class TiffBudget(DecodeLimits limits)
     {
         if (bytes > limits.MaxDecompressedBytes - _decompressed - _held)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{what} needs {bytes} bytes beside the {_decompressed + _held} its pages and open segments take; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
             );
         }
@@ -54,7 +52,7 @@ internal sealed class TiffBudget(DecodeLimits limits)
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
         if (bytes > limits.MaxInputBytes - _read)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{what} brings the bytes read to {(Int128)_read + bytes}; the MaxInputBytes limit is {limits.MaxInputBytes}."
             );
         }
@@ -230,7 +228,7 @@ internal sealed class TiffSegmentTable
         if (pixels > cap)
         {
             input.Dispose();
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{name} holds {width}x{_page.SegmentHeight} pixels of JPEG data; a JPEG strip or tile is limited to {cap} pixels."
             );
         }
@@ -238,7 +236,7 @@ internal sealed class TiffSegmentTable
         if (_segmentRowBytes * height > Array.MaxLength)
         {
             input.Dispose();
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{name} decodes to {_segmentRowBytes * height} bytes of samples, more than an array holds."
             );
         }
@@ -313,7 +311,7 @@ internal sealed class TiffSegmentTable
         if (count > Array.MaxLength)
         {
             input.Dispose();
-            throw new ImageLimitExceededException($"{name} holds {count} bytes of {kind} data, more than an array holds.");
+            throw new LimitExceededException($"{name} holds {count} bytes of {kind} data, more than an array holds.");
         }
 
         byte[] data = CodecBuffers.Rent((int)count);

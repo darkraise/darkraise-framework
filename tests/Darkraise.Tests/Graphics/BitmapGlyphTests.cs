@@ -8,6 +8,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
@@ -172,7 +173,7 @@ public sealed class BitmapGlyphTests
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(Offset(file, "EBLC") + 8 + 8), 65_536);
 
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(file));
+        Assert.Throws<LimitExceededException>(() => FontFile.Load(file));
     }
 
     [Fact]
@@ -236,7 +237,7 @@ public sealed class BitmapGlyphTests
         var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
 
         byte[] drawn = Draw(canvas =>
-            Assert.Throws<ImageLimitExceededException>(() => painter.Draw(canvas, [new(10, Origin)], 15, Black))
+            Assert.Throws<LimitExceededException>(() => painter.Draw(canvas, [new(10, Origin)], 15, Black))
         );
 
         Assert.DoesNotContain(drawn, value => value != 0);

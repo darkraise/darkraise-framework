@@ -122,7 +122,7 @@ public static class IcoDecodeTarget
             "ico-decode.dict",
             false,
             (input, context) => Run(input, context, createIcon, createCursor),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the

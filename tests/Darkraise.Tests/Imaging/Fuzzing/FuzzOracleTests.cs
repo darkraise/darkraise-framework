@@ -1,6 +1,7 @@
 using Darkraise.Data.Drivers;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Fuzzing;
@@ -32,7 +33,7 @@ public sealed class FuzzOracleTests
 
     [Theory]
     [InlineData("malformed", FuzzKind.Pass, "Darkraise.Imaging.MalformedFileException")]
-    [InlineData("limit", FuzzKind.Pass, "Darkraise.Imaging.ImageLimitExceededException")]
+    [InlineData("limit", FuzzKind.Pass, "Darkraise.IO.LimitExceededException")]
     [InlineData("codec fault", FuzzKind.Crash, "Darkraise.Imaging.CodecFaultException")]
     [InlineData("index", FuzzKind.Crash, "System.IndexOutOfRangeException")]
     [InlineData("io", FuzzKind.Crash, "System.IO.IOException")]
@@ -56,7 +57,7 @@ public sealed class FuzzOracleTests
         error switch
         {
             "malformed" => new MalformedFileException("bad chunk"),
-            "limit" => new ImageLimitExceededException("too wide"),
+            "limit" => new LimitExceededException("too wide"),
             "codec fault" => new CodecFaultException("png", new IndexOutOfRangeException()),
             "index" => new IndexOutOfRangeException(),
             "io" => new IOException(),

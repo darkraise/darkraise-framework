@@ -1,3 +1,5 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Tests.Codecs.Heif;
 
 // The shared HEIF layer's contract, D6 of docs/dforge/plans/2026-12-16-avif-decode.md, one line per point.
@@ -21,7 +23,7 @@ internal static class HeifLayerContract
         ["C7"] =
             "Colour: the colr nclx box, else the bitstream's description, else matrix BT.601 with the bitstream's range flag, primaries and transfer reported unspecified, and warning heif.colour-unspecified.",
         ["C8"] =
-            "Derivation: grid and iden resolve recursively with a cycle check (MalformedFileException) and a depth cap of MaxNestingDepth (ImageLimitExceededException); tiles share size and layout, and MIAF's rule that they overhang the output by less than one tile bounds the work; a region decodes only the tiles it touches; iovl is UnsupportedFormatException; a grid naming one tile twice in dimg is MalformedFileException and a tile shared by two grids UnsupportedFormatException, as libavif rules them.",
+            "Derivation: grid and iden resolve recursively with a cycle check (MalformedFileException) and a depth cap of MaxNestingDepth (LimitExceededException); tiles share size and layout, and MIAF's rule that they overhang the output by less than one tile bounds the work; a region decodes only the tiles it touches; iovl is UnsupportedFormatException; a grid naming one tile twice in dimg is MalformedFileException and a tile shared by two grids UnsupportedFormatException, as libavif rules them.",
         ["C9"] =
             "Transforms: clap is applied after conversion, on the RGB image (libavif's avif.h: a crop of subsampled chroma needs the upsampled image); a clap that avifCropRectFromCleanApertureBox refuses is MalformedFileException; irot/imir are reported as ImageInfo.Orientation, never applied; transformative properties associated in an order other than MIAF's (clap, irot, imir) are UnsupportedFormatException, and so are transforms on a grid tile or an iden source; a region request is in the cropped image's coordinates.",
         ["C10"] =

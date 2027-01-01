@@ -549,7 +549,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BmpCodec` (decode) and `GifCodec` (multi-frame encode), all in `CodecRegistry.CreateDefault()`.
   `Darkraise.Win32UI.Imaging` adds `WicJpegCodec`, `WicTiffCodec` (decode and encode, EXIF, XMP and IPTC) and
   `WicGifCodec` (decode) through `CodecRegistryBuilder.AddWindowsCodecs()`, and `WindowsCodecStore.Query()` reports
-  the Store codecs for HEIF, AVIF and JPEG XL. `ImageLimitExceededException` and `CodecFaultException` join the
+  the Store codecs for HEIF, AVIF and JPEG XL. `LimitExceededException` and `CodecFaultException` join the
   `FileFormatException` family; `DocumentFormats.All` lists the layered formats (`.dfp`, PSD) that stay with the
   document model.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
@@ -719,7 +719,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `MaxHeight` and `MaxPixels`; `Zlib.UnpackZL(src, limits, cancellationToken)`, `Zl01Stream.Decompress(input, limits,
   cancellationToken)` and `ZlibChunkStream.Decompress(input, expectedSize, chunkHeaderSize, limits,
   cancellationToken)` read `MaxDecompressedBytes`. Each checks the size its input declares against the limit before
-  it allocates for it (`ImageLimitExceededException`, or false from `TryDecode`), checks the token on entry and in
+  it allocates for it (`LimitExceededException`, or false from `TryDecode`), checks the token on entry and in
   each row, block, read or chunk, and ends a cancelled call with `OperationCanceledException`. The existing
   signatures call them with `DecodeLimits.Default` and no token.
 - Don't Starve: DXT3 textures. `KtexDecoder.TryDecode` and `KtexFile.Decode` read them, `KtexEncoder.Encode`,
@@ -751,6 +751,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Renamed
 
+The names that changed in the core library, for a search and replace in an application:
+
+| Before | Now |
+|---|---|
+| `Darkraise.Imaging.ImageLimitExceededException` | `Darkraise.IO.LimitExceededException` |
+
+- **Breaking:** `ImageLimitExceededException` is `LimitExceededException`, because archives, PDF files, fonts, sound and video throw it too.
+  It moved to `Darkraise.IO`, so a file that catches it needs `using Darkraise.IO;`. It is still a `FileFormatException`, and
+  `MetadataWarning.ExceptionType` has the new name.
 - **Breaking:** the constructor of `AudioClip` is `AudioClip(int sampleRate, int channels, float[] samples)`, with the rate before the
   channels as everywhere else in the audio module. It was `(samples, channels, sampleRate)`; the samples moved to the end too, so a
   call in the old order does not compile, where two swapped numbers would have been a wrong sound.
@@ -1370,7 +1379,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `CodecPriority.SystemFallback`, behind any portable codec for the same format.
   - Open and place detect with `DocumentFormatSniffer` (`.dfp`, PSD and camera raw keep their own paths) and decode
     everything else through the registry. A file over the document limits fails with
-    `ImageLimitExceededException` instead of `MalformedFileException`; a codec's unexpected exception fails it with
+    `LimitExceededException` instead of `MalformedFileException`; a codec's unexpected exception fails it with
     `CodecFaultException`.
   - `ExportSettings.Format` is the codec's format id (`"jpeg"`, `"png"`, `"tiff"`, `"webp"`, `"gif"`), lower-cased
     on construction; preset files written with the old enum names (`"Jpeg"`) still load. `ExportFormatOption`
@@ -1536,7 +1545,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DstFormatException` and `ResFormatException` derive from `Darkraise.Imaging.FileFormatException` (they derived
   from `Exception`), so a `catch (FileFormatException)` or a `catch (ImagingException)` now catches what the Don't
   Starve and Space Rangers readers throw.
-- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could
+- `KtexFile.Decode` throws `LimitExceededException` for a level over the default limits that an array could
   hold: more than 268,435,456 pixels.
 - `Zlib.UnpackZL` returns null for a buffer under 4 bytes and throws `ResFormatException` for a ZL signature with
   fewer than 8 bytes; both threw an argument exception. A DAT file refused by `DatFileLoader.FromDatFile` is named in
@@ -1628,7 +1637,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Metadata: a rewrite with `RemoveGps` or `Remove` is refused with `MalformedFileException` when a later picture of a JPEG cannot be searched, and one with `RemoveGps` when the EXIF or XMP block of another picture does not parse (a JPEG, HEIF or AVIF; `ReplaceUnreadableBlocks` replaces that block, with a warning).
 - Metadata: `RemoveGps` on a TIFF-family file is refused with `MalformedFileException` where only another page or a SubIFD holds a GPS directory, or an XMP packet with a position. Before, the position stayed in the file without a word.
 - A run of right-to-left text that is passed to `BidiParagraph.Create` with a paragraph separator inside an isolate is resolved as rule BD13 asks: the characters after the separator no longer decide the levels before it. A paragraph as `BidiParagraph.Split` gives it has the levels it had.
-- An SVG drawing is refused with `ImageLimitExceededException` once the paths, dashes, glyph outlines and filters of its scene have more than 67,108,864 numbers (512 MB) together. Reading transforms, conditions and the number lists of filters and texts counts against `SvgLimits.MaxWork`.
+- An SVG drawing is refused with `LimitExceededException` once the paths, dashes, glyph outlines and filters of its scene have more than 67,108,864 numbers (512 MB) together. Reading transforms, conditions and the number lists of filters and texts counts against `SvgLimits.MaxWork`.
 - PDF: `PdfWriter.Append` with a title, author, dates or other words of the document leaves out XMP metadata of more than 4 MiB (unpacked), as it already does with metadata that cannot be read. The older document information dictionary still gets the words.
 - PDF: drawing a page counts the length of a dash pattern each time it is set (`PdfLimits.MaxContentBytes`) or drawn with, and 16 steps for each character that is drawn or clips (`PdfLimits.MaxDrawingWork`). Ordinary pages stay far below both limits.
 - Saving a workbook, document, presentation, EPUB or audio file by its path refuses a file that may not be written on Linux and macOS too, as it did before files were replaced as a whole, and writes directly to a device or a pipe. A file is replaced by a new one, so other names of it (hard links) keep the old content.
@@ -1797,7 +1806,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Git: on Linux and macOS a password or editor prompt that waited while another connection ended at once is answered
   instead of refused, and a refused peer or a lack of file handles no longer stops the prompt server.
 - `ImageServer.Serve` no longer refuses a thin, noisy JPEG or AVIF output (2x16000 pixels at quality 100, say) with
-  `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
+  `LimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
   no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
 - `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
 - `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
@@ -2095,7 +2104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - WebP: an empty ICC, EXIF or XMP block is not written, and an empty chunk is read as none.
 - WebP: a lossless encode at effort 6 reacts to cancellation within its histogram clustering, which could take seconds.
 - PNG: rows too wide for a band of 256 to fit one buffer arrive in smaller bands (only with `MaxWidth` raised), and a single row
-  too wide for a buffer is an `ImageLimitExceededException`.
+  too wide for a buffer is a `LimitExceededException`.
 - The upright copy of a turned picture keeps its ICC profile, so small previews of turned wide-gamut photographs have the right
   colours.
 - The documentation of the GIF, BMP, ICO, CUR, TGA, PNM, QOI and DDS encoders says that `PixelBuffer.Orientation` is not written.
@@ -2188,8 +2197,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Metadata: an edit that replaces the EXIF or XMP block of a HEIF or AVIF file keeps the blocks that describe its other pictures. It deleted them.
 - AVIF: a sequence whose `meta` box uses something the reader does not support (an `iloc` version 3, an `infe` version 1) decodes again, without its EXIF and XMP and with the warning `avif.metadata-ignored`.
 - JPEG XL: an empty XMP box that is Brotli-compressed gives no `Xmp`, as a plain empty one does.
-- DDS: with raised limits, a block-compressed texture near 2,147,483,647 pixels wide or tall is checked against the size of the file, and a row that no array can hold is an `ImageLimitExceededException`. The first decoded as a few rows, the second threw `ArgumentOutOfRangeException` or `OutOfMemoryException`.
-- JPEG and AVIF: with raised limits, a lossless JPEG or an AV1 frame whose plane has more samples than an array can hold throws `ImageLimitExceededException`, not `ArgumentOutOfRangeException`.
+- DDS: with raised limits, a block-compressed texture near 2,147,483,647 pixels wide or tall is checked against the size of the file, and a row that no array can hold is a `LimitExceededException`. The first decoded as a few rows, the second threw `ArgumentOutOfRangeException` or `OutOfMemoryException`.
+- JPEG and AVIF: with raised limits, a lossless JPEG or an AV1 frame whose plane has more samples than an array can hold throws `LimitExceededException`, not `ArgumentOutOfRangeException`.
 - A small SVG document that repeats one long path, dash list, style or font list no longer takes gigabytes of memory: the copies share one value.
 - A small SVG document with a long transform, filter matrix or list in `em` no longer keeps a thread busy for minutes within the default limits, and drawing it can be cancelled.
 - An SVG clip or mask in user space whose own clip or mask is measured by the box of the element is placed for each element, not only for the first.

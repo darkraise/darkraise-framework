@@ -257,7 +257,7 @@ internal static class Jp2Boxes
                 if (read < BoxHeaderBytes)
                     break;
                 if (count >= limits.MaxItems)
-                    throw new ImageLimitExceededException($"The JP2 file holds more boxes than the limit of {limits.MaxItems}.");
+                    throw new LimitExceededException($"The JP2 file holds more boxes than the limit of {limits.MaxItems}.");
                 long size = BinaryPrimitives.ReadUInt32BigEndian(head);
                 uint type = BinaryPrimitives.ReadUInt32BigEndian(head[4..]);
                 int headerBytes = BoxHeaderBytes;

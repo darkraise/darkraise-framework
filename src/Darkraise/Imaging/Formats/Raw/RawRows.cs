@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw;
 
@@ -37,9 +38,7 @@ internal sealed class RawRows : IDisposable
         _band =
             bytes <= Array.MaxLength
                 ? CodecBuffers.Rent((int)bytes)
-                : throw new ImageLimitExceededException(
-                    $"The rows of a raw picture {crop.Width} pixels wide take {bytes} bytes."
-                );
+                : throw new LimitExceededException($"The rows of a raw picture {crop.Width} pixels wide take {bytes} bytes.");
         try
         {
             var size = new SizeI(crop.Width, crop.Height);

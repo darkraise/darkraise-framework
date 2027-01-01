@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Demosaic;
 
@@ -55,7 +56,7 @@ internal static class RawDemosaic
     /// take when they came from a frame of floats or one with a border, and what the caller keeps beside it, such as the
     /// picture <paramref name="receiver"/> fills.
     /// </param>
-    /// <exception cref="ImageLimitExceededException">Not even one worker fits.</exception>
+    /// <exception cref="LimitExceededException">Not even one worker fits.</exception>
     public static void Run(
         RawPicture mosaic,
         DemosaicOptions options,
@@ -137,7 +138,7 @@ internal static class RawDemosaic
         long left = context.Limits.MaxDecompressedBytes - heldBytes;
         if (plan.WorkerBytes > Math.Min(left, Array.MaxLength))
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"Interpolating a mosaic of {mosaic.Width}x{mosaic.Height} needs {plan.WorkerBytes} bytes beside the {heldBytes} the decode holds; the MaxDecompressedBytes limit is {context.Limits.MaxDecompressedBytes}."
             );
         }

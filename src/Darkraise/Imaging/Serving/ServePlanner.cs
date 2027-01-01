@@ -2,6 +2,7 @@ using System.Globalization;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Serving;
 
@@ -137,7 +138,7 @@ internal static class ServePlanner
     {
         if (ServingFormatLimits.MaxSide(formatId) is not { } max || (target.Width <= max && target.Height <= max))
             return;
-        throw new ImageLimitExceededException(
+        throw new LimitExceededException(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"Output {index} is {target.Width}x{target.Height}, above the largest side of a {formatId} file, {max:N0} pixels."

@@ -108,7 +108,7 @@ transport streams hears what an encoder of sound adds at the start. Live streams
 ## Limits
 
 `MediaLimits` bounds what a file may ask for: the number of tracks, the bytes of a packet (also when it is unpacked), and those of the
-tables. More is an `ImageLimitExceededException`; a damaged file is a `MalformedFileException`, or ends early where what is
+tables. More is a `LimitExceededException`; a damaged file is a `MalformedFileException`, or ends early where what is
 left can still be used.
 
 Not done:

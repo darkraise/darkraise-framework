@@ -3,8 +3,8 @@ using System.Buffers.Binary;
 using System.Threading;
 using Darkraise.Games.DontStarve.Anim;
 using Darkraise.Games.DontStarve.Formats;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Games.DontStarve;
@@ -216,11 +216,11 @@ public class KtexAdmissionTests
         ];
         foreach (var limits in tooSmall)
         {
-            Assert.Throws<ImageLimitExceededException>(() => file.Decode(0, KtexAlpha.Straight, limits));
+            Assert.Throws<LimitExceededException>(() => file.Decode(0, KtexAlpha.Straight, limits));
 
             long allocated = AllocatedBy(() => file.Decode(0, KtexAlpha.Straight, limits), out var thrown);
 
-            Assert.IsType<ImageLimitExceededException>(thrown);
+            Assert.IsType<LimitExceededException>(thrown);
             Assert.True(allocated < 8_192, $"{allocated} bytes allocated");
         }
 
@@ -233,11 +233,11 @@ public class KtexAdmissionTests
         Assert.Equal(16_384, file.Decode(0, KtexAlpha.Straight, exact).Length);
 
         var huge = Level(KtexPixelFormat.Dxt1, 16385, 16385, 0, new byte[8]);
-        Assert.Throws<ImageLimitExceededException>(() => huge.Decode(0, KtexAlpha.Straight, DecodeLimits.Default));
+        Assert.Throws<LimitExceededException>(() => huge.Decode(0, KtexAlpha.Straight, DecodeLimits.Default));
 
         long hugeAllocated = AllocatedBy(() => huge.Decode(0, KtexAlpha.Straight, DecodeLimits.Default), out var hugeThrown);
 
-        Assert.IsType<ImageLimitExceededException>(hugeThrown);
+        Assert.IsType<LimitExceededException>(hugeThrown);
         Assert.True(hugeAllocated < 1_048_576, $"{hugeAllocated} bytes allocated");
     }
 

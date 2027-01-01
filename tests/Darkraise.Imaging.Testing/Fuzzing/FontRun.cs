@@ -54,7 +54,7 @@ internal static class FontRun
         };
 
     internal static bool IsExpected(Exception error) =>
-        error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+        error is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 
     // Every file of the module, and not its folder, whose README would count as code.
     internal static IReadOnlyList<string> Sources(string target) =>
@@ -165,7 +165,7 @@ internal static class FontRun
     {
         if (described is null)
         {
-            Promise(refusal is ImageLimitExceededException, $"The font loads and its description fails: {refusal?.Message}");
+            Promise(refusal is LimitExceededException, $"The font loads and its description fails: {refusal?.Message}");
             return;
         }
 

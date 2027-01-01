@@ -124,7 +124,7 @@ internal sealed class LeafRecords
     public (long Offset, long Length) Preview { get; private set; }
 
     /// <summary>Reads the records of the first directory that has some.</summary>
-    /// <exception cref="ImageLimitExceededException">The file has more than 4,096 of them.</exception>
+    /// <exception cref="LimitExceededException">The file has more than 4,096 of them.</exception>
     public static LeafRecords Read(IByteSource source, VendorTiff tiff, RawDecodeContext context)
     {
         var records = new LeafRecords(source, context);
@@ -148,7 +148,7 @@ internal sealed class LeafRecords
         {
             _context.CancellationToken.ThrowIfCancellationRequested();
             if (++_count > MaxRecords)
-                throw new ImageLimitExceededException($"The Leaf file has more than {MaxRecords} records.");
+                throw new LimitExceededException($"The Leaf file has more than {MaxRecords} records.");
 
             ReadOnlySpan<byte> name = head.Slice(NameAt, NameBytes);
             int nameEnd = name.IndexOf((byte)0);

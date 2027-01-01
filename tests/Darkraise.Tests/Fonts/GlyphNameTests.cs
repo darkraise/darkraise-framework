@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
 using static Darkraise.Tests.Fonts.SfntBuilder;
@@ -66,7 +66,7 @@ public sealed class GlyphNameTests
         byte[] font = new SfntBuilder().Set("post", post).BuildOverlappingCollection(200, "post");
         var options = new FontLoadOptions { Limits = new FontLimits { MaxDecompressedBytes = 16 << 20 } };
 
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, options, Token));
+        Assert.Throws<LimitExceededException>(() => FontFile.Load(font, options, Token));
     }
 
     // The Adobe Glyph List specification's own example, then names its rules refuse.

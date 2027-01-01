@@ -89,13 +89,13 @@ public sealed class MetadataRobustnessTests
         bool fatal = row.Strict || FatalCaps.Contains(cap) || (cap == "MaxEntriesPerIfd" && row.Container == "tiff");
         if (fatal)
         {
-            Assert.Throws<ImageLimitExceededException>(() => MetadataReader.Read(source, options, Token));
+            Assert.Throws<LimitExceededException>(() => MetadataReader.Read(source, options, Token));
             return;
         }
 
         MetadataSet set = MetadataReader.Read(source, options, Token);
         MetadataWarning warning = Assert.Single(set.Warnings);
-        Assert.Equal(nameof(ImageLimitExceededException), warning.ExceptionType);
+        Assert.Equal(nameof(LimitExceededException), warning.ExceptionType);
         Assert.Null(Block(set, warning.Kind));
         Assert.Contains(
             Enum.GetValues<MetadataWarningKind>(),

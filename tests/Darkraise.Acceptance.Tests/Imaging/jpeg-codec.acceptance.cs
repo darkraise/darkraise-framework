@@ -1146,7 +1146,7 @@ public sealed class JpegCodecAcceptanceTests
                 out Exception? ex
             );
 
-            Assert.True(ex is ImageLimitExceededException, $"{why}: {ex?.GetType().Name ?? "no exception"}");
+            Assert.True(ex is LimitExceededException, $"{why}: {ex?.GetType().Name ?? "no exception"}");
             Assert.True(largest < 1_000_000, $"{why}: {largest} bytes were requested before the refusal");
         }
     }
@@ -1170,7 +1170,7 @@ public sealed class JpegCodecAcceptanceTests
             out Exception? ex
         );
 
-        Assert.True(ex is ImageLimitExceededException, ex?.GetType().Name ?? "no exception");
+        Assert.True(ex is LimitExceededException, ex?.GetType().Name ?? "no exception");
         Assert.True(largest < 8192, $"{largest} bytes were requested before the refusal");
     }
 
@@ -1186,9 +1186,9 @@ public sealed class JpegCodecAcceptanceTests
             () => JpegAcc.Codec.Identify(ByteSource.FromMemory(bigExif), limits, Ct),
             out Exception? ex
         );
-        Assert.IsType<ImageLimitExceededException>(ex);
+        Assert.IsType<LimitExceededException>(ex);
         Assert.True(largest < 50_000, $"{largest} bytes were requested before the refusal");
-        Assert.IsType<ImageLimitExceededException>(
+        Assert.IsType<LimitExceededException>(
             Record.Exception(() => JpegAcc.Run(JpegAcc.Codec, bigExif, new DecodeRequest { Limits = limits }))
         );
 
@@ -1197,7 +1197,7 @@ public sealed class JpegCodecAcceptanceTests
             baseFile,
             [JpegAcc.IccSegment(1, 2, JpegAcc.Noise(600, 2)), JpegAcc.IccSegment(2, 2, JpegAcc.Noise(600, 3))]
         );
-        Assert.IsType<ImageLimitExceededException>(
+        Assert.IsType<LimitExceededException>(
             Record.Exception(() => JpegAcc.Codec.Identify(ByteSource.FromMemory(icc), limits, Ct))
         );
 
@@ -1206,7 +1206,7 @@ public sealed class JpegCodecAcceptanceTests
             baseFile,
             [JpegAcc.ExifSegment(JpegAcc.Noise(600, 4)), JpegAcc.XmpSegment(JpegAcc.Noise(600, 5))]
         );
-        Assert.IsType<ImageLimitExceededException>(
+        Assert.IsType<LimitExceededException>(
             Record.Exception(() => JpegAcc.Codec.Identify(ByteSource.FromMemory(both), limits, Ct))
         );
 
@@ -1230,7 +1230,7 @@ public sealed class JpegCodecAcceptanceTests
         );
         var atCap = JpegAcc.Run(JpegAcc.Codec, file, new DecodeRequest { Limits = new DecodeLimits { MaxScans = 6 } });
 
-        Assert.IsType<ImageLimitExceededException>(over);
+        Assert.IsType<LimitExceededException>(over);
         Assert.True(atCap.Sink.AllRowsDelivered);
     }
 
@@ -1246,7 +1246,7 @@ public sealed class JpegCodecAcceptanceTests
         Exception? ex = Record.Exception(() => JpegAcc.Run(JpegAcc.Codec, flood));
 
         Assert.True(ok.Sink.AllRowsDelivered);
-        Assert.IsType<ImageLimitExceededException>(ex);
+        Assert.IsType<LimitExceededException>(ex);
     }
 
     // ===== A9 =====

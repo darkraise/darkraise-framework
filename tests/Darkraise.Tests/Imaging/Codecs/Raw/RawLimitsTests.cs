@@ -103,7 +103,7 @@ public class RawLimitsTests
         });
         DecodeLimits Limit(long bytes) => DecodeLimits.Default with { MaxDecompressedBytes = bytes };
 
-        var refusal = Assert.Throws<ImageLimitExceededException>(() => Decode(file, Limit(held - 1)));
+        var refusal = Assert.Throws<LimitExceededException>(() => Decode(file, Limit(held - 1)));
 
         Assert.Contains($"holds {held} bytes", refusal.Message, StringComparison.Ordinal);
         if (lacking is null)
@@ -112,7 +112,7 @@ public class RawLimitsTests
             return;
         }
 
-        refusal = Assert.Throws<ImageLimitExceededException>(() => Decode(file, Limit(held)));
+        refusal = Assert.Throws<LimitExceededException>(() => Decode(file, Limit(held)));
         Assert.Contains(lacking, refusal.Message, StringComparison.Ordinal);
         Assert.Equal(new(Side, Side), Decode(file, Limit(held + 4_000_000)));
     }
@@ -247,7 +247,7 @@ public class RawLimitsTests
     }
 
     private static long Refused(byte[] file, DecodeLimits limits) =>
-        DngTestFile.Requested(() => Assert.Throws<ImageLimitExceededException>(() => Decode(file, limits)));
+        DngTestFile.Requested(() => Assert.Throws<LimitExceededException>(() => Decode(file, limits)));
 
     private static SizeI Decode(byte[] file, DecodeLimits limits)
     {

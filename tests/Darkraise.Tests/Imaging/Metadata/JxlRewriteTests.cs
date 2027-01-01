@@ -339,9 +339,7 @@ public sealed class JxlRewriteTests
         }
 
         using IByteSource both = ByteSource.FromMemory(two);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            MetadataReader.Read(both, options, TestContext.Current.CancellationToken)
-        );
+        Assert.Throws<LimitExceededException>(() => MetadataReader.Read(both, options, TestContext.Current.CancellationToken));
     }
 
     private static byte[] Brotli(byte[] data)

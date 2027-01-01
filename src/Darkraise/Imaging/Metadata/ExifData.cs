@@ -93,7 +93,7 @@ public sealed class ExifData
     /// </param>
     /// <returns>The block, starting with its TIFF header.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is needed and is <see langword="null"/>.</exception>
-    /// <exception cref="ImageLimitExceededException">The block would not fit in one array or in 32-bit offsets.</exception>
+    /// <exception cref="LimitExceededException">The block would not fit in one array or in 32-bit offsets.</exception>
     /// <exception cref="MalformedFileException">The source ends before a value it holds.</exception>
     public byte[] ToBytes(IByteSource? source = null) =>
         ExifLayout

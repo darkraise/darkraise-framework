@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Color.Icc;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Color;
 
@@ -112,7 +113,7 @@ public sealed class ColorProfile
     /// <param name="icc">The profile's bytes.</param>
     /// <param name="limits">The largest profile and tag count accepted; the defaults when null.</param>
     /// <param name="cancellationToken">Checked once per tag.</param>
-    /// <exception cref="ImageLimitExceededException">The profile is over a limit; nothing was allocated for it.</exception>
+    /// <exception cref="LimitExceededException">The profile is over a limit; nothing was allocated for it.</exception>
     /// <exception cref="MalformedFileException">The bytes are not a profile, or a lookup table does not fit its tag.</exception>
     /// <exception cref="UnsupportedFormatException">
     /// The version, class or colour space is not one of those above, or the profile has neither its three colourants

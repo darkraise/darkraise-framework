@@ -6,6 +6,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -118,14 +119,14 @@ public sealed class OpenAsyncTests
     // ── OpenAsync: hostile input flows through the hardening boundary (NFR-10) ─────────────────────
 
     [Fact]
-    public async Task OpenAsync_OversizedDeclaredPng_ThrowsImageLimitExceededException()
+    public async Task OpenAsync_OversizedDeclaredPng_ThrowsLimitExceededException()
     {
         await using var engine = NewEngine();
         // Header lies about a 40k x 40k image (> DocumentLimits.MaxAxisPixels); rejected before allocation.
         string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<ImageLimitExceededException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
+            await Assert.ThrowsAsync<LimitExceededException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Equal(0, engine.Store.Pool.ResidentBytes); // nothing allocated on the reject path
         }
         finally

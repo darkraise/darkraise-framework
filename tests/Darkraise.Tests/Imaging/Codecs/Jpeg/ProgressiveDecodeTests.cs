@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Testing;
@@ -117,7 +116,7 @@ public sealed class ProgressiveDecodeTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            var ex = Assert.Throws<ImageLimitExceededException>(() =>
+            var ex = Assert.Throws<LimitExceededException>(() =>
                 Decode(file, new DecodeLimits { MaxDecompressedBytes = 60_000_000 })
             );
 
@@ -141,7 +140,7 @@ public sealed class ProgressiveDecodeTests
         int fourth = builder.LastOffset;
         byte[] file = builder.ProgressiveScan(Ac, 21, 63, 0, 0, 0, Zigzag()).Eoi().ToArray();
 
-        var ex = Assert.Throws<ImageLimitExceededException>(() => Decode(file, new DecodeLimits { MaxScans = 3 }));
+        var ex = Assert.Throws<LimitExceededException>(() => Decode(file, new DecodeLimits { MaxScans = 3 }));
 
         Assert.StartsWith($"SOS at offset {fourth}:", ex.Message, StringComparison.Ordinal);
         Decode(file, new DecodeLimits { MaxScans = 4 });
@@ -169,7 +168,7 @@ public sealed class ProgressiveDecodeTests
             Assert.Equal(16, Decode(file).Width);
             return;
         }
-        var ex = Assert.Throws<ImageLimitExceededException>(() => Decode(file));
+        var ex = Assert.Throws<LimitExceededException>(() => Decode(file));
         Assert.StartsWith($"SOS at offset {last}:", ex.Message, StringComparison.Ordinal);
         Assert.Contains("visit", ex.Message, StringComparison.Ordinal);
     }

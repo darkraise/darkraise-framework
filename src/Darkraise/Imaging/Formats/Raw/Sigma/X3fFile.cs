@@ -65,7 +65,7 @@ internal sealed class X3fFile
     /// <summary>Reads the file's structure and checks the picture's size against the limits.</summary>
     /// <exception cref="UnsupportedFormatException">The samples are stored in a way that is not read.</exception>
     /// <exception cref="MalformedFileException">The file is damaged or has too few bytes for its samples.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture or the settings pass a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture or the settings pass a limit.</exception>
     public static X3fFile Read(IByteSource source, RawDecodeContext context)
     {
         var directory = X3fDirectory.Read(source, context);
@@ -83,7 +83,7 @@ internal sealed class X3fFile
 
     /// <summary>The samples in the order red, green and blue, with every fact.</summary>
     /// <exception cref="MalformedFileException">The samples are damaged, or their black is not below their white.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture needs more memory than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">The picture needs more memory than the limits allow.</exception>
     public RawFrame Decode(RawDecodeContext context)
     {
         CheckBytes(context.Limits);
@@ -130,7 +130,7 @@ internal sealed class X3fFile
         long bytes = _planes?.StoredBytes ?? _rows!.StoredBytes;
         if (bytes > limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The samples of the X3F file take {bytes} bytes; a decode may read {limits.MaxInputBytes}."
             );
         }
@@ -144,7 +144,7 @@ internal sealed class X3fFile
         long most = Math.Min(limits.MaxDecompressedBytes, Array.MaxLength);
         if (frame + beside > most)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"Decoding an X3F picture of {Size.Width}x{Size.Height} holds {frame + beside} bytes; the most is {most}."
             );
         }

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Streaming;
@@ -467,7 +466,7 @@ public class StreamPackagerTests
         byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.H264, 1), text, text);
 
         // Neither track is too long alone.
-        Assert.Throws<ImageLimitExceededException>(() => Create(s_short, file));
+        Assert.Throws<LimitExceededException>(() => Create(s_short, file));
     }
 
     [Fact]

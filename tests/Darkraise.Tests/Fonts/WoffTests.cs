@@ -196,7 +196,7 @@ public sealed class WoffTests
         byte[] packed = new WoffBuilder { Font = font }.Build();
 
         Assert.Empty(Assert.Single(Describe(HeadBytes + PostHeaderBytes)).Warnings);
-        Assert.Throws<ImageLimitExceededException>(() => Describe(HeadBytes + PostHeaderBytes - 1));
+        Assert.Throws<LimitExceededException>(() => Describe(HeadBytes + PostHeaderBytes - 1));
 
         IReadOnlyList<FontInfo> Describe(int bytes)
         {
@@ -269,7 +269,7 @@ public sealed class WoffTests
         AllocationHook.Requested = requested.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(packed, Limits(total - 1), Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(packed, Limits(total - 1), Token));
         }
         finally
         {
@@ -279,7 +279,7 @@ public sealed class WoffTests
         Assert.All(requested, bytes => Assert.True(bytes < total, $"{bytes} bytes were requested"));
         int count = face.Sfnt.Tables.Length;
         Assert.Single(FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count } }, Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count - 1 } }, Token)
         );
 
@@ -356,7 +356,7 @@ public sealed class WoffTests
                     loaded++;
                 }
                 catch (FileFormatException e)
-                    when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException)
+                    when (e is MalformedFileException or UnsupportedFormatException or LimitExceededException)
                 {
                     refused++;
                 }

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -91,8 +92,7 @@ public sealed class IccProfileReaderTests
     public void AnUnreadableHeader_IsMalformed(string name) => Assert.Throws<MalformedFileException>(() => Read(name));
 
     [Fact]
-    public void MoreTagsThanTheLimit_IsOverALimit() =>
-        Assert.Throws<ImageLimitExceededException>(() => Read("bad-too-many-tags.icc"));
+    public void MoreTagsThanTheLimit_IsOverALimit() => Assert.Throws<LimitExceededException>(() => Read("bad-too-many-tags.icc"));
 
     [Fact]
     public void AnEmptyBuffer_IsMalformed() =>

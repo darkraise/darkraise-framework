@@ -1,6 +1,7 @@
 using System.Globalization;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
 
@@ -20,7 +21,7 @@ internal static class JpegDecoder
     /// <returns>What <see cref="JpegCodec.Identify"/> returns (the stored size), plus the decode's warnings.</returns>
     /// <exception cref="MalformedFileException">The file is malformed.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a mode this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The image exceeds <see cref="DecodeRequest.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The image exceeds <see cref="DecodeRequest.Limits"/>.</exception>
     public static ImageInfo Decode(byte[] input, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -33,7 +34,7 @@ internal static class JpegDecoder
         PixelFormat native = JpegCodec.NativeFormat(headers);
         long decodedBytes = (long)frame.Width * frame.Height * native.BytesPerPixel(0);
         if (decodedBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG decodes to {decodedBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
         RefuseUnsupported(headers);
@@ -162,7 +163,7 @@ internal static class JpegDecoder
             CheckScanCount(++scans, limits, offset);
             visits += scan.Components.Sum(c => (long)c.BlocksPerLine * c.BlockRows);
             if (visits > budget)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"SOS at offset {offset}: the scans make {visits} block visits, over the budget of {MaxBlockVisitsPerBlock} visits for each of the frame's {frameBlocks} blocks."
@@ -186,7 +187,7 @@ internal static class JpegDecoder
     private static void CheckScanCount(int scans, DecodeLimits limits, long offset)
     {
         if (scans > limits.MaxScans)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"SOS at offset {offset}: the file has more than {limits.MaxScans} scans."

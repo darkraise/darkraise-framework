@@ -52,7 +52,7 @@ internal static class Kodak65000Decoder
         long length = Math.Min(stream.Length, source.Length - stream.Offset);
         if (length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The Kodak samples take {length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

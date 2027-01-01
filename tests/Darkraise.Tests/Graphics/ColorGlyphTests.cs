@@ -7,6 +7,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Color;
 using Xunit;
@@ -156,7 +157,7 @@ public sealed class ColorGlyphTests
         // Room for the first of its two groups.
         var canvas = new Canvas(picture, limits: new GraphicsLimits { MaxLayerBytes = 7_000 });
 
-        Assert.Throws<ImageLimitExceededException>(() => painter.Draw(canvas, [new(glyph, Origin)], 20, Text));
+        Assert.Throws<LimitExceededException>(() => painter.Draw(canvas, [new(glyph, Origin)], 20, Text));
 
         Assert.Throws<InvalidOperationException>(canvas.Restore);
         Assert.Throws<InvalidOperationException>(canvas.EndGroup);

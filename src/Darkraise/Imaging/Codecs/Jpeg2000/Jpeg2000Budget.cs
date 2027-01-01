@@ -13,13 +13,13 @@ internal sealed class Jpeg2000Budget(DecodeLimits limits)
 
     internal long Held { get; private set; }
 
-    // bytes: what the caller is about to allocate. Throws ImageLimitExceededException when that and what is held pass
+    // bytes: what the caller is about to allocate. Throws LimitExceededException when that and what is held pass
     // DecodeLimits.MaxDecompressedBytes.
     internal void Charge(long bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
         if (bytes > limits.MaxDecompressedBytes - Held)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG 2000 image needs more than the limit of {limits.MaxDecompressedBytes} bytes of memory."
             );
         AllocationHook.Report(bytes);

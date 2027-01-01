@@ -28,7 +28,7 @@ public sealed class FontFile
     /// <returns>The font.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static FontFile Load(
         ReadOnlyMemory<byte> data,
@@ -51,7 +51,7 @@ public sealed class FontFile
     /// <returns>The font.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static async Task<FontFile> ReadAsync(
         Stream stream,
@@ -78,7 +78,7 @@ public sealed class FontFile
     /// <returns>One description per face, in order.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static Task<IReadOnlyList<FontInfo>> ReadInfoAsync(
         IByteSource source,
@@ -177,7 +177,7 @@ public sealed class FontFile
     {
         if (length > limits.MaxFileBytes)
         {
-            throw new ImageLimitExceededException($"The font has {length} bytes; the limit is {limits.MaxFileBytes}.");
+            throw new LimitExceededException($"The font has {length} bytes; the limit is {limits.MaxFileBytes}.");
         }
     }
 

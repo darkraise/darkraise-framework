@@ -22,7 +22,7 @@ internal sealed record SonyTiles(int Width, int Height, long[] Offsets, long[] L
     /// <summary>Fills every row of <paramref name="frame"/>, each tile on one of the context's workers.</summary>
     /// <exception cref="UnsupportedFormatException">A tile's samples are arranged in another way.</exception>
     /// <exception cref="MalformedFileException">A tile is damaged or smaller than its place.</exception>
-    /// <exception cref="ImageLimitExceededException">MaxDecompressedBytes does not hold the frame and one worker.</exception>
+    /// <exception cref="LimitExceededException">MaxDecompressedBytes does not hold the frame and one worker.</exception>
     public void Decode(IByteSource source, RawFrame frame, RawDecodeContext context)
     {
         var workers = new Worker[context.WorkersBeside(frame, 0, Worker.Bytes(Width), Offsets.Length)];

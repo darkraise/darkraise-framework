@@ -371,7 +371,7 @@ public class LosslessJpegReaderTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Open(data, maxSamples: 1 << 20));
+            Assert.Throws<LimitExceededException>(() => Open(data, maxSamples: 1 << 20));
         }
         finally
         {
@@ -390,7 +390,7 @@ public class LosslessJpegReaderTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Open(data, maxRowBytes: 2 * Width - 1));
+            Assert.Throws<LimitExceededException>(() => Open(data, maxRowBytes: 2 * Width - 1));
         }
         finally
         {
@@ -417,7 +417,7 @@ public class LosslessJpegReaderTests
             CancellationToken.None
         );
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             LosslessJpegReader.Open(ByteSource.FromMemory(data), 0, data.Length, 1, long.MaxValue, false, context)
         );
     }

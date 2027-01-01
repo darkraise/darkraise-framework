@@ -116,14 +116,14 @@ public sealed class KindleBookTests
 
     [Fact]
     public void Text_over_the_limit_is_refused() =>
-        Assert.Throws<ImageLimitExceededException>(() => Open("new-phrases.azw3", new KindleOptions(MaxTextBytes: 100)));
+        Assert.Throws<LimitExceededException>(() => Open("new-phrases.azw3", new KindleOptions(MaxTextBytes: 100)));
 
     [Fact]
     public void A_font_over_the_limit_is_refused()
     {
         using KindleBook book = Open("new.azw3", new KindleOptions(MaxResourceBytes: 1000));
 
-        Assert.Throws<ImageLimitExceededException>(() => book.ReadResource("fonts/font0002.ttf"));
+        Assert.Throws<LimitExceededException>(() => book.ReadResource("fonts/font0002.ttf"));
     }
 
     [Theory]

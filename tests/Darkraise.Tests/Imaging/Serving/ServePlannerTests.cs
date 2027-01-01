@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Serving;
@@ -127,7 +128,7 @@ public sealed class ServePlannerTests
         ImageInfo info = Info(20000, 100, 1);
         var request = Request(new SizeI(20000, 20000), ResizeMode.Fit, upscale: true);
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ServePlanner.Plan(info, request, Codecs));
+        var error = Assert.Throws<LimitExceededException>(() => ServePlanner.Plan(info, request, Codecs));
 
         Assert.Contains("webp", error.Message, StringComparison.Ordinal);
         Assert.Contains("16,383", error.Message, StringComparison.Ordinal);

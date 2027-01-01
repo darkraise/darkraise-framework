@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Ocr.Network;
 
@@ -25,7 +25,7 @@ internal sealed class NetworkRun(int seed, int width, CancellationToken cancella
         long length = Math.BigMul(checked(height * width), features);
         _left -= length * (isBytes ? sizeof(sbyte) : sizeof(float));
         if (_left < 0)
-            throw new ImageLimitExceededException("The OCR model needs more memory for the line than any should.");
+            throw new LimitExceededException("The OCR model needs more memory for the line than any should.");
         return new FeatureMap(isBytes, height, width, features);
     }
 }

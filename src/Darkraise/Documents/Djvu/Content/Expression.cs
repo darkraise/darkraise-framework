@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Text;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Content;
 
@@ -42,7 +42,7 @@ internal sealed record Expression(string? Text, IReadOnlyList<Expression> Items)
             }
 
             if (++count > MaxExpressions || open.Count > MaxDepth)
-                throw new ImageLimitExceededException("The notes on a page of the DjVu file are too long.");
+                throw new LimitExceededException("The notes on a page of the DjVu file are too long.");
             if (letter == '(')
             {
                 open.Push(items);

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
+using Darkraise.IO;
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
 using Xunit;
@@ -171,7 +172,7 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
     public void Every_exception_is_a_crash()
     {
         Assert.False(CcittFax.Expected!(new MalformedFileException("damaged")));
-        Assert.False(CcittFax.Expected!(new ImageLimitExceededException("too wide")));
+        Assert.False(CcittFax.Expected!(new LimitExceededException("too wide")));
     }
 
     private (FuzzVerdict Verdict, TimeSpan Time) RunWorstSeed()

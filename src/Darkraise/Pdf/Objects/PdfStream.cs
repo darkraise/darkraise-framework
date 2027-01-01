@@ -23,7 +23,7 @@ internal sealed class PdfStream(PdfDictionary dictionary, IByteSource source, lo
     internal byte[] ReadRaw(PdfWork work)
     {
         if (length > Array.MaxLength)
-            throw new ImageLimitExceededException($"A stream of the PDF file has {length} bytes.");
+            throw new LimitExceededException($"A stream of the PDF file has {length} bytes.");
         work.Charge(length);
         byte[] bytes = new byte[length];
         int done = 0;

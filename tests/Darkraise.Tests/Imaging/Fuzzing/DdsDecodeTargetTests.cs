@@ -17,7 +17,7 @@ public sealed class DdsDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget DdsDecode => FuzzTargets.Find("dds-decode") ?? throw new InvalidOperationException("no dds-decode");

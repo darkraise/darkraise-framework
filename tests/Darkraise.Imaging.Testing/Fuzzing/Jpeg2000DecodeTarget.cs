@@ -90,7 +90,7 @@ public static class Jpeg2000DecodeTarget
             "jpeg2000-decode.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: identify, decode, scaled, region and components.</summary>

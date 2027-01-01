@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs;
 
@@ -27,7 +28,7 @@ public sealed class RegionSink : IPixelSink, IDisposable
 
     /// <inheritdoc />
     /// <exception cref="ArgumentOutOfRangeException">The region is not inside the image, or misses the header's extent.</exception>
-    /// <exception cref="ImageLimitExceededException">A plane of the region would exceed <see cref="Array.MaxLength"/> bytes.</exception>
+    /// <exception cref="LimitExceededException">A plane of the region would exceed <see cref="Array.MaxLength"/> bytes.</exception>
     /// <exception cref="InvalidOperationException">The sink has already begun an image.</exception>
     public void Begin(ImageHeader header)
     {
@@ -42,7 +43,10 @@ public sealed class RegionSink : IPixelSink, IDisposable
             );
         }
         if (RectI.Intersect(_region, header.Extent).IsEmpty)
-            throw new ArgumentOutOfRangeException(nameof(header), $"The region {_region} misses the decoded extent {header.Extent}.");
+            throw new ArgumentOutOfRangeException(
+                nameof(header),
+                $"The region {_region} misses the decoded extent {header.Extent}."
+            );
         _buffer = PixelBuffer.Allocate(_region.Width, _region.Height, header.Format);
         _buffer.Orientation = header.Orientation;
         _buffer.IccProfile = header.IccProfile;
@@ -52,7 +56,8 @@ public sealed class RegionSink : IPixelSink, IDisposable
     /// <inheritdoc />
     public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
     {
-        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException("Begin has not been called, or the buffer was taken.");
+        PixelBuffer buffer =
+            _buffer ?? throw new InvalidOperationException("Begin has not been called, or the buffer was taken.");
         ImageHeader header = _header!;
         PixelFormat format = header.Format;
         (int sx, int sy) = Subsampling(format, plane);
@@ -84,9 +89,9 @@ public sealed class RegionSink : IPixelSink, IDisposable
     /// <exception cref="InvalidOperationException">No image has begun, or the buffer was already taken.</exception>
     public PixelBuffer TakeBuffer()
     {
-        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException(
-            _taken ? "The buffer has already been taken." : "Begin has not been called."
-        );
+        PixelBuffer buffer =
+            _buffer
+            ?? throw new InvalidOperationException(_taken ? "The buffer has already been taken." : "Begin has not been called.");
         _buffer = null;
         _taken = true;
         return buffer;
@@ -100,11 +105,12 @@ public sealed class RegionSink : IPixelSink, IDisposable
     }
 
     private static (int X, int Y) Subsampling(PixelFormat format, int plane) =>
-        plane == 0 ? (1, 1)
-        : format.Subsampling switch
-        {
-            ChromaSubsampling.Y422 => (2, 1),
-            ChromaSubsampling.Y420 => (2, 2),
-            _ => (1, 1),
-        };
+        plane == 0
+            ? (1, 1)
+            : format.Subsampling switch
+            {
+                ChromaSubsampling.Y422 => (2, 1),
+                ChromaSubsampling.Y420 => (2, 2),
+                _ => (1, 1),
+            };
 }

@@ -3,6 +3,7 @@ using System.Reflection;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
 using Xunit;
@@ -150,7 +151,7 @@ public sealed class TextTargetTests
     {
         Assert.True(TextRun.IsExpected(new MalformedFileException("")));
         Assert.True(TextRun.IsExpected(new UnsupportedFormatException("")));
-        Assert.True(TextRun.IsExpected(new ImageLimitExceededException("")));
+        Assert.True(TextRun.IsExpected(new LimitExceededException("")));
         Assert.False(TextRun.IsExpected(new ArgumentException("")));
         Assert.False(TextRun.IsExpected(new InvalidOperationException()));
     }

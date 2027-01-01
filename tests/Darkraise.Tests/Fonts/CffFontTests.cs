@@ -515,7 +515,7 @@ public sealed class CffFontTests
         };
 
         Assert.NotNull(Load(font.Build(), new FontLimits { MaxDecompressedBytes = 300_000 }));
-        Assert.Throws<ImageLimitExceededException>(() => Load(font.Build(), new FontLimits { MaxDecompressedBytes = 200_000 }));
+        Assert.Throws<LimitExceededException>(() => Load(font.Build(), new FontLimits { MaxDecompressedBytes = 200_000 }));
     }
 
     // Damage anywhere fails the load or one glyph with a format failure, or changes the shape, and nothing else.
@@ -573,7 +573,7 @@ public sealed class CffFontTests
         Assert.InRange(drawn, 1_000, int.MaxValue);
         Assert.InRange(refused, 100, int.MaxValue);
 
-        static bool IsExpected(FileFormatException e) => e is MalformedFileException or ImageLimitExceededException;
+        static bool IsExpected(FileFormatException e) => e is MalformedFileException or LimitExceededException;
     }
 
     private static CffFont Font(FontFace face) => ((CffFace)face.Data).Font;

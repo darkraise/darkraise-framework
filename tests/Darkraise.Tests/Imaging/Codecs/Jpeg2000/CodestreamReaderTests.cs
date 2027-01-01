@@ -615,7 +615,7 @@ public class CodestreamReaderTests
             CodestreamBytes.End
         );
         Assert.True(CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 1000 }).Tiles.Count == 2, what);
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 50 }));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 50 }));
     }
 
     [Fact]
@@ -631,9 +631,7 @@ public class CodestreamReaderTests
             CodestreamBytes.End
         );
         Assert.Equal(16384, CodestreamBytes.Read(file).Tiles[0].Coding.Components.Count);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 100_000 })
-        );
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 100_000 }));
     }
 
     // The index holds about 500 bytes for each such tile, whose segment has 7 in the file.
@@ -650,7 +648,7 @@ public class CodestreamReaderTests
             CodestreamBytes.End,
         ]);
         Assert.Equal(100, CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 100_000 }).Tiles.Count);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 100 * 500 })
         );
     }
@@ -696,7 +694,7 @@ public class CodestreamReaderTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 2 * header.Length);
 
         void Refuse() =>
-            Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(header, new DecodeLimits { MaxWidth = 299 }));
+            Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(header, new DecodeLimits { MaxWidth = 299 }));
     }
 
     [Fact]
@@ -735,7 +733,7 @@ public class CodestreamReaderTests
         Assert.Equal(9361, index.MainCoding.Changes.Count);
         Assert.Equal(9361, index.Tiles[0].Coding.Changes.Count);
         // Each is held as six numbers of four bytes.
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             CodestreamBytes.Read(file, new DecodeLimits { MaxMetadataBytes = 2 * 9361 * 24 })
         );
     }
@@ -752,13 +750,13 @@ public class CodestreamReaderTests
                 .. Enumerable.Range(0, tiles).Select(tile => CodestreamBytes.TilePart(tile, 0, 1, [], 0)),
             ]);
         Assert.Equal(32, CodestreamBytes.Read(File(31)).LeastLevels);
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(File(32)));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(File(32)));
         // A caller's lower limit on pixels bounds them too, but not to under 65,536.
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             CodestreamBytes.Read(File(2), new DecodeLimits { MaxPixels = 16 * 1_000_000 })
         );
         Assert.Equal(0, CodestreamBytes.Read(File(4, 0), new DecodeLimits { MaxPixels = 32 }).LeastLevels);
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(File(5, 0), new DecodeLimits { MaxPixels = 32 }));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(File(5, 0), new DecodeLimits { MaxPixels = 32 }));
     }
 
     [Fact]
@@ -782,8 +780,8 @@ public class CodestreamReaderTests
             );
         // 128 changes count as laying the tile out once more, and as 16 resolutions besides.
         Assert.Equal(3967, CodestreamBytes.Read(File(31, 3967)).Tiles[0].Coding.Changes.Count);
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(File(32, 3967)));
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(File(31, 3968)));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(File(32, 3967)));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(File(31, 3968)));
     }
 
     // Every tile goes over all of them, whether they select any of its packets or not: these name a resolution no tile has.
@@ -811,7 +809,7 @@ public class CodestreamReaderTests
             );
         // 2^24 are 258 resolutions a tile, of which it has one; 128 changes count as 17.
         Assert.Equal(1942, CodestreamBytes.Read(File(1942)).Tiles[^1].Coding.Changes.Count);
-        Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(File(1943)));
+        Assert.Throws<LimitExceededException>(() => CodestreamBytes.Read(File(1943)));
     }
 
     // The second tile's coding is read before the damage behind it.

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Numerics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -26,7 +26,7 @@ public sealed class MeshPaint : Paint
     /// <exception cref="ArgumentOutOfRangeException">
     /// An index names no vertex, a coordinate is not finite, or a colour is out of range.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">There are more than 2,097,152 triangles.</exception>
+    /// <exception cref="LimitExceededException">There are more than 2,097,152 triangles.</exception>
     public MeshPaint(ReadOnlySpan<MeshVertex> vertices, ReadOnlySpan<int> triangles)
     {
         if (triangles.Length % 3 != 0)
@@ -61,7 +61,7 @@ public sealed class MeshPaint : Paint
     /// <exception cref="ArgumentOutOfRangeException">
     /// There are fewer than two columns, a coordinate is not finite, or a colour is out of range.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">There are more than 2,097,152 triangles.</exception>
+    /// <exception cref="LimitExceededException">There are more than 2,097,152 triangles.</exception>
     public static MeshPaint FromLattice(ReadOnlySpan<MeshVertex> vertices, int columns)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(columns, 2);
@@ -110,7 +110,7 @@ public sealed class MeshPaint : Paint
     private static void CheckCount(long triangles)
     {
         if (triangles > MaxTriangles)
-            throw new ImageLimitExceededException($"The mesh has {triangles} triangles; the limit is {MaxTriangles}.");
+            throw new LimitExceededException($"The mesh has {triangles} triangles; the limit is {MaxTriangles}.");
     }
 
     private static void CheckVertices(ReadOnlySpan<MeshVertex> vertices)

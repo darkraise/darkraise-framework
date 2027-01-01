@@ -1,6 +1,6 @@
 // Ported from djvu-rs 0.43.0 (crate djvu-bzz), MIT License, Copyright (c) 2026 Lev Matyushkin.
 
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Coding;
 
@@ -42,7 +42,7 @@ internal static class BzzDecoder
             if (size > MaxBlock)
                 throw DjvuFile.Damaged("a block of text is too large");
             if (output.Length + size > maxBytes)
-                throw new ImageLimitExceededException($"A text of the file has more than {maxBytes} bytes.");
+                throw new LimitExceededException($"A text of the file has more than {maxBytes} bytes.");
             output.Write(ReadBlock(ref decoder, states, size));
         }
     }

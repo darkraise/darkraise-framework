@@ -1,3 +1,5 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Formats.Raw.Correction;
 
 /// <summary>Parses the opcode lists of a DNG (tags 51008, 51009 and 51022), which are big-endian in every file.</summary>
@@ -41,13 +43,13 @@ internal static class DngOpcodeList
     /// </param>
     /// <param name="channels">The channels of the picture the list will run on.</param>
     /// <exception cref="MalformedFileException">The list is cut short, or an opcode's parameters contradict themselves.</exception>
-    /// <exception cref="ImageLimitExceededException">There are more than <see cref="MaxOpcodes"/>.</exception>
+    /// <exception cref="LimitExceededException">There are more than <see cref="MaxOpcodes"/>.</exception>
     public static IReadOnlyList<RawCorrection> Parse(ReadOnlySpan<byte> data, int list, int channels)
     {
         var reader = new OpcodeReader(data);
         uint count = reader.UInt32();
         if (count > MaxOpcodes)
-            throw new ImageLimitExceededException($"An opcode list has {count} opcodes; the limit is {MaxOpcodes}.");
+            throw new LimitExceededException($"An opcode list has {count} opcodes; the limit is {MaxOpcodes}.");
 
         var corrections = new List<RawCorrection>();
         double white = list == 1 ? 1 : ushort.MaxValue;
@@ -165,9 +167,7 @@ internal static class DngOpcodeList
         uint points = parameters.UInt32();
         uint rectangles = parameters.UInt32();
         if (rectangles > MaxOpcodes)
-            throw new ImageLimitExceededException(
-                $"A list of bad pixels has {rectangles} rectangles; the limit is {MaxOpcodes}."
-            );
+            throw new LimitExceededException($"A list of bad pixels has {rectangles} rectangles; the limit is {MaxOpcodes}.");
         return new ListedBadPixelCorrection(phase, parameters.UInt32s(2L * points), parameters.UInt32s(4L * rectangles));
     }
 

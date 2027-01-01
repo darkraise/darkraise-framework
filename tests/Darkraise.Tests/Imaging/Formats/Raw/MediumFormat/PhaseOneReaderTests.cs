@@ -278,7 +278,7 @@ public class PhaseOneReaderTests
         );
 
         Assert.InRange(frame.Facts.StoredCorrections[0].ExtraBytes(IiqTestFile.Width, IiqTestFile.Height, 1), Block, Block + 100);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PhaseOneReader().ReadFrame(
                 ByteSource.FromMemory(file),
                 CameraStream.Context(workers: 8, limits with { MaxDecompressedBytes = FrameBytes + Window })
@@ -348,7 +348,7 @@ public class PhaseOneReaderTests
         ["format 4"] = (typeof(UnsupportedFormatException), file => file.Number(0x10e, 4)),
         ["format 7"] = (typeof(UnsupportedFormatException), file => file.Number(0x10e, 7)),
         ["a picture over the limits"] = (
-            typeof(ImageLimitExceededException),
+            typeof(LimitExceededException),
             file => file.Number(0x108, 60_000).Number(0x109, 60_000).Number(0x10c, 59_000).Number(0x10d, 59_000)
         ),
         ["more samples than bytes"] = (typeof(MalformedFileException), file => file.Number(0x108, 16_000).Number(0x109, 16_000)),
@@ -395,7 +395,7 @@ public class PhaseOneReaderTests
             file => file.Block(0x10f, [.. Enumerable.Repeat((byte)0xFF, 20_000)])
         ),
         ["too many corrections"] = (
-            typeof(ImageLimitExceededException),
+            typeof(LimitExceededException),
             file => file.Corrected([.. Enumerable.Repeat<(uint, byte[])>((0x999, []), 1001)])
         ),
         ["more bad columns than columns"] = (typeof(MalformedFileException), file => file.Corrected((0x400, Columns(file, 65)))),
@@ -435,7 +435,7 @@ public class PhaseOneReaderTests
         byte[] file = IiqTestFile.Plain().Corrected((0x999, new byte[5000])).Build();
         DecodeLimits limits = DecodeLimits.Default with { MaxMetadataBytes = 5000 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PhaseOneReader().ReadSize(ByteSource.FromMemory(file), CameraStream.Context(limits: limits))
         );
     }

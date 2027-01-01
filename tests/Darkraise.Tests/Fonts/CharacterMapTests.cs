@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
@@ -242,7 +241,7 @@ public sealed class CharacterMapTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, options, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(font, options, Token));
         }
         finally
         {

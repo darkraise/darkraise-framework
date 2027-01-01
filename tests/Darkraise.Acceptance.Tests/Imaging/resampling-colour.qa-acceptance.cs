@@ -1331,7 +1331,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     [Fact]
     public void a9_reader_tests_hold_with_parse_too_many_tags_is_the_limit_exception_and_empty_is_malformed()
     {
-        Assert.Throws<ImageLimitExceededException>(() => ReadFixture("bad-too-many-tags.icc"));
+        Assert.Throws<LimitExceededException>(() => ReadFixture("bad-too-many-tags.icc"));
         Assert.Throws<MalformedFileException>(() => ColorProfile.Parse(ReadOnlyMemory<byte>.Empty));
         Assert.Throws<UnsupportedFormatException>(() => ReadFixture("bad-colorant-past-end.icc"));
         Assert.Throws<UnsupportedFormatException>(() => ReadFixture("bad-colorspace.icc"));
@@ -1404,7 +1404,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         {
             "MalformedFileException" => typeof(MalformedFileException),
             "UnsupportedFormatException" => typeof(UnsupportedFormatException),
-            "ImageLimitExceededException" => typeof(ImageLimitExceededException),
+            "LimitExceededException" => typeof(LimitExceededException),
             _ => throw new InvalidOperationException(name),
         };
 
@@ -1471,7 +1471,7 @@ public sealed class ResamplingColourQaAcceptanceTests
             long before = GC.GetAllocatedBytesForCurrentThread();
             Exception? e = Record.Exception(() => ColorProfile.Parse(bytes, limits));
             long used = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.IsType<ImageLimitExceededException>(e);
+            Assert.IsType<LimitExceededException>(e);
             Assert.True(used < 32 * 1024, $"{used} bytes allocated before the refusal");
         }
     }
@@ -2463,8 +2463,8 @@ public sealed class ResamplingColourQaAcceptanceTests
             (rgb, null, null, ColorProfile.SRgb, null),
             (rgb, ProfileBytes("cases/malformed/truncated-header.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
             (rgb, ProfileBytes("cases/malformed/missing-signature.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
-            (rgb, CorpusProfile("rgb-v2-gamma.icc"), tiny, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
-            (rgb, CorpusProfile("rgb-v2-gamma.icc"), few, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
+            (rgb, CorpusProfile("rgb-v2-gamma.icc"), tiny, ColorProfile.SRgb, typeof(LimitExceededException)),
+            (rgb, CorpusProfile("rgb-v2-gamma.icc"), few, ColorProfile.SRgb, typeof(LimitExceededException)),
             (
                 rgb,
                 ProfileBytes("cases/malformed/device-link-class.icc"),

@@ -1,5 +1,5 @@
 using System.Buffers;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Filters;
@@ -20,7 +20,7 @@ internal sealed class FilterOutput(PdfWork work, long maxBytes, CancellationToke
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (count > maxBytes - _bytes.WrittenCount)
-            throw new ImageLimitExceededException($"The data of a stream of the PDF file has more than {maxBytes} bytes.");
+            throw new LimitExceededException($"The data of a stream of the PDF file has more than {maxBytes} bytes.");
         work.Charge(count);
         _bytes.Advance(count);
     }

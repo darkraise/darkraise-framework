@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -47,7 +48,7 @@ public sealed class Jbig2RefusalTests
         Type expected = kind switch
         {
             "malformed" => typeof(MalformedFileException),
-            "limit" => typeof(ImageLimitExceededException),
+            "limit" => typeof(LimitExceededException),
             _ => typeof(UnsupportedFormatException),
         };
         Assert.IsType(expected, failure);
@@ -62,7 +63,7 @@ public sealed class Jbig2RefusalTests
     {
         Jbig2Document document = Open(Case("refuse-region-too-large.jb2"));
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Throws<ImageLimitExceededException>(() => document.Decode(0, CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => document.Decode(0, CancellationToken.None));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 65_536);
     }
 }

@@ -617,8 +617,8 @@ public class NikonReaderTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => new NikonReader().ReadFrame(source, Context()));
-            Assert.Throws<ImageLimitExceededException>(() => new NikonReader().ReadSize(source, Context()));
+            Assert.Throws<LimitExceededException>(() => new NikonReader().ReadFrame(source, Context()));
+            Assert.Throws<LimitExceededException>(() => new NikonReader().ReadSize(source, Context()));
         }
         finally
         {

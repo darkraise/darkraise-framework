@@ -579,7 +579,7 @@ public sealed class VariationTests
         byte[] store = Store([], [.. Enumerable.Repeat<(int[], int, bool, int[][])>(([], 0, false, []), 100)]);
 
         Assert.NotNull(Parse(2_400));
-        Assert.Throws<ImageLimitExceededException>(() => Parse(2_399));
+        Assert.Throws<LimitExceededException>(() => Parse(2_399));
 
         ItemVariationStore Parse(int bytes) =>
             ItemVariationStore.Parse(store, new LoadContext(new FontLimits { MaxDecompressedBytes = bytes }, Token));
@@ -859,7 +859,7 @@ public sealed class VariationTests
         SfntBuilder builder = new SfntBuilder().Glyphs(Square).Set("fvar", WeightAxis).Set("gvar", Gvar(1, [], variations));
 
         Assert.NotEqual("", Draw(At(cost), 0));
-        Assert.Throws<ImageLimitExceededException>(() => Draw(At(cost - 1), 0));
+        Assert.Throws<LimitExceededException>(() => Draw(At(cost - 1), 0));
 
         FontInstance At(int work) =>
             Load(builder, new FontLimits { MaxGlyphWork = work }).CreateInstance(new FontVariation("wght", 900));
@@ -937,8 +937,8 @@ public sealed class VariationTests
             AllocationHook.Requested = bytes => requested += bytes;
             try
             {
-                Assert.Throws<ImageLimitExceededException>(() => Draw(instance, 0));
-                Assert.Throws<ImageLimitExceededException>(() => instance.GetAdvanceWidth(0));
+                Assert.Throws<LimitExceededException>(() => Draw(instance, 0));
+                Assert.Throws<LimitExceededException>(() => instance.GetAdvanceWidth(0));
             }
             finally
             {
@@ -961,9 +961,9 @@ public sealed class VariationTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, options));
+            Assert.Throws<LimitExceededException>(() => FontFile.Load(font, options));
             using IByteSource source = ByteSource.FromMemory(font);
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 FontFile.ReadInfo(source, options with { Limits = options.Limits with { MaxFileBytes = 1 << 28 } }, Token)
             );
         }
@@ -1031,7 +1031,7 @@ public sealed class VariationTests
                     Assert.True(float.IsFinite(instance.GetLeftSideBearing(glyph)));
                     drawn++;
                 }
-                catch (FileFormatException e) when (e is MalformedFileException or ImageLimitExceededException)
+                catch (FileFormatException e) when (e is MalformedFileException or LimitExceededException)
                 {
                     Assert.Empty(sink.Steps);
                     refused++;

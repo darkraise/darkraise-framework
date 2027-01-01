@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media.Codecs;
 
 namespace Darkraise.Media.Ogg;
@@ -263,7 +264,7 @@ internal sealed class OggStream(uint serial, string codec, int headerCount)
     {
         _partial ??= new ArrayBufferWriter<byte>();
         if (_partial.WrittenCount + (long)data.Length > limits.MaxPacketBytes)
-            throw new ImageLimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
+            throw new LimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
         _partial.Write(data);
     }
 }
