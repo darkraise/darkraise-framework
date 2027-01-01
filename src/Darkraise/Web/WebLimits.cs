@@ -46,9 +46,10 @@ public sealed class WebLimits
     }
 
     /// <summary>
-    /// Gets how long a task of the scripts may run while the page loads, in place of <see cref="ScriptLimits.TaskTimeout"/>,
-    /// where scripts of a megabyte start whole applications. It holds until the page's load event, one such task was ended or its
-    /// scripts ran for five times as long in all, and for a frame no longer than the page of the window loads. Defaults to three
+    /// Gets how long a task of the scripts may run before anybody used the page, in place of
+    /// <see cref="ScriptLimits.TaskTimeout"/>, where scripts of a megabyte start whole applications. It holds until the first
+    /// click or key press, one such task was ended or the scripts ran for five times as long in all, and for a frame no longer
+    /// than it and the page of the window load. Defaults to three
     /// times <see cref="ScriptLimits.TaskTimeout"/>: 3 seconds.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">When set to zero or less.</exception>

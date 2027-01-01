@@ -601,11 +601,19 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
   `visualViewport`, `close`, and without a network `WebSocket`, `EventSource`, `Worker`, `fetch`,
   `Request`, `Response`, `Headers`, `XMLHttpRequest` and `navigator.sendBeacon`;
 - of the document: `caretPositionFromPoint`, `startViewTransition`, `designMode`;
-- of elements: `animate`,
-  `getAnimations`, `requestFullscreen`, `outerText`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network;
+- of elements: `requestFullscreen`, `setRangeText`, `valueAsDate`, `srcset` and `sizes` without a network;
 - of the selection: `modify`, `containsNode` and `deleteFromDocument`;
 - of an SVG element the objects of its geometry (`createSVGPoint`, `getTotalLength`, `width.baseVal`); its `className` is a text.
   `HTMLUnknownElement` is left out.
+
+`innerText` and `outerText` give the text as it is shown (`RenderedText.cs`, HTML §3.2.7): by the computed styles, without the
+boxes, so `text-transform`, white space, hidden parts and the breaks around blocks, lines and cells count.
+
+`element.animate`, `Animation`, `KeyframeEffect` and `document.timeline` (`DomBindings.Animations.cs`, `DomAnimation.cs`) keep
+their times, promises and events on the page's clock, and the style engine shows what they set as it does the animations of
+sheets. Where a page shows no motion a finite one shows its end at once, and its `finish` still comes in its time. Every
+effect replaces what is below it: `add` and `accumulate` are kept and read, and do the same. `getAnimations` gives the
+animations of scripts alone, not those that CSS started.
 
 There, and saying no, so that a script goes on as it does where they fail:
 
@@ -749,9 +757,11 @@ animation frame or an idle callback waits), or null, as it does once the page st
 No script holds the page (D10):
 
 - A task ends after `ScriptLimits.TaskTimeout`; one dispatch is one task, whatever the number of its listeners.
-- While a page loads, its tasks have `WebLimits.LoadingTaskTimeout` (three times that) and count by half below, since nobody
-  works with it yet and the bundles of an application start at once. Tasks of its frames have it too, but not those of a frame
-  that comes to a page that is there. That ends with the load event, with the first task that was ended, and once the scripts ran for five times as long in all.
+- Until somebody clicks or presses a key in a page, its tasks have `WebLimits.LoadingTaskTimeout` (three times that): nobody
+  works with it yet, the bundles of an application start at once, and many make their parts only after the load event, where a
+  task that is ended leaves them out for good. Until the load event they also count by half below. Tasks of its frames have
+  that time too while the page loads, but not those of a frame that comes to a page that is there. It ends with the first task
+  that was ended, and once the scripts ran for five times as long in all.
 - The time of a layout that scripts made necessary is theirs too.
 - Scripts that ran for more than half of the last ten seconds have their timers and frames held to one task a second. Past
   four fifths of it, or after three tasks ended by the deadline in ten seconds, they are stopped for good: links, fields,

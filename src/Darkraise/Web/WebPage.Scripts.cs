@@ -449,7 +449,7 @@ public sealed partial class WebPage
             )
             {
                 TaskEnded = TaskEnded,
-                TaskTime = () => IsLoading ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
+                TaskTime = () => MayTakeLong ? page._options.Limits.LoadingTaskTimeout : page._options.Limits.Scripts.TaskTimeout,
             };
             if (page._options.WallClock is { } wallClock)
                 Engine.Realm.WallClock = wallClock;
@@ -530,16 +530,21 @@ public sealed partial class WebPage
         // The page is still being made, and the one of the window with it: nobody works with it yet, and its scripts have all to
         // do at once.
         private bool IsLoading =>
-            !_isLate
+            HasLoadingTime
             && Dom?.ReadyState != "complete"
-            && _loading < MostLoadingTasks * _page._options.Limits.LoadingTaskTimeout
             && (_page._place is null || _page.Root._current is { HasEnded: false });
+
+        private bool HasLoadingTime => !_isLate && _loading < MostLoadingTasks * _page._options.Limits.LoadingTaskTimeout;
+
+        // An application makes its parts in tasks after the load event, and one that is ended in the middle of that never shows
+        // them: a page has the time of one that loads until somebody clicks or presses a key in it.
+        private bool MayTakeLong => IsLoading || HasLoadingTime && _page._place is null && _page._activatedAt is null;
 
         // Holds or stops scripts that take too much of the time; what they take while the page loads counts by half.
         private void Count(TimeSpan now, TimeSpan length, bool timedOut)
         {
             bool isLoading = IsLoading;
-            if (isLoading)
+            if (MayTakeLong)
                 _loading += length;
             _isLate |= timedOut;
             _pace.Add(now, isLoading ? length / 2 : length, timedOut);

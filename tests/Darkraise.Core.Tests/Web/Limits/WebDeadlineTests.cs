@@ -40,13 +40,13 @@ public sealed class WebDeadlineTests
         Assert.Equal("2", page.Eval("1 + 1"));
     }
 
-    // A page that loads may start with a long task, once: 3 seconds of it, and the ones after a task that was ended have one.
+    // A page may start with long tasks until somebody uses it: 3 seconds each, and the ones after a task that was ended have one.
     [Theory]
     [InlineData("<script>for (;;);</script><script>for (;;);</script>", "3000 1000")]
-    [InlineData("<script>onload = () => { for (;;); }</script>", "1000")]
-    [InlineData("<script>wait(2500)</script><script>onload = () => { wait(500); wait(700) }</script>", "1000")]
+    [InlineData("<script>onload = () => { for (;;); }</script>", "3000")]
+    [InlineData("<script>wait(2500)</script><script>onload = () => { wait(500); wait(700) }</script>", "")]
     [InlineData("<script>wait(2400)</script><script>wait(2400)</script><script>wait(2400)</script>", "")]
-    [InlineData("<script>onload = () => setTimeout(() => wait(1500))</script>", "1000")]
+    [InlineData("<script>onload = () => setTimeout(() => wait(1500))</script>", "")]
     public void A_task_has_more_time_while_the_page_loads(string scripts, string ended)
     {
         var host = new ManualWebHost { AdvancePerCheck = TimeSpan.FromMilliseconds(10) };
@@ -69,6 +69,25 @@ public sealed class WebDeadlineTests
         Assert.Null(page.View.Dom!.Engine.StoppedBy);
     }
 
+    [Fact]
+    public void A_task_has_no_more_time_once_somebody_used_the_page()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<button id=b>b</button>",
+            "function busy() { const end = performance.now() + 1500; while (performance.now() < end) for (let i = 0; i < 4096; i++); }"
+        );
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(10);
+        page.Do("setTimeout(busy)");
+        page.Advance(1);
+        Assert.Empty(Limits(page));
+        page.Host.AdvancePerCheck = TimeSpan.Zero;
+        WebInteraction.Click(page.View, "#b");
+        page.Host.AdvancePerCheck = TimeSpan.FromMilliseconds(10);
+        page.Do("setTimeout(busy)");
+        page.Advance(1);
+        Assert.Equal("The script ran longer than 1000 ms", Assert.Single(Limits(page)));
+    }
+
     // The shapes are read outside a pass of the page, by the first call that needs one.
     [Theory]
     [InlineData("s.getBBox()")]
@@ -80,7 +99,7 @@ public sealed class WebDeadlineTests
             "const s = document.getElementById('s'), g = document.getElementById('g');"
         );
         page.View.Update();
-        page.Host.AdvancePerCheck = TimeSpan.FromSeconds(1);
+        page.Host.AdvancePerCheck = TimeSpan.FromSeconds(3);
         Assert.Equal(ScriptErrorKind.Timeout, page.View.Dom!.Engine.Evaluate(read).Error?.Kind);
     }
 
