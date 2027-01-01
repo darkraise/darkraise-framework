@@ -81,9 +81,6 @@ internal sealed class CascadeRule(
 {
     internal ComplexSelector Selector { get; } = selector;
 
-    // What the elements around the one it matches have to be called.
-    internal byte[] Around { get; } = AncestorNames.AskedBy(selector);
-
     internal CssSpecificity Specificity { get; } = selector.Specificity;
 
     // Position in the cascade: sheets in order, rules in tree order.

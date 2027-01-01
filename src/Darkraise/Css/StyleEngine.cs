@@ -1164,7 +1164,7 @@ public sealed partial class StyleEngine : IDisposable
         {
             foreach (CascadeRule rule in _candidates)
                 if (
-                    _around?.MayHold(rule.Around) != false
+                    _around?.MayHold(rule.Selector.Around) != false
                     && SelectorMatcher.Matches(rule.Selector, element, Context)
                     && HoldsIn(rule, container, around)
                 )
