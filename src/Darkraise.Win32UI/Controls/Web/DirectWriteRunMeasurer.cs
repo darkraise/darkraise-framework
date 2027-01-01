@@ -25,6 +25,8 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
     // the fonts stay and their formats are made again when needed.
     internal const int MostFormats = 256;
 
+    private const int MostCharacters = 4096;
+
     private readonly Lock _lock = new();
     private readonly List<Entry> _fonts = [];
     private readonly Dictionary<FontQuery, FontHandle> _byQuery = [];
@@ -32,6 +34,8 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
     // A format that drops out is left to its finalizer: another thread may be measuring with it.
     private readonly NativeLru<WebTextFont, IDWriteTextFormat> _formats = new(MostFormats);
     private readonly Dictionary<string, bool> _available = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Family, int CodePoint), bool> _characters = [];
+    private readonly Dictionary<(string Name, float Size), FontHandle?> _installed = [];
     private readonly string? _override;
 
     private readonly record struct Entry(WebTextFont Font, FontLineMetrics Metrics);
@@ -54,19 +58,66 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
             if (_byQuery.TryGetValue(query, out FontHandle known))
                 return known;
             WebFontFace face = _override is { } only ? new WebFontFace(only) : Choose(query.Families);
-            var font = new WebTextFont(
-                face.Family,
-                query.Size,
-                face.WeightFor((int)query.Weight),
-                query.Slant != FontSlant.Normal,
-                face.Stretch
+            return _byQuery[query] = Add(
+                new WebTextFont(
+                    face.Family,
+                    query.Size,
+                    face.WeightFor((int)query.Weight),
+                    query.Slant != FontSlant.Normal,
+                    face.Stretch
+                )
             );
-            FontLineMetrics metrics = ReadMetrics(font);
-            var handle = new FontHandle(_fonts.Count);
-            _fonts.Add(new Entry(font, metrics));
-            _byQuery[query] = handle;
-            return handle;
         }
+    }
+
+    // Under the lock.
+    private FontHandle Add(WebTextFont font)
+    {
+        _fonts.Add(new Entry(font, ReadMetrics(font)));
+        return new FontHandle(_fonts.Count - 1);
+    }
+
+    public bool HasCharacter(string family, int codePoint)
+    {
+        lock (_lock)
+        {
+            if (
+                _override is not null
+                || WebTextMeasurers.WindowsFamily(family) is not { } name
+                || WebFontNames.Find(name, IsAvailable, IsRegistered) is not { } face
+            )
+                return false;
+            if (_characters.TryGetValue((face.Family, codePoint), out bool known))
+                return known;
+            if (_characters.Count >= MostCharacters)
+                _characters.Clear();
+            return _characters[(face.Family, codePoint)] = Shows(new WebTextFont(face.Family, 16, 400, false), codePoint);
+        }
+    }
+
+    // By the full name alone: a font's PostScript name is not looked for.
+    public FontHandle? ResolveInstalled(string name, float size)
+    {
+        lock (_lock)
+        {
+            if (_override is not null)
+                return null;
+            if (_installed.TryGetValue((name, size), out FontHandle? known))
+                return known;
+            (string family, bool isItalic) = Without(name, " Italic");
+            (family, bool isBold) = Without(family, " Bold");
+            WebFontFace? face =
+                WebFontNames.Find(name, IsAvailable, IsRegistered)
+                ?? (isBold || isItalic ? WebFontNames.Find(family, IsAvailable, IsRegistered) : null);
+            if (_installed.Count >= MostCharacters)
+                _installed.Clear();
+            return _installed[(name, size)] = face is { } found
+                ? Add(new WebTextFont(found.Family, size, found.WeightFor(isBold ? 700 : 400), isItalic, found.Stretch))
+                : null;
+        }
+
+        static (string, bool) Without(string text, string end) =>
+            text.EndsWith(end, StringComparison.OrdinalIgnoreCase) ? (text[..^end.Length], true) : (text, false);
     }
 
     public FontLineMetrics GetMetrics(FontHandle font) => EntryOf(font).Metrics;
@@ -249,39 +300,20 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         StrikethroughThickness = 100,
     };
 
-    private static unsafe DWRITE_FONT_METRICS? FaceMetrics(WebTextFont font, out int glyphBoxWidth, out bool hasX)
+    private static DWRITE_FONT_METRICS? FaceMetrics(WebTextFont font, out int glyphBoxWidth, out bool hasX)
     {
         glyphBoxWidth = 0;
         hasX = true;
-        IDWriteFontCollection? collection = null;
-        IDWriteFontFamily? family = null;
-        IDWriteFont? face = null;
+        nint match = Match(font);
+        if (match == 0)
+            return null;
+        glyphBoxWidth = GlyphBoxWidth(match);
+        hasX = HasCharacter(match, 'x');
+        IDWriteFont? face = Adopt<IDWriteFont>(match);
+        if (face is null)
+            return null;
         try
         {
-            IntPtr registered = FontRegistry.CollectionFor(font.Family);
-            if (registered != IntPtr.Zero)
-                collection = ComInterfaceMarshaller<IDWriteFontCollection>.ConvertToManaged((void*)registered);
-            else
-            {
-                if (D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out IntPtr system, checkForUpdates: 0) < 0)
-                    return null;
-                collection = Adopt<IDWriteFontCollection>(system);
-            }
-            if (collection is null || collection.FindFamilyName(font.Family, out uint index, out int exists) < 0 || exists == 0)
-                return null;
-            if (collection.GetFontFamily(index, out family) < 0 || family is null)
-                return null;
-            int style = font.Italic ? (int)DWRITE_FONT_STYLE.Italic : (int)DWRITE_FONT_STYLE.Normal;
-            if (
-                family.GetFirstMatchingFont(Math.Clamp(font.Weight, 1, 999), StretchOf(font), style, out nint match) < 0
-                || match == 0
-            )
-                return null;
-            glyphBoxWidth = GlyphBoxWidth(match);
-            hasX = HasX(match);
-            face = Adopt<IDWriteFont>(match);
-            if (face is null)
-                return null;
             face.GetMetrics(out DWRITE_FONT_METRICS metrics);
             return metrics.DesignUnitsPerEm > 0 ? metrics : null;
         }
@@ -292,6 +324,55 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         finally
         {
             ComHelper.Release(ref face);
+        }
+    }
+
+    private static bool Shows(WebTextFont font, int codePoint)
+    {
+        nint match = Match(font);
+        if (match == 0)
+            return false;
+        try
+        {
+            return HasCharacter(match, codePoint);
+        }
+        finally
+        {
+            Marshal.Release(match);
+        }
+    }
+
+    // DirectWrite's IDWriteFont of a font, which the caller releases; 0 where there is none.
+    private static unsafe nint Match(WebTextFont font)
+    {
+        IDWriteFontCollection? collection = null;
+        IDWriteFontFamily? family = null;
+        try
+        {
+            IntPtr registered = FontRegistry.CollectionFor(font.Family);
+            if (registered != IntPtr.Zero)
+                collection = ComInterfaceMarshaller<IDWriteFontCollection>.ConvertToManaged((void*)registered);
+            else
+            {
+                if (D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out IntPtr system, checkForUpdates: 0) < 0)
+                    return 0;
+                collection = Adopt<IDWriteFontCollection>(system);
+            }
+            if (collection is null || collection.FindFamilyName(font.Family, out uint index, out int exists) < 0 || exists == 0)
+                return 0;
+            if (collection.GetFontFamily(index, out family) < 0 || family is null)
+                return 0;
+            int style = font.Italic ? (int)DWRITE_FONT_STYLE.Italic : (int)DWRITE_FONT_STYLE.Normal;
+            return family.GetFirstMatchingFont(Math.Clamp(font.Weight, 1, 999), StretchOf(font), style, out nint match) < 0
+                ? 0
+                : match;
+        }
+        catch (COMException)
+        {
+            return 0;
+        }
+        finally
+        {
             ComHelper.Release(ref family);
             ComHelper.Release(ref collection);
         }
@@ -318,15 +399,15 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
         }
     }
 
-    // Whether a font has the letter x. A symbol font is taken to, as its characters are mapped to the letters.
-    private static unsafe bool HasX(IntPtr font)
+    // Whether a font has a character. A symbol font is taken to, as its characters are mapped to the letters.
+    private static unsafe bool HasCharacter(IntPtr font, int codePoint)
     {
         // dwrite.h: IDWriteFont::IsSymbolFont is slot 7 and HasCharacter slot 12.
         void** methods = *(void***)font;
         if (((delegate* unmanaged[Stdcall]<IntPtr, int>)methods[7])(font) != 0)
             return true;
         int exists;
-        int result = ((delegate* unmanaged[Stdcall]<IntPtr, uint, int*, int>)methods[12])(font, 'x', &exists);
+        int result = ((delegate* unmanaged[Stdcall]<IntPtr, uint, int*, int>)methods[12])(font, (uint)codePoint, &exists);
         return result < 0 || exists != 0;
     }
 

@@ -70,14 +70,17 @@ internal static class WebTextMeasurers
             var font = new WebTextFont(family, query.Size, (int)query.Weight, query.Slant != FontSlant.Normal);
             (FontHandle, WebTextFont) key = (inner.ResolveFont(query), font);
             lock (_lock)
+                return Keep(key);
+        }
+
+        private FontHandle Keep((FontHandle, WebTextFont) key)
+        {
+            if (!_handles.TryGetValue(key, out FontHandle handle))
             {
-                if (!_handles.TryGetValue(key, out FontHandle handle))
-                {
-                    _handles[key] = handle = new FontHandle(_fonts.Count);
-                    _fonts.Add(key);
-                }
-                return handle;
+                _handles[key] = handle = new FontHandle(_fonts.Count);
+                _fonts.Add(key);
             }
+            return handle;
         }
 
         public FontLineMetrics GetMetrics(FontHandle font) => inner.GetMetrics(Entry(font).Inner);
@@ -87,6 +90,18 @@ internal static class WebTextMeasurers
 
         public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
             inner.TryWriteOutline(Entry(font).Inner, text, advances, sink);
+
+        public bool HasCharacter(string family, int codePoint) => inner.HasCharacter(family, codePoint);
+
+        // The name is a family's for the drawing, as it is for a handle of a query.
+        public FontHandle? ResolveInstalled(string name, float size)
+        {
+            if (inner.ResolveInstalled(name, size) is not { } resolved)
+                return null;
+            (FontHandle, WebTextFont) key = (resolved, new WebTextFont(name, size, 400, false));
+            lock (_lock)
+                return Keep(key);
+        }
 
         public WebTextFont FontOf(FontHandle font) => Entry(font).Font;
 

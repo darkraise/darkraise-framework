@@ -49,6 +49,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
     private readonly List<(FontFileTextMeasurer Measurer, FontHandle Font, FontHandle Cut)> _fonts = [];
     private readonly List<(string Family, FontQuery Asked)> _names = [];
     private readonly Dictionary<FontQuery, FontHandle> _handles = [];
+    private readonly Dictionary<(string Name, float Size), FontHandle?> _installed = [];
 
     private FontFolderTextMeasurer(List<Face> faces)
     {
@@ -61,6 +62,9 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         private FontFileTextMeasurer? _measurer;
 
         internal string Family { get; } = info.Names.TypographicFamily ?? info.Names.Family ?? "";
+
+        internal bool IsNamed(string name) =>
+            name.Equals(info.Names.FullName, IgnoreCase) || name.Equals(info.Names.PostScriptName, IgnoreCase);
 
         internal int Weight { get; } = info.Style.WeightClass;
 
@@ -104,14 +108,32 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         if (!_handles.TryGetValue(query, out FontHandle handle))
         {
             Face face = Candidates(query.Families).Select(faces => Best(faces, query)).First(found => found is not null)!;
-            FontFileTextMeasurer measurer = face.Measurer!;
-            // FreeType, which Chrome measures with on Linux, cuts a size to 1/64 px.
-            FontHandle cut = measurer.ResolveFont(
-                new FontQuery(query.Families, MathF.Floor(query.Size * 64) / 64, query.Weight, query.Slant)
-            );
-            _fonts.Add((measurer, measurer.ResolveFont(query), cut));
-            _names.Add((face.Family, query));
-            _handles[query] = handle = new FontHandle(_fonts.Count - 1);
+            _handles[query] = handle = Add(face.Measurer!, face, query);
+        }
+        return handle;
+    }
+
+    private FontHandle Add(FontFileTextMeasurer measurer, Face face, FontQuery query)
+    {
+        // FreeType, which Chrome measures with on Linux, cuts a size to 1/64 px.
+        FontHandle cut = measurer.ResolveFont(
+            new FontQuery(query.Families, MathF.Floor(query.Size * 64) / 64, query.Weight, query.Slant)
+        );
+        _fonts.Add((measurer, measurer.ResolveFont(query), cut));
+        _names.Add((face.Family, query));
+        return new FontHandle(_fonts.Count - 1);
+    }
+
+    public bool HasCharacter(string family, int codePoint) => _families.Contains(family);
+
+    public FontHandle? ResolveInstalled(string name, float size)
+    {
+        if (!_installed.TryGetValue((name, size), out FontHandle? handle))
+        {
+            handle = _faces.Find(face => face.IsNamed(name)) is { Measurer: { } measurer } found
+                ? Add(measurer, found, new FontQuery([found.Family], size))
+                : null;
+            _installed[(name, size)] = handle;
         }
         return handle;
     }
