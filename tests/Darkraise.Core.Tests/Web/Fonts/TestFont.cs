@@ -32,6 +32,9 @@ internal sealed class TestFont
     /// <summary>A character whose glyph is the first character's bar in red under the second one's in the text's colour.</summary>
     public char? Colored { get; init; }
 
+    // How many layers it says it has; there are two.
+    public int Layers { get; init; } = 2;
+
     /// <summary>Two characters that stand 200 units nearer to each other.</summary>
     public string? Kerned { get; init; }
 
@@ -104,7 +107,7 @@ internal sealed class TestFont
                 .I16(0, 1)
                 .U32(14, 20)
                 .I16(2)
-                .I16(Array.IndexOf(characters, shown) + 1, 0, 2)
+                .I16(Array.IndexOf(characters, shown) + 1, 0, Layers)
                 .I16(1, 0, 2, 0xFFFF);
             tables["CPAL"] = new Data().I16(0, 1, 1, 1).U32(14).I16(0).Raw(0, 0, 255, 255);
         }
