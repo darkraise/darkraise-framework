@@ -311,7 +311,12 @@ internal sealed unsafe class VulkanDevice : IDisposable
             pQueuePriorities = &priority,
         };
         uint float16 = physical.HasFloat16 ? 1u : 0;
-        VkPhysicalDeviceVulkan13Features features13 = new() { synchronization2 = 1, maintenance4 = 1 };
+        VkPhysicalDeviceVulkan13Features features13 = new()
+        {
+            synchronization2 = 1,
+            maintenance4 = 1,
+            shaderIntegerDotProduct = physical.HasIntegerDots ? 1u : 0,
+        };
         VkPhysicalDeviceVulkan12Features features12 = new()
         {
             pNext = &features13,

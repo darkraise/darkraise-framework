@@ -24,6 +24,9 @@ internal sealed class PlanCompiler
     // Wider heads would not fit into the memory of a group on every card.
     private const int MostHeadWidth = 1024;
 
+    // A sum of more products of 8-bit numbers could pass 32 bits.
+    private const int MostIntegerColumns = int.MaxValue / (127 * 128);
+
     private readonly VulkanBackend _backend;
     private readonly ComputeGraph _graph;
     private readonly IReadOnlyDictionary<string, IComputeWeight> _weights;
@@ -133,6 +136,9 @@ internal sealed class PlanCompiler
             case SelectRows select:
                 AddCopy(select.X, 0, At(select.Result!), select.Result!, sources: select.Indexes);
                 break;
+            case SelectLargest select:
+                AddSelectLargest(select);
+                break;
             case StoreRows store:
                 AddCopy(store.X, 0, At(store.State), store.X, store: store);
                 break;
@@ -223,6 +229,35 @@ internal sealed class PlanCompiler
         );
     }
 
+    private void AddSelectLargest(SelectLargest node)
+    {
+        // At most half of the shader's sample, which then gets smaller quickly.
+        if (node.Count > RowGroup * 2)
+            throw new NotSupportedException(
+                $"SelectLargest '{node.Name}': the graphics card's backend selects at most {RowGroup * 2} numbers, not {node.Count}."
+            );
+        GraphValue result = node.Result!;
+        Place x = At(node.X),
+            y = At(result);
+        AddCalls(
+            new ShaderVariant("select_largest", RowGroup, (uint)node.Kept, (uint)node.Count),
+            result.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: 1,
+            workPerRow: 4L * node.X.Columns,
+            [ReadOf(node.X), WriteTo(result)],
+            first =>
+                new PushConstants()
+                    .Add(x)
+                    .Add(y)
+                    .Add(CountOf(result.Axis!))
+                    .Add(first)
+                    .Add((uint)node.X.Columns)
+                    .Add(x.Words)
+                    .Add(y.Words)
+        );
+    }
+
     private void AddAdd(Add node)
     {
         GraphValue result = node.Result!;
@@ -284,8 +319,13 @@ internal sealed class PlanCompiler
     {
         GraphValue result = node.Result!;
         VulkanWeight weight = WeightOf(node.Weight);
-        ProductShape shape = ProductShape.For(result.Rows, result.Columns);
-        string module = (shape.IsTile ? "product_tile" : "product_row") + SuffixOf(weight.Request.Type);
+        bool usesIntegers = _backend.UsesIntegers && weight.Request is { Type: TensorType.I8Row, Columns: <= MostIntegerColumns };
+        ProductShape shape = usesIntegers
+            ? ProductShape.ForIntegers(result.Rows, result.Columns)
+            : ProductShape.For(result.Rows, result.Columns);
+        string module = usesIntegers
+            ? (shape.IsTile ? "product_dot" : "product_row_dot")
+            : (shape.IsTile ? "product_tile" : "product_row") + SuffixOf(weight.Request.Type);
         uint activation = node.Activation switch
         {
             Activation.None => 0,
@@ -300,19 +340,22 @@ internal sealed class PlanCompiler
         if (shape.IsTile)
         {
             constants.AddRange([shape.BlockRows, shape.BlockOutputs]);
-            if (_backend.UsesHalves)
+            if (!usesIntegers && _backend.UsesHalves)
                 module += "_16";
         }
 
         Place x = At(node.X),
             y = At(result);
+        Access read = ReadOf(node.X);
+        if (usesIntegers)
+            (x, read) = AddQuantize(node, index);
         AddCalls(
             new ShaderVariant(module, [.. constants]),
             result.Axis!,
             (int)shape.Rows,
             GroupsFor(result.Columns, (int)shape.Outputs),
             (long)node.X.Columns * result.Columns,
-            [ReadOf(node.X), WriteTo(result)],
+            [read, WriteTo(result)],
             first =>
                 new PushConstants()
                     .Add(x)
@@ -330,6 +373,35 @@ internal sealed class PlanCompiler
                     .Add(VulkanRows.WordsOf(weight.Request.Type, weight.Request.Columns))
                     .Add(y.Words)
         );
+    }
+
+    // The rows of a product in 8 bits, which live only until it is done.
+    private (Place Rows, Access Read) AddQuantize(Product node, int index)
+    {
+        GraphValue x = node.X;
+        Place from = At(x);
+        uint words = VulkanRows.WordsOf(TensorType.I8Row, x.Columns) + 4;
+        Place to = new(PlaceKind.Scratch, _scratch.Reserve((long)x.Rows * words * VulkanRows.WordBytes, index, index), words);
+        AddCalls(
+            new ShaderVariant("quantize", RowGroup),
+            x.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: 1,
+            workPerRow: 2L * x.Columns,
+            [ReadOf(x), Access.To(to, x.Rows, words, isWrite: true)],
+            first =>
+                new PushConstants()
+                    .Add(from)
+                    .Add(to)
+                    .Add(new Place(PlaceKind.Scratch, 0, 0))
+                    .Add(CountOf(x.Axis!))
+                    .Add(first)
+                    .Add((uint)index)
+                    .Add((uint)x.Columns)
+                    .Add(from.Words)
+                    .Add(words)
+        );
+        return (to, Access.To(to, x.Rows, words, isWrite: false));
     }
 
     private void AddAttention(Attention node)

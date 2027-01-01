@@ -39,17 +39,19 @@ internal sealed class VulkanWeight : IComputeWeight
     internal static Int128 BytesOf(WeightRequest request) =>
         VulkanRows.BytesOf(request.Type, request.Rows, request.Columns) + (Int128)request.Rows * sizeof(float);
 
+    /// <summary>Why the backend has no form for a weight; null when it has one.</summary>
+    internal static string? WhyUnsupported(WeightRequest request) =>
+        request.Type is not (TensorType.I8Row or TensorType.F32 or TensorType.F16)
+            ? $"The graphics card's backend has no product for the weight '{request.Name}' of {request.Type}."
+        : RowBytesOf(request) > VulkanMemory.StagingBytes
+            ? $"The weight '{request.Name}' has {request.Columns} columns, which are too many for the graphics card's backend."
+        : null;
+
     internal static VulkanWeight Load(VulkanMemory memory, WeightRequest request, IWeightSource source)
     {
-        if (request.Type is not (TensorType.I8Row or TensorType.F32 or TensorType.F16))
-            throw new NotSupportedException(
-                $"The graphics card's backend has no product for the weight '{request.Name}' of {request.Type}."
-            );
-        long rowBytes = VulkanRows.WordsOf(request.Type, request.Columns) * VulkanRows.WordBytes;
-        if (rowBytes > VulkanMemory.StagingBytes)
-            throw new NotSupportedException(
-                $"The weight '{request.Name}' has {request.Columns} columns, which are too many for the graphics card's backend."
-            );
+        if (WhyUnsupported(request) is { } reason)
+            throw new NotSupportedException(reason);
+        long rowBytes = RowBytesOf(request);
         string purpose = $"the weight '{request.Name}'";
         VulkanRegion? rows = null,
             scales = null;
@@ -84,6 +86,9 @@ internal sealed class VulkanWeight : IComputeWeight
         foreach (SharedRegion region in Regions)
             region.Release();
     }
+
+    private static long RowBytesOf(WeightRequest request) =>
+        VulkanRows.WordsOf(request.Type, request.Columns) * (long)VulkanRows.WordBytes;
 
     private static void ReadRows(
         WeightRequest request,

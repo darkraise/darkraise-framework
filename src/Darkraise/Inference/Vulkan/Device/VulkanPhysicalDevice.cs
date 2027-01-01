@@ -58,7 +58,7 @@ internal sealed unsafe class VulkanPhysicalDevice
             Math.Min(long.MaxValue, Math.Min(properties13.maxBufferSize, _properties11.maxMemoryAllocationSize));
         QueueFamily = FindQueueFamily();
         _givesMemoryBudget = HasExtension(MemoryBudgetExtension);
-        WhyUnusable = FindMissingFeatures();
+        WhyUnusable = FindMissingFeatures(properties13.integerDotProduct4x8BitPackedSignedAccelerated != 0);
     }
 
     internal nint Handle { get; }
@@ -80,6 +80,9 @@ internal sealed unsafe class VulkanPhysicalDevice
 
     /// <summary>Whether a shader can compute with 16-bit numbers and read them from memory.</summary>
     internal bool HasFloat16 { get; private set; }
+
+    /// <summary>Whether the card has an instruction that multiplies four numbers of 8 bits at once and adds them up.</summary>
+    internal bool HasIntegerDots { get; private set; }
 
     /// <summary>The most that one buffer may have.</summary>
     internal long MaxBufferBytes { get; }
@@ -190,13 +193,14 @@ internal sealed unsafe class VulkanPhysicalDevice
         return false;
     }
 
-    private string? FindMissingFeatures()
+    private string? FindMissingFeatures(bool hasFastDots)
     {
         VkPhysicalDeviceVulkan13Features features13 = new();
         VkPhysicalDeviceVulkan12Features features12 = new() { pNext = &features13 };
         VkPhysicalDeviceVulkan11Features features11 = new() { pNext = &features12 };
         VkPhysicalDeviceFeatures2 all = new() { pNext = &features11 };
         _functions.vkGetPhysicalDeviceFeatures2(Handle, &all);
+        HasIntegerDots = hasFastDots && features13.shaderIntegerDotProduct != 0;
         HasFloat16 = (features12.shaderFloat16 & features11.storageBuffer16BitAccess) != 0;
 
         List<string> missing = [];

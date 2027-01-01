@@ -15,9 +15,10 @@ internal sealed class VulkanModel : IDisposable
     private readonly Dictionary<string, IComputeState> _states = [];
 
     /// <param name="usesHalves">Whether large products compute with 16 bits, where the card can.</param>
+    /// <param name="usesIntegers">Whether products with weights of 8 bits do, where the card can.</param>
     /// <param name="card">Null for the card of this machine.</param>
-    internal VulkanModel(bool usesHalves = true, VulkanDevice? card = null) =>
-        Backend = new VulkanBackend(card ?? RealCard.Open(), usesHalves);
+    internal VulkanModel(bool usesHalves = true, bool usesIntegers = true, VulkanDevice? card = null) =>
+        Backend = new VulkanBackend(card ?? RealCard.Open(), usesHalves, usesIntegers);
 
     internal Random Random { get; } = new(7);
 
@@ -38,7 +39,7 @@ internal sealed class VulkanModel : IDisposable
     internal GraphValue Weight(string name, TensorType type, int rows, int columns)
     {
         var weight = TestWeight.Random(name, type, rows, columns, Random);
-        Plain.Weights.Add(name, weight.Divided());
+        Plain.Weights.Add(name, Backend.UsesIntegers ? weight : weight.Divided());
         _weights.Add(name, Backend.LoadWeight(weight.Request, weight));
         return Builder.Weight(weight.Request);
     }

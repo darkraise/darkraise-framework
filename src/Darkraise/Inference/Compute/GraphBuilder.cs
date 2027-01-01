@@ -136,6 +136,16 @@ internal sealed class GraphBuilder
         return Append(new SelectRows(x, indexes) { Name = name, Result = MakeResult(name, indexes, x.Columns) });
     }
 
+    /// <inheritdoc cref="Compute.SelectLargest"/>
+    internal GraphValue SelectLargest(string name, GraphValue x, int kept, int count)
+    {
+        var node = new Building(this, "SelectLargest", name);
+        node.RequireRows("x", x);
+        if (kept < 0 || count <= 0 || count > x.Columns - (long)kept)
+            throw node.Refuse($"{count} numbers behind the first {kept} are not in x, which has {x.Columns} columns");
+        return Append(new SelectLargest(x, kept, count) { Name = name, Result = MakeResult(name, x, kept + 2 * count + 1) });
+    }
+
     /// <inheritdoc cref="Compute.StoreRows"/>
     internal void StoreRows(string name, GraphValue state, GraphValue x, GraphValue targets)
     {

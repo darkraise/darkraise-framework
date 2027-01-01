@@ -63,7 +63,18 @@ internal interface IComputeBackend : IDisposable
 {
     ComputeDevice Device { get; }
 
-    /// <summary>Null when the weights and states fit into the memory, else the reason with both numbers.</summary>
+    /// <summary>Whether it knows <see cref="Compute.SelectLargest"/>, because the host would read whole rows too slowly.</summary>
+    bool SelectsLargest => false;
+
+    /// <summary>
+    /// How many times as much as the processor a translator gives the backend to do at once. A graphics card is only fast with
+    /// many rows, and larger ones cost more memory.
+    /// </summary>
+    int BatchFactor => 1;
+
+    /// <summary>
+    /// Null when the backend can hold the weights and states, else the reason, with both numbers when the memory is too small.
+    /// </summary>
     string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states);
 
     IComputeWeight LoadWeight(WeightRequest request, IWeightSource source);

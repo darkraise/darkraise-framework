@@ -10,17 +10,27 @@ public sealed class VulkanNodeTests
 
     // One size for each way in which a product is cut into groups.
     [Theory]
-    [InlineData(1, 1, 1, true)]
-    [InlineData(2, 5, 17, true)]
-    [InlineData(3, 67, 30, true)]
-    [InlineData(37, 130, 33, true)]
-    [InlineData(17, 67, 4099, true)]
-    [InlineData(17, 67, 4099, false)]
-    [InlineData(70, 35, 5463, true)]
-    [InlineData(70, 35, 5463, false)]
-    public void Product_EveryWeightTypeBiasAndActivation_EqualsPlainLoops(int rows, int inputs, int outputs, bool usesHalves)
+    [InlineData(1, 1, 1, true, true)]
+    [InlineData(2, 5, 17, true, true)]
+    [InlineData(3, 67, 30, true, true)]
+    [InlineData(3, 67, 30, true, false)]
+    [InlineData(37, 130, 33, true, true)]
+    [InlineData(37, 130, 33, true, false)]
+    [InlineData(17, 67, 4099, true, false)]
+    [InlineData(17, 67, 4099, false, true)]
+    [InlineData(17, 67, 4099, false, false)]
+    [InlineData(70, 35, 5463, true, false)]
+    [InlineData(70, 35, 5463, false, true)]
+    [InlineData(70, 35, 5463, false, false)]
+    public void Product_EveryWeightTypeBiasAndActivation_EqualsPlainLoops(
+        int rows,
+        int inputs,
+        int outputs,
+        bool usesHalves,
+        bool usesIntegers
+    )
     {
-        using VulkanModel model = new(usesHalves);
+        using VulkanModel model = new(usesHalves, usesIntegers);
         GraphAxis axis = model.Builder.Axis("rows", rows + 2);
         GraphValue x = model.Builder.Input("x", TensorType.F32, axis, inputs);
         GraphValue bias = model.Weight("bias", TensorType.F32, 1, outputs);
@@ -64,9 +74,69 @@ public sealed class VulkanNodeTests
         ProductShape shape = ProductShape.For(rows, outputs);
 
         Assert.Equal((isTile, rowsPerGroup), (shape.IsTile, shape.Rows));
+        RequireWhole(shape);
+    }
+
+    [Theory]
+    [InlineData(1, 32258, false, 1u)]
+    [InlineData(8, 512, false, 8u)]
+    [InlineData(16, 32258, true, 16u)]
+    [InlineData(128, 512, true, 16u)]
+    [InlineData(128, 32258, true, 32u)]
+    public void ProductShape_ForIntegers_HasTilesAsSoonAsTheyAreFull(int rows, int outputs, bool isTile, uint rowsPerGroup)
+    {
+        ProductShape shape = ProductShape.ForIntegers(rows, outputs);
+
+        Assert.Equal((isTile, rowsPerGroup), (shape.IsTile, shape.Rows));
+        RequireWhole(shape);
+    }
+
+    // The invocations of a tile have as many blocks as there are.
+    private static void RequireWhole(ProductShape shape)
+    {
         Assert.Equal(0u, shape.Outputs % 4);
-        if (isTile)
+        if (shape.IsTile)
             Assert.Equal(shape.Group, shape.Rows / shape.BlockRows * (shape.Outputs / shape.BlockOutputs));
+    }
+
+    [Theory]
+    [InlineData(5, 0, 1)]
+    [InlineData(33, 7, 26)]
+    [InlineData(1030, 3, 256)]
+    [InlineData(32_258, 101, 24)]
+    public void SelectLargest_FindsThemWhereverTheyAre(int columns, int kept, int count)
+    {
+        const int group = 512;
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 7);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, columns);
+        GraphValue y = model.Builder.SelectLargest("y", x, kept, count);
+        model.Builder.Output(y);
+        VulkanPlan plan = model.Compile();
+        float[] random = model.Numbers(columns, 20);
+        float[][] rows =
+        [
+            random,
+            [.. random.Order()],
+            [.. random.OrderDescending()],
+            // Many are equal, then all.
+            [.. random.Select(number => MathF.Round(number / 10))],
+            new float[columns],
+            // The largest ones are so close together that they do not fit into the first sample.
+            [.. random.Select((number, i) => i % group < count ? number + 50 : number)],
+        ];
+        model.Set(x, [.. rows.SelectMany(row => row)]);
+
+        plan.Run([new AxisCount(axis, rows.Length)], TestContext.Current.CancellationToken);
+        model.Plain.Run(model.Graph!);
+
+        float[] expected = model.Plain.Read(y);
+        ReadOnlySpan<float> actual = plan.Read(y);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            bool isRest = i % y.Columns == kept + count && float.IsFinite(expected[i]);
+            Assert.Equal(expected[i], actual[i], isRest ? 1e-4f : 0);
+        }
     }
 
     [Fact]

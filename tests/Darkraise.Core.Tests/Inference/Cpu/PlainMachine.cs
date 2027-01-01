@@ -130,12 +130,29 @@ internal sealed class PlainMachine
                     .Where((_, i) => i % slice.X.Columns >= slice.Start && i % slice.X.Columns < slice.Start + slice.Columns),
             ],
             SelectRows select => [.. _numbers[select.Indexes].SelectMany(row => Row(select.X, row))],
+            SelectLargest select => [.. Read(select.X).Chunk(select.X.Columns).SelectMany(row => Make(select, row))],
             StoreRows store => Make(store),
             Attention attention => Make(attention),
             _ => throw new NotSupportedException(),
         };
 
     private float[] Row(GraphValue value, int row) => Read(value)[(row * value.Columns)..((row + 1) * value.Columns)];
+
+    private static float[] Make(SelectLargest node, float[] row)
+    {
+        (float Number, int Column)[] others =
+        [
+            .. row.Select((number, column) => (number, column)).Skip(node.Kept).OrderByDescending(other => other.number),
+        ];
+        double rest = others.Skip(node.Count).Sum(other => Math.Exp(other.Number));
+        return
+        [
+            .. row[..node.Kept],
+            .. others[..node.Count].Select(other => other.Number),
+            (float)Math.Log(rest),
+            .. others[..node.Count].Select(other => (float)other.Column),
+        ];
+    }
 
     private float[] Make(GetRows node)
     {

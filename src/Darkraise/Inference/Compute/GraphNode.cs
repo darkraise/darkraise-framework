@@ -66,6 +66,20 @@ internal sealed record SelectRows(GraphValue X, GraphValue Indexes) : GraphNode
 }
 
 /// <summary>
+/// What the choice of the next token needs of each row, so that the host need not read all of it: the first numbers as they are,
+/// the largest of the others from the top down, the logarithm of the sum of <c>e^x</c> of all that are left (negative infinity
+/// when nothing is), and the columns of the largest ones. Of equal numbers the one of the lower column comes first. Only a
+/// backend with <see cref="IComputeBackend.SelectsLargest"/> knows it.
+/// </summary>
+/// <param name="X">The rows.</param>
+/// <param name="Kept">The columns at the start that are given as they are.</param>
+/// <param name="Count">How many of the other numbers are given.</param>
+internal sealed record SelectLargest(GraphValue X, int Kept, int Count) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [X];
+}
+
+/// <summary>
 /// Writes each row into the row of the state that <paramref name="Targets"/> names, no two into the same. It is the only node
 /// that changes anything, and nodes after it see the change.
 /// </summary>

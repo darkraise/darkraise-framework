@@ -1,0 +1,73 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_integer_dot_product : require
+#define BYTES
+#include "products.glsl"
+
+// The product of product_tile for rows and weights of 8 bits, on cards that multiply and add four of them at once.
+layout(constant_id = 5) const uint BLOCK_ROWS = 8;
+layout(constant_id = 6) const uint BLOCK_OUTPUTS = 8;
+
+// The words of a row that a group reads at once.
+const uint DEPTH = 16;
+
+layout(buffer_reference, scalar, buffer_reference_align = 16) buffer FourWords { ivec4 at[]; };
+
+shared int left[ROWS][DEPTH];
+shared int right[OUTPUTS][DEPTH];
+
+void main() {
+    uint lane = gl_LocalInvocationID.x, first_row = first + gl_WorkGroupID.y * ROWS, first_output = gl_WorkGroupID.x * OUTPUTS;
+    uint rows = min(ROWS, count.at[0] - first_row), words = (columns + 3) / 4;
+    uint row_blocks = ROWS / BLOCK_ROWS;
+    uint block_row = lane % row_blocks * BLOCK_ROWS, block_output = lane / row_blocks * BLOCK_OUTPUTS;
+
+    int sums[BLOCK_ROWS][BLOCK_OUTPUTS];
+    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+            sums[r][o] = 0;
+    for (uint word = 0; word < words; word += DEPTH) {
+        // The words behind the last column of a row fill it up to a multiple of four, and are zeros.
+        [[unroll]] for (uint i = lane; i < OUTPUTS * DEPTH / 4; i += gl_WorkGroupSize.x) {
+            uint o = i / (DEPTH / 4), w = i % (DEPTH / 4) * 4;
+            ivec4 four = ivec4(0);
+            if (word + w < words && first_output + o < outputs)
+                four = FourWords(weight).at[((first_output + o) * weight_words + word + w) / 4];
+            [[unroll]] for (uint k = 0; k < 4; k++)
+                right[o][w + k] = four[k];
+        }
+        [[unroll]] for (uint i = lane; i < ROWS * DEPTH / 4; i += gl_WorkGroupSize.x) {
+            uint r = i / (DEPTH / 4), w = i % (DEPTH / 4) * 4;
+            ivec4 four = ivec4(0);
+            if (word + w < words && r < rows)
+                four = FourWords(x).at[((first_row + r) * x_words + word + w) / 4];
+            [[unroll]] for (uint k = 0; k < 4; k++)
+                left[r][w + k] = four[k];
+        }
+        barrier();
+        [[unroll]] for (uint c = 0; c < DEPTH; c++) {
+            int w[BLOCK_OUTPUTS];
+            [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+                w[o] = right[block_output + o][c];
+            [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+                int v = left[block_row + r][c];
+                [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o++)
+                    sums[r][o] += dotPacked4x8EXT(v, w[o]);
+            }
+        }
+        barrier();
+    }
+
+    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+        uint row = first_row + block_row + r;
+        if (block_row + r >= rows)
+            break;
+        float inverse = Floats(x).at[row * x_words + x_words - 4];
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS; o += 4) {
+            uint place = first_output + block_output + o;
+            if (place < outputs)
+                write_y(row, place, vec4(sums[r][o], sums[r][o + 1], sums[r][o + 2], sums[r][o + 3]) * inverse
+                    / Vectors(scales).at[place / 4]);
+        }
+    }
+}

@@ -24,28 +24,38 @@ internal sealed class VulkanBackend : IComputeBackend
 
     /// <param name="card">The card, which the backend disposes with itself.</param>
     /// <param name="usesHalves">Whether large products compute with 16 bits; null for what the card can do.</param>
+    /// <param name="usesIntegers">
+    /// Whether products with weights of 8 bits round the rows too, as the processor does; null for what the card can do.
+    /// </param>
     /// <exception cref="ComputeDeviceException">The driver failed.</exception>
-    internal VulkanBackend(VulkanDevice card, bool? usesHalves = null)
+    internal VulkanBackend(VulkanDevice card, bool? usesHalves = null, bool? usesIntegers = null)
     {
         Card = card;
         VulkanPhysicalDevice physical = card.Physical;
         UsesHalves = physical.HasFloat16 && (usesHalves ?? true);
+        UsesIntegers = physical.HasIntegerDots && (usesIntegers ?? true);
         Pipelines = new VulkanPipelines(card);
         Device = new ComputeDevice(
             physical.Name,
             "Vulkan",
-            $"Vulkan {physical.ApiVersion}, {(UsesHalves ? "16-bit" : "32-bit")} products",
+            $"Vulkan {physical.ApiVersion}, {(UsesHalves ? "16-bit" : "32-bit")}{(UsesIntegers ? " and integer" : "")} products",
             FallbackReason: null
         );
     }
 
     public ComputeDevice Device { get; }
 
+    public bool SelectsLargest => true;
+
+    public int BatchFactor => 2;
+
     internal VulkanDevice Card { get; }
 
     internal VulkanPipelines Pipelines { get; }
 
     internal bool UsesHalves { get; }
+
+    internal bool UsesIntegers { get; }
 
     /// <summary>The products and sums that one submission of a new plan may have.</summary>
     internal double MostWork { get; private set; } = MostWorkAtFirst;
@@ -76,7 +86,12 @@ internal sealed class VulkanBackend : IComputeBackend
     {
         Int128 needed = ScratchReserve;
         foreach (WeightRequest weight in weights)
+        {
+            if (VulkanWeight.WhyUnsupported(weight) is { } reason)
+                return reason;
             needed += VulkanWeight.BytesOf(weight);
+        }
+
         foreach (StateRequest state in states)
             needed += VulkanRows.BytesOf(state.Type, state.Rows, state.Columns);
         return Card.Memory.WhyTooLarge(needed);

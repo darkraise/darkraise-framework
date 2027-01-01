@@ -277,6 +277,10 @@ public sealed class VulkanBackendTests
             "The model needs 1.1 GiB of memory, but may use 0.9 of the 1.0 GiB of card.",
             model.Backend.WhyTooLarge([weight, weight with { Rows = 1 << 13 }], [state])
         );
+        Assert.Equal(
+            "The graphics card's backend has no product for the weight 'w' of BF16.",
+            model.Backend.WhyTooLarge([weight with { Type = TensorType.BF16 }], [])
+        );
         Assert.NotNull(model.Backend.WhyTooLarge([weight], [state with { Rows = int.MaxValue, Columns = int.MaxValue }]));
         Assert.Throws<ComputeDeviceException>(() =>
             model.Backend.CreateState(state with { Rows = int.MaxValue, Columns = int.MaxValue })
@@ -308,12 +312,18 @@ public sealed class VulkanBackendTests
     [Fact]
     public void Open_NamesTheCard_OrSaysWhyThereIsNone()
     {
-        using FakeDriver driver = new(new FakeCard("one"), new FakeCard("two") { Missing = "shaderFloat16" });
+        using FakeDriver driver = new(
+            new FakeCard("one") { HasIntegerDots = true },
+            new FakeCard("two") { Missing = "shaderFloat16" },
+            new FakeCard("four") { HasIntegerDots = true, Missing = "shaderIntegerDotProduct" }
+        );
         using VulkanBackend one = VulkanBackend.Open(driver.Loader, null).Data!,
-            two = VulkanBackend.Open(driver.Loader, "two").Data!;
+            two = VulkanBackend.Open(driver.Loader, "two").Data!,
+            four = VulkanBackend.Open(driver.Loader, "four").Data!;
 
-        Assert.Equal(new ComputeDevice("one", "Vulkan", "Vulkan 1.3.0, 16-bit products", null), one.Device);
+        Assert.Equal(new ComputeDevice("one", "Vulkan", "Vulkan 1.3.0, 16-bit and integer products", null), one.Device);
         Assert.Equal(new ComputeDevice("two", "Vulkan", "Vulkan 1.3.0, 32-bit products", null), two.Device);
+        Assert.Equal("Vulkan 1.3.0, 16-bit products", four.Device.Details);
         OperationResult<VulkanBackend> none = VulkanBackend.Open(driver.Loader, "three");
         Assert.False(none.Success || string.IsNullOrEmpty(none.Message));
     }

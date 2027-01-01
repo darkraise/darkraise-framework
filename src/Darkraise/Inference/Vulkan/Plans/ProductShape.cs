@@ -30,4 +30,14 @@ internal readonly record struct ProductShape(bool IsTile, uint Group, uint Rows,
             _ => new(IsTile: false, Group: 32, Rows: 8, Outputs: 4, 0, 0),
         };
     }
+
+    /// <summary>For rows and weights of 8 bits, of which a card with an instruction for them multiplies four at once.</summary>
+    internal static ProductShape ForIntegers(int rows, int outputs)
+    {
+        ProductShape shape = For(rows, outputs);
+        // These tiles are so quick that they pay as soon as they are full.
+        return shape is { IsTile: true, Rows: 32 } || rows <= FewRows
+            ? shape
+            : new(IsTile: true, Group: 16, Rows: 16, Outputs: 32, BlockRows: 4, BlockOutputs: 8);
+    }
 }

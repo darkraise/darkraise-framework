@@ -32,14 +32,31 @@ public sealed class VulkanMarianTests
         }
     }
 
-    // The card does not round what it multiplies 8-bit weights with, so CTranslate2 is no reference for them.
+    [Theory]
+    [InlineData("base")]
+    [InlineData("markers")]
+    public void Integers_give_the_logits_of_CTranslate2(string id)
+    {
+        int columns = MarianCorpus.Model(id).GetProperty("outputSize").GetInt32();
+        using VulkanBackend card = new(RealCard.Open());
+        Assert.SkipUnless(card.UsesIntegers, "The card multiplies no 8-bit numbers.");
+        using StoredModel stored = MarianCorpus.Open(MarianCorpus.Folder(id, "int8"));
+        Network network = new(stored, card, WeightForm.AsStored, columns);
+        foreach (JsonElement entry in MarianCorpus.Form(id, "int8").GetProperty("logits").EnumerateArray())
+        {
+            float[] actual = network.Force(entry.Integers("source"), entry.Integers("target"), 4);
+            RequireNear(entry.Matrix("logits"), actual, columns, 1e-3f);
+        }
+    }
+
+    // Without integers the card does not round what it multiplies 8-bit weights with, so CTranslate2 is no reference.
     [Theory]
     [InlineData("base")]
     [InlineData("markers")]
     public void Eight_bit_weights_give_the_logits_of_their_numbers(string id)
     {
         int columns = MarianCorpus.Model(id).GetProperty("outputSize").GetInt32();
-        using VulkanBackend card = new(RealCard.Open());
+        using VulkanBackend card = new(RealCard.Open(), usesIntegers: false);
         using CpuBackend processor = new(3);
         using StoredModel stored = MarianCorpus.Open(MarianCorpus.Folder(id, "int8"));
         Network bytes = new(stored, card, WeightForm.AsStored, columns),
