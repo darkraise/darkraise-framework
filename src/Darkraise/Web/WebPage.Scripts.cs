@@ -61,6 +61,11 @@ public sealed partial class WebPage
 
         public WebReference? File { get; } = file;
 
+        // What to run where that is not the text of the element.
+        public string? Given { get; init; }
+
+        public string Inline => Given ?? Element.InnerText;
+
         // A file's text once read, null when it could not be; an inserted module's, as it was then.
         public string? Text { get; set; }
 
@@ -168,7 +173,7 @@ public sealed partial class WebPage
         {
             foreach (PageScript script in load.Scripts)
                 if (script is { File: null, IsModule: false, IsImportMap: false })
-                    Compile(load, script, script.Element.InnerText);
+                    Compile(load, script, script.Inline);
             AskForModules(load);
         }
         List<PageScript> files = [.. load.Scripts.Where(script => script is { File: not null, IsRead: false })];
@@ -621,7 +626,7 @@ public sealed partial class WebPage
                 Run(script.Element, () => Engine.Run(code));
                 return;
             }
-            string? text = script.File is null ? script.Element.InnerText : script.Text;
+            string? text = script.File is null ? script.Inline : script.Text;
             if (text is not null)
                 Run(text, WebPage.OriginOf(_load, script), script.Element);
         }
@@ -658,12 +663,12 @@ public sealed partial class WebPage
         }
 
         // HTML §4.12.1: an inline script runs before the call that inserted it returns, any other once its file is read.
-        public void RunInserted(HtmlElement element)
+        public void RunInserted(HtmlElement element, string? code = null)
         {
             string type = (element.GetAttributeValue("type") ?? "").Trim();
             if (type.Equals("importmap", StringComparison.OrdinalIgnoreCase))
             {
-                AddImportMap(new PageScript(element, deferred: false, null));
+                AddImportMap(new PageScript(element, deferred: false, null) { Given = code });
                 return;
             }
             if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
@@ -671,6 +676,7 @@ public sealed partial class WebPage
                 var module = new PageScript(element, deferred: true, null)
                 {
                     IsModule = true,
+                    Given = code,
                     IsAsked = true,
                     IsAsync = Dom.IsAsyncScript(element),
                 };
@@ -683,7 +689,7 @@ public sealed partial class WebPage
                 return;
             if (element.GetAttributeValue("src") is not { } src)
             {
-                Run(new PageScript(element, deferred: false, null));
+                Run(new PageScript(element, deferred: false, null) { Given = code });
                 return;
             }
             WebReference file = _load.Identity.Resolve(src);

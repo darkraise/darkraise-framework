@@ -157,7 +157,9 @@ internal sealed partial class DomBindings
                 HtmlElement? context = node as HtmlElement ?? node.ParentNode as HtmlElement;
                 if (context is null or { LocalName: "html", IsSvg: false, IsMathMl: false, Foreign: null })
                     context = (node as HtmlDocument ?? node.OwnerDocument ?? dom.Document).CreateElement("body");
-                return dom.Wrap(dom.Parse(markup, context, RunsScriptsIn(node)));
+                HtmlDocumentFragment made = dom.Parse(markup, context, RunsScriptsIn(node));
+                dom.LetRun(made);
+                return dom.Wrap(made);
             }
         );
         Method(p, "getClientRects", 0, static (realm, self, _) => Of(realm).ClientRects(Of(realm).BoxesOf(RangeThis(self))));

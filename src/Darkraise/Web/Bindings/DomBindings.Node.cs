@@ -562,6 +562,7 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
         }
         Of(realm).SetContent(node, text);
+        Of(realm).GaveCode(node, text);
         return JsValue.Undefined;
     }
 
@@ -572,6 +573,7 @@ internal sealed partial class DomBindings
         string text = CheckedCode(realm, element, given.IsNull ? "" : given, "innerText");
         DomBindings dom = Of(realm);
         dom.ReplaceAll(element, text.Length == 0 ? null : dom.LinesOrText(text));
+        dom.GaveCode(element, text);
         return JsValue.Undefined;
     }
 

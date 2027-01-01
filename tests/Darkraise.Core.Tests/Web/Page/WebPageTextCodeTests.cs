@@ -249,6 +249,47 @@ public sealed class WebPageTextCodeTests
         Assert.Equal(["ok"], page.Log);
     }
 
+    [Theory]
+    [InlineData("s.append('hit += 1')", "", "hit += 1")]
+    [InlineData("s.text = q.createScript('hit += 1')", "1", null)]
+    [InlineData("s.text = q.createScript('hit += 1'); s.firstChild.data += ';hit += 2'", "", "hit += 1;hit += 2")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.append(';hit += 2')", "", "hit += 1;hit += 2")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.firstChild.data = 'hit += 1'", "1", null)]
+    [InlineData("s.append('hit += 1'); s.type = 'module'", "", "hit += 1")]
+    [InlineData("s.textContent = q.createScript('hit += 1'); s = s.cloneNode(true)", "", "hit += 1")]
+    [InlineData("s.text = q.createScript('hit += 1'); s.append('')", "1", null)]
+    [InlineData("s = document.createRange().createContextualFragment(q.createHTML('<p><script>hit += 1<\\/script>'))", "1", null)]
+    public void The_code_of_a_script_is_checked_again_as_it_goes_in(string script, string run, string? checkedCode)
+    {
+        (string, string) header = ("Content-Security-Policy", "require-trusted-types-for 'script'");
+        string markup(string more) =>
+            $"<body><script>{Made} let hit = '', asked = []; {more} let s = document.createElement('script'); {script}; document.body.append(s);"
+            + "setTimeout(() => { console.log(hit); console.log(asked) }, 5)</script>";
+        using NetworkPage refused = Open(markup(""), header);
+        using NetworkPage asked = Open(
+            markup(
+                "trustedTypes.createPolicy('default', { createScript: (x, t, k) => (asked.push(x, t, k), x.includes('1') ? 'hit += 3' : null) });"
+            ),
+            header
+        );
+        refused.Advance(10);
+        asked.Advance(10);
+
+        Assert.Equal([run, ""], refused.Log);
+        Assert.Equal(checkedCode is null ? [run, ""] : ["3", $"{checkedCode},TrustedScript,HTMLScriptElement text"], asked.Log);
+    }
+
+    [Fact]
+    public void A_script_of_a_contextual_fragment_runs_once_it_is_in_the_page()
+    {
+        using NetworkPage page = Open(
+            "<body><script>f = document.createRange().createContextualFragment('<p><script>console.log(1, document.currentScript.parentNode.localName)<\\/script>');"
+                + "console.log(0); document.body.append(f); console.log(2); p = document.querySelector('p'); p.remove(); document.body.append(p)</script>"
+        );
+
+        Assert.Equal(["0", "1 p", "2"], page.Log);
+    }
+
     [Fact]
     public void What_a_trusted_text_is_for_does_not_follow_its_prototype()
     {

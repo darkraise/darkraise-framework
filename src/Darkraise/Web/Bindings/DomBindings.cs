@@ -500,8 +500,11 @@ internal sealed partial class DomBindings
                 continue;
             if (!ReportClassification.ScriptTypes.Contains((script.GetAttributeValue("type") ?? "").Trim()))
                 continue;
+            string? code = CodeToRun(wrapper, script);
+            if (code is null || !wrapper.IsUnstarted || !IsInPage(script))
+                continue;
             wrapper.IsUnstarted = false;
-            Page.RunInserted(script);
+            Page.RunInserted(script, code);
         }
     }
 
@@ -894,6 +897,9 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
 
     public bool ForcesAsync { get; set; }
 
+    // The code such a script was given as a whole: another text it has come from a place that no policy checks.
+    public string? GivenCode { get; set; }
+
     // A details element's toggle event while it waits.
     public DomEvent? Toggle { get; set; }
 
@@ -945,6 +951,7 @@ internal class DomNode(JsObject prototype, HtmlNode node, DomBindings dom) : JsO
         if (Node is HtmlShadowRoot { Adopted: IReadOnlyList<ScriptedSheet> adopted })
             Dom.TraceWrappers(tracer, adopted);
         tracer.VisitReference(Is);
+        tracer.VisitReference(GivenCode);
         tracer.Visit(Internals);
         tracer.Visit(FormValue);
         if (ToldForm is not null)
@@ -1134,7 +1141,7 @@ internal interface IScriptPage
     bool HasOpaqueOrigin { get; }
 
     // Runs a script element that a script made and put into the document, or has its file read for a later turn.
-    void RunInserted(HtmlElement script);
+    void RunInserted(HtmlElement script, string? code = null);
 
     // Runs a script of markup that was written into a document opened for it, after those before it.
     void RunWritten(HtmlElement script);

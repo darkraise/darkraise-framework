@@ -189,6 +189,47 @@ internal sealed partial class DomBindings
             ? Text(realm, given)
             : Checked(realm, given, TrustedKind.Script, InterfaceOf(script), member);
 
+    private void GaveCode(HtmlNode node, string text)
+    {
+        if (node is not HtmlElement { LocalName: "script" } script || WrapperOf(script) is not { IsUnstarted: true } wrapper)
+            return;
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        wrapper.GivenCode = text;
+    }
+
+    // The scripts of markup that is parsed apart from the document run once they are in it.
+    private void LetRun(HtmlNode parsed)
+    {
+        foreach (HtmlNode node in Walk(parsed))
+            if (node is HtmlElement { LocalName: "script", IsSvg: false } script)
+            {
+                DomNode wrapper = This(Wrap(script));
+                wrapper.IsUnstarted = wrapper.ForcesAsync = true;
+                GaveCode(script, TextOf(script));
+            }
+    }
+
+    // What a script runs that another put into the page, null where its text needed a policy's word and did not get it
+    // (Trusted Types §4.6).
+    private string? CodeToRun(DomNode wrapper, HtmlElement script)
+    {
+        string text = TextOf(script);
+        if (!Page.RequiresTrustedTypes || text == (wrapper.GivenCode ?? ""))
+            return text;
+        try
+        {
+            return Checked(Realm, text, TrustedKind.Script, InterfaceOf(script), "text");
+        }
+        catch (JsException)
+        {
+            Page.Report(
+                PageIssueKind.Script,
+                "A script that another put into the page was not run: this document requires 'TrustedScript' assignment."
+            );
+            return null;
+        }
+    }
+
     private DomTrustedPolicy NewTrustedPolicy(ReadOnlySpan<JsValue> arguments)
     {
         const string Failed = "Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': ";

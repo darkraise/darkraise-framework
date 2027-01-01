@@ -1521,6 +1521,7 @@ internal sealed partial class DomBindings
             {
                 string text = CheckedCode(realm, ElementThis(self), Argument(arguments, 0), "text");
                 Of(realm).SetContent(ElementThis(self), text);
+                Of(realm).GaveCode(ElementThis(self), text);
                 return JsValue.Undefined;
             }
         );

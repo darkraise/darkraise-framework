@@ -275,7 +275,8 @@ to allow it.
 `TrustedScriptURL`. Under `require-trusted-types-for 'script'` the members and attributes that take markup, code or a script's address
 (`innerHTML` and its kin, `document.write`, `srcdoc`, `DOMParser`, a script's `src` and text, `on…` attributes, the timers) take nothing
 else: a plain text goes through the page's policy named `default`, and without one it is a `TypeError`. `eval` and `new Function` do not
-ask that policy. What a trusted text is for depends on what made it, not on its prototype.
+ask that policy. The text of a script that another puts into the page is checked again there, unless it is
+what such a member gave it. What a trusted text is for depends on what made it, not on its prototype.
 
 The report names a refusal once for each page. A frame whose markup the page gives has the page's policies too, and a page that comes
 from the cache has those that its answer was kept with. An error in such code has the file of the script that made it and the line and
@@ -664,8 +665,8 @@ There, and saying no, so that a script goes on as it does where they fail:
 
 `BroadcastChannel` reaches the other channels of its name in this page and in the frames of its window that are of its
 origin, not in other windows. `PerformanceObserver` tells of marks, measures and the page's load, which is what
-`supportedEntryTypes` says. `createContextualFragment` parses as `innerHTML` does: the scripts in it do not run when it is
-put into the page, as Chrome's do.
+`supportedEntryTypes` says. The scripts that `createContextualFragment` parses run once they are
+put into the page, which those of `innerHTML` never do.
 
 `history` is the page's (Navigation, History) and, without a network, shows a script the entries of its document alone:
 `pushState` and `replaceState` give the address another
