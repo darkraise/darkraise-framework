@@ -1,8 +1,10 @@
+using System.Text;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Running;
+using Darkraise.Tests.Inference.Files;
 
 namespace Darkraise.Tests.Inference.Encoders;
 
@@ -110,6 +112,25 @@ public sealed class EncoderModelTests : IDisposable
         Assert.Equal((64, 0, 1e-12f), (edits.Spec.Positions, edits.Spec.FirstPosition, edits.Spec.Epsilon));
         Assert.Equal((HeadKind.Edits, 9), (edits.Head.Kind, edits.Head.Labels.Count));
         Assert.Equal(("bert", "F32"), (edits.Info.Architecture, edits.Info.WeightTypes));
+    }
+
+    [Fact]
+    public void A_weight_without_numbers_hides_no_other()
+    {
+        EncoderCorpus.CopyWith("bert-texts", _folder);
+        string file = Path.Combine(_folder, "model.safetensors");
+        byte[] content = File.ReadAllBytes(file);
+        int length = (int)BitConverter.ToInt64(content);
+        string header = Encoding.UTF8.GetString(content, 8, length);
+        File.WriteAllBytes(
+            file,
+            SafetensorsFile.Raw($"{{{SafetensorsFile.Weight("none", "F32", [0], 0, 0)},{header[1..]}", content[(8 + length)..])
+        );
+
+        using EncoderModel whole = EncoderCorpus.Load(EncoderCorpus.Folder("bert-texts")),
+            more = EncoderCorpus.Load(_folder);
+
+        Assert.Equal((whole.Info.Parameters, whole.Info.WeightTypes), (more.Info.Parameters, more.Info.WeightTypes));
     }
 
     [Theory]

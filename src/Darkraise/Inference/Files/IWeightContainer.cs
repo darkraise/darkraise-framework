@@ -4,7 +4,10 @@ using Darkraise.IO;
 
 namespace Darkraise.Inference.Files;
 
-/// <summary>A weight of a file. Names that share one weight have entries with the same <paramref name="Offset"/>.</summary>
+/// <summary>
+/// A weight of a file. Names that share one weight have entries with the same <paramref name="Offset"/>, which a weight without
+/// bytes can have too.
+/// </summary>
 /// <param name="Type">The number format.</param>
 /// <param name="Shape">The dimensions. The numbers of the last one lie side by side; a scalar has none.</param>
 /// <param name="Offset">The first byte in the container, which is not aligned to anything.</param>

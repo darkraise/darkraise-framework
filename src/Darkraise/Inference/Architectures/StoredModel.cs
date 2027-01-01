@@ -41,7 +41,10 @@ internal sealed class StoredModel : IDisposable
         _needs = [.. Graphs.Needs()];
         if (config.Naming == WeightNaming.CTranslate2)
             RefuseOthers();
-        WeightEntry[] stored = [.. folder.Weights.Weights.Values.DistinctBy(entry => entry.Offset)];
+        WeightEntry[] stored =
+        [
+            .. folder.Weights.Weights.Values.Where(entry => entry.Length > 0).DistinctBy(entry => entry.Offset),
+        ];
         Info = new LocalModelInfo(
             folder.Name,
             spec.Architecture,
