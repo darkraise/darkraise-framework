@@ -54,6 +54,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Inference/Vulkan/Shaders/*.bin" LogicalName="Darkraise.Inference.Vulkan.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pdf/Color/Data/*.bin" LogicalName="Darkraise.Pdf.Color.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pdf/Fonts/Data/*.bin" LogicalName="Darkraise.Pdf.Fonts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Text/Hyphenation/Patterns/*.gz" LogicalName="Darkraise.Text.Hyphenation.%(Filename)%(Extension)" />

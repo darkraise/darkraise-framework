@@ -4,14 +4,20 @@
 
 // y = a + b
 layout(push_constant, scalar) uniform Push {
-    FloatsIn a;
-    FloatsIn b;
-    FloatsOut y;
-    uint count;
+    Vectors a;
+    Vectors b;
+    Vectors y;
+    Integers count;
+    uint first;
+    uint columns;
+    uint a_words;
+    uint b_words;
+    uint y_words;
 };
 
 void main() {
-    uint i = gl_GlobalInvocationID.x;
-    if (i < count)
-        y.at[i] = a.at[i] + b.at[i];
+    uint row = first + gl_WorkGroupID.y;
+    uint read = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (row < count.at[0] && read * 4 < columns)
+        y.at[row * y_words / 4 + read] = a.at[row * a_words / 4 + read] + b.at[row * b_words / 4 + read];
 }

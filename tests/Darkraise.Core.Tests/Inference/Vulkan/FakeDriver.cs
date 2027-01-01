@@ -19,12 +19,15 @@ internal sealed record FakeCard(string Name, VkPhysicalDeviceType Type = VkPhysi
 
     public ulong MaxAllocation { get; init; } = 1UL << 30;
 
+    /// <summary>Whether its queue can tell the time.</summary>
+    public bool HasClock { get; init; }
+
     /// <summary>The field of a feature structure that is not set, or the name of another part.</summary>
     public string? Missing { get; init; }
 }
 
 /// <summary>
-/// A graphics driver without a graphics card. Copies happen when they are recorded, and a submission ends at once, or never,
+/// A graphics driver without a graphics card. Copies and fills happen when they are recorded, no shader runs, and a submission ends at once, or never,
 /// or with an error. It works for the thread that made it; a function that nobody asked it to imitate does nothing.
 /// </summary>
 internal sealed unsafe class FakeDriver : IDisposable
@@ -61,6 +64,9 @@ internal sealed unsafe class FakeDriver : IDisposable
 
     /// <summary>How many waits end too early, each after one more submission has ended.</summary>
     internal int SlowWaits { get; set; }
+
+    /// <summary>What a card with a clock says that each submission took.</summary>
+    internal ulong Milliseconds { get; set; }
 
     internal int LiveInstances { get; private set; }
 
@@ -121,6 +127,12 @@ internal sealed unsafe class FakeDriver : IDisposable
             "vkBindBufferMemory" => (nint)(delegate* unmanaged<nint, ulong, ulong, ulong, VkResult>)&BindBufferMemory,
             "vkMapMemory" => (nint)(delegate* unmanaged<nint, ulong, ulong, ulong, uint, void**, VkResult>)&MapMemory,
             "vkCmdCopyBuffer" => (nint)(delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void>)&CopyBuffer,
+            "vkCmdFillBuffer" => (nint)(delegate* unmanaged<nint, ulong, ulong, ulong, uint, void>)&FillBuffer,
+            "vkCreateComputePipelines" => (nint)
+                (delegate* unmanaged<nint, ulong, uint, void*, void*, ulong*, VkResult>)&CreateComputePipelines,
+            "vkCreateQueryPool" => (nint)(delegate* unmanaged<nint, void*, void*, ulong*, VkResult>)&CreateQueryPool,
+            "vkGetQueryPoolResults" => (nint)
+                (delegate* unmanaged<nint, ulong, uint, uint, nuint, ulong*, ulong, uint, VkResult>)&GetQueryPoolResults,
             _ => (nint)(delegate* unmanaged<VkResult>)&DoNothing,
         };
     }
@@ -162,6 +174,7 @@ internal sealed unsafe class FakeDriver : IDisposable
     {
         FakeCard card = _current!.Cards[device];
         *properties = new() { apiVersion = card.Version, deviceType = card.Type };
+        properties->limits.timestampPeriod = 1;
         Encoding.UTF8.GetBytes(card.Name, new Span<byte>(properties->deviceName, 255));
     }
 
@@ -222,6 +235,7 @@ internal sealed unsafe class FakeDriver : IDisposable
             families[0].queueFlags = VkQueueFlags.Graphics | (computes ? VkQueueFlags.Compute : 0);
             families[1].queueFlags = 0;
             families[2].queueFlags = computes ? VkQueueFlags.Compute : 0;
+            families[2].timestampValidBits = _current.Cards[device].HasClock ? 40u : 0;
         }
 
         *count = 3;
@@ -340,4 +354,52 @@ internal sealed unsafe class FakeDriver : IDisposable
             copy->size,
             copy->size
         );
+
+    [UnmanagedCallersOnly]
+    private static void FillBuffer(nint commands, ulong target, ulong offset, ulong size, uint number) =>
+        new Span<uint>((byte*)_current!._places[target] + offset, (int)(size / sizeof(uint))).Fill(number);
+
+    // Other threads call it too, which have no driver.
+    [UnmanagedCallersOnly]
+    private static VkResult CreateComputePipelines(
+        nint device,
+        ulong cache,
+        uint count,
+        void* create,
+        void* allocator,
+        ulong* pipelines
+    )
+    {
+        *pipelines = 1;
+        return VkResult.VK_SUCCESS;
+    }
+
+    [UnmanagedCallersOnly]
+    private static VkResult CreateQueryPool(nint device, void* create, void* allocator, ulong* pool)
+    {
+        *pool = 1;
+        return VkResult.VK_SUCCESS;
+    }
+
+    // The clock starts again within each submission.
+    [UnmanagedCallersOnly]
+    private static VkResult GetQueryPoolResults(
+        nint device,
+        ulong pool,
+        uint first,
+        uint count,
+        nuint bytes,
+        ulong* times,
+        ulong step,
+        uint flags
+    )
+    {
+        for (uint i = 0; i < count; i += 2)
+        {
+            times[i] = (1UL << 40) - 1;
+            times[i + 1] = _current!.Milliseconds * 1_000_000 - 1;
+        }
+
+        return VkResult.VK_SUCCESS;
+    }
 }

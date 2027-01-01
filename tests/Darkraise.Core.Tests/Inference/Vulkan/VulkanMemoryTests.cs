@@ -1,7 +1,4 @@
-using System.Runtime.InteropServices;
 using Darkraise.Inference.Vulkan.Device;
-using Darkraise.Inference.Vulkan.Native;
-using Darkraise.Inference.Vulkan.Shaders;
 
 namespace Darkraise.Tests.Inference.Vulkan;
 
@@ -78,93 +75,38 @@ public sealed class VulkanMemoryTests
         Assert.Throws<ArgumentException>(() => one.Memory.Read(region, 0, new byte[1]));
     }
 
-    // The features that were asked for, the addresses and the barriers are only proved by a shader that runs.
     [Theory]
-    [InlineData(1)]
-    [InlineData(100_001)]
-    public unsafe void AShader_ReadsAndWritesByAddress(int count)
+    [InlineData(0, 3000, 1000)]
+    [InlineData(1000, 40, 5000)]
+    [InlineData(40, 1000, 5000)]
+    [InlineData(4, 8, 80_000_000)]
+    [InlineData(1_000_004, 0, 80_000_000)]
+    public void Move_ToAPlaceThatMayOverlap_GivesWhatWasThere(int source, int target, int count)
     {
+        byte[] whole = new byte[Math.Max(source, target) + count + 100];
+        Fill(whole, 0);
+        byte[] expected = [.. whole];
+        whole.AsSpan(source, count).CopyTo(expected.AsSpan(target));
+        expected.AsSpan(0, 20).CopyTo(expected.AsSpan(20));
+
+        using (FakeDriver driver = new(new FakeCard("card")))
+        using (VulkanDevice fake = VulkanDevice.Open(driver.Loader, null).Data!)
+            MoveAndReadBack(fake);
         using VulkanDevice device = RealCard.Open();
-        VulkanDeviceFunctions functions = device.Functions;
-        VulkanRegion a = device.Memory.Allocate(count * sizeof(float), "a"),
-            b = device.Memory.Allocate(count * sizeof(float), "b"),
-            y = device.Memory.Allocate(count * sizeof(float), "y");
-        device.Memory.Upload(a, 4, (piece, offset) => Count(piece, offset, 1));
-        device.Memory.Upload(b, 4, (piece, offset) => Count(piece, offset, 0.5f));
+        MoveAndReadBack(device);
 
-        ulong module,
-            layout,
-            pipeline;
-        uint[] words = ShaderModulesTests.Committed().Words["add"];
-        fixed (uint* code = words)
+        void MoveAndReadBack(VulkanDevice card)
         {
-            VkShaderModuleCreateInfo create = new() { codeSize = (nuint)words.Length * 4, pCode = code };
-            device.Check(functions.vkCreateShaderModule(device.Handle, &create, null, &module), "vkCreateShaderModule");
-        }
+            using VulkanRegion region = card.Memory.Allocate(whole.Length, "a test");
+            card.Memory.Upload(region, 1, (piece, offset) => whole.AsSpan((int)offset, piece.Length).CopyTo(piece));
+            card.Memory.Move(region, [(source, target, count), (0, 20, 20)]);
+            byte[] received = new byte[whole.Length];
+            card.Memory.Read(region, 0, received);
+            Assert.True(expected.AsSpan().SequenceEqual(received), "what came back is different");
 
-        VkPushConstantRange range = new() { stageFlags = VkShaderStageFlags.Compute, size = (uint)sizeof(Push) };
-        VkPipelineLayoutCreateInfo createLayout = new() { pushConstantRangeCount = 1, pPushConstantRanges = &range };
-        device.Check(functions.vkCreatePipelineLayout(device.Handle, &createLayout, null, &layout), "vkCreatePipelineLayout");
-        uint group = 64;
-        VkSpecializationMapEntry entry = new() { size = sizeof(uint) };
-        VkSpecializationInfo constants = new()
-        {
-            mapEntryCount = 1,
-            pMapEntries = &entry,
-            dataSize = sizeof(uint),
-            pData = &group,
-        };
-        fixed (byte* main = "main\0"u8)
-        {
-            VkComputePipelineCreateInfo create = new()
-            {
-                layout = layout,
-                stage = new()
-                {
-                    stage = VkShaderStageFlags.Compute,
-                    module = module,
-                    pName = main,
-                    pSpecializationInfo = &constants,
-                },
-            };
-            device.Check(
-                functions.vkCreateComputePipelines(device.Handle, 0, 1, &create, null, &pipeline),
-                "vkCreateComputePipelines"
-            );
-        }
-
-        Push push = new()
-        {
-            A = a.Address,
-            B = b.Address,
-            Y = y.Address,
-            Count = (uint)count,
-        };
-        lock (device.Gate)
-        {
-            nint commands = device.CreateCommands();
-            device.Begin(commands);
-            functions.vkCmdBindPipeline(commands, VkPipelineBindPoint.Compute, pipeline);
-            functions.vkCmdPushConstants(commands, layout, VkShaderStageFlags.Compute, 0, (uint)sizeof(Push), &push);
-            functions.vkCmdDispatch(commands, (uint)(count + 63) / 64, 1, 1);
-            device.Barrier(commands);
-            device.End(commands);
-            device.Submit(commands);
-        }
-
-        float[] sums = new float[count];
-        device.Memory.Read(y, 0, MemoryMarshal.AsBytes(sums.AsSpan()));
-        lock (device.Gate)
-        {
-            functions.vkDestroyPipeline(device.Handle, pipeline, null);
-            functions.vkDestroyPipelineLayout(device.Handle, layout, null);
-            functions.vkDestroyShaderModule(device.Handle, module, null);
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            if (sums[i] != i * 1.5f)
-                Assert.Fail($"number {i} is {sums[i]}, expected {i * 1.5f}");
+            card.Memory.Clear(region);
+            card.Memory.Read(region, 0, received);
+            Assert.False(received.AsSpan().ContainsAnyExcept((byte)0));
         }
     }
 
@@ -196,21 +138,5 @@ public sealed class VulkanMemoryTests
             ulong place = (ulong)(offset + i);
             bytes[i] = (byte)((place * 0x9E3779B97F4A7C15) >> 56);
         }
-    }
-
-    private static void Count(Span<byte> piece, long offset, float factor)
-    {
-        Span<float> numbers = MemoryMarshal.Cast<byte, float>(piece);
-        for (int i = 0; i < numbers.Length; i++)
-            numbers[i] = (offset / 4 + i) * factor;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Push
-    {
-        public ulong A;
-        public ulong B;
-        public ulong Y;
-        public uint Count;
     }
 }

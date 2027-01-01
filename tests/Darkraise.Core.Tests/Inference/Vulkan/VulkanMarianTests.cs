@@ -1,0 +1,131 @@
+using System.Text.Json;
+using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Compute;
+using Darkraise.Inference.Cpu;
+using Darkraise.Inference.Vulkan;
+using Darkraise.Tests.Inference.Architectures;
+
+namespace Darkraise.Tests.Inference.Vulkan;
+
+/// <summary>Whole tiny translators on a graphics card.</summary>
+public sealed class VulkanMarianTests
+{
+    [Theory]
+    [InlineData("base", "float32")]
+    [InlineData("base", "")]
+    [InlineData("markers", "float32")]
+    [InlineData("markers", "")]
+    public void Every_form_gives_the_logits_of_CTranslate2(string id, string form)
+    {
+        int columns = MarianCorpus.Model(id).GetProperty("outputSize").GetInt32();
+        using VulkanBackend backend = new(RealCard.Open());
+        using StoredModel stored = MarianCorpus.Open(MarianCorpus.Folder(id, form));
+        Network network = new(stored, backend, WeightForm.AsStored, columns);
+        foreach (JsonElement entry in MarianCorpus.Form(id, "float32").GetProperty("logits").EnumerateArray())
+        {
+            float[] wanted = entry.Matrix("logits");
+            int[] source = entry.Integers("source"),
+                target = entry.Integers("target");
+
+            RequireNear(wanted, network.Force(source, target, 1), columns, 1e-4f);
+            RequireNear(wanted, network.Force(source, target, 5), columns, 1e-4f);
+        }
+    }
+
+    // The card does not round what it multiplies 8-bit weights with, so CTranslate2 is no reference for them.
+    [Theory]
+    [InlineData("base")]
+    [InlineData("markers")]
+    public void Eight_bit_weights_give_the_logits_of_their_numbers(string id)
+    {
+        int columns = MarianCorpus.Model(id).GetProperty("outputSize").GetInt32();
+        using VulkanBackend card = new(RealCard.Open());
+        using CpuBackend processor = new(3);
+        using StoredModel stored = MarianCorpus.Open(MarianCorpus.Folder(id, "int8"));
+        Network bytes = new(stored, card, WeightForm.AsStored, columns),
+            floats = new(stored, processor, WeightForm.Floats, columns);
+        foreach (JsonElement entry in MarianCorpus.Form(id, "int8").GetProperty("logits").EnumerateArray())
+        {
+            int[] source = entry.Integers("source"),
+                target = entry.Integers("target");
+
+            RequireNear(floats.Force(source, target, 4), bytes.Force(source, target, 4), columns, 1e-3f);
+        }
+    }
+
+    private static void RequireNear(float[] expected, float[] actual, int columns, float tolerance)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (int row = 0; row < expected.Length; row += columns)
+        {
+            float largest = expected.Skip(row).Take(columns).Max(Math.Abs);
+            for (int i = row; i < row + columns; i++)
+            {
+                if (!(Math.Abs(expected[i] - actual[i]) <= tolerance * largest))
+                    Assert.Fail($"row {row / columns}, token {i - row} is {actual[i]:R}, expected {expected[i]:R}");
+            }
+        }
+    }
+
+    /// <summary>The graphs of a model on a backend, each with room for a few more rows than it is given.</summary>
+    private sealed class Network
+    {
+        private const int CacheRows = 600,
+            SourceRows = 600,
+            Capacity = 7;
+
+        private readonly EncoderGraph _encoder;
+        private readonly DecoderGraph _decoder;
+        private readonly IComputePlan _encoding;
+        private readonly IComputePlan _decoding;
+
+        internal Network(StoredModel stored, IComputeBackend backend, WeightForm form, int outputs)
+        {
+            WeightSet set = stored.Weights(form, [.. Enumerable.Range(0, outputs)]);
+            var weights = set.Sources.ToDictionary(w => w.Request.Name, w => backend.LoadWeight(w.Request, w.Source));
+            var states = stored.Graphs.States(CacheRows, SourceRows).ToDictionary(s => s.Name, backend.CreateState);
+            _encoder = stored.Graphs.Encoder(set.Requests, SourceRows, SourceRows);
+            _decoder = stored.Graphs.Decoder(set.Requests, Capacity, CacheRows, CacheRows, SourceRows);
+            _encoding = backend.Compile(_encoder.Graph, weights, states);
+            _decoding = backend.Compile(_decoder.Graph, weights, states);
+        }
+
+        /// <summary>The logits after each token of a translation that is given, a few of its tokens at a time.</summary>
+        internal float[] Force(int[] source, int[] target, int perStep)
+        {
+            for (int i = 0; i < source.Length; i++)
+            {
+                _encoding.Integers(_encoder.Ids)[i] = source[i];
+                _encoding.Integers(_encoder.Positions)[i] = _encoding.Integers(_encoder.Targets)[i] = i;
+                _encoding.Integers(_encoder.Ranges)[2 * i] = 0;
+                _encoding.Integers(_encoder.Ranges)[2 * i + 1] = source.Length;
+            }
+
+            _encoding.Run([new AxisCount(_encoder.Rows, source.Length)], CancellationToken.None);
+            int[] read = [-1, .. target];
+            List<float> logits = [];
+            for (int start = 0; start < read.Length; start += perStep)
+            {
+                int rows = Math.Min(perStep, read.Length - start);
+                for (int i = 0; i < start + rows; i++)
+                    _decoding.Integers(_decoder.Table)[i] = i;
+                for (int i = 0; i < rows; i++)
+                {
+                    _decoding.Integers(_decoder.Ids)[i] = read[start + i];
+                    _decoding.Integers(_decoder.Positions)[i] = _decoding.Integers(_decoder.Targets)[i] = start + i;
+                    _decoding.Integers(_decoder.Ranges)[2 * i] = _decoding.Integers(_decoder.SourceRanges)[2 * i] = 0;
+                    _decoding.Integers(_decoder.Ranges)[2 * i + 1] = start + i + 1;
+                    _decoding.Integers(_decoder.SourceRanges)[2 * i + 1] = source.Length;
+                }
+
+                _decoding.Run(
+                    [new AxisCount(_decoder.Rows, rows), new AxisCount(_decoder.History, start + rows)],
+                    CancellationToken.None
+                );
+                logits.AddRange(_decoding.Read(_decoder.Logits));
+            }
+
+            return [.. logits];
+        }
+    }
+}

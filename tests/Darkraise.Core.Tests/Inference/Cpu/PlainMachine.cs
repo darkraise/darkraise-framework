@@ -67,6 +67,12 @@ internal sealed class TestWeight : IWeightSource
     internal static TestWeight Bytes(string name, int columns, sbyte[] rows, float[] scales) =>
         new(new(name, TensorType.I8Row, scales.Length, columns), [.. rows.Select(b => (byte)b)], scales, []);
 
+    /// <summary>The numbers that 8-bit rows stand for, so that plain loops do not round what they are multiplied with.</summary>
+    internal TestWeight Divided() =>
+        Request.Type == TensorType.I8Row
+            ? new(Request, _rows, [], [.. Numbers.Select((number, i) => number / Scales[i / Request.Columns])])
+            : this;
+
     public void ReadRows(int firstRow, Span<byte> rows)
     {
         int rowBytes = (int)Request.Type.RowBytes(Request.Columns);

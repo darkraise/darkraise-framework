@@ -1,0 +1,85 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "weights.glsl"
+// module rows_bytes: BYTES
+// module rows_halves: HALVES
+// module rows_floats:
+
+// Copies rows, each from and to a place that a list can name. The source row -1 is zeros.
+layout(constant_id = 1) const bool HAS_SOURCES = false;
+layout(constant_id = 2) const bool HAS_TARGETS = false;
+layout(constant_id = 3) const bool TO_HALVES = false;
+// For F32 columns that do not start where four numbers can be read at once.
+layout(constant_id = 4) const bool ONE_BY_ONE = false;
+// The rows of y have no gaps, for F32 rows that do not end where four numbers can be written at once. A row then writes all
+// fours that start in it, with what the next rows have of the last one: single numbers take very long on the way to the host.
+layout(constant_id = 5) const bool PACKED = false;
+
+layout(push_constant, scalar) uniform Push {
+    Words x;
+    Floats scales;
+    Integers sources;
+    Integers targets;
+    Words y;
+    Integers count;
+    uint first;
+    uint columns;
+    uint x_words;
+    uint y_words;
+    float factor;
+};
+
+// Two 16-bit numbers, each the nearest one. With packHalf2x16 a driver may cut off instead.
+uint pack_nearest(vec2 v) {
+    uvec2 bits = floatBitsToUint(v), size = bits & 0x7FFFFFFFu;
+    uvec2 normal = size - (112u << 23);
+    normal = (normal + 0xFFF + (normal >> 13 & 1)) >> 13;
+    uvec2 small = uvec2(roundEven(abs(v) * 16777216.0));
+    uvec2 half_bits = mix(normal, small, lessThan(size, uvec2(113u << 23)));
+    half_bits = mix(half_bits, uvec2(0x7C00), greaterThanEqual(size, uvec2(143u << 23)));
+    half_bits = mix(half_bits, uvec2(0x7E00), greaterThan(size, uvec2(0x7F800000u)));
+    half_bits |= bits >> 16 & 0x8000u;
+    return half_bits.x | half_bits.y << 16;
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y;
+    uint read = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (row >= count.at[0] || read * 4 >= columns)
+        return;
+    vec4 numbers = vec4(0);
+    if (PACKED) {
+        uint four = (row * columns + 3) / 4 + read;
+        if (four * 4 >= (row + 1) * columns)
+            return;
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            uint word = four * 4 + i;
+            if (word / columns < count.at[0])
+                numbers[i] = uintBitsToFloat(x.at[word / columns * x_words + word % columns]);
+        }
+        Vectors(y).at[four] = numbers;
+        return;
+    }
+
+    int source = HAS_SOURCES ? sources.at[row] : int(row);
+    uint target = (HAS_TARGETS ? targets.at[row] : row) * y_words;
+    if (ONE_BY_ONE) {
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            if (read * 4 + i < columns)
+                numbers[i] = uintBitsToFloat(x.at[uint(source) * x_words + read * 4 + i]);
+        }
+    }
+    else if (source >= 0) {
+        numbers = read_columns(x, uint(source) * x_words + read * WORDS_PER_READ) * factor;
+#ifdef BYTES
+        numbers /= scales.at[source];
+#endif
+    }
+    if (TO_HALVES) {
+        y.at[target + read * 2] = pack_nearest(numbers.xy);
+        y.at[target + read * 2 + 1] = pack_nearest(numbers.zw);
+    }
+    else
+        Vectors(y).at[target / 4 + read] = numbers;
+}

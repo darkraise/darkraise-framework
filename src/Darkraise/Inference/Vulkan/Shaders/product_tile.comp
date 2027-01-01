@@ -1,0 +1,180 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "products.glsl"
+#ifdef FLOAT16
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#define Numbers f16vec4
+// The nearest numbers with as many digits as 16 bits have. A driver may cut off the others instead.
+vec4 shorten(vec4 v) { return uintBitsToFloat(floatBitsToUint(v) + 0x1000u & ~0x1FFFu); }
+#else
+#define Numbers vec4
+vec4 shorten(vec4 v) { return v; }
+#endif
+// module product_tile_bytes: BYTES
+// module product_tile_halves: HALVES
+// module product_tile_floats:
+// module product_tile_bytes_16: BYTES FLOAT16
+// module product_tile_halves_16: HALVES FLOAT16
+// module product_tile_floats_16: FLOAT16
+
+// For many rows and outputs. A group reads some columns of its rows and of its weights into its own memory, multiplies them,
+// and goes on with the next ones. There four neighbours are a column of four rows, so that one read serves a block of sums.
+layout(constant_id = 5) const uint BLOCK_ROWS = 4;
+layout(constant_id = 6) const uint BLOCK_OUTPUTS = 4;
+
+const uint DEPTH = 32, READS = DEPTH / 4;
+// So many products of 16 bits are added before the sum goes into 32 bits. More would be hardly faster and less exact.
+const uint RUN = 4;
+const uint SUMS = BLOCK_ROWS * BLOCK_OUTPUTS / 4;
+
+shared Numbers left[ROWS / 4][DEPTH];
+shared Numbers right[OUTPUTS / 4][DEPTH];
+
+#ifdef FLOAT16
+// 16 bits hold a product of a number below 2^11 with a weight of at most 1, RUN times, and enough digits of one whose row has
+// a number of 2^-10. A row outside of that is multiplied again, brought to the size of 1.
+const uint LARGEST_BITS = (127 + 11) << 23, SMALLEST_BITS = (127 - 10) << 23;
+
+shared uint peaks[ROWS];
+shared float factors[ROWS];
+shared float weight_factors[OUTPUTS];
+#endif
+
+void put(vec4 v[4], out Numbers columns_of[4]) {
+    [[unroll]] for (uint c = 0; c < 4; c++)
+        columns_of[c] = Numbers(shorten(vec4(v[0][c], v[1][c], v[2][c], v[3][c])));
+}
+
+void load(uint first_row, uint rows, uint first_output, uint first_read, bool measures) {
+    uint lane = gl_LocalInvocationID.x, reads = (columns + 3) / 4;
+    vec4 v[4];
+    Numbers turned[4];
+    [[unroll]] for (uint i = lane; i < OUTPUTS / 4 * READS; i += gl_WorkGroupSize.x) {
+        uint block = i / READS, read = i % READS;
+        [[unroll]] for (uint r = 0; r < 4; r++) {
+            uint o = block * 4 + r;
+            v[r] = vec4(0);
+            if (first_read + read < reads && first_output + o < outputs) {
+                v[r] = read_columns(weight, (first_output + o) * weight_words + (first_read + read) * WORDS_PER_READ);
+#ifdef FLOAT16
+                v[r] *= weight_factors[o];
+#endif
+            }
+        }
+        put(v, turned);
+        [[unroll]] for (uint c = 0; c < 4; c++)
+            right[block][read * 4 + c] = turned[c];
+    }
+    [[unroll]] for (uint i = lane; i < ROWS / 4 * READS; i += gl_WorkGroupSize.x) {
+        uint block = i / READS, read = i % READS;
+        [[unroll]] for (uint r = 0; r < 4; r++) {
+            uint row = block * 4 + r;
+            v[r] = first_read + read < reads && row < rows ? read_x(first_row + row, first_read + read) : vec4(0);
+#ifdef FLOAT16
+            if (measures) {
+                uvec4 bits = floatBitsToUint(abs(v[r]));
+                atomicMax(peaks[row], max(max(bits.x, bits.y), max(bits.z, bits.w)));
+            }
+            v[r] *= factors[row];
+#endif
+        }
+        put(v, turned);
+        [[unroll]] for (uint c = 0; c < 4; c++)
+            left[block][read * 4 + c] = turned[c];
+    }
+}
+
+void main() {
+    uint lane = gl_LocalInvocationID.x, first_row = first + gl_WorkGroupID.y * ROWS, first_output = gl_WorkGroupID.x * OUTPUTS;
+    uint rows = min(ROWS, count.at[0] - first_row), reads = (columns + 3) / 4;
+    uint row_blocks = ROWS / BLOCK_ROWS;
+    uint block_row = lane % row_blocks * BLOCK_ROWS, block_output = lane / row_blocks * BLOCK_OUTPUTS;
+    vec4 sums[BLOCK_ROWS][BLOCK_OUTPUTS / 4];
+
+#ifdef FLOAT16
+    for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
+        peaks[r] = 0;
+        factors[r] = 1;
+    }
+    for (uint o = lane; o < OUTPUTS; o += gl_WorkGroupSize.x) {
+#ifdef BYTES
+        weight_factors[o] = 1.0 / 128;
+#else
+        weight_factors[o] = scales.at[min(first_output + o, outputs - 1)];
+#endif
+    }
+    barrier();
+    for (uint pass = 0; pass < 2; pass++) {
+        bool measures = pass == 0;
+#else
+        const bool measures = false;
+#endif
+        [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+            [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS / 4; o++)
+                sums[r][o] = vec4(0);
+        for (uint read = 0; read < reads; read += READS) {
+            load(first_row, rows, first_output, read, measures);
+            barrier();
+            [[unroll]] for (uint start = 0; start < DEPTH; start += RUN) {
+                Numbers run[SUMS];
+                [[unroll]] for (uint i = 0; i < SUMS; i++)
+                    run[i] = Numbers(0);
+                [[unroll]] for (uint c = start; c < start + RUN; c++) {
+                    Numbers w[BLOCK_OUTPUTS / 4];
+                    [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS / 4; o++)
+                        w[o] = right[block_output / 4 + o][c];
+                    [[unroll]] for (uint four = 0; four < BLOCK_ROWS / 4; four++) {
+                        Numbers v = left[block_row / 4 + four][c];
+                        [[unroll]] for (uint r = 0; r < 4; r++)
+                            [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS / 4; o++) {
+                                uint i = (four * 4 + r) * BLOCK_OUTPUTS / 4 + o;
+                                run[i] = fma(w[o], Numbers(v[r]), run[i]);
+                            }
+                    }
+                }
+                [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++)
+                    [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS / 4; o++)
+                        sums[r][o] += vec4(run[r * BLOCK_OUTPUTS / 4 + o]);
+            }
+            barrier();
+        }
+#ifdef FLOAT16
+        if (!measures)
+            break;
+        bool fits = true;
+        for (uint r = 0; r < ROWS; r++)
+            fits = fits && (peaks[r] == 0 || (peaks[r] >= SMALLEST_BITS && peaks[r] < LARGEST_BITS));
+        if (fits)
+            break;
+        barrier();
+        for (uint r = lane; r < ROWS; r += gl_WorkGroupSize.x) {
+            if (peaks[r] != 0 && (peaks[r] < SMALLEST_BITS || peaks[r] >= LARGEST_BITS))
+                factors[r] = uintBitsToFloat(max(254 - int(peaks[r] >> 23), 1) << 23);
+        }
+        barrier();
+    }
+#endif
+
+    [[unroll]] for (uint r = 0; r < BLOCK_ROWS; r++) {
+        uint row = block_row + r;
+        if (row >= rows)
+            break;
+        [[unroll]] for (uint o = 0; o < BLOCK_OUTPUTS / 4; o++) {
+            uint place = first_output + block_output + o * 4;
+            if (place >= outputs)
+                continue;
+            vec4 sum = sums[r][o];
+#ifdef FLOAT16
+            sum /= factors[row];
+#ifdef BYTES
+            sum = sum * 128 / Vectors(scales).at[place / 4];
+#else
+            sum /= Vectors(scales).at[place / 4];
+#endif
+#elif defined(BYTES)
+            sum /= Vectors(scales).at[place / 4];
+#endif
+            write_y(first_row + row, place, sum);
+        }
+    }
+}

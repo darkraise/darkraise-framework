@@ -125,6 +125,9 @@ internal sealed unsafe class VulkanDevice : IDisposable
         return commands;
     }
 
+    /// <summary>Gives up commands that do not run any more.</summary>
+    internal void FreeCommands(nint commands) => Functions.vkFreeCommandBuffers(Handle, _commandPool, 1, &commands);
+
     /// <summary>Starts to record. What the buffer held before is forgotten, so it must not be running.</summary>
     internal void Begin(nint commands, VkCommandBufferUsageFlags usage = 0)
     {
@@ -255,7 +258,11 @@ internal sealed unsafe class VulkanDevice : IDisposable
             throw new ComputeDeviceException(_whyLost);
     }
 
-    public void Dispose()
+    public void Dispose() => Dispose(null);
+
+    /// <summary>Gives everything back once nothing runs any more.</summary>
+    /// <param name="freeRest">Frees what others made on the card, before the card goes. It is not called when the card hangs.</param>
+    internal void Dispose(Action? freeRest)
     {
         lock (Gate)
         {
@@ -266,6 +273,7 @@ internal sealed unsafe class VulkanDevice : IDisposable
             IsDisposed = true;
             if (!isIdle)
                 return;
+            freeRest?.Invoke();
             Memory.Dispose();
             Destroy();
             _instance.Dispose();

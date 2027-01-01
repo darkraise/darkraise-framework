@@ -87,6 +87,9 @@ internal sealed unsafe class VulkanPhysicalDevice
     /// <summary>The family of the queue that the engine uses; <see cref="uint.MaxValue"/> when no queue computes.</summary>
     internal uint QueueFamily { get; } = uint.MaxValue;
 
+    /// <summary>What the numbers of the queue's clock are cut to; 0 when it has none.</summary>
+    internal ulong TimestampMask { get; private set; }
+
     /// <summary>The heap that holds the card's own memory.</summary>
     internal int MainHeap { get; }
 
@@ -155,12 +158,15 @@ internal sealed unsafe class VulkanPhysicalDevice
             VkQueueFlags flags = families[i].queueFlags;
             if ((flags & VkQueueFlags.Compute) == 0)
                 continue;
-            if ((flags & VkQueueFlags.Graphics) == 0)
-                return i;
-            if (found == uint.MaxValue)
+            bool isAlone = (flags & VkQueueFlags.Graphics) == 0;
+            if (isAlone || found == uint.MaxValue)
                 found = i;
+            if (isAlone)
+                break;
         }
 
+        if (found != uint.MaxValue && families[found].timestampValidBits is > 0 and var bits)
+            TimestampMask = ulong.MaxValue >> (int)(64 - bits);
         return found;
     }
 

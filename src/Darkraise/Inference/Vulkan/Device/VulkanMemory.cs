@@ -117,6 +117,77 @@ internal sealed unsafe class VulkanMemory(VulkanDevice device) : IDisposable
         }
     }
 
+    /// <summary>Fills a region with zeros. What is submitted later sees them.</summary>
+    /// <exception cref="ComputeDeviceException">The card is lost.</exception>
+    internal void Clear(VulkanRegion target)
+    {
+        lock (device.Gate)
+        {
+            RequireOwn(target);
+            Staging staging = NextUpload();
+            device.Wait(staging.Submission);
+            ulong filled = (ulong)((target.Bytes + Alignment - 1) / Alignment * Alignment);
+            device.Begin(staging.Commands, VkCommandBufferUsageFlags.OneTimeSubmit);
+            device.Barrier(staging.Commands);
+            device.Functions.vkCmdFillBuffer(staging.Commands, target.Block.Buffer.Handle, (ulong)target.Offset, filled, 0);
+            device.Barrier(staging.Commands);
+            device.End(staging.Commands);
+            staging.Submission = device.Submit(staging.Commands);
+        }
+    }
+
+    /// <summary>Copies bytes inside a region, one part after the other. A part may overlap the place it goes to.</summary>
+    /// <param name="region">The region.</param>
+    /// <param name="parts">Where each part is, where it goes and how long it is; all inside the region.</param>
+    /// <exception cref="ComputeDeviceException">The card is lost.</exception>
+    internal void Move(VulkanRegion region, ReadOnlySpan<(long Source, long Target, long Bytes)> parts)
+    {
+        lock (device.Gate)
+        {
+            RequireOwn(region);
+            foreach ((long source, long target, long bytes) in parts)
+            {
+                if (Math.Abs(source - target) >= bytes)
+                {
+                    Staging staging = NextUpload();
+                    device.Wait(staging.Submission);
+                    staging.Submission = Copy(
+                        staging.Commands,
+                        region.Block.Buffer,
+                        region.Block.Buffer,
+                        Place(source, target, bytes)
+                    );
+                    continue;
+                }
+
+                // The pieces go through other memory, in the order in which none overwrites a later one.
+                for (long done = 0; done < bytes; )
+                {
+                    long piece = Math.Min(StagingBytes, bytes - done);
+                    long start = target < source ? done : bytes - done - piece;
+                    Staging staging = NextUpload();
+                    device.Wait(staging.Submission);
+                    VkBufferCopy away = new() { srcOffset = (ulong)(region.Offset + source + start), size = (ulong)piece };
+                    VkBufferCopy back = new() { dstOffset = (ulong)(region.Offset + target + start), size = (ulong)piece };
+                    device.Begin(staging.Commands, VkCommandBufferUsageFlags.OneTimeSubmit);
+                    AddCopy(staging.Commands, region.Block.Buffer, staging.Buffer, away);
+                    AddCopy(staging.Commands, staging.Buffer, region.Block.Buffer, back);
+                    device.End(staging.Commands);
+                    staging.Submission = device.Submit(staging.Commands);
+                    done += piece;
+                }
+            }
+        }
+
+        VkBufferCopy Place(long source, long target, long bytes) =>
+            new()
+            {
+                srcOffset = (ulong)(region.Offset + source),
+                dstOffset = (ulong)(region.Offset + target),
+                size = (ulong)bytes,
+            };
+    }
+
     /// <summary>Frees everything. Nothing runs on the card any more.</summary>
     public void Dispose()
     {
@@ -148,11 +219,16 @@ internal sealed unsafe class VulkanMemory(VulkanDevice device) : IDisposable
     private ulong Copy(nint commands, VulkanBuffer source, VulkanBuffer target, VkBufferCopy copy)
     {
         device.Begin(commands, VkCommandBufferUsageFlags.OneTimeSubmit);
+        AddCopy(commands, source, target, copy);
+        device.End(commands);
+        return device.Submit(commands);
+    }
+
+    private void AddCopy(nint commands, VulkanBuffer source, VulkanBuffer target, VkBufferCopy copy)
+    {
         device.Barrier(commands);
         device.Functions.vkCmdCopyBuffer(commands, source.Handle, target.Handle, 1, &copy);
         device.Barrier(commands);
-        device.End(commands);
-        return device.Submit(commands);
     }
 
     private Staging NextUpload()

@@ -1,0 +1,339 @@
+using Darkraise.Imaging;
+using Darkraise.Inference;
+using Darkraise.Inference.Compute;
+using Darkraise.Inference.Vulkan;
+using Darkraise.Inference.Vulkan.Device;
+using Darkraise.Inference.Vulkan.Native;
+using Darkraise.Inference.Vulkan.Plans;
+using Darkraise.Tests.Inference.Cpu;
+
+namespace Darkraise.Tests.Inference.Vulkan;
+
+public sealed class VulkanBackendTests
+{
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-2f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void LoadWeight_AScaleThatNoConverterWrites_IsRefusedByRow(float scale)
+    {
+        using VulkanModel model = new();
+        float[] scales = [.. Enumerable.Repeat(1f, 40)];
+        scales[37] = scale;
+        var weight = TestWeight.Bytes("w", 3, new sbyte[40 * 3], scales);
+
+        MalformedFileException e = Assert.Throws<MalformedFileException>(() => model.Backend.LoadWeight(weight.Request, weight));
+
+        Assert.Contains("Row 37 of the weight 'w'", e.Message);
+    }
+
+    [Fact]
+    public void LoadWeight_ASourceThatFailsOrATypeWithoutAProduct_LeavesTheBackendUsable()
+    {
+        using VulkanModel model = new();
+        WeightRequest large = new("large", TensorType.F32, 5000, 256);
+        foreach (Exception failure in new Exception[] { new IOException("gone"), new OperationCanceledException() })
+            Assert.Same(failure, Assert.ThrowsAny<Exception>(() => model.Backend.LoadWeight(large, new FailingSource(failure))));
+        foreach (TensorType type in new[] { TensorType.Q4_K, TensorType.BF16 })
+            Assert.Throws<NotSupportedException>(() =>
+                model.Backend.LoadWeight(new("k", type, 4, 256), new FailingSource(new IOException()))
+            );
+
+        AddProduct(model, out GraphAxis axis, out GraphValue x);
+        model.Compile();
+        model.Set(x, model.Numbers(20));
+        model.RunBoth(new AxisCount(axis, 2));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6000)]
+    public void Run_AValueThatIsNotFinite_EndsWithTheNameOfTheNode(int outputs)
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 40);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 10);
+        model.Builder.Output(model.Builder.Product("bytes", x, model.Weight("w", TensorType.I8Row, outputs, 10)));
+        model.Builder.Product("floats", x, model.Weight("f", TensorType.F32, outputs, 10));
+        VulkanPlan plan = model.Compile();
+        AxisCount[] rows = [new(axis, 39)];
+
+        foreach (float bad in new[] { float.NaN, float.NegativeInfinity })
+        {
+            model.Set(x, model.Numbers(390));
+            plan.Floats(x)[389] = bad;
+            NotFiniteNumberException e = Assert.Throws<NotFiniteNumberException>(() => plan.Run(rows, default));
+            Assert.Equal("Product 'bytes' was given a value that is not finite.", e.Message);
+            Assert.Throws<InvalidOperationException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
+        }
+
+        model.Set(x, model.Numbers(390));
+        model.RunBoth(rows);
+    }
+
+    [Fact]
+    public void Run_CancelledOrWithAWrongIndex_LeavesThePlanUsable()
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 2);
+        GraphValue ids = model.Builder.Input("ids", TensorType.I32, axis, 1);
+        model.Builder.Output(model.Builder.GetRows("rows", model.Weight("w", TensorType.I8Row, 5, 6), ids));
+        VulkanPlan plan = model.Compile();
+        AxisCount[] rows = [new(axis, 2)];
+        model.Set(ids, 4, -1);
+
+        Assert.Throws<OperationCanceledException>(() => plan.Run(rows, new CancellationToken(true)));
+        model.RunBoth(rows);
+        plan.Integers(ids)[1] = 5;
+        Assert.Throws<ArgumentException>(() => plan.Run(rows, default));
+        Assert.Throws<ArgumentException>(() => plan.Run([new(axis, 3)], default));
+        model.Set(ids, 0, 2);
+        model.RunBoth(rows);
+    }
+
+    [Fact]
+    public void Plans_ShareTheMemoryOfARun_AndAreRecordedOnceForAllTheirRows()
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 16);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 64);
+        GraphValue last = x;
+        for (int i = 0; i < 20; i++)
+            last = model.Builder.Add($"{i}", last, x);
+        model.Builder.Output(last);
+        VulkanPlan plan = model.Compile();
+        // No more than two of the twenty results live at the same time.
+        Assert.Equal(PlanCompiler.StatusBytes + 2L * 16 * 64 * sizeof(float), plan.ScratchBytes);
+        foreach (int count in new[] { 16, 3, 0, 9 })
+        {
+            model.Set(x, model.Numbers(count * 64));
+            if (count > 0)
+                model.RunBoth(new AxisCount(axis, count));
+            else
+                plan.Run([new AxisCount(axis, 0)], CancellationToken.None);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10; i++)
+            plan.Run([new AxisCount(axis, 16)], CancellationToken.None);
+        Assert.Equal((0, 1), (GC.GetAllocatedBytesForCurrentThread() - before, plan.Recordings));
+
+        // A larger plan needs other memory, so the first one is recorded again.
+        GraphBuilder larger = new();
+        GraphAxis many = larger.Axis("rows", 500);
+        GraphValue y = larger.Input("y", TensorType.F32, many, 64);
+        GraphValue sum = larger.Add("sum", y, y);
+        larger.Output(sum);
+        using IComputePlan other = model.Backend.Compile(larger.Build(), model.Weights, model.States);
+        other.Floats(y).Fill(1.5f);
+        other.Run([new AxisCount(many, 500)], CancellationToken.None);
+        Assert.False(other.Read(sum).ContainsAnyExcept(3f));
+        Assert.Throws<InvalidOperationException>(() => plan.Read(last).Length);
+        Assert.Throws<ArgumentException>(() => plan.Read(x).Length);
+        Assert.Throws<ArgumentException>(() => plan.Integers(x).Length);
+        model.Set(x, model.Numbers(16 * 64));
+        model.RunBoth(new AxisCount(axis, 16));
+        Assert.Equal(2, plan.Recordings);
+    }
+
+    [Fact]
+    public void States_AreZerosAtFirst_AndTheirRowsCanBeCopied()
+    {
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 6);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 3);
+        GraphValue targets = model.Builder.Input("targets", TensorType.I32, axis, 1);
+        GraphValue ranges = model.Builder.Input("ranges", TensorType.I32, axis, 2);
+        GraphValue state = model.State("s", TensorType.F16, 6, 3);
+        // One key a query, so the result is that row of the state.
+        GraphValue read = model.Builder.Attention("read", x, state, state, ranges, null, 1, 1, 3, 1);
+        model.Builder.StoreRows("store", state, x, targets);
+        model.Builder.Output(read);
+        VulkanPlan plan = model.Compile();
+        IComputeState bound = model.States["s"];
+        AxisCount[] rows = [new(axis, 6)];
+        float[] numbers = [.. Enumerable.Range(1, 18).Select(i => i / 4f)];
+        numbers.CopyTo(plan.Floats(x));
+        new[] { 0, 1, 2, 3, 4, 5 }.CopyTo(plan.Integers(targets));
+        new[] { 0, 1, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1 }.CopyTo(plan.Integers(ranges));
+
+        plan.Run(rows, CancellationToken.None);
+        Assert.Equal(new float[18], plan.Read(read).ToArray());
+        model.Backend.CopyRows(bound, [new RowCopy(0, 2, 4), new RowCopy(5, 0, 1)]);
+        plan.Run(rows, CancellationToken.None);
+
+        // The rows begin with 1, 4, 7, 10, 13 and 16 quarters, and the second copy reads what the first one has written.
+        float[] firsts = [.. plan.Read(read).ToArray().Where((_, i) => i % 3 == 0).Select(quarter => quarter * 4)];
+        Assert.Equal([10, 4, 1, 4, 7, 10], firsts);
+        foreach (RowCopy wrong in new RowCopy[] { new(0, 3, 4), new(-1, 0, 1), new(0, 0, -1), new(6, 0, 1) })
+            Assert.Throws<ArgumentException>(() => model.Backend.CopyRows(bound, [wrong]));
+        using VulkanModel other = new();
+        Assert.Throws<ArgumentException>(() => other.Backend.CopyRows(bound, []));
+    }
+
+    [Fact]
+    public void Compile_WhatIsNotItsOwnOrUnknown_IsRefused()
+    {
+        using VulkanModel model = new();
+        AddProduct(model, out GraphAxis axis, out GraphValue x);
+        ComputeGraph graph = model.Builder.Build();
+        using VulkanModel other = new();
+        Assert.Throws<ArgumentException>(() => other.Backend.Compile(graph, model.Weights, model.States));
+
+        ComputeGraph strange = new([axis], graph.Values, [new StrangeNode { Name = "odd", Result = graph.Outputs[0] }], []);
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() =>
+            model.Backend.Compile(strange, model.Weights, model.States)
+        );
+        Assert.Contains("StrangeNode 'odd'", e.Message);
+        model.Compile();
+        model.Set(x, model.Numbers(10));
+        model.RunBoth(new AxisCount(axis, 1));
+    }
+
+    [Fact]
+    public void Run_ALargeGraph_IsCutIntoSubmissionsWithTheSameResults()
+    {
+        const int rows = 1500,
+            width = 1024;
+        using VulkanModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", rows);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, width);
+        GraphValue y = model.Builder.Product("first", x, model.Weight("w", TensorType.I8Row, width, width));
+        y = model.Builder.Product("second", y, model.Weight("v", TensorType.F16, width, width), null, Activation.Gelu);
+        model.Builder.Output(y);
+        VulkanPlan whole = model.Compile();
+        Assert.Equal((1, 20e9), (whole.Submissions, model.Backend.MostWork));
+        float[] numbers = model.Numbers(rows * width, 0.01f);
+        numbers.CopyTo(whole.Floats(x));
+        whole.Run([new AxisCount(axis, rows)], CancellationToken.None);
+        float[] expected = whole.Read(y).ToArray();
+
+        model.Backend.LimitWork(1);
+        VulkanPlan cut = model.Compile();
+        numbers.CopyTo(cut.Floats(x));
+        cut.Run([new AxisCount(axis, rows)], CancellationToken.None);
+
+        // 1.57 thousand million products a node, at half a thousand million each.
+        Assert.Equal((8, 0.5e9), (cut.Submissions, model.Backend.MostWork));
+        Assert.True(cut.Read(y).SequenceEqual(expected), "the parts gave other results");
+        Assert.Throws<OperationCanceledException>(() => cut.Run([new AxisCount(axis, rows)], new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void ASubmissionThatTakesLong_MakesThoseOfLaterPlansShorter()
+    {
+        using FakeDriver driver = new(new FakeCard("card") { HasClock = true });
+        using VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        AddProduct(model, out GraphAxis axis, out _);
+        VulkanPlan plan = model.Compile();
+        AxisCount[] rows = [new(axis, 2)];
+
+        driver.Milliseconds = 100;
+        plan.Run(rows, default);
+        Assert.Equal((100, 20e9), (plan.LastMilliseconds, model.Backend.MostWork));
+        driver.Milliseconds = 101;
+        plan.Run(rows, default);
+        plan.Run(rows, default);
+        Assert.Equal(10e9, model.Backend.MostWork);
+        model.Compile().Run(rows, default);
+        Assert.Equal(5e9, model.Backend.MostWork);
+    }
+
+    [Theory]
+    [InlineData("vkQueueSubmit2")]
+    [InlineData("vkWaitSemaphores")]
+    public void ALostCard_EndsTheRun_AndGivesEverythingBack(string function)
+    {
+        using FakeDriver driver = new(new FakeCard("card"));
+        VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        AddProduct(model, out GraphAxis axis, out _);
+        model.State("s", TensorType.F32, 5, 5);
+        VulkanPlan plan = model.Compile();
+        plan.Run([new(axis, 2)], default);
+        driver.Results[function] = VkResult.VK_ERROR_DEVICE_LOST;
+
+        ComputeDeviceException e = Assert.Throws<ComputeDeviceException>(() => plan.Run([new(axis, 2)], default));
+
+        Assert.Equal($"card is lost: {function} gave VK_ERROR_DEVICE_LOST.", e.Message);
+        Assert.Throws<InvalidOperationException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
+        Assert.Throws<ComputeDeviceException>(() => plan.Run([new(axis, 2)], default));
+        plan.Dispose();
+        model.Dispose();
+        Assert.Equal((0, 0, 0, 0), (driver.LiveBuffers, driver.LiveAllocations, driver.LiveDevices, driver.LiveInstances));
+    }
+
+    [Fact]
+    public void WhyTooLarge_CountsTheWeightsTheStatesAndTheResults()
+    {
+        FakeCard card = new("card") { MemoryBytes = 1UL << 30, Budget = 1UL << 30 };
+        using FakeDriver driver = new(card);
+        using VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        WeightRequest weight = new("w", TensorType.I8Row, 1 << 14, 1 << 15);
+        StateRequest state = new("s", TensorType.F16, 1 << 12, 1 << 15);
+
+        Assert.Null(model.Backend.WhyTooLarge([weight], [state]));
+        Assert.Equal(
+            "The model needs 1.1 GiB of memory, but may use 0.9 of the 1.0 GiB of card.",
+            model.Backend.WhyTooLarge([weight, weight with { Rows = 1 << 13 }], [state])
+        );
+        Assert.NotNull(model.Backend.WhyTooLarge([weight], [state with { Rows = int.MaxValue, Columns = int.MaxValue }]));
+        Assert.Throws<ComputeDeviceException>(() =>
+            model.Backend.CreateState(state with { Rows = int.MaxValue, Columns = int.MaxValue })
+        );
+    }
+
+    [Fact]
+    public void Dispose_ReleasesPlansButNotTheMemoryUnderThem()
+    {
+        using VulkanModel model = new();
+        AddProduct(model, out GraphAxis axis, out GraphValue x);
+        VulkanPlan plan = model.Compile();
+        model.Set(x, model.Numbers(10));
+        foreach (IComputeWeight weight in model.Weights.Values)
+            weight.Dispose();
+        model.RunBoth(new AxisCount(axis, 1));
+        Assert.Throws<ObjectDisposedException>(() => model.Backend.Compile(model.Graph!, model.Weights, model.States));
+
+        model.Dispose();
+        model.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => plan.Run([new AxisCount(axis, 1)], default));
+        Assert.Throws<ObjectDisposedException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
+        Assert.Throws<ObjectDisposedException>(() => plan.Floats(x).Length);
+        Assert.Throws<ObjectDisposedException>(() => model.Backend.CreateState(new("s", TensorType.F32, 1, 1)));
+        plan.Dispose();
+    }
+
+    [Fact]
+    public void Open_NamesTheCard_OrSaysWhyThereIsNone()
+    {
+        using FakeDriver driver = new(new FakeCard("one"), new FakeCard("two") { Missing = "shaderFloat16" });
+        using VulkanBackend one = VulkanBackend.Open(driver.Loader, null).Data!,
+            two = VulkanBackend.Open(driver.Loader, "two").Data!;
+
+        Assert.Equal(new ComputeDevice("one", "Vulkan", "Vulkan 1.3.0, 16-bit products", null), one.Device);
+        Assert.Equal(new ComputeDevice("two", "Vulkan", "Vulkan 1.3.0, 32-bit products", null), two.Device);
+        OperationResult<VulkanBackend> none = VulkanBackend.Open(driver.Loader, "three");
+        Assert.False(none.Success || string.IsNullOrEmpty(none.Message));
+    }
+
+    private static void AddProduct(VulkanModel model, out GraphAxis axis, out GraphValue x)
+    {
+        axis = model.Builder.Axis("rows", 2);
+        x = model.Builder.Input("x", TensorType.F32, axis, 10);
+        model.Builder.Output(model.Builder.Product("bytes", x, model.Weight("w", TensorType.I8Row, 20, 10)));
+    }
+
+    private sealed class FailingSource(Exception failure) : IWeightSource
+    {
+        public void ReadRows(int firstRow, Span<byte> rows) => throw failure;
+
+        public void ReadScales(int firstRow, Span<float> scales) => throw failure;
+    }
+
+    private sealed record StrangeNode : GraphNode
+    {
+        internal override IReadOnlyList<GraphValue> Operands => [];
+    }
+}

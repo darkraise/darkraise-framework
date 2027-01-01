@@ -1,0 +1,62 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#include "common.glsl"
+
+// The layer norm of a + b. A group makes a row.
+layout(push_constant, scalar) uniform Push {
+    Vectors a;
+    Vectors b;
+    Vectors gamma;
+    Vectors beta;
+    Vectors y;
+    Integers count;
+    uint first;
+    uint columns;
+    uint a_words;
+    uint b_words;
+    uint y_words;
+    float epsilon;
+};
+
+shared float parts[gl_WorkGroupSize.x];
+
+float sum_of_group(float part) {
+    float sum = subgroupAdd(part);
+    if (subgroupElect())
+        parts[gl_SubgroupID] = sum;
+    barrier();
+    sum = 0;
+    for (uint i = 0; i < gl_NumSubgroups; i++)
+        sum += parts[i];
+    barrier();
+    return sum;
+}
+
+// What fills up a row is no number of it.
+vec4 only_columns(vec4 numbers, uint read) {
+    return mix(vec4(0), numbers, lessThan(read * 4 + uvec4(0, 1, 2, 3), uvec4(columns)));
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y;
+    if (row >= count.at[0])
+        return;
+    uint a_row = row * a_words / 4, b_row = row * b_words / 4, y_row = row * y_words / 4;
+    uint reads = (columns + 3) / 4, start = gl_LocalInvocationID.x, step = gl_WorkGroupSize.x;
+
+    float sum = 0;
+    for (uint i = start; i < reads; i += step)
+        sum += dot(only_columns(a.at[a_row + i] + b.at[b_row + i], i), vec4(1));
+    float mean = sum_of_group(sum) / columns;
+
+    float squares = 0;
+    for (uint i = start; i < reads; i += step) {
+        vec4 off = only_columns(a.at[a_row + i] + b.at[b_row + i] - mean, i);
+        squares += dot(off, off);
+    }
+    float scale = inversesqrt(sum_of_group(squares) / columns + epsilon);
+
+    for (uint i = start; i < reads; i += step)
+        y.at[y_row + i] = (a.at[a_row + i] + b.at[b_row + i] - mean) * scale * gamma.at[i] + beta.at[i];
+}

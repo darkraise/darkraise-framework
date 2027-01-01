@@ -1,0 +1,138 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#include "common.glsl"
+
+// Attention of one head of a query row over the row's own range of keys. A group makes one head of a row. Its invocations share
+// the keys, and each keeps a softmax of its own over those it has seen, whose largest score so far weighs 1. The group joins
+// them at the end. So nothing has to be stored between the scores and the sums.
+layout(constant_id = 1) const uint WIDTH = 64;
+layout(constant_id = 2) const bool HAS_TABLE = false;
+layout(constant_id = 3) const bool FROM_HALVES = false;
+
+layout(push_constant, scalar) uniform Push {
+    Words q;
+    Words keys;
+    Words values;
+    Integers ranges;
+    Integers table;
+    Words y;
+    Integers count;
+    uint first;
+    uint q_words;
+    uint key_words;
+    uint value_words;
+    uint y_words;
+    uint heads_per_key;
+    float scale;
+};
+
+const uint READS = (WIDTH + 3) / 4;
+// Where a head is no whole number of reads, its numbers do not start where four can be read.
+const bool ONE_BY_ONE = WIDTH % 4 != 0;
+const uint JOINED = 4;
+
+shared vec4 query[READS];
+shared vec4 parts[gl_WorkGroupSize.x][JOINED];
+shared float numbers[gl_WorkGroupSize.x];
+shared float totals[gl_WorkGroupSize.x];
+
+float number_at(Words rows, uint row_word, uint column, bool halves) {
+    return halves
+        ? unpackHalf2x16(rows.at[row_word + column / 2])[column % 2]
+        : uintBitsToFloat(rows.at[row_word + column]);
+}
+
+// Four columns of a head, with zeros behind its last one.
+vec4 read_head(Words rows, uint row_word, uint head, uint read, bool halves) {
+    uint column = head * WIDTH + read * 4;
+    if (ONE_BY_ONE) {
+        vec4 result = vec4(0);
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            if (read * 4 + i < WIDTH)
+                result[i] = number_at(rows, row_word, column + i, halves);
+        }
+        return result;
+    }
+    if (halves) {
+        uint word = row_word + column / 2;
+        return vec4(unpackHalf2x16(rows.at[word]), unpackHalf2x16(rows.at[word + 1]));
+    }
+    return Vectors(rows).at[(row_word + column) / 4];
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, head = gl_WorkGroupID.x, lane = gl_LocalInvocationID.x;
+    if (row >= count.at[0])
+        return;
+    for (uint i = lane; i < READS; i += gl_WorkGroupSize.x)
+        query[i] = read_head(q, row * q_words, head, i, false);
+    barrier();
+
+    uint key_head = head / heads_per_key, start = ranges.at[2 * row], keys_seen = ranges.at[2 * row + 1];
+    // An invocation without a key has the largest score of all that weigh nothing.
+    float largest = -3.4e38, total = 0;
+    vec4 sum[READS];
+    [[unroll]] for (uint i = 0; i < READS; i++)
+        sum[i] = vec4(0);
+    for (uint j = lane; j < keys_seen; j += gl_WorkGroupSize.x) {
+        uint key = HAS_TABLE ? table.at[start + j] : start + j;
+        float score = 0;
+        [[unroll]] for (uint i = 0; i < READS; i++)
+            score += dot(query[i], read_head(keys, key * key_words, key_head, i, FROM_HALVES));
+        score *= scale;
+        float weight = 1;
+        if (score > largest) {
+            float less = exp(largest - score);
+            total *= less;
+            [[unroll]] for (uint i = 0; i < READS; i++)
+                sum[i] *= less;
+            largest = score;
+        }
+        else
+            weight = exp(score - largest);
+        total += weight;
+        [[unroll]] for (uint i = 0; i < READS; i++)
+            sum[i] += weight * read_head(values, key * value_words, key_head, i, FROM_HALVES);
+    }
+
+    float most = subgroupMax(largest);
+    if (subgroupElect())
+        numbers[gl_SubgroupID] = most;
+    barrier();
+    for (uint i = 0; i < gl_NumSubgroups; i++)
+        most = max(most, numbers[i]);
+    float share = exp(largest - most);
+    total = subgroupAdd(total * share);
+    if (subgroupElect())
+        totals[gl_SubgroupID] = total;
+    barrier();
+    total = 0;
+    for (uint i = 0; i < gl_NumSubgroups; i++)
+        total += totals[i];
+
+    [[unroll]] for (uint read = 0; read < READS; read += JOINED) {
+        [[unroll]] for (uint i = 0; i < JOINED && read + i < READS; i++) {
+            vec4 part = subgroupAdd(sum[read + i] * share);
+            if (subgroupElect())
+                parts[gl_SubgroupID][i] = part;
+        }
+        barrier();
+        if (lane < JOINED && read + lane < READS) {
+            vec4 result = vec4(0);
+            for (uint i = 0; i < gl_NumSubgroups; i++)
+                result += parts[i][lane];
+            result /= total;
+            uint column = head * WIDTH + (read + lane) * 4;
+            if (ONE_BY_ONE) {
+                [[unroll]] for (uint i = 0; i < 4; i++) {
+                    if ((read + lane) * 4 + i < WIDTH)
+                        y.at[row * y_words + column + i] = floatBitsToUint(result[i]);
+                }
+            }
+            else
+                Vectors(y).at[(row * y_words + column) / 4] = result;
+        }
+        barrier();
+    }
+}

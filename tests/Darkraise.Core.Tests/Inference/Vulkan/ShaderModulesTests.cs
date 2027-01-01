@@ -31,6 +31,7 @@ public sealed class ShaderModulesTests
         const uint spirV = 0x07230203;
         Assert.All(modules.Words, module => Assert.Equal(spirV, module.Value[0]));
         Assert.Contains("add", modules.Words.Keys);
+        Assert.InRange(new FileInfo(RepositoryFiles.Path(Folder + "/shaders.bin")).Length, 1, 150 << 10);
     }
 
     [Fact]
@@ -48,7 +49,7 @@ public sealed class ShaderModulesTests
         Assert.Throws<InvalidDataException>(() => Read([(byte)'X', .. whole[1..]]));
     }
 
-    internal static ShaderModules Committed()
+    private static ShaderModules Committed()
     {
         using FileStream file = File.OpenRead(RepositoryFiles.Path(Folder + "/shaders.bin"));
         return ShaderModules.Read(file);
