@@ -82,7 +82,7 @@ public sealed class WebImageStore
     private readonly Func<bool> _alive;
     private readonly Action<bool> _changed;
     private readonly Dictionary<string, Entry> _byLocation = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Entry> _bySource = new(StringComparer.Ordinal);
+    private readonly Dictionary<ImageKey, Entry> _bySource = [];
     private readonly Dictionary<HtmlElement, Entry> _inline = new(ReferenceEqualityComparer.Instance);
     private readonly List<Entry> _entries = [];
     private readonly Queue<Entry> _waiting = new();
@@ -215,7 +215,7 @@ public sealed class WebImageStore
     private readonly ConditionalWeakTable<HtmlElement, Request> _requested = [];
     private readonly List<HtmlElement> _named = [];
 
-    private sealed record Request(string Key, Entry Entry)
+    private sealed record Request(ImageKey Key, Entry Entry)
     {
         public bool IsSettled { get; set; }
     }
@@ -257,14 +257,14 @@ public sealed class WebImageStore
         ChooseAgain(element, again);
         if (Waits(element) || SourceOf(element) is null)
             return;
-        string key = KeyOf(element);
+        ImageKey key = KeyOf(element);
         if (_requested.TryGetValue(element, out Request? known) && known.Key == key && !(again && known.IsSettled))
             return;
         Entry entry = EntryOf(element);
         AskFor(element, key, entry);
     }
 
-    private void AskFor(HtmlElement element, string key, Entry entry)
+    private void AskFor(HtmlElement element, ImageKey key, Entry entry)
     {
         var request = new Request(key, entry);
         _requested.AddOrUpdate(element, request);
@@ -359,15 +359,15 @@ public sealed class WebImageStore
     private Entry EntryOf(HtmlElement element, ImageChoice choice) =>
         choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false, choice.Cors) : _empty;
 
-    private string KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
+    private ImageKey KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
 
-    private static string KeyOf(ImageChoice choice) => Key(choice.Source ?? "", choice.From, choice.Cors);
+    private static ImageKey KeyOf(ImageChoice choice) => new(choice.Source ?? "", choice.From, choice.Cors);
 
     // The entry of an image's source; one given back is still known to the images that asked for it.
     private Entry? Known(HtmlElement element) =>
-        SourceOf(element) is not { Length: > 0 } || KeyOf(element) is not { } key ? null
-        : _bySource.TryGetValue(key, out Entry? entry) ? entry
-        : _requested.TryGetValue(element, out Request? request) && request.Key == key ? request.Entry
+        ChoiceOf(element) is not { Source.Length: > 0 } choice ? null
+        : _bySource.TryGetValue(KeyOf(choice), out Entry? entry) ? entry
+        : _requested.TryGetValue(element, out Request? request) && request.Key == KeyOf(choice) ? request.Entry
         : null;
 
     // Whether an image has no source, or its header was read or failed.
@@ -681,15 +681,14 @@ public sealed class WebImageStore
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
         if (_options.Network is not null && !item.IsBackground && item.Element is { } image)
             return Known(image);
-        return _bySource.GetValueOrDefault(Key(item.Source, item.Sheet));
+        return _bySource.GetValueOrDefault(new ImageKey(item.Source, item.Sheet));
     }
 
     // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
     // in a sheet of that, or once a script has moved the document.
-    private static string Key(string source, string? from, NetworkCredentials? cors = null)
+    private readonly record struct ImageKey(string Source, string? From, NetworkCredentials? Cors = null)
     {
-        string key = from is null ? source : $"{from}\n{source}";
-        return cors is null ? key : $"{cors} {key}";
+        internal int Length => Source.Length + (From?.Length ?? 0);
     }
 
     private Entry? EntryFor(ImageItem item)
@@ -708,7 +707,7 @@ public sealed class WebImageStore
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
     private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground, NetworkCredentials? cors = null)
     {
-        string key = Key(source, from, cors);
+        var key = new ImageKey(source, from, cors);
         if (_bySource.TryGetValue(key, out Entry? known))
         {
             known.Met = _paints;
@@ -742,7 +741,7 @@ public sealed class WebImageStore
             : address is not null
                 ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
             : _page.Resolve(source, from);
-        string location = Key(resolved.Location, null, cors);
+        string location = cors is null ? resolved.Location : $"{cors} {resolved.Location}";
         if (resolved.IsLoadable && _byLocation.TryGetValue(location, out Entry? shared))
         {
             shared.Met = _paints;
@@ -771,7 +770,7 @@ public sealed class WebImageStore
     }
 
     // The inline svgs are in the document, which bounds them.
-    private bool IsFull(string key) => _entries.Count - _inline.Count >= MaxSources || _sourceText + key.Length > MaxSourceText;
+    private bool IsFull(ImageKey key) => _entries.Count - _inline.Count >= MaxSources || _sourceText + key.Length > MaxSourceText;
 
     // Gives back the sources that no image in the document names, and that were neither met nor drawn since the last
     // paint: a script put others in their place.
@@ -799,7 +798,7 @@ public sealed class WebImageStore
             entry.IsDropped = true;
         }
         _entries.RemoveAll(entry => entry.IsDropped);
-        foreach ((string key, Entry entry) in _bySource)
+        foreach ((ImageKey key, Entry entry) in _bySource)
             if (entry.IsDropped)
             {
                 _bySource.Remove(key);

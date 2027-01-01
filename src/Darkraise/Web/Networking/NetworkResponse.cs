@@ -229,7 +229,7 @@ public sealed class NetworkResponse : IDisposable
                         return await Body.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false) == 0
                             ? NetworkContent.Read(buffer)
                             : TooLarge(maxBytes);
-                    Array.Resize(ref buffer, (int)Math.Min(maxBytes, buffer.Length * 2L));
+                    Array.Resize(ref buffer, Grown(count, count + 1, Length + 1, maxBytes));
                 }
                 int read = await Body.ReadAsync(buffer.AsMemory(count), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
@@ -242,6 +242,15 @@ public sealed class NetworkResponse : IDisposable
         {
             return NetworkContent.Failed(e.Failure, e.Message, buffer.AsMemory(0, count));
         }
+    }
+
+    // The next size of a buffer that has to hold `least` bytes: four times what came, but no more than were promised.
+    internal static int Grown(int size, int least, long? promised, int maxBytes)
+    {
+        long grown = Math.Max(Math.Max(size * 4L, least), FirstBuffer);
+        if (promised is { } length && length >= least)
+            grown = Math.Min(grown, length);
+        return (int)Math.Min(grown, maxBytes);
     }
 
     /// <summary>Ends the answer and the reading of its body.</summary>
