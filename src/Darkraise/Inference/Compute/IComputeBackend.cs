@@ -77,6 +77,9 @@ internal interface IComputeBackend : IDisposable
     /// </summary>
     string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states);
 
+    /// <summary>The same for a whole model. A backend with little memory counts the results of its graphs too.</summary>
+    string? WhyTooLarge(ModelMemory memory) => WhyTooLarge(memory.Weights, memory.States);
+
     IComputeWeight LoadWeight(WeightRequest request, IWeightSource source);
 
     IComputeState CreateState(StateRequest request);

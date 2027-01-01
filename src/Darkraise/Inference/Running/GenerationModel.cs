@@ -144,9 +144,9 @@ internal sealed class GenerationModel : IDisposable
             options,
             (backend, quantize) =>
             {
-                WeightRequest[] weights = [.. MakeWeights(quantize).Sources.Select(weight => weight.Request)];
+                WeightSet weights = MakeWeights(quantize);
                 (fitting, whyFewer) = Fit(stored.Graphs, sizes, backend, weights);
-                return new ModelMemory(weights, stored.Graphs.LanguageStates(fitting.CacheRows, CacheType));
+                return MemoryOf(stored.Graphs, fitting, weights);
             },
             generationThreads
         );
@@ -180,15 +180,12 @@ internal sealed class GenerationModel : IDisposable
         TransformerBuilder graphs,
         GenerationSizes sizes,
         IComputeBackend backend,
-        IReadOnlyList<WeightRequest> weights
+        WeightSet weights
     )
     {
         GenerationSizes fitting = sizes;
         string? firstReason = null;
-        while (
-            fitting.Sequences > 1
-            && backend.WhyTooLarge(weights, graphs.LanguageStates(fitting.CacheRows, CacheType)) is { } reason
-        )
+        while (fitting.Sequences > 1 && backend.WhyTooLarge(MemoryOf(graphs, fitting, weights)) is { } reason)
         {
             firstReason ??= reason;
             fitting = fitting with { Sequences = fitting.Sequences / 2 };
@@ -247,18 +244,25 @@ internal sealed class GenerationModel : IDisposable
 
     public void Dispose() => _backend.Dispose();
 
+    private static ModelMemory MemoryOf(TransformerBuilder graphs, GenerationSizes sizes, WeightSet weights) =>
+        new([.. weights.Sources.Select(weight => weight.Request)], graphs.LanguageStates(sizes.CacheRows, CacheType))
+        {
+            Graphs = [GraphOf(graphs, weights.Requests, sizes, sizes.StepRows).Graph],
+        };
+
+    private static LanguageGraph GraphOf(
+        TransformerBuilder graphs,
+        IReadOnlyDictionary<string, WeightRequest> requests,
+        GenerationSizes sizes,
+        int capacity
+    ) => graphs.Language(requests, capacity, Math.Min(capacity, sizes.Sequences), sizes.CacheRows, CacheType);
+
     private (LanguageGraph Graph, IComputePlan Plan) PlanFor(int rows)
     {
         int capacity = Math.Min((int)BitOperations.RoundUpToPowerOf2((uint)rows), Sizes.StepRows);
         if (!_plans.TryGetValue(capacity, out (LanguageGraph Graph, IComputePlan Plan) plan))
         {
-            LanguageGraph graph = _graphs.Language(
-                _requests,
-                capacity,
-                Math.Min(capacity, Sizes.Sequences),
-                Sizes.CacheRows,
-                CacheType
-            );
+            LanguageGraph graph = GraphOf(_graphs, _requests, Sizes, capacity);
             plan = (graph, _backend.Compile(graph.Graph, _weights, _states));
             _plans.Add(capacity, plan);
         }

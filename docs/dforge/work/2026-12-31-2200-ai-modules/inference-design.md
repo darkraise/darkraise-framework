@@ -525,6 +525,8 @@ internal interface IComputeBackend : IDisposable
     ComputeDevice Device { get; }
     /// <summary>Null when the weights and states fit into the memory, else the reason with both numbers.</summary>
     string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states);
+    /// <summary>The same with the largest graphs of the model, for a backend that counts their results and may not know a node.</summary>
+    string? WhyTooLarge(ModelMemory memory) => WhyTooLarge(memory.Weights, memory.States);
     IComputeWeight LoadWeight(WeightRequest request, IWeightSource source);
     IComputeState CreateState(StateRequest request);
     void CopyRows(IComputeState state, ReadOnlySpan<RowCopy> copies);

@@ -49,7 +49,7 @@ internal sealed class EncoderModel : IDisposable
         Info = stored.Info;
         Head = head;
         Spec = stored.Spec;
-        MostRows = Math.Max(LeastRows, Spec.Positions);
+        MostRows = MostRowsOf(Spec);
         foreach ((WeightRequest request, IWeightSource source) in weights.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -78,8 +78,14 @@ internal sealed class EncoderModel : IDisposable
     {
         HeadSpec head = stored.Spec.Head ?? throw new ArgumentException("The model has no head for labels.", nameof(stored));
         BackendChoice choice = BackendSelector.Open(options, (_, quantize) =>
-            new ModelMemory([.. MakeWeights(quantize).Sources.Select(weight => weight.Request)], [])
-        );
+        {
+            WeightSet weights = MakeWeights(quantize);
+            int rows = MostRowsOf(stored.Spec);
+            return new ModelMemory([.. weights.Sources.Select(weight => weight.Request)], [])
+            {
+                Graphs = [stored.Graphs.Reader(weights.Requests, rows, MostChosenOf(head, rows)).Graph],
+            };
+        });
         try
         {
             return new EncoderModel(stored, head, choice.Backend, MakeWeights(choice.QuantizeWeights), cancellationToken);
@@ -165,13 +171,16 @@ internal sealed class EncoderModel : IDisposable
         return head.Plan.Read(head.Graph.Logits);
     }
 
+    private static int MostRowsOf(TransformerSpec spec) => Math.Max(LeastRows, spec.Positions);
+
+    private static int MostChosenOf(HeadSpec head, int rows) => head.Kind == HeadKind.Text ? Math.Min(rows, MostTexts) : rows;
+
     private (ReaderGraph Graph, IComputePlan Plan) ReaderFor(int rows)
     {
         int capacity = Math.Min((int)BitOperations.RoundUpToPowerOf2((uint)rows), MostRows);
         if (!_readers.TryGetValue(capacity, out (ReaderGraph Graph, IComputePlan Plan) reader))
         {
-            int chosen = Head.Kind == HeadKind.Text ? Math.Min(capacity, MostTexts) : capacity;
-            ReaderGraph graph = _graphs.Reader(_requests, capacity, chosen);
+            ReaderGraph graph = _graphs.Reader(_requests, capacity, MostChosenOf(Head, capacity));
             reader = (graph, _backend.Compile(graph.Graph, _weights, _states));
             _readers.Add(capacity, reader);
         }

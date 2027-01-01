@@ -51,8 +51,10 @@ internal sealed class PlanCompiler
 
     private readonly VulkanBackend _backend;
     private readonly ComputeGraph _graph;
-    private readonly IReadOnlyDictionary<string, IComputeWeight> _weights;
-    private readonly IReadOnlyDictionary<string, IComputeState> _states;
+
+    // Null as long as nothing is loaded and only the sizes are asked for. Then no place has an address.
+    private readonly IReadOnlyDictionary<string, IComputeWeight>? _weights;
+    private readonly IReadOnlyDictionary<string, IComputeState>? _states;
     private readonly Place[] _places;
 
     // The step of each node: those of one need nothing of each other.
@@ -72,8 +74,8 @@ internal sealed class PlanCompiler
     internal PlanCompiler(
         VulkanBackend backend,
         ComputeGraph graph,
-        IReadOnlyDictionary<string, IComputeWeight> weights,
-        IReadOnlyDictionary<string, IComputeState> states
+        IReadOnlyDictionary<string, IComputeWeight>? weights,
+        IReadOnlyDictionary<string, IComputeState>? states
     )
     {
         _backend = backend;
@@ -84,34 +86,20 @@ internal sealed class PlanCompiler
         _steps = new int[graph.Nodes.Count];
     }
 
+    /// <summary>The memory that a run of a graph needs for the results of its nodes, before anything is loaded.</summary>
+    /// <exception cref="NotSupportedException">The backend does not know a node of the graph, or not with this type.</exception>
+    internal static long MeasureScratch(VulkanBackend backend, ComputeGraph graph)
+    {
+        PlanCompiler compiler = new(backend, graph, weights: null, states: null);
+        compiler.AddNodes();
+        return compiler._scratch.Bytes;
+    }
+
     internal VulkanPlan Compile()
     {
         try
         {
-            _scratch.Reserve(StatusBytes, 0, int.MaxValue);
-            _parameterBytes = RoundUp((long)_graph.Axes.Count * sizeof(int));
-            foreach (GraphValue value in _graph.Values)
-                PlaceGiven(value);
-            FindSteps();
-            int[] lastSteps = FindLastSteps();
-            foreach ((int i, GraphNode node) in _graph.Nodes.Index().OrderBy(node => _steps[node.Index]))
-            {
-                if (IsView(node, out Slice slice))
-                {
-                    _places[slice.Result!.Index] = At(slice.X).From(slice.Start);
-                    continue;
-                }
-
-                if (node.Result is { } result)
-                {
-                    uint words = VulkanRows.WordsOf(TensorType.F32, result.Columns);
-                    ulong start = _scratch.Reserve((long)result.Rows * words * sizeof(float), _steps[i], lastSteps[result.Index]);
-                    _places[result.Index] = new Place(PlaceKind.Scratch, start, words);
-                }
-
-                AddNode(node, i);
-            }
-
+            AddNodes();
             var results = new Dictionary<GraphValue, long>();
             long resultBytes = StatusBytes;
             foreach (GraphValue output in _graph.Outputs)
@@ -138,6 +126,33 @@ internal sealed class PlanCompiler
             foreach (SharedRegion region in _kept)
                 region.Release();
             throw;
+        }
+    }
+
+    private void AddNodes()
+    {
+        _scratch.Reserve(StatusBytes, 0, int.MaxValue);
+        _parameterBytes = RoundUp((long)_graph.Axes.Count * sizeof(int));
+        foreach (GraphValue value in _graph.Values)
+            PlaceGiven(value);
+        FindSteps();
+        int[] lastSteps = FindLastSteps();
+        foreach ((int i, GraphNode node) in _graph.Nodes.Index().OrderBy(node => _steps[node.Index]))
+        {
+            if (IsView(node, out Slice slice))
+            {
+                _places[slice.Result!.Index] = At(slice.X).From(slice.Start);
+                continue;
+            }
+
+            if (node.Result is { } result)
+            {
+                uint words = VulkanRows.WordsOf(TensorType.F32, result.Columns);
+                ulong start = _scratch.Reserve((long)result.Rows * words * sizeof(float), _steps[i], lastSteps[result.Index]);
+                _places[result.Index] = new Place(PlaceKind.Scratch, start, words);
+            }
+
+            AddNode(node, i);
         }
     }
 
@@ -207,7 +222,7 @@ internal sealed class PlanCompiler
             first =>
                 new PushConstants()
                     .Add(x)
-                    .Add(table.Type == TensorType.I8Row ? new Place(PlaceKind.Fixed, WeightOf(table).Scales, 1) : null)
+                    .Add(table.Type == TensorType.I8Row ? ScalesOf(table) : null)
                     .Add(At(node.Ids))
                     .Add(null)
                     .Add(y)
@@ -433,8 +448,8 @@ internal sealed class PlanCompiler
     private void AddProduct(Product node, int index)
     {
         GraphValue result = node.Result!;
-        VulkanWeight weight = WeightOf(node.Weight);
-        (TensorType type, int columns) = (weight.Request.Type, weight.Request.Columns);
+        GraphValue weight = node.Weight;
+        (TensorType type, int columns) = (weight.Type, weight.Columns);
         bool isGrouped = VulkanRows.IsGrouped(type),
             usesIntegers = _backend.UsesIntegers && (isGrouped || (type == TensorType.I8Row && columns <= MostIntegerColumns));
         ProductShape shape = usesIntegers
@@ -487,8 +502,8 @@ internal sealed class PlanCompiler
             first =>
                 new PushConstants()
                     .Add(x)
-                    .Add(new Place(PlaceKind.Fixed, weight.Rows, 0))
-                    .Add(new Place(PlaceKind.Fixed, weight.Scales, 0))
+                    .Add(At(weight))
+                    .Add(ScalesOf(weight))
                     .Add(node.Bias is null ? null : At(node.Bias))
                     .Add(y)
                     .Add(new Place(PlaceKind.Scratch, 0, 0))
@@ -498,7 +513,7 @@ internal sealed class PlanCompiler
                     .Add((uint)node.X.Columns)
                     .Add((uint)result.Columns)
                     .Add(x.Words)
-                    .Add(VulkanRows.WordsOf(weight.Request.Type, weight.Request.Columns))
+                    .Add(At(weight).Words)
                     .Add(y.Words)
         );
     }
@@ -729,6 +744,9 @@ internal sealed class PlanCompiler
     {
         switch (value.Kind)
         {
+            case GraphValueKind.Constant or GraphValueKind.Weight or GraphValueKind.State when _weights is null:
+                _places[value.Index] = new Place(PlaceKind.Fixed, 0, VulkanRows.WordsOf(value.Type, value.Columns));
+                break;
             case GraphValueKind.Input:
                 uint words = value.Type == TensorType.I32 ? (uint)value.Columns : VulkanRows.WordsOf(value.Type, value.Columns);
                 _places[value.Index] = new Place(PlaceKind.Parameters, (ulong)_parameterBytes, words);
@@ -759,7 +777,7 @@ internal sealed class PlanCompiler
                 _places[value.Index] = new Place(PlaceKind.Fixed, weight.Rows, VulkanRows.WordsOf(value.Type, value.Columns));
                 break;
             case GraphValueKind.State:
-                VulkanState state = _backend.Own(_states[value.Name]);
+                VulkanState state = _backend.Own(_states![value.Name]);
                 _kept.Add(state.Rows.Take());
                 _places[value.Index] = new Place(
                     PlaceKind.Fixed,
@@ -772,7 +790,9 @@ internal sealed class PlanCompiler
 
     private Place At(GraphValue value) => _places[value.Index];
 
-    private VulkanWeight WeightOf(GraphValue value) => _backend.Own(_weights[value.Name]);
+    private VulkanWeight WeightOf(GraphValue value) => _backend.Own(_weights![value.Name]);
+
+    private Place ScalesOf(GraphValue value) => new(PlaceKind.Fixed, _weights is null ? 0 : WeightOf(value).Scales, 1);
 
     // The rows of a run stand at the start of what the host writes, in the order of the axes.
     private static Place CountOf(GraphAxis axis) => new(PlaceKind.Parameters, (ulong)axis.Index * sizeof(int), 0);

@@ -52,7 +52,7 @@ internal sealed class SequenceModel : IDisposable
     private SequenceModel(
         StoredModel stored,
         IReadOnlyList<int> outputTokens,
-        int keptTokens,
+        Selection? selection,
         SearchSizes sizes,
         IComputeBackend backend,
         WeightSet weights,
@@ -65,8 +65,7 @@ internal sealed class SequenceModel : IDisposable
         Info = stored.Info;
         OutputTokens = outputTokens;
         Sizes = sizes;
-        if (backend.SelectsLargest)
-            Selection = Selection.For(outputTokens.Count, keptTokens, sizes.Beams);
+        Selection = selection;
         foreach ((WeightRequest request, IWeightSource source) in weights.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -120,17 +119,31 @@ internal sealed class SequenceModel : IDisposable
         BackendChoice choice = BackendSelector.Open(options, (backend, quantize) =>
         {
             SearchSizes sizes = SizesFor(backend);
+            WeightSet weights = MakeWeights(quantize);
             return new ModelMemory(
-                [.. MakeWeights(quantize).Sources.Select(weight => weight.Request)],
+                [.. weights.Sources.Select(weight => weight.Request)],
                 stored.Graphs.States(sizes.CacheRows, sizes.SourceRows)
-            );
+            )
+            {
+                Graphs =
+                [
+                    stored.Graphs.Encoder(weights.Requests, sizes.SourceRows, sizes.SourceRows).Graph,
+                    DecoderOf(
+                        stored.Graphs,
+                        weights.Requests,
+                        sizes,
+                        SelectionFor(backend, sizes),
+                        sizes.Texts * sizes.Beams
+                    ).Graph,
+                ],
+            };
         });
         try
         {
             return new SequenceModel(
                 stored,
                 outputTokens,
-                keptTokens,
+                SelectionFor(choice.Backend, SizesFor(choice.Backend)),
                 SizesFor(choice.Backend),
                 choice.Backend,
                 MakeWeights(choice.QuantizeWeights),
@@ -151,6 +164,9 @@ internal sealed class SequenceModel : IDisposable
                 LeastCacheRows * backend.BatchFactor,
                 LeastSourceRows
             );
+
+        Selection? SelectionFor(IComputeBackend backend, SearchSizes sizes) =>
+            backend.SelectsLargest ? Selection.For(outputTokens.Count, keptTokens, sizes.Beams) : null;
 
         WeightSet MakeWeights(bool quantize) =>
             stored.Weights(
@@ -239,20 +255,29 @@ internal sealed class SequenceModel : IDisposable
         int capacity = CapacityFor(rows, Sizes.Texts * Sizes.Beams);
         if (!_decoders.TryGetValue(capacity, out (DecoderGraph Graph, IComputePlan Plan) decoder))
         {
-            DecoderGraph graph = _graphs.Decoder(
-                _requests,
-                capacity,
-                capacity * Sizes.MostTokens,
-                Sizes.CacheRows,
-                Sizes.SourceRows,
-                Selection is null ? null : (Selection.Kept, Selection.Count)
-            );
+            DecoderGraph graph = DecoderOf(_graphs, _requests, Sizes, Selection, capacity);
             decoder = (graph, _backend.Compile(graph.Graph, _weights, _states));
             _decoders.Add(capacity, decoder);
         }
 
         return decoder;
     }
+
+    private static DecoderGraph DecoderOf(
+        TransformerBuilder graphs,
+        IReadOnlyDictionary<string, WeightRequest> requests,
+        SearchSizes sizes,
+        Selection? selection,
+        int capacity
+    ) =>
+        graphs.Decoder(
+            requests,
+            capacity,
+            capacity * sizes.MostTokens,
+            sizes.CacheRows,
+            sizes.SourceRows,
+            selection is null ? null : (selection.Kept, selection.Count)
+        );
 
     private static int CapacityFor(int rows, int most) => Math.Min((int)BitOperations.RoundUpToPowerOf2((uint)rows), most);
 }

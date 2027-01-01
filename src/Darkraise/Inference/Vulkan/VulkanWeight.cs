@@ -45,6 +45,8 @@ internal sealed class VulkanWeight : IComputeWeight
         VulkanRows.BytesOf(request.Type, request.Rows, request.Columns)
         + (VulkanRows.IsGrouped(request.Type) ? 0 : (Int128)request.Rows * sizeof(float));
 
+    internal static string PurposeOf(WeightRequest request) => $"the weight '{request.Name}'";
+
     /// <summary>Why the backend has no form for a weight; null when it has one.</summary>
     internal static string? WhyUnsupported(WeightRequest request) =>
         request.Type == TensorType.I32
@@ -61,7 +63,7 @@ internal sealed class VulkanWeight : IComputeWeight
         if (WhyUnsupported(request) is { } reason)
             throw new NotSupportedException(reason);
         long rowBytes = RowBytesOf(request);
-        string purpose = $"the weight '{request.Name}'";
+        string purpose = PurposeOf(request);
         VulkanRegion? rows = null,
             scales = null;
         try
@@ -130,16 +132,16 @@ internal sealed class VulkanWeight : IComputeWeight
                 {
                     ReadOnlySpan<byte> numbers = part.Slice(row * stored, stored);
                     Span<byte> target = piece.Slice((i + row) * rowBytes, rowBytes);
+                    int number = first + i + row;
                     if (!VulkanRows.Arrange(request.Type, numbers, target))
                         throw new MalformedFileException(
-                    int number = first + i + row;
                             $"Row {number} of the weight '{request.Name}' has a scale that is not finite."
                         );
-                    if (request.Type is TensorType.F32 or TensorType.F16 or TensorType.BF16)
-                        factors[number] = FactorOf(request.Type, numbers)
                     // The processor's backend cannot multiply it, and a file is damaged on every device or on none.
                     if (request.Type == TensorType.I8Row && numbers.Contains((byte)0x80))
                         throw new MalformedFileException($"Row {number} of the weight '{request.Name}' has the value -128.");
+                    if (request.Type is TensorType.F32 or TensorType.F16 or TensorType.BF16)
+                        factors[number] = FactorOf(request.Type, numbers)
                             ?? throw new MalformedFileException(
                                 $"Row {number} of the weight '{request.Name}' has a number that is not finite."
                             );

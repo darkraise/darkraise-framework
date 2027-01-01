@@ -8,12 +8,13 @@ namespace Darkraise.Inference.Vulkan;
 /// <summary>Runs graphs on a graphics card. Everything it does happens under the lock of the card.</summary>
 internal sealed class VulkanBackend : IComputeBackend
 {
-    /// <summary>What a program is told to leave free for the results of the nodes, which only a graph would tell exactly.</summary>
+    /// <summary>What is left free at least for the results of the nodes, and for memory that is shared and not full.</summary>
     internal const long ScratchReserve = 128L << 20;
 
     // The products and sums of one submission. A longer one would delay a cancellation and what draws the screen.
     private const double MostWorkAtFirst = 20e9;
     private const double LeastWork = 0.5e9;
+    private const string ScratchPurpose = "the results of the nodes";
 
     private readonly HashSet<VulkanWeight> _weights = [];
     private readonly HashSet<VulkanState> _states = [];
@@ -82,19 +83,43 @@ internal sealed class VulkanBackend : IComputeBackend
         }
     }
 
-    public string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states)
+    public string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states) =>
+        WhyTooLarge(new ModelMemory(weights, states));
+
+    public string? WhyTooLarge(ModelMemory memory)
     {
-        Int128 needed = ScratchReserve;
-        foreach (WeightRequest weight in weights)
+        Int128 needed = 0;
+        string? tooLong = null;
+        foreach (WeightRequest weight in memory.Weights)
         {
             if (VulkanWeight.WhyUnsupported(weight) is { } reason)
                 return reason;
             needed += VulkanWeight.BytesOf(weight);
+            tooLong ??= Card.Physical.WhyTooLarge(
+                VulkanRows.BytesOf(weight.Type, weight.Rows, weight.Columns),
+                VulkanWeight.PurposeOf(weight)
+            );
         }
 
-        foreach (StateRequest state in states)
-            needed += VulkanRows.BytesOf(state.Type, state.Rows, state.Columns);
-        return Card.Memory.WhyTooLarge(needed);
+        foreach (StateRequest state in memory.States)
+        {
+            Int128 bytes = VulkanRows.BytesOf(state.Type, state.Rows, state.Columns);
+            needed += bytes;
+            tooLong ??= Card.Physical.WhyTooLarge(bytes, PurposeOf(state));
+        }
+
+        long scratch = ScratchReserve;
+        try
+        {
+            foreach (ComputeGraph graph in memory.Graphs)
+                scratch = Math.Max(scratch, PlanCompiler.MeasureScratch(this, graph));
+        }
+        catch (NotSupportedException e)
+        {
+            return e.Message;
+        }
+
+        return Card.Memory.WhyTooLarge(needed + scratch) ?? tooLong ?? Card.Physical.WhyTooLarge(scratch, ScratchPurpose);
     }
 
     public IComputeWeight LoadWeight(WeightRequest request, IWeightSource source)
@@ -120,7 +145,7 @@ internal sealed class VulkanBackend : IComputeBackend
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             VulkanRegion region = Card.Memory.Allocate(
                 VulkanRows.BytesOf(request.Type, request.Rows, request.Columns),
-                $"the state '{request.Name}'"
+                PurposeOf(request)
             );
             var state = new VulkanState(request, region, Card.Gate);
             _states.Add(state);
@@ -207,8 +232,7 @@ internal sealed class VulkanBackend : IComputeBackend
     /// The memory for what lives within one run, which all plans share. It grows when a larger plan runs for the first time, and
     /// is another object then.
     /// </summary>
-    internal VulkanBuffer RequireScratch(long bytes) =>
-        Require(ref _scratch, bytes, VulkanMemoryKind.Card, "the results of the nodes");
+    internal VulkanBuffer RequireScratch(long bytes) => Require(ref _scratch, bytes, VulkanMemoryKind.Card, ScratchPurpose);
 
     /// <summary>The memory where the host reads the outputs of the last run. It grows as the other does.</summary>
     internal VulkanBuffer RequireResults(long bytes) =>
@@ -236,6 +260,8 @@ internal sealed class VulkanBackend : IComputeBackend
 
         return buffer;
     }
+
+    private static string PurposeOf(StateRequest request) => $"the state '{request.Name}'";
 
     private static void RequireSize(string name, int rows, int columns)
     {

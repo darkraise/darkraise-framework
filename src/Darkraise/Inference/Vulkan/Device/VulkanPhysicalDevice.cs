@@ -98,6 +98,14 @@ internal sealed unsafe class VulkanPhysicalDevice
 
     internal long MemoryBytes => _memory.memoryHeapCount == 0 ? 0 : (long)_memory.memoryHeaps[MainHeap].size;
 
+    /// <summary>Null when the card gives so many bytes in one buffer, else the reason with both numbers.</summary>
+    /// <param name="bytes">The size.</param>
+    /// <param name="purpose">What they are for.</param>
+    internal string? WhyTooLarge(Int128 bytes, string purpose) =>
+        bytes <= MaxBufferBytes
+            ? null
+            : $"{Name} gives at most {MaxBufferBytes} bytes in one piece, but {purpose} needs {bytes}.";
+
     /// <summary>What this program may still take of the card's own memory at this moment.</summary>
     internal long ReadFreeMemory()
     {

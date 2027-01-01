@@ -7,7 +7,11 @@ namespace Darkraise.Inference.Compute;
 /// <summary>What a model puts into a device's memory.</summary>
 /// <param name="Weights">Its weights.</param>
 /// <param name="States">What lives between runs.</param>
-internal sealed record ModelMemory(IReadOnlyList<WeightRequest> Weights, IReadOnlyList<StateRequest> States);
+internal sealed record ModelMemory(IReadOnlyList<WeightRequest> Weights, IReadOnlyList<StateRequest> States)
+{
+    /// <summary>The largest graph of each kind that it runs, whose results need memory too.</summary>
+    internal IReadOnlyList<ComputeGraph> Graphs { get; init; } = [];
+}
 
 /// <summary>The backend a model runs on. The caller disposes it.</summary>
 /// <param name="Backend">The backend; nothing has been loaded.</param>
@@ -98,8 +102,7 @@ internal static class BackendSelector
         bool fits = false;
         try
         {
-            (IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states) = memory(backend, quantize);
-            string? reason = backend.WhyTooLarge(weights, states);
+            string? reason = backend.WhyTooLarge(memory(backend, quantize));
             fits = reason is null;
             return reason;
         }

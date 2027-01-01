@@ -32,13 +32,8 @@ internal sealed unsafe class VulkanBuffer
         _device = device;
         device.RequireUsable();
         VulkanPhysicalDevice card = device.Physical;
-        if (bytes > card.MaxBufferBytes)
-            throw new ComputeDeviceException(
-                $"{card.Name} gives at most {card.MaxBufferBytes} bytes in one piece, but {purpose} needs {bytes}."
-            )
-            {
-                IsOutOfMemory = true,
-            };
+        if (card.WhyTooLarge(bytes, purpose) is { } reason)
+            throw new ComputeDeviceException(reason) { IsOutOfMemory = true };
         Bytes = (long)bytes;
         AllocationHook.Report(Bytes);
 

@@ -44,10 +44,13 @@ public sealed class GenerationModelTests
             stored.Graphs,
             GenerationSizes.For(8, null, stored.Spec.Positions),
             backend,
-            []
+            stored.Weights(WeightForm.AsStored, outputTokens: null)
         );
 
         Assert.Equal((expected, 128), (sizes.Sequences, sizes.ContextLength));
+        // One text needs no question.
+        ComputeGraph largest = Assert.Single(backend.Asked!.Graphs);
+        Assert.Equal([512, Math.Max(expected, 2)], largest.Axes.Select(axis => axis.Capacity));
         Assert.Equal(
             isFewer ? $"There is room for {rows} rows. That is with 8 texts at the same time, so {expected} can run." : null,
             why
@@ -96,6 +99,14 @@ public sealed class GenerationModelTests
         private readonly FakeBackend _inner = new("small");
 
         public ComputeDevice Device => _inner.Device;
+
+        internal ModelMemory? Asked { get; private set; }
+
+        public string? WhyTooLarge(ModelMemory memory)
+        {
+            Asked = memory;
+            return WhyTooLarge(memory.Weights, memory.States);
+        }
 
         public string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states) =>
             states[0].Rows <= rows ? null : $"There is room for {rows} rows.";

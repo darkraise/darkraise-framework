@@ -393,6 +393,26 @@ public sealed class VulkanBackendTests
     }
 
     [Fact]
+    public void WhyTooLarge_NamesWhatNeedsMoreThanTheCardGivesInOnePiece()
+    {
+        FakeCard card = new("card") { MemoryBytes = 8UL << 30 };
+        using FakeDriver driver = new(card);
+        using VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        WeightRequest weight = new("w", TensorType.F32, 1 << 17, 2048);
+        StateRequest state = new("s", TensorType.F16, 1 << 17, 4096);
+
+        Assert.Null(model.Backend.WhyTooLarge([weight], [state]));
+        Assert.Equal(
+            "card gives at most 1073741824 bytes in one piece, but the weight 'w' needs 1073750016.",
+            model.Backend.WhyTooLarge([weight with { Rows = (1 << 17) + 1 }], [state])
+        );
+        Assert.Equal(
+            "card gives at most 1073741824 bytes in one piece, but the state 's' needs 1073750016.",
+            model.Backend.WhyTooLarge([weight], [state with { Rows = (1 << 17) + 1 }])
+        );
+    }
+
+    [Fact]
     public void WhyTooLarge_CountsTheWeightsTheStatesAndTheResults()
     {
         FakeCard card = new("card") { MemoryBytes = 1UL << 30, Budget = 1UL << 30 };
@@ -418,6 +438,49 @@ public sealed class VulkanBackendTests
         Assert.Throws<ComputeDeviceException>(() =>
             model.Backend.CreateState(state with { Rows = int.MaxValue, Columns = int.MaxValue })
         );
+    }
+
+    [Fact]
+    public void WhyTooLarge_OfAModel_CountsWhatItsLargestGraphNeeds()
+    {
+        const int rows = 4096,
+            outputs = 65_000;
+        ComputeGraph graph = Graph(rows, width: 8);
+        FakeCard card = new("card") { MemoryBytes = 1200UL << 20, MaxAllocation = 2UL << 30 };
+        using FakeDriver driver = new(card);
+        using VulkanModel model = new(card: VulkanDevice.Open(driver.Loader, null).Data!);
+        StateRequest state = new("s", TensorType.F32, 1 << 11, 1 << 15);
+        model.State("keys", TensorType.F32, 5, 8);
+        model.Weight("w", TensorType.I8Row, outputs, 8);
+
+        long measured = PlanCompiler.MeasureScratch(model.Backend, graph);
+        using var plan = (VulkanPlan)model.Backend.Compile(graph, model.Weights, model.States);
+
+        Assert.Equal(plan.ScratchBytes, measured);
+        Assert.True(measured > (long)rows * outputs * sizeof(float));
+        Assert.Null(model.Backend.WhyTooLarge(new ModelMemory([], [state])));
+        Assert.Null(model.Backend.WhyTooLarge(new ModelMemory([], []) { Graphs = [Graph(4, width: 8), graph] }));
+        Assert.Equal(
+            "The model needs 1.2 GiB of memory, but may use 1.1 of the 1.2 GiB of card.",
+            model.Backend.WhyTooLarge(new ModelMemory([], [state]) { Graphs = [Graph(4, width: 8), graph] })
+        );
+        Assert.Equal(
+            "Attention 'a': the graphics card's backend has heads of at most 1024 columns, not 2048.",
+            model.Backend.WhyTooLarge(new ModelMemory([], []) { Graphs = [Graph(4, width: 2048)] })
+        );
+
+        static ComputeGraph Graph(int rows, int width)
+        {
+            GraphBuilder builder = new();
+            GraphAxis axis = builder.Axis("rows", rows);
+            GraphValue x = builder.Input("x", TensorType.F32, axis, width),
+                ranges = builder.Input("ranges", TensorType.I32, axis, 2),
+                keys = builder.State(new("keys", TensorType.F32, 5, width));
+            GraphValue seen = builder.Attention("a", x, keys, keys, ranges, null, 1, 1, width, 1);
+            GraphValue logits = builder.Product("logits", seen, builder.Weight(new("w", TensorType.I8Row, outputs, width)));
+            builder.Output(builder.SelectLargest("selection", logits, 1, 2));
+            return builder.Build();
+        }
     }
 
     [Fact]
