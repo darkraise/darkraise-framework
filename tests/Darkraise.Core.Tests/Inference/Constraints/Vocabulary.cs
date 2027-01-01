@@ -5,7 +5,7 @@ using Darkraise.Inference.Tokenization;
 namespace Darkraise.Tests.Inference.Constraints;
 
 /// <summary>Vocabularies that are named token by token, and answers written byte by byte.</summary>
-internal static class Vocabulary
+internal static partial class Vocabulary
 {
     /// <summary>A token for each byte, by its value, and behind them the one that ends an answer.</summary>
     public static readonly TokenTrie Bytes = Create([.. Enumerable.Range(0, 256).Select(value => new[] { (byte)value })]);
@@ -40,16 +40,6 @@ internal static class Vocabulary
 
     public static bool Fits(OutputConstraint constraint, string text) =>
         Write(constraint, Encoding.UTF8.GetBytes(text)).IsComplete;
-
-    /// <summary>The tokens that <see cref="GrammarMatcher.Apply"/> leaves.</summary>
-    public static int[] Allowed(GrammarMatcher matcher, int columns)
-    {
-        float[] logits = new float[columns];
-        bool any = matcher.Apply(logits);
-        int[] allowed = [.. Enumerable.Range(0, columns).Where(i => logits[i] == 0)];
-        Assert.Equal(any, allowed.Length > 0);
-        return allowed;
-    }
 
     private sealed class NoModel : TokenModel
     {

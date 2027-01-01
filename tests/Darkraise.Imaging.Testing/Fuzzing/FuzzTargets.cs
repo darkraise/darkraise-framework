@@ -115,6 +115,8 @@ public static class FuzzTargets
         NetSseTarget.Target,
         NetJsonRpcTarget.Target,
         LlmStreamTarget.Target,
+        InferenceFilesTarget.Target,
+        InferenceTextTarget.Target,
         .. SelfTestTargets.All,
     ];
 

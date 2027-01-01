@@ -1,12 +1,10 @@
 using System.Globalization;
 using System.Text;
-using Darkraise.Inference;
-using Darkraise.Inference.NGrams;
 
 namespace Darkraise.Tests.Inference.NGrams;
 
 /// <summary>Models in the ARPA format, written for these tests.</summary>
-internal static class ArpaFile
+internal static partial class ArpaFile
 {
     /// <summary>
     /// Four words long. "ship lands", "ship lands here" and "soon again" are only there as the ends of longer sequences.
@@ -49,9 +47,4 @@ internal static class ArpaFile
             text.Append(CultureInfo.InvariantCulture, $"\n\\{i + 1}-grams:\n{string.Join('\n', sequences[i])}\n");
         return text.Append("\n\\end\\\n").Replace('|', '\t').ToString();
     }
-
-    internal static NgramModel Read(string text, InferenceLimits? limits = null) => Read(Encoding.UTF8.GetBytes(text), limits);
-
-    internal static NgramModel Read(byte[] file, InferenceLimits? limits = null) =>
-        NgramModel.Load(file, limits ?? InferenceLimits.Default, TestContext.Current.CancellationToken);
 }

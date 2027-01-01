@@ -55,8 +55,9 @@ internal sealed class TinyCt2Model
 
     internal void Remove(string name) => _variables.Remove(name);
 
-    internal void Write(string folder) =>
-        File.WriteAllBytes(Path.Combine(folder, "model.bin"), Ct2File.Write([.. _variables.Values]));
+    internal void Write(string folder) => File.WriteAllBytes(Path.Combine(folder, "model.bin"), Write());
+
+    internal byte[] Write() => Ct2File.Write([.. _variables.Values]);
 
     private void Product(string name, int rows, int columns)
     {

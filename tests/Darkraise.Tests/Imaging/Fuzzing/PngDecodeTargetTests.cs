@@ -140,6 +140,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "net-sse",
         "net-jsonrpc",
         "llm-stream",
+        "inference-files",
+        "inference-text",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

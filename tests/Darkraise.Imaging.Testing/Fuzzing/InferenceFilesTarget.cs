@@ -1,0 +1,453 @@
+using System.Text;
+using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Compute;
+using Darkraise.Inference.Files;
+using Darkraise.Inference.NGrams;
+using Darkraise.Inference.Templates;
+using Darkraise.Inference.Tokenization;
+using Darkraise.IO;
+using Darkraise.Tests.Inference.Architectures;
+using Darkraise.Tests.Inference.Files;
+using Darkraise.Tests.Inference.NGrams;
+using Darkraise.Tests.Inference.Tokenization;
+
+namespace Darkraise.Imaging.Testing.Fuzzing;
+
+/// <summary>
+/// The <c>inference-files</c> target: a selector byte, then a file with the weights of a model, or a whole folder of one: its
+/// small files, a zero byte after each, and the weights.
+/// </summary>
+/// <remarks>
+/// A reader refuses a file with a <c>FileFormatException</c>, and a folder that lacks a file with a
+/// <c>FileNotFoundException</c>; every other exception is a finding.
+/// </remarks>
+public static class InferenceFilesTarget
+{
+    /// <summary>libfuzzer-dotnet's input ceiling: a larger input returns before the readers.</summary>
+    public const int MaxInputBytes = 1_048_576;
+
+    private const long HeapCeiling = 1L << 30;
+
+    private const string Sentence = "старый ship lands here soon again";
+
+    /// <summary>The small files of a folder, in the order in which an input has them. An empty one is not there.</summary>
+    private static readonly string[] SmallFiles =
+    [
+        "config.json",
+        "generation_config.json",
+        "tokenizer_config.json",
+        "gector-meta.json",
+        "language-rules.json",
+        "verb-form-vocab.txt",
+    ];
+
+    // Instrumented code must not run before the fuzzer is there, so nothing of the engine is made with the class.
+    private static readonly Lazy<TextTokenizer> Words = new(() => TokenizerFiles.Open(TokenizerFiles.WordPieces()));
+
+    private enum Form
+    {
+        CTranslate2,
+        PyTorch,
+        Gguf,
+        Safetensors,
+        SafetensorsWithIndex,
+        Onnx,
+        KenLm,
+        CTranslate2Folder,
+        PyTorchFolder,
+        GgufFolder,
+        SafetensorsFolder,
+        OnnxFolder,
+    }
+
+    /// <summary>The target.</summary>
+    public static FuzzTarget Target { get; } =
+        new(
+            "inference-files",
+            ["Darkraise.Inference", "Darkraise.IO.MappedFile"],
+            [
+                "src/Darkraise/Inference/Files",
+                "src/Darkraise/Inference/Architectures",
+                "src/Darkraise/Inference/NGrams",
+                "src/Darkraise/Inference/Quantization",
+                "src/Darkraise/Inference/Templates",
+                "src/Darkraise/Inference/Tokenization",
+                "src/Darkraise/Inference/ConversationWriter.cs",
+                "src/Darkraise/Inference/GrammarRules.cs",
+                "src/Darkraise/Inference/InferenceLimits.cs",
+                "src/Darkraise/IO/MappedFile.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/InferenceFilesTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/InferenceInput.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
+            ],
+            new FuzzBudgets(InferenceInput.MaxRequest, 0, InferenceInput.BufferBudget, HeapCeiling),
+            "inference-files.dict",
+            false,
+            Run,
+            exception => exception is FileFormatException and not CodecFaultException
+        );
+
+    /// <summary>The seeds, by their names: a file of each form, and a folder with each.</summary>
+    internal static Dictionary<string, byte[]> Seeds()
+    {
+        byte[] numbers = Ct2File.Floats(1, 2, 3, 4);
+        byte[] llama = Json(
+            """{"model_type":"llama","architectures":["LlamaForCausalLM"],"vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":1,"num_attention_heads":2,"num_key_value_heads":1,"hidden_act":"silu","rms_norm_eps":1e-5,"rope_theta":10000,"max_position_embeddings":32,"tie_word_embeddings":false,"eos_token_id":2}"""
+        );
+        byte[] bert = Json(
+            """{"model_type":"bert","architectures":["BertForSequenceClassification"],"vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":1,"num_attention_heads":2,"hidden_act":"gelu","layer_norm_eps":1e-12,"max_position_embeddings":8,"type_vocab_size":2,"id2label":{"0":"good","1":"bad"}}"""
+        );
+        byte[] gector = Json(
+            """{"keep_label":"$KEEP","incorrect_label":"$INCORRECT","id2label":{"0":"$KEEP","1":"$DELETE","2":"$APPEND_a"},"d_id2label":{"0":"$CORRECT","1":"$INCORRECT"}}"""
+        );
+        return new()
+        {
+            ["ct2"] = Seed(
+                Form.CTranslate2,
+                Ct2File.Write(
+                    [
+                        Ct2File.Variable("a/weight", Ct2File.F32, [2, 2], numbers),
+                        Ct2File.Variable("b/weight", Ct2File.I8, [2, 2], Ct2File.Bytes(1, -2, 3, -4)),
+                        Ct2File.Variable("b/weight_scale", Ct2File.F32, [2], Ct2File.Floats(1, 2)),
+                        Ct2File.Variable("heads", Ct2File.I16, [], [2, 0]),
+                    ],
+                    ("c/weight", "a/weight")
+                )
+            ),
+            ["pytorch-zip"] = Seed(Form.PyTorch, TorchFile.Zip(State(null), ("0", numbers))),
+            ["pytorch-legacy"] = Seed(Form.PyTorch, TorchFile.Legacy(State(TorchFile.None), ("0", 4, numbers))),
+            ["gguf"] = Seed(
+                Form.Gguf,
+                GgufFile.Write([.. TokenizerFiles.SpaceNotes().Values], ("a.weight", GgufFile.F32, [2, 2], numbers))
+            ),
+            ["safetensors"] = Seed(Form.Safetensors, SafetensorsFile.Write(("a.weight", "F32", [2, 2], numbers))),
+            ["safetensors-index"] = Seed(
+                Form.SafetensorsWithIndex,
+                InferenceInput.Join(
+                    SafetensorsFile.Index(("a.weight", "a.safetensors")),
+                    SafetensorsFile.Write(("a.weight", "F32", [2, 2], numbers))
+                )
+            ),
+            ["onnx"] = Seed(Form.Onnx, OnnxFile.Model(OnnxFile.Weight("a.weight", OnnxFile.F32, [2, 2], numbers))),
+            ["kenlm"] = Seed(Form.KenLm, KenLm()),
+            ["folder-ct2"] = Folder(Form.CTranslate2Folder, new TinyCt2Model().Write(), Json("""{"layer_norm_epsilon":1e-5}""")),
+            ["folder-pytorch"] = Folder(Form.PyTorchFolder, Torch(Network(bert)), bert),
+            ["folder-gguf"] = Folder(Form.GgufFolder, Gguf()),
+            ["folder-safetensors"] = Folder(
+                Form.SafetensorsFolder,
+                Safetensors(Network(llama)),
+                llama,
+                Json("""{"do_sample":true,"temperature":0.7,"top_p":0.9,"top_k":20,"eos_token_id":[2,1]}"""),
+                Json(
+                    """{"eos_token":{"content":"</s>"},"bos_token":"<s>","chat_template":"{% for m in messages %}{{ m.content }}{% endfor %}"}"""
+                )
+            ),
+            ["folder-onnx"] = Folder(
+                Form.OnnxFolder,
+                Gector(Network(bert)),
+                gector,
+                [],
+                [],
+                Json("""{"defaults":{"keep_confidence":0.1,"min_error_prob":0.5}}"""),
+                Json("""{"virtualTerminator":true,"elision":{"nonElidingArticles":["la"]}}"""),
+                "goes_go:vbz_vb\ngo_goes:vb_vbz\n"u8.ToArray()
+            ),
+        };
+    }
+
+    private static byte[] Seed(Form form, byte[] file) => [(byte)form, .. file];
+
+    private static byte[] Folder(Form form, byte[] weights, params byte[][] small)
+    {
+        IEnumerable<byte[]> missing = Enumerable.Repeat(Array.Empty<byte>(), SmallFiles.Length - small.Length);
+        return Seed(form, InferenceInput.Join([.. small, .. missing, weights]));
+    }
+
+    private static byte[] Json(string json) => Encoding.UTF8.GetBytes(json);
+
+    private static byte[] State(byte[]? view) =>
+        TorchFile.State(("a.weight", TorchFile.Tensor(TorchFile.Storage("0", 4, view: view), 0, [2, 2], [2, 1])));
+
+    private static byte[] KenLm()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            byte[] text = Encoding.UTF8.GetBytes(ArpaFile.Write(ArpaFile.Reference));
+            using (NgramModel model = NgramModel.Load(text, InferenceLimits.Default, default))
+                model.Save(path);
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static byte[] Torch(List<Weight> weights) =>
+        TorchFile.Zip(
+            TorchFile.State([.. weights.Select((weight, number) => (weight.Name, Tensor(weight, number)))]),
+            [.. weights.Select((weight, number) => ($"{number}", weight.Data))]
+        );
+
+    private static byte[] Tensor(Weight weight, int number) =>
+        TorchFile.Tensor(
+            TorchFile.Storage($"{number}", weight.Count),
+            0,
+            weight.Shape,
+            weight.Shape is [_, var columns] ? [columns, 1] : [1]
+        );
+
+    private static byte[] Safetensors(List<Weight> weights) =>
+        SafetensorsFile.Write([.. weights.Select(weight => (weight.Name, "F32", weight.Shape, weight.Data))]);
+
+    // What the engine itself asks for when a model has this configuration, all of it ones.
+    private static List<Weight> Network(byte[] config)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-fuzz-");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder.FullName, SmallFiles[0]), config);
+            File.WriteAllBytes(Path.Combine(folder.FullName, "model.safetensors"), SafetensorsFile.Write());
+            using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, default);
+            NameMap names = model.Spec.Language is null
+                ? EncoderFamily.Names(model.Config)
+                : DecoderFamily.Names(model.Config, model.Spec);
+            return
+            [
+                .. model
+                    .Graphs.Needs()
+                    .SelectMany(need =>
+                    {
+                        string[] stored = names.Find(need.Name);
+                        int[] shape =
+                            need.Use == WeightUse.Vector
+                                ? [need.Columns / stored.Length]
+                                : [need.Rows / stored.Length, need.Columns];
+                        return stored.Select(name => new Weight(name, shape));
+                    })
+                    .DistinctBy(weight => weight.Name),
+            ];
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static byte[] Gguf()
+    {
+        const int width = 4,
+            hidden = 6;
+        Dictionary<string, byte[]> tokenizer = TokenizerFiles.SpaceNotes();
+        int tokens = TokenizerFiles.SpaceTokens.Count;
+        byte[][] notes =
+        [
+            GgufFile.Item("general.architecture", "qwen3"),
+            GgufFile.Item("qwen3.embedding_length", width),
+            GgufFile.Item("qwen3.feed_forward_length", hidden),
+            GgufFile.Item("qwen3.block_count", 1),
+            GgufFile.Item("qwen3.attention.head_count", 2),
+            GgufFile.Item("qwen3.attention.head_count_kv", 1),
+            GgufFile.Item("qwen3.attention.key_length", 2),
+            GgufFile.Item("qwen3.attention.layer_norm_rms_epsilon", GgufFile.Fp32, Ct2File.Floats(1e-6f)),
+            GgufFile.Item("qwen3.context_length", 32),
+            GgufFile.Item("general.sampling.temp", GgufFile.Fp32, Ct2File.Floats(0.7f)),
+            GgufFile.Item("tokenizer.chat_template", "{% for m in messages %}{{ m.role }}: {{ m.content }}{% endfor %}"),
+            .. tokenizer.Values,
+        ];
+        return GgufFile.Write(
+            notes,
+            Matrix("token_embd", tokens, width),
+            Vector("output_norm", width),
+            Vector("blk.0.attn_norm", width),
+            Matrix("blk.0.attn_q", 4, width),
+            Matrix("blk.0.attn_k", 2, width),
+            Matrix("blk.0.attn_v", 2, width),
+            Matrix("blk.0.attn_output", width, 4),
+            Vector("blk.0.attn_q_norm", 2),
+            Vector("blk.0.attn_k_norm", 2),
+            Vector("blk.0.ffn_norm", width),
+            Matrix("blk.0.ffn_gate", hidden, width),
+            Matrix("blk.0.ffn_up", hidden, width),
+            Matrix("blk.0.ffn_down", width, hidden)
+        );
+
+        static (string, uint, ulong[], byte[]) Matrix(string name, int rows, int columns) =>
+            (name + ".weight", GgufFile.F32, [(ulong)columns, (ulong)rows], new Weight("", [rows, columns]).Data);
+
+        static (string, uint, ulong[], byte[]) Vector(string name, int columns) =>
+            (name + ".weight", GgufFile.F32, [(ulong)columns], new Weight("", [columns]).Data);
+    }
+
+    // The network of a BERT classifier as the exporter of the GECToR models writes it, with the two heads of these.
+    private static byte[] Gector(List<Weight> weights)
+    {
+        IEnumerable<Weight> encoder = weights
+            .Where(weight => weight.Name.StartsWith("bert.", StringComparison.Ordinal) && !weight.Name.Contains("pooler"))
+            .Select(weight => new Weight(EncoderFamily.GectorPrefix + weight.Name["bert.".Length..], weight.Shape));
+        return OnnxFile.Model([
+            .. encoder
+                .Concat([
+                    new("m.labels_head.weight", [3, 4]),
+                    new("m.labels_head.bias", [3]),
+                    new("m.detect_head.weight", [2, 4]),
+                    new("m.detect_head.bias", [2]),
+                ])
+                .Select(weight => OnnxFile.Weight(weight.Name, OnnxFile.F32, weight.Shape, weight.Data)),
+            OnnxFile.Numbers("shape", 0, -1, 2, 2),
+            OnnxFile.Node(
+                "Reshape",
+                "/m/encoder/encoder/layer.0/attention/self/Reshape",
+                ["/m/encoder/encoder/layer.0/attention/self/query/Add_output_0", "shape"],
+                "queries"
+            ),
+            OnnxFile.Node("LayerNormalization", "norm", ["queries"], "normed", OnnxFile.Real("epsilon", 1e-12f)),
+            OnnxFile.Node("Erf", "erf", ["normed"], "bent"),
+        ]);
+    }
+
+    private static void Run(ReadOnlyMemory<byte> input, FuzzContext context)
+    {
+        if (input.Length < 2 || input.Length > MaxInputBytes)
+            return;
+        context.MarkIdentifyDone();
+        var form = (Form)(input.Span[0] % Enum.GetValues<Form>().Length);
+        ReadOnlyMemory<byte> rest = input[1..];
+        CancellationToken cancellation = context.CancellationToken;
+        switch (form)
+        {
+            case Form.KenLm:
+                InferenceInput.Score(rest, Sentence, cancellation);
+                break;
+            case Form.SafetensorsWithIndex:
+                SafetensorsIndex index = SafetensorsIndex.Read(
+                    InferenceInput.Take(ref rest).ToArray(),
+                    InferenceInput.Limits,
+                    cancellation
+                );
+                ReadWeights(
+                    new SafetensorsContainer(
+                        [.. index.Files.Select(_ => MappedFile.FromMemory(rest))],
+                        index.Places,
+                        InferenceInput.Limits,
+                        cancellation
+                    ),
+                    cancellation
+                );
+                break;
+            case >= Form.CTranslate2Folder:
+                ReadFolder(form, rest, cancellation);
+                break;
+            default:
+                ReadWeights(Open(form, MappedFile.FromMemory(rest), cancellation), cancellation);
+                break;
+        }
+    }
+
+    private static IWeightContainer Open(Form form, MappedFile file, CancellationToken cancellation) =>
+        form switch
+        {
+            Form.CTranslate2 => new Ct2Container(file, InferenceInput.Limits, cancellation),
+            Form.PyTorch => new PyTorchContainer(file, InferenceInput.Limits, cancellation),
+            Form.Gguf => new GgufContainer([file], InferenceInput.Limits, cancellation),
+            Form.Safetensors => new SafetensorsContainer([file], null, InferenceInput.Limits, cancellation),
+            _ => new OnnxContainer(file, InferenceInput.Limits, cancellation),
+        };
+
+    private static void ReadWeights(IWeightContainer container, CancellationToken cancellation)
+    {
+        using (container)
+        {
+            foreach (WeightEntry weight in container.Weights.Values)
+            {
+                container.Slice(weight, 0, checked((int)weight.Length));
+                if (weight.Scales is { } scales)
+                    container.Slice(scales, 0, checked((int)scales.Length));
+            }
+
+            if (container is GgufContainer gguf)
+                InferenceInput.Encode(
+                    TextTokenizer.Open(gguf.Metadata, InferenceInput.Limits, cancellation),
+                    "ab  bй <s>[INST]\n",
+                    cancellation
+                );
+        }
+    }
+
+    private static void ReadFolder(Form form, ReadOnlyMemory<byte> rest, CancellationToken cancellation)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-fuzz-");
+        try
+        {
+            foreach (string name in SmallFiles)
+            {
+                ReadOnlyMemory<byte> file = InferenceInput.Take(ref rest);
+                if (!file.IsEmpty)
+                    File.WriteAllBytes(Path.Combine(folder.FullName, name), file.Span);
+            }
+
+            string weights = form switch
+            {
+                Form.CTranslate2Folder => "model.bin",
+                Form.PyTorchFolder => "pytorch_model.bin",
+                Form.GgufFolder => "model.gguf",
+                Form.SafetensorsFolder => "model.safetensors",
+                _ => "model.onnx",
+            };
+            File.WriteAllBytes(Path.Combine(folder.FullName, weights), rest.Span);
+            using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, cancellation);
+            ReadModel(model, cancellation);
+        }
+        // Names the file that the folder lacks.
+        catch (FileNotFoundException) { }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static void ReadModel(StoredModel model, CancellationToken cancellation)
+    {
+        model.ReadGenerationSettings();
+        foreach (WeightForm form in Enum.GetValues<WeightForm>())
+        {
+            foreach ((WeightRequest request, IWeightSource source) in model.Weights(form, null).Sources)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                byte[] row = new byte[request.Type.RowBytes(request.Columns)];
+                foreach (int number in new[] { 0, request.Rows - 1 })
+                {
+                    source.ReadRows(number, row);
+                    if (request.Type == TensorType.I8Row)
+                        source.ReadScales(number, new float[1]);
+                }
+            }
+        }
+
+        if (ConversationWriter.FindTemplate(model.Folder) is { } template)
+        {
+            // Only a GGUF file has the special tokens in its tokenizer.
+            TextTokenizer tokenizer =
+                model.Folder.Weights is GgufContainer
+                    ? TextTokenizer.Open(model.Folder, InferenceInput.Limits, cancellation)
+                    : Words.Value;
+            ConversationWriter
+                .Create(template, model.Folder, tokenizer, InferenceInput.Limits, TimeProvider.System, cancellation)
+                .Write([new TemplateMessage("user", Sentence)], thinking: null, cancellation);
+        }
+
+        if (model.Spec.Head?.Kind == HeadKind.Edits)
+            GrammarRules.Read(model);
+    }
+
+    private sealed record Weight(string Name, int[] Shape)
+    {
+        internal int Count => Shape.Aggregate(1, (a, b) => a * b);
+
+        internal byte[] Data => Ct2File.Floats([.. Enumerable.Repeat(1f, Count)]);
+    }
+}

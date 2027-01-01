@@ -137,6 +137,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "net-sse",
         "net-jsonrpc",
         "llm-stream",
+        "inference-files",
+        "inference-text",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -457,6 +459,24 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id == "llm-stream")
             {
                 Assert.Equal(new[] { "Darkraise.Llm", "Darkraise.Net.Sse" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The inference targets instrument the engine and what else reads their inputs; InferenceFuzzTargetTests pins the rest.
+            if (id.StartsWith("inference-", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    id == "inference-files"
+                        ? new[] { "Darkraise.Inference", "Darkraise.IO.MappedFile" }
+                        : new[]
+                        {
+                            "Darkraise.Inference",
+                            "Darkraise.Documents.Epub.EpubText",
+                            "Darkraise.Documents.Epub.EpubPassage",
+                        },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

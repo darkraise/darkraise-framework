@@ -544,6 +544,33 @@ so any exception is a finding, `InvalidDataException` too. The heap ceiling is t
 (`LlmStreamTarget.Seeds`). `LlmStreamTargetTests` compares the two, passes the seeds through the oracle, whole and damaged,
 and does the same with the dearest inputs, which it builds itself. Until the first campaign `corpus/` is a copy of `seeds/`.
 
+## The inference targets
+
+Two targets read what `src/Darkraise/Inference` gets from outside. The first byte picks the reader, modulo the number of
+them, and zero bytes stand between the parts of an input, so that a changed length moves none of them.
+
+`inference-files` (12 readers) takes a file with the weights of a model: 0 CTranslate2, 1 PyTorch, 2 GGUF, 3 safetensors, 4
+safetensors behind an index, 5 ONNX, 6 a binary file of n-grams, with which a sentence is scored. 7 to 11 are a whole folder
+with a file of each of the first forms: its six small files (`config.json`, `generation_config.json`,
+`tokenizer_config.json`, `gector-meta.json`, `language-rules.json` and `verb-form-vocab.txt`, an empty one is not there),
+then the weights. Every weight is read to its last byte, and of a folder also what the engine makes of it: the settings, the
+first and last row of everything that the network needs, the chat template and the rules of a grammar model. No network runs.
+
+`inference-text` (9 readers) takes a text and the file that reads it: 0 SentencePiece, 1 `tokenizer.json`, 2 `vocab.json`
+with `merges.txt` and `tokenizer_config.json`, 3 `vocab.txt`, 4 a chat template with a message, 5 a JSON schema with the
+choices of a model that is held to it, 6 an ARPA file with a sentence; then 7, an XHTML document, and 8, a game text with
+what a model writes for it, through the whole path of a translation but the network. In a text U+E001 and U+E002 stand for
+the halves of a surrogate pair.
+
+Beside a wrong exception these are findings: a token outside of its text or vocabulary; a token that steers the model, out of
+a caller's text that spells it; text of a message in a range that the template is said to have written; an answer under a
+schema that cannot go on, is no JSON, or has a byte that the mask bans; an XHTML document that changes without an edit, or by
+an edit in another passage; a translation without a tag or value of its text.
+
+The test helpers write `seeds/` (`InferenceFilesTarget.Seeds`, `InferenceTextTarget.Seeds`), and no published model or text
+is in them. `InferenceFuzzTargetTests` compares the two and passes each seed through the oracle, whole and damaged. Until the
+first campaign `corpus/` is a copy of `seeds/`.
+
 ## The figure target
 
 `figure-read` takes the whole input as a parts file (`src/Darkraise/Models/README.md`, "Building a figure"). It reads
