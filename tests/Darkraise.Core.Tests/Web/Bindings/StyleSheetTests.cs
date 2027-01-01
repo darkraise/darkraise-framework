@@ -213,4 +213,164 @@ public class StyleSheetTests
         page.Do("for (let i = 0; i < 50; i++) rules[3].media.mediaText = i % 2 ? 'x'.repeat(10000) : 'all'; 0");
         Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -1_000_000, 100_000);
     }
+
+    private static string EvalWith(string script, string source)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script + script);
+        return page.Do(source);
+    }
+
+    private const string Groups =
+        "const at = (type, name) => Object.getOwnPropertyDescriptor(type.prototype, name); const call = (type, name, self, ...rest) => failure(() => type.prototype[name].call(self, ...rest)).split(':')[0];";
+
+    // appendRule puts a rule into another one as insertRule does.
+    [Fact]
+    public void Rules_appended_to_each_other_nest_no_deeper_either()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        Assert.Equal(
+            "true HierarchyRequestError",
+            page.Do(
+                "var into = rules[3], levels = 0; while (levels < 5000 && failure(() => into.insertRule('@media all {}', 0)) === 'none') { into = into.cssRules[0]; levels++; }"
+                    + "into.parentRule.deleteRule(0); into = [...document.querySelectorAll('style')][0].sheet.cssRules[3]; while (into.cssRules.length && into.cssRules[0].media) into = into.cssRules[0];"
+                    + "into.insertRule('@keyframes deep {}', 0); const deep = into.cssRules[0], said = failure(() => deep.appendRule('50% { a { b { c { top: 0 } } } }')); sheet.cssRules[3].cssText; (levels > 50) + ' ' + said.split(':')[0]"
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData("call(CSSKeyframesRule, 'appendRule', rules[3], 'a {}')")]
+    [InlineData("call(CSSKeyframesRule, 'findRule', rules[1], 'a')")]
+    [InlineData("call(CSSKeyframesRule, 'deleteRule', rules[1], 'a')")]
+    [InlineData("call(CSSGroupingRule, 'insertRule', rules[4], 'a {}')")]
+    [InlineData("call(CSSGroupingRule, 'insertRule', rules[5], 'a {}')")]
+    [InlineData("call(CSSGroupingRule, 'deleteRule', rules[5], 0)")]
+    [InlineData("failure(() => at(CSSLayerBlockRule, 'name').get.call(rules[1])).split(':')[0]")]
+    [InlineData("failure(() => at(CSSStyleRule, 'selectorText').get.call(rules[3])).split(':')[0]")]
+    [InlineData("failure(() => at(CSSStyleRule, 'selectorText').set.call(rules[3], 'a')).split(':')[0]")]
+    [InlineData("failure(() => at(CSSMediaRule, 'media').get.call(rules[1])).split(':')[0]")]
+    public void Members_of_a_rule_refuse_another_kind(string source) => Assert.Equal("TypeError", EvalWith(Groups, source));
+
+    [Fact]
+    public void Styles_and_media_of_a_rule_can_be_set_behind_members_of_the_same_name()
+    {
+        Assert.Equal(
+            "none none .a { top: 0px; }",
+            EvalWith(
+                Groups,
+                "Object.defineProperty(rules[1], 'style', { value: 1 }), Object.defineProperty(rules[3], 'media', { value: 1 }), [failure(() => at(CSSStyleRule, 'style').set.call(rules[1], 'top: 0')), failure(() => at(CSSMediaRule, 'media').set.call(rules[3], 'print')), rules[1].cssText].join(' ')"
+            )
+        );
+    }
+
+    // What is said without its blanks and comments takes off no more than what it says.
+    [Theory]
+    [InlineData(
+        "own.insertRule('@media all { .b { --b: ' + big + ' } .a {} }'); var inner = own.cssRules[0].cssRules[1]",
+        "inner.selectorText = '.a' + ' '.repeat(1000) + i; inner.selectorText = '.a'"
+    )]
+    [InlineData(
+        "own.insertRule('@media all { .b { --b: ' + big + ' } }'); var inner = own.cssRules[0]",
+        "inner.media.mediaText = 'all' + ' '.repeat(1000); inner.media.mediaText = 'print'"
+    )]
+    [InlineData(
+        "own.insertRule('@media all { .b { --b: ' + big + ' } }'); var inner = own.cssRules[0]",
+        "inner.insertRule('c { --c: ' + 'y'.repeat(1000) + ' }'); inner.deleteRule(0)"
+    )]
+    public void Changes_that_leave_a_rule_as_it_was_leave_its_memory(string start, string source)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do($"var own = new CSSStyleSheet(), big = 'x'.repeat(1000000); {start}; big = 0; 0");
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do($"for (let i = 0; i < 300; i++) {{ {source}; }} 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -100_000, 100_000);
+    }
+
+    // Each keeps 20 texts of 100,000 characters that nothing else holds.
+    [Theory]
+    [InlineData(
+        "sheet.insertRule('@keyframes d {}', 0); const rule = sheet.cssRules[0]; sheet.deleteRule(0); rule.appendRule('50% { --a: ' + text + ' }'); kept.push(rule)"
+    )]
+    [InlineData(
+        "sheet.insertRule('@media all { a { --a: ' + text + ' } }', 0); kept.push(sheet.cssRules[0].cssRules[0]); sheet.deleteRule(0)"
+    )]
+    [InlineData(
+        "sheet.insertRule('a {}', 0); const rule = sheet.cssRules[0]; sheet.deleteRule(0); rule.style.cssText = '--a: ' + text; kept.push(rule)"
+    )]
+    [InlineData(
+        "const s = document.createElement('style'); s.textContent = 'a { --a: ' + text + ' }'; document.head.append(s); kept.push(s.sheet.cssRules[0]); s.textContent = ''; s.remove()"
+    )]
+    [InlineData("const s = new CSSStyleSheet({ media: text }); kept.push(s)")]
+    [InlineData("const s = new CSSStyleSheet(); s.media.mediaText = text; kept.push(s)")]
+    [InlineData("const s = new CSSStyleSheet(); s.media.appendMedium(text); s.media.length; kept.push(s)")]
+    public void Rules_and_media_that_only_a_script_holds_count_as_memory(string source)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do("var kept = []; 0");
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do($"for (let i = 0; i < 20; i++) {{ const text = 'x'.repeat(100000) + i; {source}; }} 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, 20 * 200_000, long.MaxValue);
+    }
+
+    [Fact]
+    public void Rules_a_script_forgets_are_forgotten()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do(
+            "for (let i = 0; i < 50; i++) { sheet.insertRule('@media all { a { --a: ' + 'x'.repeat(10000) + i + ' } }', 0); sheet.cssRules[0].cssRules[0].style.top = '1px'; sheet.deleteRule(0); } 0"
+        );
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -100_000, 100_000);
+    }
+
+    // The declarations that a group in a style rule begins with become a rule of their own once the group changes.
+    // The style of a rule holds its text, and that of each declaration, while the rule is there.
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("media.insertRule('a {}', 0); media.media.mediaText = 'print'", 1)]
+    [InlineData("media.insertRule('a {}', 1); media.media.mediaText = 'print'; media.cssRules[0].style.top = '1px'", 2)]
+    [InlineData("media.insertRule('a {}', 1); media.media.mediaText = 'print'; media.deleteRule(0)", 0)]
+    [InlineData("media.media.mediaText = 'print'; media.deleteRule(0)", 0)]
+    [InlineData("media.cssRules[0].style.cssText = 'top: 0'", 0)]
+    public void The_declarations_a_group_begins_with_count_while_they_are_there(string change, int copies)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do(
+            $"for (let i = 0; i < 20; i++) {{ sheet.insertRule('a {{ @media all {{ --a: ' + 'x'.repeat(100000) + i + ' }} }}', 0); const media = sheet.cssRules[0].cssRules[0]; {change}; }} 0"
+        );
+        long held = page.View.Dom!.Realm.Heap.LiveBytes() - before;
+        Assert.InRange(held, copies * 20 * 400_000L, copies * 20 * 400_000L + 200_000);
+        page.Do("while (sheet.cssRules.length > 9) sheet.deleteRule(0); 0");
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -1_000, 1_000);
+    }
+
+    private const string OpenGroup =
+        "sheet.insertRule('p { @media all { color: rgb(1, 1, 1) } }', rules.length); var group = rules[rules.length - 1].cssRules[0], first = group.cssRules[0];";
+
+    [Theory]
+    [InlineData("group.cssRules[0] === first", "true")]
+    [InlineData("(first.style.color = 'rgb(2, 2, 2)', colour())", "rgb(2, 2, 2)")]
+    [InlineData("(group.deleteRule(0), first.parentRule)", "null")]
+    public void The_declarations_a_group_begins_with_stay_one_rule(string source, string expected)
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do($"{OpenGroup} group.media.mediaText = 'screen'; group.media.mediaText = 'all'; 0");
+        Assert.Equal(expected, page.Do(source));
+    }
+
+    [Fact]
+    public void Rules_kept_from_before_a_change_take_nothing_off_the_memory()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Do(
+            "sheet.insertRule('a { @media all { --a: ' + 'x'.repeat(100000) + ' } }', 0); var held = sheet.cssRules[0].cssRules[0], old = new Set(); 0"
+        );
+        long before = page.View.Dom!.Realm.Heap.LiveBytes();
+        page.Do(
+            "for (let i = 0; i < 20; i++) { old.add(held.cssRules[0]); held.media.mediaText = i % 2 ? 'all' : 'print'; } for (const rule of old) rule.style.cssText = ''; 0"
+        );
+        Assert.InRange(page.View.Dom!.Realm.Heap.LiveBytes() - before, -450_000, 100_000);
+        Assert.Equal("1", page.Do("old.size"));
+    }
 }

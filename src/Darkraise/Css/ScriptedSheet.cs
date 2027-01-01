@@ -43,26 +43,20 @@ internal sealed class ScriptedSheet
     /// <summary>The bytes its rules were read into, about.</summary>
     internal long Bytes { get; set; }
 
-    // What a script put into its rules, by the outermost rule.
-    private readonly Dictionary<CssRule, long> _added = new(ReferenceEqualityComparer.Instance);
-
     /// <summary>The bytes of what a script put into the sheet of an element.</summary>
     internal long AddedBytes => Owner is null ? 0 : _addedBytes;
 
     private long _addedBytes;
 
-    private const int EntryBytes = 48;
-
-    internal void Insert(int index, CssRule rule, long bytes)
+    internal void Insert(int index, CssRule rule)
     {
         Rules.Insert(index, rule);
-        Add(rule, bytes + EntryBytes);
+        Add(ScriptedRules.AddedIn(rule));
     }
 
     internal void RemoveAt(int index)
     {
-        if (_added.Remove(Rules[index], out long bytes))
-            (Bytes, _addedBytes) = (Bytes - bytes, _addedBytes - bytes);
+        Add(-ScriptedRules.AddedIn(Rules[index]));
         Rules.RemoveAt(index);
     }
 
@@ -73,17 +67,11 @@ internal sealed class ScriptedSheet
         if (at < 0)
             return;
         Rules[at] = next;
-        if (_added.Remove(rule, out long bytes))
-            _added.Add(next, bytes);
-        // What the sheet was read from is not counted here, so nothing is taken off for it.
-        more = Math.Max(more, -_added.GetValueOrDefault(next));
-        if (more != 0)
-            Add(next, more);
+        Add(more);
     }
 
-    private void Add(CssRule rule, long bytes)
+    private void Add(long bytes)
     {
-        _added[rule] = _added.GetValueOrDefault(rule) + bytes;
         Bytes += bytes;
         _addedBytes += bytes;
     }
@@ -91,7 +79,6 @@ internal sealed class ScriptedSheet
     internal void Clear()
     {
         Rules.Clear();
-        _added.Clear();
         Bytes = _addedBytes = 0;
     }
 

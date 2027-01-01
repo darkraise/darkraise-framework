@@ -21,6 +21,21 @@ A build of the whole core fits into 3 GB with `DOTNET_GCConserveMemory=7 DOTNET_
 DOTNET_GCHeapHardLimitPercent=0x55` and `-p:RunAnalyzers=false`; with the analyzers it does not. The quick check runs them
 over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `djvu.zip` are LFS files, fetched here.
 
+## Resume here (2027-01-01)
+
+The owner asked to stop after round 2 of phase 4 and to go on in a new session. While round 2 is not merged:
+
+- It runs as a workflow of the old session, in three checkouts below
+  `/var/tmp/claude/claude-0/s/071789503591/scratchpad/wt/` (`page`, `words`, `speed`), on the branches
+  `feat/webview-browser-page`, `-words` and `-speed`. They end with that session; their commits stay.
+- To finish it: a whole green run on each branch, a review of each diff, the open points of
+  `artifacts/handoff/round2-findings.md` (not in git) fixed with tests, then the merge into `feat/webview-browser`, a whole run and
+  a replay of all 30 pages. Remove the checkouts and branches then: the disk has about 5 GB free.
+- The scripts that run tests and replay pages are in the scratchpad named above, with copies in `artifacts/handoff/tools`; the
+  recordings of the pages are in its `sites/data` only and never enter the repository.
+
+Then round 3 of phase 4, the end of phase 4 and phase 5, as the plan says. Nothing is pushed.
+
 ## Open
 
 5. Accepted: pages from local files share the cache partition `null`. No page of a web server is ever in it.
@@ -42,7 +57,7 @@ Decided by the owner on 2026-12-31:
 - `tools/webview/sites.mjs` records a page once and replays it in Chrome and in our engine. 29 pages are recorded, outside the
   repository; the thirtieth refused the visit and needs a substitute. First look: 9 good, 10 usable, 8 poor, 2 broken.
 - Round 1 is merged (styles, old HTML, columns; custom elements, shadow trees, sheet objects; scripts, Intl; speed). Nearly all of
-  Chrome's text on 26 of 30 pages; GitHub 56 %, VnExpress 41 %, The Verge 81 %, Al Jazeera 83 %. 10,368 web tests pass.
+  Chrome's text on 26 of 30 pages; GitHub 56 %, VnExpress 41 %, The Verge 81 %, Al Jazeera 83 %. 10,401 web tests pass.
 - The WordPress news page is the thirtieth.
 
 ## Known gaps of phase 3
