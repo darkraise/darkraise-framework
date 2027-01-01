@@ -63,6 +63,9 @@ internal static partial class InlineLayout
         internal int Start;
         internal int End;
 
+        // Whether the characters of a text stand upright on a vertical line.
+        internal bool IsUpright;
+
         // The innermost inline box it is in, and the entry an atomic inline has itself.
         internal int Entry;
         internal int Own;
@@ -205,6 +208,7 @@ internal static partial class InlineLayout
         {
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var levels = new List<byte>();
+            List<bool>? upright = content.Upright is null ? null : [];
             var objects = new List<(int Entry, int Char, float X)>();
             float hyphenX = 0;
             int mark = 0;
@@ -214,6 +218,7 @@ internal static partial class InlineLayout
                     case PieceKind.Text:
                         texts.Add((piece.Item, piece.Start, piece.End, piece.X, piece.Width, piece.Entry));
                         levels.Add(piece.Level);
+                        upright?.Add(piece.IsUpright);
                         break;
                     case PieceKind.Hyphen:
                         hyphenX = piece.X;
@@ -237,6 +242,7 @@ internal static partial class InlineLayout
                 new PlacedLine(texts, objects, outOfFlow, null, 0, ordered.Hyphenated, hyphenX)
                 {
                     Levels = levels,
+                    Upright = upright,
                     Boxes = boxes,
                 },
                 hasContent,
@@ -377,8 +383,24 @@ internal static partial class InlineLayout
                         _placed[c] = advance;
                         // Letters would join over a tab where a run is drawn with it in one.
                         bool isAlone = flags == CharFlags.Tab && (level & 1) != 0;
+                        // A line that is not split is set as its first letters are. Upright letters that go up the page are
+                        // pieces of their own, since a run of them always goes down.
+                        bool isUpright = content.IsUpright(c);
                         Span<Piece> pieces = CollectionsMarshal.AsSpan(_pieces);
-                        if (goesOn && !isAlone && (pieces[^1].Level == level || flags == CharFlags.ForcedBreak))
+                        if (
+                            goesOn
+                            && !isAlone
+                            && (
+                                flags == CharFlags.ForcedBreak
+                                || pieces[^1].Level == level
+                                    && (
+                                        content.Upright is null
+                                        || !isSplit
+                                        || flags == CharFlags.Joined
+                                        || pieces[^1].IsUpright == isUpright && !(isUpright && (level & 1) != 0)
+                                    )
+                            )
+                        )
                         {
                             pieces[^1].End = c + 1;
                             pieces[^1].Width += advance;
@@ -389,6 +411,7 @@ internal static partial class InlineLayout
                                 {
                                     Kind = PieceKind.Text,
                                     Level = level,
+                                    IsUpright = isUpright,
                                     Item = index,
                                     Start = c,
                                     End = c + 1,
@@ -565,7 +588,7 @@ internal static partial class InlineLayout
         private void SetOrderedEllipsis(LineBox line, float start)
         {
             bool isRightToLeft = line.IsRightToLeft;
-            float ellipsis = context.AdvanceOf(_rootFont, "\u2026") + TextRounding;
+            float ellipsis = EllipsisAdvance + TextRounding;
             float limit = LineWidth - ellipsis + Epsilon;
             float end = start + LineWidth;
             line.Shown = [.. line.Fragments.Select(fragment => (fragment.Start, fragment.Start))];

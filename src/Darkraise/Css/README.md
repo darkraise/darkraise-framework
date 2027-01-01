@@ -139,7 +139,7 @@ page sets their border or background.
 
 `writing-mode` computes to `horizontal-tb` for flex boxes, grids and tables, and so for what they hold, which Chrome lays out
 vertically; cells and captions have the mode they are given. `ComputedStyle.Flow` says which side a logical name means: with
-`text-orientation: upright`, too, the sides follow `direction`, while the lines run from top to bottom (`UsedFlow`).
+`text-orientation: upright`, too, the sides and the lines follow `direction`, as in Chrome, where CSS asks for lines from the top.
 
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";

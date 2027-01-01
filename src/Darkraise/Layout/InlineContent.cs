@@ -105,6 +105,11 @@ internal sealed class InlineContent
     // Each character's embedding level (UAX #9); null where the text runs from left to right throughout.
     internal byte[]? Levels { get; set; }
 
+    // Whether each character stands upright on a vertical line; null where none does. There are levels then too.
+    internal bool[]? Upright { get; private init; }
+
+    internal bool IsUpright(int c) => Upright is not null && Upright[c];
+
     // With levels: what the runs are measured and painted with.
     internal JoiningText? Joining { get; set; }
 
@@ -281,6 +286,8 @@ internal sealed class InlineContent
 
         // Whether the text gets levels.
         private bool _isOrdered;
+
+        private bool[]? _upright;
 
         // With levels, what of the text takes no letter spacing, once that is asked for.
         private bool[]? _kept;
@@ -471,12 +478,20 @@ internal sealed class InlineContent
                 {
                     int to = PieceEnd(text, from, item.End);
                     if (levels is null || RunsIn(levels, from, to) > Math.Max(MostRuns, (to - from) / CharactersPerRun))
-                        Measure(text, item.Style, element, font, from, to, null, null);
+                    {
+                        // Each orientation once, with spaces for the characters of the other.
+                        Measure(text, item.Style, element, font, from, to, null, null, isPart: _upright is not null);
+                        if (_upright is not null)
+                            Measure(text, item.Style, element, font, from, to, TextRunContext.Upright, null, isPart: true);
+                    }
                     else
                         for (int start = from; start < to; )
                         {
                             int end = RunEnd(levels, start, to);
-                            var around = joining!.ContextOf(start, end - start, (levels[start] & 1) != 0);
+                            TextRunContext? around =
+                                _upright?[start] == true
+                                    ? TextRunContext.Upright
+                                    : joining!.ContextOf(start, end - start, (levels[start] & 1) != 0);
                             Measure(text, item.Style, element, font, start, end, around, joining);
                             start = end;
                         }
@@ -494,13 +509,18 @@ internal sealed class InlineContent
             }
         }
 
-        // The end of the characters of one level from a place on. A tab or a line end is a run of its own, since letters would join
+        // The end of the characters of one level and one orientation from a place on. A tab or a line end is a run of its own, since letters would join
         // across it.
         private int RunEnd(byte[] levels, int start, int end)
         {
             int at = start + 1;
             if (!IsControl(start))
-                while (at < end && levels[at] == levels[start] && !IsControl(at))
+                while (
+                    at < end
+                    && levels[at] == levels[start]
+                    && !IsControl(at)
+                    && (_upright is null || _upright[at] == _upright[start])
+                )
                     at++;
             return at;
 
@@ -527,11 +547,23 @@ internal sealed class InlineContent
             int start,
             int end,
             TextRunContext? around,
-            JoiningText? joining
+            JoiningText? joining,
+            bool isPart = false
         )
         {
             context.Step(end - start);
             string run = text[start..end];
+            bool isUpright = around is { IsUpright: true };
+            if (isPart)
+                run = string.Create(
+                    run.Length,
+                    (run, _upright, start, isUpright),
+                    static (span, of) =>
+                    {
+                        for (int i = 0; i < span.Length; i++)
+                            span[i] = of._upright![of.start + i] == of.isUpright ? of.run[i] : ' ';
+                    }
+                );
             float[] carets = new float[run.Length + 1];
             if (SmallCaps.Has(style, out bool all))
                 SmallCaps.Measure(
@@ -558,6 +590,12 @@ internal sealed class InlineContent
             int next = 0;
             for (int i = 0; i < run.Length; i++)
             {
+                if (isPart && _upright![start + i] != isUpright)
+                {
+                    character = i;
+                    next = i + 1;
+                    continue;
+                }
                 if (i == next)
                 {
                     if (i > 0 && _flags[start + i] == CharFlags.None && Characters.SharesGlyph(run, carets, character, i))
@@ -591,11 +629,15 @@ internal sealed class InlineContent
             if (Characters.MayJoin(text))
                 JoinCharacters(text);
             _isOrdered = InlineLevels.AreNeeded(container, _hasRightToLeftBox, text);
+            if (container.Flow.IsVertical)
+                _upright = InlineOrientations.Resolve(text, _items, _flags, context);
             List<(int End, byte Level)>? own = null;
             byte[] itemLevels = [];
-            byte[]? levels = _isOrdered
-                ? InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own)
-                : null;
+            byte[]? levels = null;
+            if (_isOrdered)
+                levels = InlineLevels.Resolve(container, text, _items, _flags, context, out itemLevels, out own);
+            else if (_upright is not null)
+                (levels, itemLevels, _isOrdered) = (new byte[text.Length], new byte[_items.Count], true);
             JoiningText? joining = levels is null ? null : new JoiningText(text, _items);
             MeasureTexts(text, levels, joining);
             context.Step(text.Length);
@@ -610,6 +652,7 @@ internal sealed class InlineContent
             {
                 HasFloats = _hasFloats,
                 Levels = levels,
+                Upright = _upright,
                 Joining = joining,
                 ItemLevels = itemLevels,
                 IsRightToLeft = container.Flow.IsRightToLeft,
