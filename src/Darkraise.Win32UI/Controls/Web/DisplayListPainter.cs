@@ -473,7 +473,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                     path.MoveTo(outline[i].X, outline[i].Y);
                 else
                     path.LineTo(outline[i].X, outline[i].Y);
-            path.Close();
+            path.CloseFigure();
         }
         context.SetClipPath(path);
     }
