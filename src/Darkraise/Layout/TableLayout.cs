@@ -1228,8 +1228,8 @@ internal static class TableLayout
         private readonly int _columns = grid.ColumnCount;
         private readonly Dictionary<ComputedStyle, Edge[]> _borders = new(ReferenceEqualityComparer.Instance);
 
-        // The sides of boxes that lie before a column and after it. The boxes have no flows yet when the borders are found.
-        private readonly (int Before, int After) _sides = table.Style.Flow.IsRightToLeft ? (1, 3) : (3, 1);
+        // The sides of boxes that lie before a column and after it.
+        private readonly (int Before, int After) _sides = table.Flow.IsRightToLeft ? (1, 3) : (3, 1);
 
         // Each row's row group, counted from the top, and what rows, row groups and the table give to each line between rows.
         private readonly int[] _groups = new int[grid.Rows.Count];

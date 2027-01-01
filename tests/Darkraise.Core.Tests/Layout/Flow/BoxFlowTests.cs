@@ -57,6 +57,9 @@ public sealed class BoxFlowTests
     [InlineData("<html dir=rtl><body dir=ltr>x", "ltr in ltr", "ltr in ltr")]
     [InlineData("<html dir=rtl><body>x", "rtl in rtl", "rtl in rtl")]
     [InlineData("<html dir=rtl><body dir=ltr style='display: none'>x", "rtl in rtl", null)]
+    [InlineData("<body dir=rtl style='display: contents'>x", "ltr in ltr", null)]
+    [InlineData("<body dir=rtl style='container-type: inline-size'>x", "ltr in ltr", "rtl in ltr")]
+    [InlineData("<html style='container-type: size'><body dir=rtl>x", "ltr in ltr", "rtl in ltr")]
     public void The_root_has_the_flow_of_the_body(string html, string root, string? body)
     {
         List<LayoutBox> boxes = Boxes(html);
@@ -74,6 +77,22 @@ public sealed class BoxFlowTests
 
         LayoutBox line = Assert.Single(root.Children, box => box.IsAnonymous);
         Assert.Equal("rtl in rtl", FlowsOf(line));
+    }
+
+    // 9 px and 3 px collapse beside the first cell, which is at the right: half of each width is the cell's own.
+    [Fact]
+    public void The_borders_of_a_table_that_is_the_root_lie_on_the_sides_of_the_body()
+    {
+        List<LayoutBox> boxes = Boxes(
+            """
+            <style>html { display: table; border-collapse: collapse } body { display: table-row }
+            p { display: table-cell; width: 20px; padding: 0; border: 3px solid; border-left-width: 9px }</style>
+            <body dir=rtl><p id=a></p><p id=b></p>
+            """
+        );
+
+        Assert.Equal((9 / 2f, 3 / 2f), (ById(boxes, "a").Border.Left, ById(boxes, "a").Border.Right));
+        Assert.Equal((9 / 2f, 9 / 2f), (ById(boxes, "b").Border.Left, ById(boxes, "b").Border.Right));
     }
 
     [Fact]

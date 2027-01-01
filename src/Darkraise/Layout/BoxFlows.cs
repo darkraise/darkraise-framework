@@ -5,9 +5,9 @@ namespace Darkraise.Layout;
 
 /// <summary>
 /// Gives the boxes of a finished tree their flows (CSS Writing Modes 4 §2.1 and §8): run only for a page one of whose styles has
-/// another flow than from left to right, since the boxes begin with that one.
+/// another flow than from left to right, since the boxes begin with that one. The root has its own already.
 /// </summary>
-internal sealed class BoxFlows(StyleEngine styles, LayoutBudget budget)
+internal sealed class BoxFlows(LayoutBudget budget)
 {
     private readonly Stack<Step> _pending = [];
 
@@ -16,7 +16,7 @@ internal sealed class BoxFlows(StyleEngine styles, LayoutBudget budget)
 
     internal void Assign(LayoutBox root, IReadOnlyList<LayoutBox> topLayer)
     {
-        root.Flow = root.OuterFlow = FlowOfPage(root);
+        root.OuterFlow = root.Flow;
         foreach (LayoutBox box in topLayer)
             _pending.Push(new Step(box, box, root.Flow));
         PushChildren(root);
@@ -43,12 +43,15 @@ internal sealed class BoxFlows(StyleEngine styles, LayoutBudget budget)
             _pending.Push(new Step(child, box, outer));
     }
 
-    // The root and the page have the flow of the body, whose computed style is not theirs.
-    private StyleFlow FlowOfPage(LayoutBox root) =>
-        root.Element is { OwnerDocument: { Body: HtmlElement body } }
-        && ReferenceEquals(body.ParentNode, root.Element)
+    // The root and the page have the flow of the body, whose computed style is not theirs, but for a body without a box and for
+    // containment of either (CSS Containment 2 §2).
+    internal static StyleFlow OfPage(StyleEngine styles, HtmlElement root, ComputedStyle rootStyle) =>
+        root.OwnerDocument is { Body: HtmlElement body }
+        && ReferenceEquals(body.ParentNode, root)
         && styles.StyleOf(body) is { } style
-        && style.Keyword(BoxStyles.Display) != "none"
+        && style.Keyword(BoxStyles.Display) is not ("none" or "contents")
+        && !Containment.ContainsStyle(style)
+        && !Containment.ContainsStyle(rootStyle)
             ? style.Flow
-            : root.Style.Flow;
+            : rootStyle.Flow;
 }
