@@ -41,4 +41,15 @@ public sealed class PlainTextTests
         Assert.Equal((5, 0), plain.Find(3, 0));
         Assert.Equal((original.Length, 0), plain.Find(plain.Text.Length, 0));
     }
+
+    [Theory]
+    [InlineData("\u062B\u0645\u0651\u064E")]
+    [InlineData("\u0315\u0301\u0316")]
+    public void A_word_whose_marks_change_their_order_keeps_its_place(string word)
+    {
+        PlainText plain = PlainText.Read($"a {word} b", TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(word, plain.Text[2..^2]);
+        Assert.Equal((2, word.Length), plain.Find(2, plain.Text.Length - 4));
+    }
 }

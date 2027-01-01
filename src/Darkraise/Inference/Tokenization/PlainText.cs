@@ -46,7 +46,12 @@ internal sealed class PlainText
     /// <summary>The part of the original that a part of this text stands for.</summary>
     internal (int Start, int Length) Find(int start, int length)
     {
-        int first = start < _places.Length ? _places[start].Start : _length;
-        return (first, length == 0 ? 0 : _places[start + length - 1].End - first);
+        if (length == 0)
+            return (start < _places.Length ? _places[start].Start : _length, 0);
+        // The canonical order of marks can be another than that of the original, so their places do not always rise.
+        (int first, int end) = _places[start];
+        foreach ((int from, int to) in _places.AsSpan(start, length))
+            (first, end) = (Math.Min(first, from), Math.Max(end, to));
+        return (first, end - first);
     }
 }
