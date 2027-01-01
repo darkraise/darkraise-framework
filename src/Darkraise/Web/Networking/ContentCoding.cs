@@ -8,8 +8,9 @@ internal static class ContentCoding
     /// <summary>What the servers are told as <c>Accept-Encoding</c>.</summary>
     public const string Accepted = "gzip, deflate, br";
 
-    // Nobody packs a body more often, and each layer can make the next one a thousand times larger.
-    private const int MaxLayers = 5;
+    // Servers pack a body twice by mistake, and nobody more often. Each layer can make the next one a thousand times larger, and
+    // what comes out of the last may still be nothing, so that no limit on the size ends the work.
+    private const int MaxLayers = 2;
 
     /// <summary>Gets the layers of a body, the outermost one last.</summary>
     /// <param name="values">The values of <c>Content-Encoding</c>.</param>

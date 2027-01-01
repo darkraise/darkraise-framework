@@ -900,7 +900,7 @@ Save(network.ExportCookies());                                         // record
 
 `SendAsync` gives an answer once its headers are there; the body arrives while it is read, and a failure is a
 `NetworkFailure` with a sentence for the user, never an exception but that of a cancel. It speaks HTTP/1.1 and HTTP/2, undoes
-gzip, deflate and brotli in up to 5 layers, leaves lines out of an HTTP/1.1 head that are no headers, uses the system's proxy
+gzip, deflate and brotli in up to 2 layers, leaves lines out of an HTTP/1.1 head that are no headers, uses the system's proxy
 servers (never for this computer) and tries a server's IPv6 and IPv4 addresses in turn. Each redirect is a step of its own, with
 the checks, cookies, cache and `Referer` of the server that it leads to. A body that is cut off gives a failure together with the
 bytes that came (`NetworkContent.Bytes`).
