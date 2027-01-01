@@ -144,6 +144,10 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     private readonly Stack<bool> _wereVertical = [];
     private bool _isVertical;
 
+    // How far down its line the text that is drawn now begins, and the one before it did, if there was one on the page.
+    private double _down;
+    private double? _before;
+
     internal override void Save()
     {
         _wereVertical.Push(_isVertical);
@@ -158,6 +162,8 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
 
     internal override void Transform(Matrix3x2D matrix)
     {
+        if (_isVertical)
+            _down = matrix.Tx;
         _isVertical |= matrix == new Matrix3x2D(0, -1, 1, 0, 0, 0);
         page.Transform(matrix);
     }
@@ -230,19 +236,29 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
 
     // Readers put texts that begin at one height in order from left to right, as those of one line, so that lines down the page
     // would change places with each other: the end of each is a text of its own, which begins elsewhere. They see from two
-    // letters, and not from one, which way a text runs.
+    // letters, and not from one, which way a text runs; for a single one they ask the whole page, and take the first text on it
+    // to be as high as a line: that one is a letter.
     private void Write(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint? paint)
     {
         GlyphRun whole = run.Run;
-        int last = _isVertical ? EndOf(whole.Glyphs.Span) : 0;
-        if (last == 0)
+        if (!_isVertical)
         {
             page.DrawText(text, whole, start, run.Size, paint);
             return;
         }
 
-        PointD end = page.DrawText(text, Part(0, last), start, run.Size, paint);
-        page.DrawText(text, Part(last, whole.Glyphs.Length), end, run.Size, paint);
+        double down = whole.Direction == ShapingDirection.TopToBottom ? _down : start.X;
+        int first = _before is null ? SecondOf(whole.Glyphs.Span) : 0,
+            last = EndOf(whole.Glyphs.Span, isFirst: !(down > _before));
+        _before = down;
+        int from = 0;
+        foreach (int to in (ReadOnlySpan<int>)[first, last, whole.Glyphs.Length])
+        {
+            if (to <= from)
+                continue;
+            start = page.DrawText(text, to - from == whole.Glyphs.Length ? whole : Part(from, to), start, run.Size, paint);
+            from = to;
+        }
 
         GlyphRun Part(int from, int to)
         {
@@ -259,17 +275,30 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         }
     }
 
-    // Where the last two clusters of glyphs begin, or 0 where there are not as many before them.
-    private static int EndOf(ReadOnlySpan<ShapedGlyph> glyphs)
+    // Where the second cluster of glyphs begins, or 0 where there is none.
+    private static int SecondOf(ReadOnlySpan<ShapedGlyph> glyphs)
+    {
+        for (int i = 1; i < glyphs.Length; i++)
+            if (glyphs[i].Cluster != glyphs[0].Cluster)
+                return i;
+        return 0;
+    }
+
+    // Where the last two clusters of glyphs begin, or 0 where they are all there is. The single letter that three would leave can
+    // be read as a line of its own, which does no harm where it begins one.
+    private static int EndOf(ReadOnlySpan<ShapedGlyph> glyphs, bool isFirst)
     {
         int end = 0;
         for (int i = glyphs.Length - 1, clusters = 1; i > 0; i--)
-            if (glyphs[i].Cluster != glyphs[i - 1].Cluster && ++clusters is 3 or 4)
-            {
-                if (clusters == 4)
-                    return end;
+        {
+            if (glyphs[i].Cluster == glyphs[i - 1].Cluster)
+                continue;
+            clusters++;
+            if (clusters == 3)
                 end = i;
-            }
+            if (clusters == (isFirst ? 3 : 4))
+                return end;
+        }
 
         return 0;
     }
