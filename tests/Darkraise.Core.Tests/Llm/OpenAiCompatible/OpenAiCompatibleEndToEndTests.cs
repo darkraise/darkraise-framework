@@ -149,6 +149,36 @@ public sealed class OpenAiCompatibleEndToEndTests
         Assert.Equal(caller.Token, stopped.CancellationToken);
     }
 
+    [Fact]
+    public async Task A_server_that_ends_each_connection_answers_every_request()
+    {
+        const string answer =
+            """{"choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"stop"}]}""";
+        await using var server = new LoopbackServer(async connection =>
+        {
+            var head = await connection.ReadRequestHeadAsync();
+            await connection.ReadBodyAsync(head!);
+            await connection.SendAsync(
+                $"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: {answer.Length}\r\n\r\n{answer}"
+            );
+            // The end comes late, when a request that was sent here again is already on its way.
+            await connection.ReadRequestHeadAsync();
+            connection.Close();
+        });
+        using var client = new OpenAiCompatibleClient(CompatibleServer.At($"{server.Url}v1"), "", "qwen3");
+
+        for (var round = 0; round < 2; round++)
+        {
+            var responses = await Task.WhenAll(
+                Enumerable.Range(0, 6).Select(_ => client.CompleteAsync("Hello?", cancellationToken: TestTimeout.Token))
+            );
+
+            Assert.All(responses, response => Assert.Equal((null, "Hello"), (response.Error, response.Text)));
+        }
+
+        Assert.Equal((12, 12), (server.Connections, server.RequestHeads));
+    }
+
     private static OpenAiCompatibleClient Client(HttpSite site) => new(CompatibleServer.At($"{site.Url}v1"), "", "qwen3");
 
     // The text stands inside a JSON string.

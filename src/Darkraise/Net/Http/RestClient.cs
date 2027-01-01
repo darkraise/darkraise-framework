@@ -106,6 +106,10 @@ public sealed class RestClient : IRestClient
         {
             PooledConnectionLifetime = options.PooledConnectionLifetime,
             UseCookies = options.UseCookies,
+            PlaintextStreamFilter = (context, _) =>
+                ValueTask.FromResult(
+                    context.NegotiatedHttpVersion.Major == 1 ? new Http10Stream(context.PlaintextStream) : context.PlaintextStream
+                ),
         };
 
         if (options.Proxy is not null)
