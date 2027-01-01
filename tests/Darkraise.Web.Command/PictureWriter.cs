@@ -180,7 +180,7 @@ internal sealed class PictureWriter
         _output.Write($"<svg><clipPath id=\"n{name}\">");
         foreach (DisplayItem shape in clip.Shapes)
             if (shape is TextRunItem run)
-                _output.Write(Text(run));
+                _output.Write(Text(run, isClip: true));
             else if (shape is DecorationItem { Bounds: var b })
                 _output.Write($"<path d=\"{Outline(b, default)}\"/>");
         _output.Write("</clipPath></svg>");
@@ -334,17 +334,19 @@ internal sealed class PictureWriter
         if (!_pictures.TryGetValue(frame.Version, out int name))
         {
             _pictures[frame.Version] = name = _pictures.Count + 1;
-            _output.Write($"<style>:root{{--i{name}:url(data:image/png;base64,{Png(frame)})}}</style>\n");
+            _output.Write(
+                $"<style>:root{{--i{name}:url(data:image/png;base64,{Png(frame.Pixels.Span, frame.Width, frame.Height, frame.Stride)})}}</style>\n"
+            );
         }
         return $"var(--i{name})";
     }
 
-    private static string Png(WebImageFrame frame)
+    private static string Png(ReadOnlySpan<byte> premultiplied, int width, int height, int stride)
     {
-        using PixelBuffer pixels = PixelBuffer.Allocate(frame.Width, frame.Height, PixelFormat.Bgra8);
-        for (int y = 0; y < frame.Height; y++)
+        using PixelBuffer pixels = PixelBuffer.Allocate(width, height, PixelFormat.Bgra8);
+        for (int y = 0; y < height; y++)
         {
-            ReadOnlySpan<byte> from = frame.Pixels.Span.Slice(y * frame.Stride, 4 * frame.Width);
+            ReadOnlySpan<byte> from = premultiplied.Slice(y * stride, 4 * width);
             Span<byte> row = pixels.GetRow(0, y);
             for (int x = 0; x < from.Length; x += 4)
             {
@@ -412,7 +414,7 @@ internal sealed class PictureWriter
 
     // Text and the parts of controls.
 
-    private string Text(TextRunItem run)
+    private string Text(TextRunItem run, bool isClip = false)
     {
         (string family, FontQuery asked) = _measurer.NameOf(run.Font);
         string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
@@ -430,12 +432,31 @@ internal sealed class PictureWriter
                 );
         if (run.PageFont is { } own)
         {
+            string place = $"transform=\"translate({Number(run.X)} {Number(run.Baseline)})\"";
+            IReadOnlyList<PageGlyph> glyphs = isClip ? [] : own.Place(run.Text, run.Advances);
+            if (glyphs.Any(glyph => own.IsPicture(glyph.Glyph)))
+                return $"<g {place} style=\"{style}\" opacity=\"{Number(run.Color.A, 3)}\">{Pictures(own, glyphs, run.Color)}</g>";
             var outline = new OutlineText();
             own.WriteOutline(run.Text, run.Advances, outline);
-            return $"<path transform=\"translate({Number(run.X)} {Number(run.Baseline)})\" d=\"{outline}\" style=\"{style}\"/>";
+            return $"<path {place} d=\"{outline}\" style=\"{style}\"/>";
         }
         return $"<text x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\" textLength=\"{Number(run.Width)}\" style=\"{style}\">"
             + $"{Shown(run.Text)}</text>";
+    }
+
+    // A run that has colour glyphs, all of it as pixels.
+    private static string Pictures(PageTextFont font, IReadOnlyList<PageGlyph> glyphs, DisplayColor color)
+    {
+        const float scale = 2;
+        var images = new StringBuilder();
+        foreach (PageGlyph glyph in glyphs)
+            if (font.DrawGlyph(glyph.Glyph, scale, color) is { Bounds: var at } picture)
+                images.Append(
+                    CultureInfo.InvariantCulture,
+                    $"<image x=\"{Number(glyph.X + at.X)}\" y=\"{Number(glyph.Y + at.Y)}\" width=\"{Number(at.Width)}\" "
+                        + $"height=\"{Number(at.Height)}\" href=\"data:image/png;base64,{Png(picture.Pixels, picture.Width, picture.Height, 4 * picture.Width)}\"/>"
+                );
+        return images.ToString();
     }
 
     // An outline as the data of an SVG path.

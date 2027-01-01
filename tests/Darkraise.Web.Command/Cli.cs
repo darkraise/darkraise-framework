@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Layout;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 
@@ -74,6 +75,7 @@ internal static class Cli
                 TextMeasurer = measurer,
                 Network = network,
                 LoadsFonts = options.LoadsFonts,
+                PageFontLines = options.HasLinuxLines ? LinuxLines : null,
                 ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
                 WallClock = () => host.WallClock,
                 RandomNumbers = network is null ? null : RecordedRandom.Numbers,
@@ -153,6 +155,14 @@ internal static class Cli
                 errors.Write($"darkraise-webpage: {path}: the page stopped updating; see its report\n");
             return page.HasStopped || !isWhole ? Stopped : Done;
         }
+    }
+
+    // Chrome on Linux alone moves a pixel from the ascent to a descent that rounds down, where text has subpixel positions.
+    private static FontLineMetrics LinuxLines(FontLineMetrics metrics)
+    {
+        float ascent = MathF.Floor(metrics.Ascent + 0.5f);
+        float descent = MathF.Floor(metrics.Descent + 0.5f);
+        return descent < metrics.Descent && ascent >= 1 ? metrics with { Ascent = ascent - 1, Descent = descent + 1 } : metrics;
     }
 
     // Null when the script ran, and what stopped it otherwise.

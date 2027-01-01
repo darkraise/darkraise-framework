@@ -6,7 +6,7 @@ addresses and the answers of a recording are read.
 
 ```
 darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]
-                  [--no-page-fonts] [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...
+                  [--no-page-fonts|--linux-lines] [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...
                   boxes|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch
 ```
 
@@ -31,6 +31,8 @@ text that only a style makes bold is plain.
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
   breaks can differ from a browser's.
   The fonts a page brings along are shaped and still used for what it sets in them; `--no-page-fonts` leaves them out.
+  `--linux-lines` puts their baselines where Chrome on Linux has them, a pixel higher where a descent rounds down, for a
+  comparison with it.
 - `--max-chars N` cuts the output after that many characters, a million by default.
 - `--replay DIR` takes the address of a web page instead of a file and answers every request of it from a recording that
   `tools/webview/sites.mjs` made: `DIR/index.json` and `DIR/bodies`. Redirects, cookies (in memory) and the rules between sites

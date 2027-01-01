@@ -10,11 +10,13 @@
 //   the browser: give --command one that was published (dotnet publish tests/Darkraise.Web.Command -r linux-x64
 //   -p:PublishAot=true), or pages with much script lose parts that they have in the browser.
 //   options: --chrome PATH, --command PATH, --wait MS (the time a page has after it loaded, 3000), --limit SECONDS (120),
-//   --page-fonts (chrome and ours: the page's own fonts count too, and the box font is for all other text)
+//   --page-fonts (the other comparison: text in a font of the page is set in it on both sides, and only the rest in the box
+//   font; its files are chrome.own.*, ours.own.* and compare.own.txt beside those of the first, and it takes no real.png)
 //
 // DATA holds other people's pages, so a folder that git would take is refused. Boxes, texts and errors are those of a
-// viewport of 1280x800 with the box font for all text; the .real and ours pictures have the system's fonts and are for the
-// eye. chrome.real.png also has the page's own web fonts. In both browsers the time of day is that of the recording and
+// viewport of 1280x800 with the box font for all text. With --page-fonts our lines stand as those of Chrome on Linux
+// (--linux-lines of the command), which rounds a font's descent as Chrome does nowhere else. The .real and ours pictures have
+// the system's fonts beside the page's own, and are for the eye. In both browsers the time of day is that of the recording and
 // Math.random gives the same numbers. A page whose folder has a recording is not visited again; what a site refuses to an
 // automated visit is left out. No package is used.
 
@@ -397,11 +399,20 @@ async function screenshot(tab, file, height = PICTURE_HEIGHT, width = WIDTH, sca
   writeFileSync(file, Buffer.from(data, "base64"));
 }
 
+// The files of both comparisons stand beside each other.
+const kindOf = (args) => (args.pageFonts ? "own." : "");
+
+function forget(args, folder, side) {
+  for (const file of readdirSync(folder))
+    if (file.startsWith(`${side}.`) && file.startsWith(`${side}.own.`) === Boolean(args.pageFonts) || file === "pair.png" && !args.pageFonts)
+      rmSync(join(folder, file));
+}
+
 async function chrome(args) {
   for (const { name, folder, index } of recordings(args)) {
-    const to = (file) => join(folder, `chrome.${file}`);
+    const to = (file) => join(folder, `chrome.${kindOf(args)}${file}`);
     const errors = [], said = [];
-    for (const file of readdirSync(folder)) if (file.startsWith("chrome.") || file === "pair.png") rmSync(join(folder, file));
+    forget(args, folder, "chrome");
     try {
       const missing = await boxFontOnly((env) => withTab(args, { env }, async (tab, listen) => {
         listen("Runtime.exceptionThrown", ({ exceptionDetails: e }) =>
@@ -424,7 +435,7 @@ async function chrome(args) {
       writeFileSync(to("errors"), errors.map((line) => line.replace(/\n/g, " ") + "\n").join(""));
       writeFileSync(to("console"), said.map((line) => line.replace(/\s+/g, " ") + "\n").join(""));
       writeFileSync(to("missing"), [...missing].map((line) => line + "\n").join(""));
-      await withTab(args, {}, async (tab, listen) => {
+      if (!args.pageFonts) await withTab(args, {}, async (tab, listen) => {
         await answerFrom(tab, listen, folder, index, OWN_FONTS);
         await open(tab, index.address);
         await sleep(args.wait);
@@ -444,7 +455,7 @@ async function chrome(args) {
 const CODES = { 0: "ok", 1: "not opened", 2: "bad arguments", 4: "stopped", 5: "output cut" };
 
 function run(args, folder, address, output, options) {
-  const at = (file) => join(folder, `ours.${file}`);
+  const at = (file) => join(folder, `ours.${kindOf(args)}${file}`);
   const out = openSync(at(output), "w"), errors = openSync(at(`${output}.log`), "w");
   const start = performance.now();
   const done = spawnSync(args.command, ["--replay", folder, "--size", `${WIDTH}x${HEIGHT}`, "--wait", `${args.wait}`,
@@ -462,11 +473,17 @@ async function ours(args) {
   const fonts = mkdtempSync(join(tmpdir(), "webview-fonts-"));
   flatBoxFont(fonts);
   for (const { name, folder, index } of recordings(args)) {
-    for (const file of readdirSync(folder)) if (file.startsWith("ours.") || file === "pair.png") rmSync(join(folder, file));
+    forget(args, folder, "ours");
+    const to = (file) => join(folder, `ours.${kindOf(args)}${file}`);
     const boxes = run(args, folder, index.address, "boxes",
-      ["--fonts", fonts, ...(args.pageFonts ? [] : ["--no-page-fonts"]), "--also", `text=${join(folder, "ours.text")}`, "--also", `report=${join(folder, "ours.report")}`]);
+      ["--fonts", fonts, args.pageFonts ? "--linux-lines" : "--no-page-fonts", "--also", `text=${to("text")}`, "--also", `report=${to("report")}`]);
+    if (args.pageFonts) {
+      writeFileSync(to("run.json"), JSON.stringify({ boxes }, null, 1));
+      console.log(`${name}: ${boxes.result} ${boxes.seconds} s`);
+      continue;
+    }
     const picture = run(args, folder, index.address, "picture", ["--picture-height", `${PICTURE_HEIGHT}`]);
-    writeFileSync(join(folder, "ours.run.json"), JSON.stringify({ boxes, picture }, null, 1));
+    writeFileSync(to("run.json"), JSON.stringify({ boxes, picture }, null, 1));
     let drawn = "";
     if (statSync(join(folder, "ours.picture")).size > 0) {
       try {
@@ -598,11 +615,11 @@ function wordsShared(theirs, ours) {
   return { count: words.length, share: words.length ? 1 - missing.length / words.length : 1, missing, extra: [...left.values()].reduce((a, b) => a + b, 0) };
 }
 
-function scriptErrors(folder) {
+function scriptErrors(at) {
   // Only the message: the places and the names in front differ between the engines.
   const plain = (text) => text.replace(/^(Uncaught )?(\(in promise\) )?/, "").replace(/\s+/g, " ").trim();
-  const theirs = new Set(readFileSync(join(folder, "chrome.errors"), "utf8").split("\n").map((line) => plain(line.split("\t")[0])));
-  return readFileSync(join(folder, "ours.report"), "utf8").split("\n").filter((line) => line.split("\t")[1] === "Script")
+  const theirs = new Set(readFileSync(at("chrome.errors"), "utf8").split("\n").map((line) => plain(line.split("\t")[0])));
+  return readFileSync(at("ours.report"), "utf8").split("\n").filter((line) => line.split("\t")[1] === "Script")
     .map((line) => ({ place: line.split("\t")[2], message: line.split("\t")[3] }))
     .filter((error) => ![...theirs].some((other) => other && plain(error.message).includes(other)));
 }
@@ -610,7 +627,7 @@ function scriptErrors(folder) {
 function compare(args) {
   console.log(["page".padEnd(18), "result".padEnd(10), "secs", "text", "extra", "elements", "differ", "first", "errors", "limits", "not recorded"].join("  "));
   for (const { name, folder } of recordings(args)) {
-    const at = (file) => join(folder, file);
+    const at = (file) => join(folder, file.replace(".", `.${kindOf(args)}`));
     if (["chrome.boxes", "chrome.text", "chrome.missing", "ours.run.json"].some((file) => !existsSync(at(file)))) {
       console.log(`${name.padEnd(18)}  not replayed in both`);
       continue;
@@ -624,7 +641,7 @@ function compare(args) {
     const labels = JSON.parse(readFileSync(at("chrome.labels.json"), "utf8"));
     const { causes, differing } = firstDifferences(theirs, our);
     const words = wordsShared(readFileSync(at("chrome.text"), "utf8"), readFileSync(at("ours.text"), "utf8"));
-    const errors = scriptErrors(folder);
+    const errors = scriptErrors(at);
     const report = readFileSync(at("ours.report"), "utf8").split("\n").map((line) => line.split("\t"));
     const asked = readFileSync(at("chrome.missing"), "utf8").split("\n");
     const missing = report.filter(([severity]) => severity === "not recorded").map((line) => line[3]);
