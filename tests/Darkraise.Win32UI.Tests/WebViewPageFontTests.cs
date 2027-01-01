@@ -46,6 +46,30 @@ public sealed class WebViewPageFontTests
         Assert.Empty(context.ShapedDraws);
     }
 
+    // The letter is a bar from (5, 10) to (55, 80).
+    [Theory]
+    [InlineData(4, 50, 255, 255)]
+    [InlineData(6, 50, 255, 0)]
+    [InlineData(54, 78, 255, 0)]
+    [InlineData(56, 50, 255, 255)]
+    [InlineData(30, 8, 255, 255)]
+    [InlineData(30, 82, 255, 255)]
+    public void Direct2D_fills_the_letters_outline(int x, int y, int red, int green)
+    {
+        using Page page = Opened("color:rgb(255,0,0)", "a");
+
+        D2DOffscreenHarness.Surface surface = D2DOffscreenHarness.Render(
+            200,
+            context =>
+            {
+                context.FillRectangle(0, 0, 200, 200, Color.White);
+                page.Painter.Paint(context, page.List, page.Web.Images, new WebPaintOptions());
+            }
+        );
+
+        Assert.Equal(((byte)red, (byte)green), (surface.At(x, y).R, surface.At(x, y).G));
+    }
+
     [Fact]
     public void A_character_the_font_lacks_is_drawn_by_the_system()
     {
