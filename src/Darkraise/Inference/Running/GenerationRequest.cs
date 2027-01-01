@@ -57,6 +57,6 @@ internal sealed class GenerationQueue(Action<IWork<GenerationRequest, Generation
 
     protected override CancellationToken TokenOf(GenerationRequest request) => request.CancellationToken;
 
-    protected override GenerationResult? ResultOf(Exception failure) =>
-        IsFailure(failure) ? ToResult(failure, new GenerationResult()) : null;
+    protected override GenerationResult? ResultOf(GenerationRequest request, Exception failure) =>
+        IsFailure(failure) ? ToResult(failure, new GenerationResult { PromptTokens = request.Prompt.Tokens.Length }) : null;
 }

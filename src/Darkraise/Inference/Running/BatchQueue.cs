@@ -27,12 +27,13 @@ internal sealed class BatchQueue(Action<IWork<SearchRequest, SearchResult>, Canc
         return Enqueue(requests);
     }
 
+    /// <summary>The result of a text whose model failed.</summary>
+    internal static SearchResult ToResult(Exception failure) => new([], $"The model failed: {failure.Message}");
+
     protected override int LengthOf(SearchRequest request) => request.Source.Length;
 
     protected override CancellationToken TokenOf(SearchRequest request) => request.CancellationToken;
 
-    protected override SearchResult? ResultOf(Exception failure) =>
-        failure is NotFiniteNumberException or ComputeDeviceException
-            ? new SearchResult([], $"The model failed: {failure.Message}")
-            : null;
+    protected override SearchResult? ResultOf(SearchRequest request, Exception failure) =>
+        failure is NotFiniteNumberException or ComputeDeviceException ? ToResult(failure) : null;
 }

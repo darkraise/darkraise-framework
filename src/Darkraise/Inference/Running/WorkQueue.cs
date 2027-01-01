@@ -99,7 +99,7 @@ internal abstract class WorkQueue<TRequest, TResult> : IDisposable, IWork<TReque
     /// <summary>
     /// The result of a text that the model worked on when it ended with an exception; null throws it to the caller.
     /// </summary>
-    protected virtual TResult? ResultOf(Exception failure) => null;
+    protected virtual TResult? ResultOf(TRequest request, Exception failure) => null;
 
     /// <summary>Adds texts that were checked. Each task ends when its text is done.</summary>
     protected Task<TResult>[] Enqueue(IReadOnlyList<TRequest> requests)
@@ -196,10 +196,9 @@ internal abstract class WorkQueue<TRequest, TResult> : IDisposable, IWork<TReque
         if (!_hasTaken)
             ((IWork<TRequest, TResult>)this).Take(_ => true);
         bool isDisposal = failure is OperationCanceledException && _stop.IsCancellationRequested;
-        TResult? result = isDisposal ? null : ResultOf(failure);
         foreach (WorkItem<TRequest, TResult> item in _running)
         {
-            if (result is not null)
+            if (!isDisposal && ResultOf(item.Request, failure) is { } result)
                 item.Finish(result);
             else
                 item.Fail(isDisposal ? new ObjectDisposedException(GetType().Name) : failure);
