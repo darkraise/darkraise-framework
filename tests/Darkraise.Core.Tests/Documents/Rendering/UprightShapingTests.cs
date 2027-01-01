@@ -97,6 +97,24 @@ public sealed class UprightShapingTests
         Assert.Equal(MathF.Ceiling(height / 2) - ascent, run.Across, 0.001);
     }
 
+    // As in Chrome 150, each letter's baseline is one ascent down its part of the column, so that a low one is not raised.
+    [Fact]
+    public void Without_vertical_metrics_letters_hang_from_one_ascent()
+    {
+        (ShapedTextMeasurer measurer, FontHandle font) = Load(Latin, 23.4f);
+        float ascent = MathF.Round(measurer.GetMetrics(font).Ascent);
+        const string text = "Ab1(";
+
+        ShapedTextMeasurer.PlacedRun[] runs =
+        [
+            .. measurer.Place(font, text, TextRunContext.Upright, Advances(measurer, font, text, TextRunContext.Upright)),
+        ];
+
+        ShapedGlyph[] glyphs = [.. runs.SelectMany(run => run.Run.Glyphs.ToArray())];
+        Assert.Equal(text.Length, glyphs.Length);
+        Assert.All(glyphs, glyph => Assert.Equal(-ascent, glyph.YOffset * 23.4f / runs[0].Font.UnitsPerEm, 0.001f));
+    }
+
     [Fact]
     public void Spacing_is_below_each_letter()
     {
