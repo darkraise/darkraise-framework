@@ -9,7 +9,7 @@ namespace Darkraise.Inference.Cpu;
 /// A weight whose rows are interleaved in panels of <see cref="PanelRows"/>, so that one pass over a panel gives that many
 /// columns of a product at any vector width. The last panel is filled up with rows of zeros.
 /// </summary>
-internal abstract class CpuWeight(WeightRequest request) : IComputeWeight
+internal abstract class CpuWeight(WeightRequest request, CpuBackend backend) : IComputeWeight
 {
     internal const int PanelRows = 16;
 
@@ -33,18 +33,28 @@ internal abstract class CpuWeight(WeightRequest request) : IComputeWeight
 
     internal static int PanelsOf(WeightRequest request) => (int)(((long)request.Rows + PanelRows - 1) / PanelRows);
 
-    internal static CpuWeight Load(WeightRequest request, IWeightSource source, WorkerTeam team) =>
+    internal static CpuWeight Load(WeightRequest request, IWeightSource source, CpuBackend backend) =>
         request.Type switch
         {
-            TensorType.I8Row => BytePanels.Load(request, source, team),
-            TensorType.F32 or TensorType.F16 or TensorType.BF16 => FloatWeight.Load(request, source, team),
-            _ when request.Type.BlockColumns() > 1 => BlockPanels.Load(request, source, team),
+            TensorType.I8Row => BytePanels.Load(request, source, backend),
+            TensorType.F32 or TensorType.F16 or TensorType.BF16 => FloatWeight.Load(request, source, backend),
+            _ when request.Type.BlockColumns() > 1 => BlockPanels.Load(request, source, backend),
             _ => throw new NotSupportedException(
                 $"The processor's backend has no product for the weight '{request.Name}' of {request.Type}."
             ),
         };
 
     public void Dispose()
+    {
+        using (backend.Enter())
+        {
+            backend.Forget(this);
+            Release();
+        }
+    }
+
+    /// <summary>Gives the memory up; the caller holds the lock of the backend.</summary>
+    internal void Release()
     {
         IsDisposed = true;
         foreach (NativeBlock block in Blocks)
@@ -67,8 +77,8 @@ internal sealed unsafe class BytePanels : CpuWeight
     private readonly NativeBlock _panels;
     private readonly NativeBlock _scales;
 
-    private BytePanels(WeightRequest request)
-        : base(request)
+    private BytePanels(WeightRequest request, CpuBackend backend)
+        : base(request, backend)
     {
         LinesPerPanel = (int)(((long)request.Columns + LineColumns - 1) / LineColumns);
         _panels = NativeBlock.Allocate((Int128)PanelsOf(request) * PanelBytes, $"the weight '{request.Name}'");
@@ -91,21 +101,21 @@ internal sealed unsafe class BytePanels : CpuWeight
         * PanelRows
         * (((long)request.Columns + LineColumns - 1) / LineColumns * LineColumns + sizeof(float));
 
-    internal static new BytePanels Load(WeightRequest request, IWeightSource source, WorkerTeam team)
+    internal static new BytePanels Load(WeightRequest request, IWeightSource source, CpuBackend backend)
     {
         if (request.Columns > MaxColumns)
             throw new NotSupportedException(
                 $"The weight '{request.Name}' has {request.Columns} columns; 8-bit rows have {MaxColumns} at most."
             );
-        var weight = new BytePanels(request);
+        var weight = new BytePanels(request, backend);
         try
         {
-            PanelPacking.Run(request, source, weight.PanelBytes, team, weight.Pack);
+            PanelPacking.Run(request, source, weight.PanelBytes, backend.Team, weight.Pack);
             return weight;
         }
         catch
         {
-            weight.Dispose();
+            weight.Release();
             throw;
         }
     }
@@ -149,8 +159,8 @@ internal sealed unsafe class FloatWeight : CpuWeight
     private readonly NativeBlock _rows;
     private NativeBlock? _ownPanel;
 
-    private FloatWeight(WeightRequest request)
-        : base(request) => _rows = NativeBlock.Allocate(BytesOf(request), $"the weight '{request.Name}'");
+    private FloatWeight(WeightRequest request, CpuBackend backend)
+        : base(request, backend) => _rows = NativeBlock.Allocate(BytesOf(request), $"the weight '{request.Name}'");
 
     internal bool IsOneRow => Request.Rows == 1;
 
@@ -162,17 +172,17 @@ internal sealed unsafe class FloatWeight : CpuWeight
     internal static new Int128 BytesOf(WeightRequest request) =>
         (Int128)(request.Rows == 1 ? 1 : (long)PanelsOf(request) * PanelRows) * request.Columns * sizeof(float);
 
-    internal static new FloatWeight Load(WeightRequest request, IWeightSource source, WorkerTeam team)
+    internal static new FloatWeight Load(WeightRequest request, IWeightSource source, CpuBackend backend)
     {
-        var weight = new FloatWeight(request);
+        var weight = new FloatWeight(request, backend);
         try
         {
-            PanelPacking.Run(request, source, (long)request.Columns * PanelRows * sizeof(float), team, weight.Pack);
+            PanelPacking.Run(request, source, (long)request.Columns * PanelRows * sizeof(float), backend.Team, weight.Pack);
             return weight;
         }
         catch
         {
-            weight.Dispose();
+            weight.Release();
             throw;
         }
     }
@@ -201,23 +211,31 @@ internal sealed unsafe class FloatWeight : CpuWeight
         if (IsOneRow)
         {
             FloatRows.Read(Request.Type, buffer, new Span<float>(Row, columns));
+            RequireFinite(Row, columns, 0);
             return;
         }
 
         const int step = 256;
-        Span<float> numbers = stackalloc float[step];
+        float* numbers = stackalloc float[step];
         float* start = (float*)_rows.Pointer + (long)panel * PanelRows * columns;
         for (int r = 0; r < rows; r++)
         {
             for (int c = 0; c < columns; c += step)
             {
-                Span<float> part = numbers[..Math.Min(step, columns - c)];
+                Span<float> part = new(numbers, Math.Min(step, columns - c));
                 int bytes = (int)Request.Type.RowBytes(1);
                 FloatRows.Read(Request.Type, buffer.Slice(r * rowBytes + c * bytes, part.Length * bytes), part);
+                RequireFinite(numbers, part.Length, panel * PanelRows + r);
                 for (int i = 0; i < part.Length; i++)
                     start[(long)(c + i) * PanelRows + r] = part[i];
             }
         }
+    }
+
+    private void RequireFinite(float* numbers, int count, int row)
+    {
+        if (!CpuKernels.Best.AreFinite(numbers, count))
+            throw new MalformedFileException($"Row {row} of the weight '{Request.Name}' has a number that is not finite.");
     }
 }
 

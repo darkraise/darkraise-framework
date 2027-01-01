@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Compute;
@@ -76,11 +77,39 @@ public sealed class CpuBackendTests
             BinaryPrimitives.WriteHalfLittleEndian(blocks.AsSpan(37 * type.BlockBytes() + scaleAt), wrong);
             if (type is TensorType.Q4_K or TensorType.Q5_K)
                 blocks.AsSpan(37 * type.BlockBytes() + 4, 12).Fill(1);
-            var weight = TestWeight.Blocks("w", type, 2 * type.BlockColumns(), blocks);
+            var weight = TestWeight.Stored("w", type, 2 * type.BlockColumns(), blocks);
 
             MalformedFileException e = Assert.Throws<MalformedFileException>(() => backend.LoadWeight(weight.Request, weight));
 
             Assert.Contains("Row 18 of the weight 'w'", e.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("F32", 1, 300)]
+    [InlineData("F32", 40, 300)]
+    [InlineData("F16", 1, 7)]
+    [InlineData("F16", 40, 300)]
+    [InlineData("BF16", 40, 7)]
+    public void LoadWeight_ANumberThatIsNotFinite_IsRefusedByItsRow(string typeName, int rows, int columns)
+    {
+        TensorType type = Enum.Parse<TensorType>(typeName);
+        using CpuBackend backend = new(2);
+        foreach (float wrong in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+        {
+            byte[] bytes = new byte[rows * type.RowBytes(columns)];
+            Span<byte> last = bytes.AsSpan(bytes.Length - (int)type.RowBytes(1));
+            if (type == TensorType.F32)
+                BinaryPrimitives.WriteSingleLittleEndian(last, wrong);
+            else if (type == TensorType.F16)
+                BinaryPrimitives.WriteHalfLittleEndian(last, (Half)wrong);
+            else
+                BinaryPrimitives.WriteUInt16LittleEndian(last, (ushort)(BitConverter.SingleToUInt32Bits(wrong) >> 16));
+            var weight = TestWeight.Stored("w", type, columns, bytes);
+
+            MalformedFileException e = Assert.Throws<MalformedFileException>(() => backend.LoadWeight(weight.Request, weight));
+
+            Assert.Contains($"Row {rows - 1} of the weight 'w'", e.Message);
         }
     }
 
@@ -156,6 +185,32 @@ public sealed class CpuBackendTests
         using IComputePlan second = model.Backend.Compile(other.Build(), model.Weights, model.States);
         second.Floats(x)[9] = float.NaN;
         Assert.Contains("'floats'", Assert.Throws<NotFiniteNumberException>(() => second.Run([new(axis, 1)], default)).Message);
+    }
+
+    [Theory]
+    [InlineData("I8Row")]
+    [InlineData("F32")]
+    [InlineData("Q8_0")]
+    public void Run_AProductTooLargeForF32_EndsWithTheNameOfTheNode(string typeName)
+    {
+        using CpuModel model = new();
+        GraphAxis axis = model.Builder.Axis("rows", 5);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, 256);
+        GraphValue weight = model.Weight("w", Enum.Parse<TensorType>(typeName), 20, 256);
+        model.Builder.Output(model.Builder.Product("last", x, weight));
+        IComputePlan plan = model.Compile();
+        AxisCount[] rows = [new(axis, 5)];
+        float[] numbers = model.Numbers(5 * 256);
+        model.Set(x, numbers);
+        model.RunBoth(rows);
+
+        plan.Floats(x)[(4 * 256)..].Fill(3e38f);
+
+        NotFiniteNumberException e = Assert.Throws<NotFiniteNumberException>(() => plan.Run(rows, default));
+        Assert.Contains("'last'", e.Message);
+        Assert.Throws<InvalidOperationException>(() => plan.Read(model.Graph!.Outputs[0]).Length);
+        model.Set(x, numbers);
+        model.RunBoth(rows);
     }
 
     [Fact]
@@ -334,6 +389,85 @@ public sealed class CpuBackendTests
     }
 
     [Fact]
+    public void Dispose_OfAStateOrAWeight_LeavesNothingOfItInTheBackend()
+    {
+        using CpuBackend backend = new(1);
+
+        WeakReference[] disposed = CreateAndDispose(backend);
+        GC.Collect();
+
+        Assert.All(disposed, reference => Assert.False(reference.IsAlive));
+    }
+
+    [Fact]
+    public void Dispose_WhileTheBackendIsAtWork_WaitsForIt()
+    {
+        using CpuModel model = new();
+        model.State("s", TensorType.F32, 2, 2);
+        model.Weight("w", TensorType.F32, 2, 2);
+        foreach (IDisposable used in new IDisposable[] { model.States["s"], model.Weights["w"] })
+        {
+            Thread thread = new(used.Dispose) { IsBackground = true };
+            lock (model.Backend.Gate)
+            {
+                thread.Start();
+                Assert.False(thread.Join(100), $"{used} was disposed");
+            }
+
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => model.Backend.CopyRows(model.States["s"], []));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void RunOnHost_WorkThatUsesTheBackend_IsRefused(int threads)
+    {
+        CpuModel model = new(threads);
+        AddProduct(model, out GraphAxis axis, out GraphValue x);
+        IComputePlan plan = model.Compile();
+        IComputeState state = model.Backend.CreateState(new("s", TensorType.F32, 2, 2));
+        Action[] uses =
+        [
+            () => model.Backend.RunOnHost(2, _ => { }),
+            () => plan.Run([new(axis, 1)], default),
+            () => model.Backend.CopyRows(state, []),
+            state.Dispose,
+            model.Dispose,
+        ];
+        int refused = 0;
+        Thread thread = new(() =>
+        {
+            foreach (Action use in uses)
+            {
+                try
+                {
+                    model.Backend.RunOnHost(64, _ => use());
+                }
+                catch (InvalidOperationException)
+                {
+                    refused++;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.Start();
+
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "the work never ended");
+        Assert.Equal(uses.Length, refused);
+        int done = 0;
+        model.Backend.RunOnHost(64, _ => Interlocked.Increment(ref done));
+        Assert.Equal(64, done);
+        model.Set(x, model.Numbers(10));
+        model.RunBoth(new AxisCount(axis, 1));
+        model.Dispose();
+    }
+
+    [Fact]
     public void Device_NamesTheWidthTheThreadsAndTheReason()
     {
         using CpuBackend chosen = new(3, fallbackReason: "no card");
@@ -374,6 +508,18 @@ public sealed class CpuBackendTests
         axis = model.Builder.Axis("rows", 2);
         x = model.Builder.Input("x", TensorType.F32, axis, 10);
         model.Builder.Output(model.Builder.Product("bytes", x, model.Weight("w", TensorType.I8Row, 20, 10)));
+    }
+
+    // In a method of its own, so that nothing on the stack keeps them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference[] CreateAndDispose(CpuBackend backend)
+    {
+        var numbers = TestWeight.Random("w", TensorType.F32, 20, 4, new Random(1));
+        IComputeState state = backend.CreateState(new("s", TensorType.F32, 1, 1));
+        IComputeWeight weight = backend.LoadWeight(numbers.Request, numbers);
+        state.Dispose();
+        weight.Dispose();
+        return [new WeakReference(state), new WeakReference(weight)];
     }
 
     private sealed class FailingSource(Exception failure) : IWeightSource

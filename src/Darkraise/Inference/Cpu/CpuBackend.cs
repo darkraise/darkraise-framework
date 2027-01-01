@@ -10,6 +10,10 @@ internal sealed unsafe class CpuBackend : IComputeBackend
     private const int MaxGenerationThreads = 4;
     private const double UsableShareOfMemory = 0.6;
 
+    // The backend whose host work the thread is in.
+    [ThreadStatic]
+    private static CpuBackend? t_hostWork;
+
     private readonly WorkerTeam _team;
     private readonly HashSet<CpuWeight> _weights = [];
     private readonly HashSet<CpuState> _states = [];
@@ -68,10 +72,10 @@ internal sealed unsafe class CpuBackend : IComputeBackend
     {
         ArgumentNullException.ThrowIfNull(source);
         RequireSize(request.Name, request.Rows, request.Columns);
-        lock (Gate)
+        using (Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            CpuWeight weight = CpuWeight.Load(request, source, _team);
+            CpuWeight weight = CpuWeight.Load(request, source, this);
             _weights.Add(weight);
             return weight;
         }
@@ -82,10 +86,10 @@ internal sealed unsafe class CpuBackend : IComputeBackend
         RequireSize(request.Name, request.Rows, request.Columns);
         if (request.Type is not (TensorType.F32 or TensorType.F16))
             throw new ArgumentException($"The state '{request.Name}' is {request.Type}; a state is F32 or F16.");
-        lock (Gate)
+        using (Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            var state = new CpuState(request);
+            var state = new CpuState(request, this);
             _states.Add(state);
             return state;
         }
@@ -93,7 +97,7 @@ internal sealed unsafe class CpuBackend : IComputeBackend
 
     public void CopyRows(IComputeState state, ReadOnlySpan<RowCopy> copies)
     {
-        lock (Gate)
+        using (Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             CpuState own = Own(state);
@@ -119,7 +123,7 @@ internal sealed unsafe class CpuBackend : IComputeBackend
     )
     {
         graph.RequireBound(weights, states);
-        lock (Gate)
+        using (Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             CpuPlan plan = new CpuPlanBuilder(this, graph, weights, states).Build();
@@ -130,16 +134,17 @@ internal sealed unsafe class CpuBackend : IComputeBackend
 
     public void RunOnHost(int chunks, Action<int> body)
     {
-        lock (Gate)
+        using (Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            _team.Run(chunks, _team.Threads, &RunChunk, Unsafe.AsPointer(ref body));
+            HostWork work = new(this, body);
+            _team.Run(chunks, _team.Threads, &RunChunk, Unsafe.AsPointer(ref work));
         }
     }
 
     public void Dispose()
     {
-        lock (Gate)
+        using (Enter())
         {
             if (_isDisposed)
                 return;
@@ -147,28 +152,37 @@ internal sealed unsafe class CpuBackend : IComputeBackend
             foreach (CpuPlan plan in _plans)
                 plan.Release();
             foreach (CpuWeight weight in _weights)
-                weight.Dispose();
+                weight.Release();
             foreach (CpuState state in _states)
-                state.Dispose();
+                state.Release();
             _scratch?.Dispose();
             _team.Dispose();
         }
     }
 
+    /// <summary>Takes <see cref="Gate"/> until the scope is disposed.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The caller is work of <see cref="RunOnHost"/>, which holds the lock until all of it is done.
+    /// </exception>
+    internal Lock.Scope Enter() =>
+        t_hostWork != this
+            ? Gate.EnterScope()
+            : throw new InvalidOperationException("Work that runs on the threads of a backend cannot use that backend.");
+
     internal CpuWeight Own(IComputeWeight weight)
     {
-        if (weight is not CpuWeight own || !_weights.Contains(own))
-            throw new ArgumentException($"The weight '{weight.Request.Name}' was loaded by another backend.");
-        ObjectDisposedException.ThrowIf(own.IsDisposed, own);
-        return own;
+        ObjectDisposedException.ThrowIf(weight is CpuWeight { IsDisposed: true }, weight);
+        return weight is CpuWeight own && _weights.Contains(own)
+            ? own
+            : throw new ArgumentException($"The weight '{weight.Request.Name}' was loaded by another backend.");
     }
 
     internal CpuState Own(IComputeState state)
     {
-        if (state is not CpuState own || !_states.Contains(own))
-            throw new ArgumentException($"The state '{state.Request.Name}' was made by another backend.");
-        ObjectDisposedException.ThrowIf(own.IsDisposed, own);
-        return own;
+        ObjectDisposedException.ThrowIf(state is CpuState { IsDisposed: true }, state);
+        return state is CpuState own && _states.Contains(own)
+            ? own
+            : throw new ArgumentException($"The state '{state.Request.Name}' was made by another backend.");
     }
 
     /// <summary>
@@ -193,15 +207,34 @@ internal sealed unsafe class CpuBackend : IComputeBackend
             LastRun = null;
     }
 
+    internal void Forget(CpuWeight weight) => _weights.Remove(weight);
+
+    internal void Forget(CpuState state) => _states.Remove(state);
+
     private static void RequireSize(string name, int rows, int columns)
     {
         if (rows <= 0 || columns <= 0)
             throw new ArgumentException($"'{name}' has the size {rows} x {columns}.");
     }
 
-    private static void RunChunk(void* body, int chunk, int thread) => Unsafe.AsRef<Action<int>>(body)(chunk);
+    private static void RunChunk(void* arguments, int chunk, int thread)
+    {
+        ref readonly HostWork work = ref Unsafe.AsRef<HostWork>(arguments);
+        CpuBackend? before = t_hostWork;
+        t_hostWork = work.Backend;
+        try
+        {
+            work.Body(chunk);
+        }
+        finally
+        {
+            t_hostWork = before;
+        }
+    }
 
     private static bool IsInside(int first, int count, int rows) => first >= 0 && first <= rows - count;
 
     private static double Gibibytes(double bytes) => bytes / (1L << 30);
+
+    private readonly record struct HostWork(CpuBackend Backend, Action<int> Body);
 }

@@ -95,7 +95,8 @@ internal interface IComputeBackend : IDisposable
 
     /// <summary>
     /// Runs work of the host in chunks, such as the choice of the next tokens, on the threads that the backend has while no plan
-    /// runs. Without any the caller does it alone. The first exception is thrown here again.
+    /// runs. Without any the caller does it alone. The first exception is thrown here again. The work uses nothing of the
+    /// backend, which is busy with it.
     /// </summary>
     void RunOnHost(int chunks, Action<int> body)
     {
@@ -119,7 +120,8 @@ internal interface IComputePlan : IDisposable
     /// A count or an index is out of range (<see cref="ComputeGraph.CountRows"/>, <see cref="ComputeGraph.CheckIndexes"/>).
     /// </exception>
     /// <exception cref="NotFiniteNumberException">
-    /// A product was given a value that is not finite, which 8-bit numbers would hide. The backend stays usable.
+    /// A product was given a value that is not finite, which 8-bit numbers would hide, or on the processor gave one. The backend
+    /// stays usable.
     /// </exception>
     /// <exception cref="ComputeDeviceException">The device was lost or ran out of memory; the backend cannot be used again.</exception>
     void Run(ReadOnlySpan<AxisCount> rows, CancellationToken cancellationToken);

@@ -80,7 +80,7 @@ internal sealed unsafe class CpuPlan : IComputePlan
 
     public void Run(ReadOnlySpan<AxisCount> rows, CancellationToken cancellationToken)
     {
-        lock (_backend.Gate)
+        using (_backend.Enter())
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
             _backend.LastRun = null;
@@ -109,7 +109,7 @@ internal sealed unsafe class CpuPlan : IComputePlan
 
     public void Dispose()
     {
-        lock (_backend.Gate)
+        using (_backend.Enter())
         {
             _backend.Forget(this);
             Release();

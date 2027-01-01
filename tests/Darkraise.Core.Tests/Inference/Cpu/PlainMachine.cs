@@ -113,8 +113,8 @@ internal sealed class TestWeight : IWeightSource
             BinaryPrimitives.WriteHalfLittleEndian(place, (Half)(most * (random.NextSingle() * 2 - 1)));
     }
 
-    internal static TestWeight Blocks(string name, TensorType type, int columns, byte[] blocks) =>
-        new(new(name, type, blocks.Length / (int)type.RowBytes(columns), columns), blocks, [], []);
+    internal static TestWeight Stored(string name, TensorType type, int columns, byte[] rows) =>
+        new(new(name, type, rows.Length / (int)type.RowBytes(columns), columns), rows, [], []);
 
     internal static TestWeight Bytes(string name, int columns, sbyte[] rows, float[] scales) =>
         new(new(name, TensorType.I8Row, scales.Length, columns), [.. rows.Select(b => (byte)b)], scales, []);

@@ -119,8 +119,8 @@ internal sealed unsafe class BlockPanels : CpuWeight
 {
     private readonly NativeBlock _panels;
 
-    private BlockPanels(WeightRequest request)
-        : base(request)
+    private BlockPanels(WeightRequest request, CpuBackend backend)
+        : base(request, backend)
     {
         Layout = LayoutOf(request.Type);
         BlocksPerPanel = BlocksOf(request);
@@ -149,13 +149,13 @@ internal sealed unsafe class BlockPanels : CpuWeight
     internal static new Int128 BytesOf(WeightRequest request) =>
         (Int128)PanelsOf(request) * BlocksOf(request) * BlockBytes(LayoutOf(request.Type));
 
-    internal static new BlockPanels Load(WeightRequest request, IWeightSource source, WorkerTeam team)
+    internal static new BlockPanels Load(WeightRequest request, IWeightSource source, CpuBackend backend)
     {
         if (request.Columns % request.Type.BlockColumns() != 0)
             throw new ArgumentException(
                 $"The weight '{request.Name}' of {request.Type} has {request.Columns} columns, which are no whole blocks."
             );
-        var weight = new BlockPanels(request);
+        var weight = new BlockPanels(request, backend);
         try
         {
             PackPanel pack = weight.Layout switch
@@ -164,7 +164,7 @@ internal sealed unsafe class BlockPanels : CpuWeight
                 BlockLayout.K6 => weight.PackK6,
                 _ => weight.PackG8,
             };
-            PanelPacking.Run(request, source, weight.PanelBytes, team, (rows, panel, count, buffer) =>
+            PanelPacking.Run(request, source, weight.PanelBytes, backend.Team, (rows, panel, count, buffer) =>
             {
                 rows.ReadRows(panel * PanelRows, buffer);
                 int rowBytes = buffer.Length / count;
@@ -175,7 +175,7 @@ internal sealed unsafe class BlockPanels : CpuWeight
         }
         catch
         {
-            weight.Dispose();
+            weight.Release();
             throw;
         }
     }

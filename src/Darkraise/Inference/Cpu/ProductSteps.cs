@@ -124,11 +124,14 @@ internal sealed unsafe class ByteProductStep(
             MultiplyFourRows = plan.Kernels.MultiplyFourRows,
             MultiplyRow = plan.Kernels.MultiplyRow,
             Finish = plan.Kernels.FinishSums,
+            AreFinite = plan.Kernels.AreFinite,
         };
         RunRows(plan, rows, a.Columns, &Quantize, &a, &a.Chunks);
         if (a.IsNotFinite)
             throw new NotFiniteNumberException($"Product '{node.Name}' was given a value that is not finite.");
         plan.Team.Run(a.Tiles.Count, plan.Threads, &Multiply, &a);
+        if (a.IsNotFinite)
+            throw new NotFiniteNumberException($"Product '{node.Name}' gave a value that is not finite.");
     }
 
     private static long Stride(int columns) => ((long)columns + 63) & -64;
@@ -150,7 +153,7 @@ internal sealed unsafe class ByteProductStep(
     [SkipLocalsInit]
     private static void Multiply(void* arguments, int chunk, int thread)
     {
-        ref readonly Arguments a = ref *(Arguments*)arguments;
+        ref Arguments a = ref *(Arguments*)arguments;
         const int sumStride = ProductTiles.MaxPanels * CpuWeight.PanelRows;
         byte* room = stackalloc byte[4 * sumStride * sizeof(int) + 63];
         int* sums = (int*)(((nint)room + 63) & -64);
@@ -176,15 +179,18 @@ internal sealed unsafe class ByteProductStep(
                 a.MultiplyRow(a.Magnitudes + place, a.Signs + place, panels, a.Lines, tile.Panels, sums);
             for (int i = 0; i < rows; i++, row++)
             {
+                float* target = a.Result + (long)row * a.ResultColumns + tile.FirstOutput;
                 a.Finish(
                     sums + i * sumStride,
                     a.Inverses[row],
                     a.Scales + tile.FirstOutput,
                     a.Bias is null ? null : a.Bias + tile.FirstOutput,
                     a.Activation,
-                    a.Result + (long)row * a.ResultColumns + tile.FirstOutput,
+                    target,
                     tile.Outputs
                 );
+                if (!a.AreFinite(target, tile.Outputs))
+                    a.IsNotFinite = true;
             }
         }
     }
@@ -214,6 +220,7 @@ internal sealed unsafe class ByteProductStep(
         internal delegate* managed<byte*, sbyte*, int, sbyte*, int, int, int*, int, void> MultiplyFourRows;
         internal delegate* managed<byte*, sbyte*, sbyte*, int, int, int*, void> MultiplyRow;
         internal delegate* managed<int*, float, float*, float*, Activation, float*, int, void> Finish;
+        internal delegate* managed<float*, int, bool> AreFinite;
     }
 }
 
@@ -265,11 +272,14 @@ internal sealed unsafe class BlockProductStep(
                 _ => plan.Kernels.MultiplyG8,
             },
             Finish = plan.Kernels.FinishFloatSums,
+            AreFinite = plan.Kernels.AreFinite,
         };
         RunRows(plan, rows, a.Columns, &Quantize, &a, &a.Chunks);
         if (a.IsNotFinite)
             throw new NotFiniteNumberException($"Product '{node.Name}' was given a value that is not finite.");
         plan.Team.Run(a.Tiles.Count, plan.Threads, &Multiply, &a);
+        if (a.IsNotFinite)
+            throw new NotFiniteNumberException($"Product '{node.Name}' gave a value that is not finite.");
     }
 
     [SkipLocalsInit]
@@ -302,7 +312,7 @@ internal sealed unsafe class BlockProductStep(
     [SkipLocalsInit]
     private static void Multiply(void* arguments, int chunk, int thread)
     {
-        ref readonly Arguments a = ref *(Arguments*)arguments;
+        ref Arguments a = ref *(Arguments*)arguments;
         const int sumStride = ProductTiles.MaxPanels * CpuWeight.PanelRows;
         byte* room = stackalloc byte[4 * sumStride * sizeof(float) + 63];
         float* sums = (float*)(((nint)room + 63) & -64);
@@ -319,13 +329,16 @@ internal sealed unsafe class BlockProductStep(
                 a.Product.Row(first, panels, a.Blocks, tile.Panels, sums);
             for (int i = 0; i < rows; i++, row++)
             {
+                float* target = a.Result + (long)row * a.ResultColumns + tile.FirstOutput;
                 a.Finish(
                     sums + i * sumStride,
                     a.Bias is null ? null : a.Bias + tile.FirstOutput,
                     a.Activation,
-                    a.Result + (long)row * a.ResultColumns + tile.FirstOutput,
+                    target,
                     tile.Outputs
                 );
+                if (!a.AreFinite(target, tile.Outputs))
+                    a.IsNotFinite = true;
             }
         }
     }
@@ -350,6 +363,7 @@ internal sealed unsafe class BlockProductStep(
         internal delegate* managed<float*, QuantizedBlock*, bool> QuantizeKernel;
         internal BlockProduct Product;
         internal delegate* managed<float*, float*, Activation, float*, int, void> Finish;
+        internal delegate* managed<float*, int, bool> AreFinite;
     }
 }
 
@@ -387,6 +401,8 @@ internal sealed unsafe class FloatProductStep(Product node, ValuePlace x, float*
         if (a.IsNotFinite)
             throw new NotFiniteNumberException($"Product '{node.Name}' was given a value that is not finite.");
         plan.Team.Run(a.Tiles.Count, plan.Threads, &Multiply, &a);
+        if (a.IsNotFinite)
+            throw new NotFiniteNumberException($"Product '{node.Name}' gave a value that is not finite.");
     }
 
     private static void Check(void* arguments, int chunk, int thread)
@@ -403,7 +419,7 @@ internal sealed unsafe class FloatProductStep(Product node, ValuePlace x, float*
     [SkipLocalsInit]
     private static void Multiply(void* arguments, int chunk, int thread)
     {
-        ref readonly Arguments a = ref *(Arguments*)arguments;
+        ref Arguments a = ref *(Arguments*)arguments;
         const int sumStride = ProductTiles.MaxPanels * CpuWeight.PanelRows;
         byte* room = stackalloc byte[4 * sumStride * sizeof(float) + 63];
         float* sums = (float*)(((nint)room + 63) & -64);
@@ -420,13 +436,16 @@ internal sealed unsafe class FloatProductStep(Product node, ValuePlace x, float*
                 a.MultiplyRow(x, first, a.Columns, tile.Panels, sums);
             for (int i = 0; i < rows; i++, row++)
             {
+                float* target = a.Result + (long)row * a.ResultColumns + tile.FirstOutput;
                 a.Finish(
                     sums + i * sumStride,
                     a.Bias is null ? null : a.Bias + tile.FirstOutput,
                     a.Activation,
-                    a.Result + (long)row * a.ResultColumns + tile.FirstOutput,
+                    target,
                     tile.Outputs
                 );
+                if (!a.AreFinite(target, tile.Outputs))
+                    a.IsNotFinite = true;
             }
         }
     }
