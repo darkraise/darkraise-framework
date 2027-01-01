@@ -299,6 +299,8 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - An exception that is no script's (a fault of the engine, or of a host function a script called) ends the task and stops
   the engine the same way, with a `ScriptError` of kind `Internal` at the place the script was, and its full text goes to
   `Console`. The test processes turn that off (`ScriptEngine.ContainsFaultsByDefault`), so that a fault fails its test.
+  A failed allocation (`OutOfMemoryException`) does so everywhere, as a `Limit`; one in a layout that no script forced stops the
+  page (`WebPage.Bounded`).
 - A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth`, 64 levels of a built-in calling back
   into script and 256 built-ins running inside each other (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
   arrays of 2^24 elements (`Invalid array length`).

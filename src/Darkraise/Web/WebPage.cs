@@ -93,7 +93,7 @@ public sealed partial class WebPage : IDisposable
     internal DisplayList? Frame => _frame;
 
     /// <summary>
-    /// Gets whether the page stopped updating because its layout took too long: it shows what it has, and its scripts run no
+    /// Gets whether the page stopped updating because its layout took too long or the system has no more memory for it: it shows what it has, and its scripts run no
     /// more. <see cref="Report"/> says so too; a reload tries again.
     /// </summary>
     public bool HasStopped => _layoutStopped is not null;
@@ -926,8 +926,11 @@ public sealed partial class WebPage : IDisposable
             log.Add(
                 PageIssueSeverity.NotShown,
                 PageIssueKind.Limit,
-                $"Layout took {(int)spent.TotalMilliseconds} ms, past the {(int)_options.Limits.LayoutTimeout.TotalMilliseconds} ms limit: "
-                    + (_isPart ? "only a part of the page is shown, and it stopped updating." : "the page stopped updating."),
+                (
+                    _isShortOfMemory
+                        ? "The system has no more memory for the layout: "
+                        : $"Layout took {(int)spent.TotalMilliseconds} ms, past the {(int)_options.Limits.LayoutTimeout.TotalMilliseconds} ms limit: "
+                ) + (_isPart ? "only a part of the page is shown, and it stopped updating." : "the page stopped updating."),
                 page.FileName
             );
         foreach (PageFrame frame in page.Frames)
