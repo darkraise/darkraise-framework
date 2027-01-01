@@ -489,6 +489,7 @@ internal sealed class CascadeRuleSet
     // The rules of the sheet being added to, while there is one.
     private List<CascadeRule>? _added;
     private int _layersMade;
+    private int _registrations;
 
     // In quirks mode ids and classes are the same whatever the case of their letters.
     private CascadeRuleSet(CssMedia media, bool isQuirky)
@@ -622,7 +623,11 @@ internal sealed class CascadeRuleSet
             Move(parts);
         _sheets = parts;
         Dictionary<string, CssKeyframes> keyframes = _keyframes;
-        (int layers, int declared) = (_layersMade, _declaredKeyframes.Count + _declaredFaces.Count);
+        (int layers, int declared, int registrations) = (
+            _layersMade,
+            _declaredKeyframes.Count + _declaredFaces.Count,
+            _registrations
+        );
         var reading = new CssBudget(Math.Max(0, CssBudget.MaxBytes - Bytes), parsing.Meter);
         var imports = new Imports(parsing);
         var added = new List<CascadeRule>();
@@ -638,7 +643,8 @@ internal sealed class CascadeRuleSet
             _added = null;
         }
         Bytes += reading.Taken;
-        if (_full)
+        // A file that one imports may register a property.
+        if (_full || registrations != _registrations)
             return null;
         if (layers != _layersMade || declared != _declaredKeyframes.Count + _declaredFaces.Count)
             OrderLayers();
@@ -1067,7 +1073,10 @@ internal sealed class CascadeRuleSet
                     if (!Take(CssMemory.Object + RuleBytes) || !rule.HasBlock)
                         break;
                     if ((rule.Meaning ??= RegisteredProperty.Read(rule)) is RegisteredProperty registered)
+                    {
                         set._registered[registered.Name] = registered;
+                        set._registrations++;
+                    }
                     break;
                 case "charset":
                     break;

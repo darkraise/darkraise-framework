@@ -251,6 +251,27 @@ public sealed partial class StyleChangeTests
         Assert.Equal("auto", engine.GetComputedStyle(document.QuerySelector("p")!).GetPropertyValue("left"));
     }
 
+    [Theory]
+    [InlineData("@property --v { syntax: '<length>'; inherits: false; initial-value: 7px }", "--v", "7px")]
+    [InlineData("@layer b { p { left: 2px } }", "left", "2px")]
+    [InlineData("@layer a { p { left: 2px } } @layer b { p { left: 3px } }", "left", "3px")]
+    public void What_a_sheet_that_comes_imports_counts(string imported, string property, string value)
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<!DOCTYPE html><head><style>@layer a { p { left: 1px } } div { --v: 1px }</style></head><div><p id=p></div>"
+        );
+        using var engine = new StyleEngine(
+            document,
+            CssMedia.Default,
+            (href, _) => new CssLoadedSheet(imported, href),
+            observe: true
+        );
+        engine.Update();
+        document.QuerySelector("head")!.AppendChild(StyleOf(document, "@import 'x.css';"));
+        engine.Update();
+        Assert.Equal(value, engine.GetComputedStyle(document.GetElementById("p")!).GetPropertyValue(property));
+    }
+
     [Fact]
     public void A_restyle_for_changed_sheets_equals_one_of_the_document()
     {
