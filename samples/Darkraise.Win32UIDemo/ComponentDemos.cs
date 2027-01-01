@@ -49,6 +49,7 @@ internal static class ComponentDemos
         .. ImageInspectorDemos.Entries(),
         .. WebViewDemos.Entries(),
         .. WebViewerDemos.Entries(),
+        .. BrowserDemos.Entries(),
         .. ModelViewDemos.Entries(),
         .. ModelInspectorDemos.Entries(),
         .. WaveformViewDemos.Entries(),

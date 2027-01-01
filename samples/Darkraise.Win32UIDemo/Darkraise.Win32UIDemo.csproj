@@ -26,6 +26,11 @@
     <Compile Include="..\Shared\CapturePng.cs" Link="CapturePng.cs" />
     <!-- The web viewer's view, for the "Web viewer" page; the viewer program links the same files. -->
     <Compile Include="..\Shared\WebViewer\*.cs" LinkBase="WebViewer" />
+    <!-- The browser's window with its made-up network, for the "Darkraise Browser" page. -->
+    <Compile Include="..\Darkraise.Browser\Model\*.cs" LinkBase="Browser\Model" />
+    <Compile Include="..\Darkraise.Browser\Platform\*.cs" LinkBase="Browser\Platform" />
+    <Compile Include="..\Darkraise.Browser\Views\*.cs" LinkBase="Browser\Views" />
+    <Compile Include="..\Darkraise.Browser\Capture\MadeUp.cs" LinkBase="Browser" />
   </ItemGroup>
   <ItemGroup>
     <!-- ViewModels/Views are discovered by reflection scanning, so the trimmer must keep
