@@ -384,10 +384,21 @@ document in eight of every kind and one in twenty-five without tables:
 - A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
   Chrome `scrollLeft` goes below 0 for that. The same holds for the left of a `vertical-rl` container, and for the top of a
   vertical one whose lines run from the bottom up: its `scrollWidth` or `scrollHeight` counts nothing there.
+- Ideographs, in lines of either mode: `text-align: justify` widens spaces alone, where Chrome spreads the ideographs too, and two
+  punctuation marks side by side keep their full room, which Chrome trims where the font allows it (`text-spacing-trim`).
+- A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.
+- Vertical boxes in rare places: percentage margins and paddings of one that is absolutely positioned inside vertical text (Chrome
+  takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
+  by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
+  vertical text that has vertical text in it; and list items with `text-orientation: sideways` in `vertical-lr`.
+
+`tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
+`flex`, `grid` or `table`. Of 300 with blocks, text and floats one to three differ from Chrome, with the other kinds up to seventeen.
 
 `tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
 and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
-more. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
+more. A vertical Japanese novel of 5,879 blocks has all its lines as in Chrome but those of two web addresses, when its ruby and its
+emphasis marks are left out on both sides; each line can be 1/64 px narrower here. Both sides need a font that has the book's letters: here a line with `line-height: normal` is as high as the font of its
 element asks for, and in Chrome a higher font that stands in for missing letters makes it higher, whichever way the text runs.
 Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 

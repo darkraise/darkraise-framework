@@ -60,12 +60,12 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
 - **PDF:** text stays text that can be found and copied, JPEG pictures keep their bytes, and the links and the table of contents work.
   The languages, authors and subjects of the book are kept. The file of a book that is read from right to left says so (`/Direction
   /R2L`), and programs show its pages in pairs that way. It does not when most letters of the book run from left to right, as in a
-  Japanese book for vertical writing, whose lines are set from left to right here: readers take every line of such a file for one
-  from right to left, which would put those lines in a wrong order.
+  Japanese book for vertical writing: readers take every horizontal line of such a file for one from right to left, which would put
+  Latin words and the lines of tables in a wrong order.
 - **Vertical text in a PDF file** is found and copied as the page is read, a column a line; upright letters have a font of their own
   for that (`Identity-V`). In some programs columns of at most three letters can change places, and a long column with both upright
   and turned letters comes in parts.
-- **Not supported:** columns, ruby, repeated heads of tables, boxes in the margins of a page, masks and blur, and
+- **Not supported:** columns, ruby (its text stands in the line) and emphasis marks, `text-combine-upright`, repeated heads of tables, boxes in the margins of a page, masks and blur, and
   `direction` for a whole text in an SVG picture. A section past a limit of the layout is told by `IsComplete`.
 
 ## EPUB (`Darkraise.Documents.Epub`)

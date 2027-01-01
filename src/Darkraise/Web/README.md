@@ -214,6 +214,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Keys from right to left.** Without a field editor of the host, the left key goes back by a character in the order of the text
   and the right key forward, also in a field from right to left, where Chrome goes the way of the arrow. In a range from right to
   left the left key makes the value smaller, where Chrome makes it larger. Pointers follow what is shown.
+- **Vertical text.** With a measurer that cannot set upright letters, as that of the Win32UI `WebView`, a page with `writing-mode` is
+  laid out horizontally and says so once (`LayoutIssueKind.WritingMode`). Elsewhere the pointer, selection and search follow its lines.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
