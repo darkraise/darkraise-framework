@@ -27,10 +27,13 @@ internal static class CffSubsetter
     private const int FontSelectOperator = 0x0C25;
     private const int FontNameOperator = 0x0C26;
 
+    // The part of the font for the glyphs that are composed here, which have no hints and need no dictionary.
+    private const int Composed = -1;
+
     private static readonly FontMatrix Identity = new(1, 0, 0, 1, 0, 0);
 
     // Null when a glyph's program does something that cannot be copied; the outlines still can.
-    public static byte[]? Subset(CffFont font, GlyphSet set, MetricWork total)
+    public static byte[]? Subset(FontInstance instance, CffFont font, GlyphSet set, MetricWork total)
     {
         var programs = new CffIndexWriter();
         var parts = new Dictionary<int, int>();
@@ -38,9 +41,16 @@ internal static class CffSubsetter
         for (int i = 0; i < partOfGlyph.Length; i++)
         {
             ushort glyphId = set.Glyphs[i];
-            int part = font.GetPartIndex(glyphId);
+            bool isComposed = set.GetComposed(i) is not null;
+            int part = isComposed ? Composed : font.GetPartIndex(glyphId);
             if (!parts.TryGetValue(part, out partOfGlyph[i]))
                 parts.Add(part, partOfGlyph[i] = parts.Count);
+            if (isComposed)
+            {
+                WriteOutline(instance, set, i, programs, total);
+                continue;
+            }
+
             var work = new GlyphWork(font.Limits, total.CancellationToken, total);
             try
             {
@@ -57,12 +67,15 @@ internal static class CffSubsetter
 
         var strings = new CffIndexWriter();
         var kept = parts
-            .Keys.Select(index => font.Parts[index])
-            .Select(part => new Part(
-                part.Transform ?? Identity,
-                PrivateDict(font.GetPrivateDict(part.Dict)),
-                AddString(strings, font.GetStringBytes(part.Dict.FontName))
-            ))
+            .Keys.Select(index =>
+                index == Composed
+                    ? new Part(Identity, [], null)
+                    : new Part(
+                        font.Parts[index].Transform ?? Identity,
+                        PrivateDict(font.GetPrivateDict(font.Parts[index].Dict)),
+                        AddString(strings, font.GetStringBytes(font.Parts[index].Dict.FontName))
+                    )
+            )
             .ToList();
         var top = new Top(font.GetNameBytes().ToArray(), font.Matrix, font.Top.Bounds)
         {
@@ -76,18 +89,21 @@ internal static class CffSubsetter
     public static byte[] FromOutlines(FontInstance font, CffFont? source, GlyphSet set, MetricWork total)
     {
         var programs = new CffIndexWriter();
-        foreach (ushort glyphId in set.Glyphs)
-        {
-            var outline = new Type2OutlineWriter(programs.Data, font.GetAdvanceWidth(glyphId, total));
-            font.GetOutline(glyphId, outline, total);
-            outline.End();
-            programs.End();
-        }
+        for (int i = 0; i < set.Glyphs.Count; i++)
+            WriteOutline(font, set, i, programs, total);
 
         byte[] name = [.. (font.Face.Names.PostScriptName ?? "Font").Where(char.IsAscii).Select(character => (byte)character)];
         FontMatrix matrix = source is { IsVersion2: false } ? source.Matrix : font.Face.FontMatrix;
         var top = new Top(name, matrix, font.Face.Bounds);
         return Assemble(top, new CffIndexWriter(), [new Part(Identity, [], null)], new int[set.Glyphs.Count], programs);
+    }
+
+    private static void WriteOutline(FontInstance font, GlyphSet set, int id, CffIndexWriter programs, MetricWork total)
+    {
+        var outline = new Type2OutlineWriter(programs.Data, set.GetAdvanceWidth(font, id, total));
+        set.SendOutline(font, id, outline, total);
+        outline.End();
+        programs.End();
     }
 
     private static byte[] Assemble(Top top, CffIndexWriter strings, List<Part> parts, int[] partOfGlyph, CffIndexWriter programs)
