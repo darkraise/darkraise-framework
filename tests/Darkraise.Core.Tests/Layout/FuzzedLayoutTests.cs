@@ -789,15 +789,26 @@ public sealed class FuzzedLayoutTests
     )]
     public void Vertical_align_moves_a_box_with_what_is_in_it(string html, string expected) => MatchesChrome(html, expected);
 
-    internal static void MatchesChrome(string html, string expected)
+    [Fact]
+    public void A_break_asked_for_in_a_grid_that_its_ratio_sizes_leaves_the_columns_a_height()
     {
-        const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";
-        MatchDocument(Start + html, expected);
+        const string Html =
+            "<style>.r { display: grid; grid-template-columns: auto auto; aspect-ratio: 2 }</style>"
+            + "<body style='margin: 0; columns: 3; height: 50px'>a<div class=r><div style='display: flex; align-items: baseline'>"
+            + "<ul class=r><div></div><div class=r style='break-before: column'></div></ul></div></div>";
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load("<!DOCTYPE html>" + Html, 800, 600);
+        Assert.Equal(50, layout.BorderBox(document.Body!)!.Value.Height);
     }
 
-    internal static void MatchDocument(string html, string expected)
+    internal static void MatchesChrome(string html, string expected, ImageSize? picture = null)
     {
-        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600);
+        const string Start = "<!doctype html><style>body { margin: 0 } table { border-spacing: 2px }</style><body>";
+        MatchDocument(Start + html, expected, picture);
+    }
+
+    internal static void MatchDocument(string html, string expected, ImageSize? picture = null)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(html, 800, 600, background: picture);
         var boxes = new List<string>();
         Collect(document.Body!, layout, boxes);
         string[] places = expected.Split(", ");
