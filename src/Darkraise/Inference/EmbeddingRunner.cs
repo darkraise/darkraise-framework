@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Cpu;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Tokenization;
 
@@ -9,10 +10,12 @@ namespace Darkraise.Inference;
 internal sealed class EmbeddingRunner : IDisposable
 {
     private readonly LoadedEncoder _encoder;
+    private readonly int _threads;
 
-    private EmbeddingRunner(LoadedEncoder encoder, string? queryPrompt, string? documentPrompt)
+    private EmbeddingRunner(LoadedEncoder encoder, int threads, string? queryPrompt, string? documentPrompt)
     {
         _encoder = encoder;
+        _threads = threads;
         QueryPrompt = queryPrompt;
         DocumentPrompt = documentPrompt;
         if (Tokenizer.Before.Count + Tokenizer.After.Count == 0)
@@ -48,6 +51,7 @@ internal sealed class EmbeddingRunner : IDisposable
     {
         string? query = options.QueryPrompt,
             document = options.DocumentPrompt;
+        int threads = CpuBackend.ThreadsOf(options.Threads);
         LoadedEncoder encoder = LoadedEncoder.Load(
             path,
             HeadKind.Vectors,
@@ -61,7 +65,7 @@ internal sealed class EmbeddingRunner : IDisposable
         );
         try
         {
-            return new EmbeddingRunner(encoder, query, document);
+            return new EmbeddingRunner(encoder, threads, query, document);
         }
         catch
         {
@@ -77,7 +81,8 @@ internal sealed class EmbeddingRunner : IDisposable
     internal int[][] Encode(string prompt, IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
         int[][] tokens = new int[texts.Count][];
-        Parallel.For(0, tokens.Length, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+        ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = _threads };
+        Parallel.For(0, tokens.Length, options, i =>
             tokens[i] = [
                 .. Tokenizer.Encode(prompt + texts[i], [], isFramed: true, cancellationToken).Select(token => token.Token),
             ]

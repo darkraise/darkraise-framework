@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -353,6 +354,19 @@ public sealed class EmbeddingModelTests : IDisposable
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Texts_are_cut_into_tokens_on_no_more_threads_than_the_model_has(int threads)
+    {
+        using EmbeddingModel model = EmbedderCorpus.Load(EmbedderCorpus.Folder("bert-mean"), o => o.Threads = threads);
+        WatchedTexts texts = new(200);
+
+        Require(await model.EmbedAsync(texts, cancellationToken: Token));
+
+        Assert.InRange(texts.MostAtOnce, 1, threads);
+    }
+
+    [Theory]
     [InlineData("xlm-roberta-mean")]
     [InlineData("gemma3-mean")]
     public async Task A_lost_card_fails_a_call_and_the_next_one_loads_the_model_again(string id)
@@ -504,4 +518,32 @@ public sealed class EmbeddingModelTests : IDisposable
     }
 
     private static float Similarity(float[] a, float[] b) => a.Zip(b).Sum(pair => pair.First * pair.Second);
+
+    /// <summary>Texts that count how many threads read one at the same time.</summary>
+    private sealed class WatchedTexts(int count) : IReadOnlyList<string>
+    {
+        private readonly Lock _lock = new();
+        private int _reading;
+
+        public int Count => count;
+
+        internal int MostAtOnce { get; private set; }
+
+        public string this[int index]
+        {
+            get
+            {
+                lock (_lock)
+                    MostAtOnce = Math.Max(MostAtOnce, ++_reading);
+                Thread.Sleep(1);
+                lock (_lock)
+                    _reading--;
+                return "Дети";
+            }
+        }
+
+        public IEnumerator<string> GetEnumerator() => Enumerable.Repeat("Дети", count).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

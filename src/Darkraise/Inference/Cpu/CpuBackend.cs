@@ -29,8 +29,7 @@ internal sealed unsafe class CpuBackend : IComputeBackend
     {
         ArgumentOutOfRangeException.ThrowIfNegative(threads);
         ArgumentOutOfRangeException.ThrowIfNegative(generationThreads);
-        if (threads == 0)
-            threads = (int)Math.Max(1, Environment.ProcessorCount * 2L / 3);
+        threads = ThreadsOf(threads);
         GenerationThreads = Math.Min(threads, generationThreads == 0 ? MaxGenerationThreads : generationThreads);
         Kernels = kernels ?? CpuKernels.Best;
         Device = new ComputeDevice(CpuFeatures.Name, "CPU", CpuFeatures.Describe(Kernels.Tier, threads), fallbackReason);
@@ -38,6 +37,9 @@ internal sealed unsafe class CpuBackend : IComputeBackend
     }
 
     public ComputeDevice Device { get; }
+
+    /// <summary>The threads that the setting <see cref="ModelLoadOptions.Threads"/> means.</summary>
+    internal static int ThreadsOf(int setting) => setting > 0 ? setting : (int)Math.Max(1, Environment.ProcessorCount * 2L / 3);
 
     internal CpuKernels Kernels { get; }
 
