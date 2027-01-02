@@ -219,7 +219,9 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         };
         if (
             cookie.Path.Length > CookieText.MaxAttribute
-            || !KeepsPromises(cookie, hasDomain: given.Domain is not null, isRoot: given.Path == "/")
+            || !KeepsPromises(cookie, isRoot: given.Path == "/")
+            // A server reads "=a=b", a cookie without a name, as one named so: over http it could stand in for a secure one.
+            || !isSecureAddress && cookie.Name.Length == 0 && cookie.Value.Contains('=')
         )
             return;
         bool hasEnded = cookie.Expires <= now;
@@ -259,27 +261,20 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
             ? domain
             : WebAddress.Parse($"https://{domain}/", null)?.Hostname ?? domain;
 
-    // What SameSite=None and the prefixes of a name promise a server (§4.1.3).
-    private static bool KeepsPromises(WebCookie cookie, bool hasDomain, bool isRoot)
+    // What SameSite=None and the prefixes of a name promise a server: "Store a Cookie" of draft-ietf-httpbis-layered-cookies, which
+    // adds the two of __Http- to those of RFC 6265bis.
+    private static bool KeepsPromises(WebCookie cookie, bool isRoot)
     {
         if (cookie.SameSite == CookieSameSite.None && !cookie.IsSecure)
             return false;
-        // A server alone sets those, never a script.
+        // A server reads such a value, sent without a name, as a name with its prefix.
+        if (cookie.Name.Length == 0)
+            return !(Begins(cookie.Value, "__Secure-") || Begins(cookie.Value, "__Host-") || Begins(cookie.Value, "__Http-"));
+        // A server alone sets those, for a script sets no HttpOnly.
         bool isHttp = Begins(cookie.Name, "__Http-") || Begins(cookie.Name, "__Host-Http-");
         bool isHost = Begins(cookie.Name, "__Host-");
         bool isSecure = isHttp || isHost || Begins(cookie.Name, "__Secure-");
-        // A server reads "=a=b", a cookie without a name, as one with it.
-        if (
-            cookie.Name.Length == 0
-            && (
-                cookie.Value.Contains('=')
-                || Begins(cookie.Value, "__Secure-")
-                || Begins(cookie.Value, "__Host-")
-                || Begins(cookie.Value, "__Http-")
-            )
-        )
-            return false;
-        return (!isSecure || cookie.IsSecure) && (!isHttp || cookie.IsHttpOnly) && (!isHost || !hasDomain && isRoot);
+        return (!isSecure || cookie.IsSecure) && (!isHttp || cookie.IsHttpOnly) && (!isHost || cookie.IsHostOnly && isRoot);
 
         static bool Begins(string text, string prefix) => text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
@@ -364,7 +359,7 @@ internal sealed class CookieJar(TimeProvider clock, int maxPerSite = 180, int ma
         && cookie.Path.Length <= CookieText.MaxAttribute
         && WebOrigin.Of($"https://{cookie.Domain}").Host == cookie.Domain
         && (cookie.IsHostOnly || PublicSuffixes.RegistrableDomain(cookie.Domain) is not null)
-        && KeepsPromises(cookie, hasDomain: !cookie.IsHostOnly, isRoot: cookie.Path == "/");
+        && KeepsPromises(cookie, isRoot: cookie.Path == "/");
 
     private static WebAddress? HttpAddress(string address) =>
         WebAddress.Parse(address, null) is { Scheme: "http" or "https", Hostname.Length: > 0 } url ? url : null;

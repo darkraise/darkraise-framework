@@ -228,10 +228,30 @@ public sealed class CookieJarTests
     [InlineData("__Host-Http-a=b; Secure; Path=/", false)]
     [InlineData("__Host-Http-a=b; Secure; HttpOnly; Path=/shop", false)]
     [InlineData("=__Http-a=b; Secure; HttpOnly", false)]
-    [InlineData("=id=1", false)]
+    [InlineData("=__host-http-a=b; Secure; HttpOnly; Path=/", false)]
+    [InlineData("__Host-Http-a=b; HttpOnly; Path=/", false)]
+    [InlineData("__Host-Http-a=b; Secure; HttpOnly; Path=/; Domain=www.example.com", false)]
+    [InlineData("__Http-a=b; Secure; HttpOnly; Domain=example.com; Path=/shop", true)]
+    [InlineData("__Host-a=b; Secure; Path=/; Domain=", true)]
+    [InlineData("=id=1", true)]
     [InlineData("__secure-a; Secure", false)]
     public void A_prefix_holds_a_cookie_to_what_it_promises(string set, bool expected) =>
         Assert.Equal(expected, After(set) is not null);
+
+    [Fact]
+    public void A_cookie_without_a_name_is_its_value_and_over_http_stands_in_for_no_other()
+    {
+        _jar.Take("https://github.io/", "__Host-a=b; Secure; Path=/; Domain=github.io", CookieRelation.SameSite);
+        _jar.Take("https://shop.example/", "==id=1", CookieRelation.SameSite);
+        _jar.Take("http://bank.example/", "=id=1", CookieRelation.SameSite);
+        _jar.Take("http://bank.example/", "=id", CookieRelation.SameSite);
+
+        // Its own host may name a domain that nobody owns, and the cookie is that host's alone.
+        Assert.Equal("__Host-a=b", _jar.HeaderFor("https://github.io/", CookieRelation.SameSite));
+        Assert.Null(_jar.HeaderFor("https://a.github.io/", CookieRelation.SameSite));
+        Assert.Equal("=id=1", _jar.HeaderFor("https://shop.example/", CookieRelation.SameSite));
+        Assert.Equal("id", _jar.HeaderFor("http://bank.example/", CookieRelation.SameSite));
+    }
 
     [Fact]
     public void A_script_neither_sees_nor_changes_an_http_only_cookie()

@@ -1004,7 +1004,8 @@ an answer than the script may read, so an `Opaque` one has neither status nor he
 whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
-`Secure`), the `__Host-`, `__Secure-`, `__Http-` and `__Host-Http-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
+`Secure`), the `__Host-` and `__Secure-` names and, as its successor
+(draft-ietf-httpbis-layered-cookies) adds, `__Http-` and `__Host-Http-`, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
 redirect gets depends on the page that asks and the server it leads to, as in Chrome, not on the servers between. `Set-Cookie`
 is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
 When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
