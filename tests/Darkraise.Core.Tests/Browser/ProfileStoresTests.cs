@@ -145,6 +145,7 @@ public sealed class ProfileStoresTests
             AsksWhereToSave = true,
             RunsScripts = false,
             SendsDoNotTrack = true,
+            ChecksRevocation = false,
             Theme = BrowserTheme.Dark,
         };
         int changes = 0;
@@ -307,7 +308,10 @@ public sealed class ProfileStoresTests
         Assert.Contains("history.json", _disk.Files.Keys);
 
         Assert.True(await profile.ClearAsync(BrowsingData.History));
-        Assert.Equal(["bookmarks.json", "cookies.bin", "https.bin", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["bookmarks.json", "cookies.bin", "https.bin", "settings.json"],
+            _disk.Files.Keys.Order(StringComparer.Ordinal)
+        );
         Assert.DoesNotContain("b.example", TextOf("settings.json"));
         await profile.ClearAsync(BrowsingData.All);
         Assert.Equal(["bookmarks.json", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));

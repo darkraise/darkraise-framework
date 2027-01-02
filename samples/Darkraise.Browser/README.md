@@ -72,6 +72,8 @@ what they store with scripts (`localStorage`) and which of them want https alone
   An address of the internet that sends the browser on to there stops too, until you choose "Open anyway".
   Files on other computers (`\\server\share`) are not opened at all.
 - A site whose certificate is not trusted is not opened, and there is no way around it.
+- A site whose certificate its authority has revoked is not opened either, when the public list that says so can be read within
+  two seconds. A setting turns that off. The lists are asked for again after each start of the browser.
 - An address typed without `http://` or `https://` is asked over https, and over http only when nothing answers there. A site that
   has asked for https alone (`Strict-Transport-Security`) is never asked over http, also after a restart.
 

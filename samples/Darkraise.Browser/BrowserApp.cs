@@ -70,6 +70,7 @@ internal sealed class BrowserApp : DarkraiseApplication
                 UserAgent = $"Mozilla/5.0 (Windows NT 10.0; Win64; x64; compatible; Darkraise Browser/{SettingsPage.Version})",
                 Languages = UserFolders.Languages,
                 SendsDoNotTrack = settings.SendsDoNotTrack,
+                ChecksRevocation = settings.ChecksRevocation,
             }
         );
         _network.ImportCookies(_profile.Cookies.Read());

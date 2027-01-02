@@ -15,6 +15,7 @@ internal sealed record SettingsFile(
     bool? AsksWhereToSave = null,
     bool? RunsScripts = null,
     bool? SendsDoNotTrack = null,
+    bool? ChecksRevocation = null,
     bool? ClearsOnExit = null,
     string? Theme = null,
     Dictionary<string, double>? Zooms = null

@@ -330,7 +330,7 @@ internal sealed class BrowserSession : IDisposable
     {
         SettingsValues settings = Profile.Settings.Values;
         if (Network is HttpPageNetwork network)
-            network.SendsDoNotTrack = settings.SendsDoNotTrack;
+            (network.SendsDoNotTrack, network.ChecksRevocation) = (settings.SendsDoNotTrack, settings.ChecksRevocation);
         foreach (TabPage page in _pages.Values)
             page.TakeSettings(settings);
         Changed?.Invoke();
