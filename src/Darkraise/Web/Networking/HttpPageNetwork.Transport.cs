@@ -266,14 +266,17 @@ public sealed partial class HttpPageNetwork
                 // Or .NET adds the headers of a trace, which are no business of a web server.
                 ActivityHeadersPropagator = null,
                 ConnectCallback = async (context, token) => await ConnectAsync(context, side, token).ConfigureAwait(false),
-                PlaintextStreamFilter = (context, _) =>
-                    ValueTask.FromResult(
-                        // What goes through the tunnel of a proxy is no answer.
-                        context.NegotiatedHttpVersion.Major < 2
-                        && context.InitialRequestMessage.Method != HttpMethod.Connect
-                            ? new HeadMender(context.PlaintextStream, _options.MaxHeaderKiB * 1024)
-                            : context.PlaintextStream
-                    ),
+                PlaintextStreamFilter = async (context, token) =>
+                {
+                    // What goes through the tunnel of a proxy is no answer.
+                    if (context.InitialRequestMessage.Method == HttpMethod.Connect)
+                        return context.PlaintextStream;
+                    if (side != NetworkSide.LocalNetwork)
+                        await CheckRevocationAsync(context.PlaintextStream, token).ConfigureAwait(false);
+                    return context.NegotiatedHttpVersion.Major < 2
+                        ? new HeadMender(context.PlaintextStream, _options.MaxHeaderKiB * 1024)
+                        : context.PlaintextStream;
+                },
                 SslOptions = new SslClientAuthenticationOptions
                 {
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
@@ -317,7 +320,8 @@ public sealed partial class HttpPageNetwork
     }
 
     // A certificate names addresses at which its issuer and its revocation are found. To fetch from there would let any server
-    // make this computer ask any other one, in the local network too.
+    // make this computer ask any other one, in the local network too. Once the system trusts it, an authority has signed those
+    // addresses, and CheckRevocationAsync asks them.
     private X509ChainPolicy CreateChainPolicy()
     {
         var policy = new X509ChainPolicy { DisableCertificateDownloads = true, RevocationMode = X509RevocationMode.NoCheck };
@@ -340,6 +344,8 @@ public sealed partial class HttpPageNetwork
                 NetworkFailure.Certificate,
                 CertificateFault.Of(((SslStream)sender).TargetHostName, known, errors, chain, _seams.Time.GetLocalNow().DateTime)
             );
+        if (errors == SslPolicyErrors.None)
+            Keep((SslStream)sender, chain);
         return isTrusted;
     }
 

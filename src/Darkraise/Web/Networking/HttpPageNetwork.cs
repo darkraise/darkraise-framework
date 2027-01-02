@@ -51,6 +51,8 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             _options.MaxHeaderKiB * 1024
         );
         _agreements = new AgreementCache(seams.Time);
+        _revoked = new RevocationLists(ReadListAsync, seams.Time);
+        _checksRevocation = _options.ChecksRevocation;
         _internet = Opened(NetworkSide.Internet);
         _localNetwork = Opened(NetworkSide.LocalNetwork);
 
@@ -184,6 +186,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     // standard: what loads would tell the page which sites the user has been to.
     private WebAddress Secured(NetworkRequest request, WebAddress address) =>
         address is { Scheme: "http", Hostname: { Length: > 0 } host }
+        && !request.StaysOnHttp
         && !LocalNetwork.IsTrustworthy(address)
         && (
             request.Destination == NetworkDestination.Image && IsImageSecured(request.Initiator, host)

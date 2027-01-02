@@ -50,6 +50,9 @@ internal sealed class PageSites : IAsyncDisposable
 
     public X509Certificate2Collection? Authorities { get; init; }
 
+    // Authorities that the user has added to the system's.
+    public X509Certificate2Collection AddedAuthorities { get; } = [];
+
     // Addresses that never answer a connection.
     public HashSet<IPAddress> Silent { get; } = [];
 
@@ -66,6 +69,7 @@ internal sealed class PageSites : IAsyncDisposable
                 Proxy = Proxy,
                 OwnAddresses = () => OwnAddresses,
                 Authorities = Authorities,
+                IsAddedAuthority = AddedAuthorities.Contains,
             }
         );
 

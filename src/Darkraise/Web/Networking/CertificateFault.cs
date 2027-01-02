@@ -34,7 +34,7 @@ internal static class CertificateFault
         if (certificate.NotBefore > now)
             return $"The certificate of {server} is not valid before {Day(certificate.NotBefore)}.";
         if (faults.HasFlag(X509ChainStatusFlags.Revoked))
-            return $"The certificate of {server} was revoked.";
+            return Revoked(server);
         if (errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
             return $"The certificate that {server} sent is for another name.";
         if ((faults & Untrusted) != 0)
@@ -43,6 +43,8 @@ internal static class CertificateFault
             return $"A certificate of the authority behind {server} has expired.";
         return $"The certificate of {server} is not valid.";
     }
+
+    public static string Revoked(string server) => $"The certificate of {PageFault.Named(server)} was revoked.";
 
     private static string Day(DateTime time) => time.ToUniversalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

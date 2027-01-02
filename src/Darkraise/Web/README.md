@@ -992,8 +992,8 @@ bytes that came (`NetworkContent.Bytes`).
   user's word, until `Clear`;
 - a certificate that the system does not trust (`Certificate`), and TLS before 1.2 (`NoEncryption`, as a server that speaks no
   TLS). Nothing gets past it. Nothing is fetched to
-  check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
-  revocation is not checked;
+  check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails. Whether one
+  was revoked is asked when the host program wants it: see Revoked certificates;
 - an answer of another origin that a script may not read (`RefusedCrossOrigin`), and a redirect that it does not want or that
   leads a request with a question before it astray (`RefusedRedirect`): see Other origins;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).
@@ -1023,6 +1023,18 @@ because the parts of a page could fill the list with names, or write a number th
 kept; one more pushes out one of the site that has the most of them. Another part of an https page than an image is refused
 over http whatever its server has said, as the Fetch standard has it, so that no page learns where the user has been. The list is
 in memory; the host program saves it, as private as the cookies, and `Clear` forgets it.
+
+**Revoked certificates** (`PageNetworkOptions.ChecksRevocation`, off by default; `RevocationLists`, `RevocationList`). Once the system
+trusts a certificate, an authority has signed the address in it at which the list of revoked ones is. The network reads that list as
+it reads anything else: http alone, redirects too, 16 MiB and a minute at most, no cookies, and never from the local network. The list
+counts when its authority has signed it, its date has not passed, and everything in it that has to be understood is (RFC 5280 §5). It
+is kept for 12 hours at most and serves all certificates of the authority that name it; one that could not be had is asked for again
+after 10 minutes. A new connection waits for a list before its first request, two seconds at most from the moment it was first asked
+for; without it the connection goes on, as in other browsers, and a list that comes later counts for the next connection. The servers of an authority learn that one of its many certificates was met, and not
+which. Not looked at: servers of the local network, certificates without an http list, and authorities that were added to the
+system's, which Windows tells apart (`StoreName.AuthRoot`) and other systems only for those of the user's own store. OCSP is not
+asked: it tells the authority the site, and large authorities have ended it. The system's own check is not used,
+because it goes past the refusals above: on Linux .NET follows redirects to any server.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, apart for each page without an origin (`WebOrigin.OpaqueId`), and apart for requests without cookies. An answer is kept once its body was read

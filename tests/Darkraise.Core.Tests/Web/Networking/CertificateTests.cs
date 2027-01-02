@@ -45,7 +45,7 @@ public sealed class CertificateTests
     [Fact]
     public async Task A_certificate_of_a_trusted_authority_is_taken()
     {
-        using var authority = new Authority();
+        using var authority = new TestAuthority();
         await using var sites = new PageSites { TrustsServers = false, Authorities = [authority.Certificate] };
         sites.Serve("wiki.example", _ => PageSites.Reply(200), tls: true, certificate: authority.Issue("wiki.example"));
         sites.Names["other.example"] = sites.Names["wiki.example"];
@@ -63,7 +63,7 @@ public sealed class CertificateTests
     {
         // The certificate names the place of its issuer, which anybody who has a server can write into one.
         await using var router = new LoopbackServer(connection => connection.ReadRequestHeadAsync());
-        using var authority = new Authority();
+        using var authority = new TestAuthority();
         await using var sites = new PageSites { TrustsServers = false };
         sites.Serve(
             "wiki.example",
@@ -138,49 +138,5 @@ public sealed class CertificateTests
         ).CreateSelfSigned(Start, Start.AddDays(30));
 
         Assert.Equal(sentence, CertificateFault.Of("a.example", certificate, errors, faults, Start.AddDays(day).LocalDateTime));
-    }
-
-    private sealed class Authority : IDisposable
-    {
-        private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-
-        public Authority()
-        {
-            var request = new CertificateRequest("CN=Authority", _key, HashAlgorithmName.SHA256);
-            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
-            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-            Certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(2));
-        }
-
-        public X509Certificate2 Certificate { get; }
-
-        public X509Certificate2 Issue(string name, string? issuer = null)
-        {
-            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
-            var names = new SubjectAlternativeNameBuilder();
-            names.AddDnsName(name);
-            request.CertificateExtensions.Add(names.Build());
-            request.CertificateExtensions.Add(
-                X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Certificate, true, false)
-            );
-            if (issuer is not null)
-                request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(null, [issuer]));
-            using X509Certificate2 issued = request.Create(
-                Certificate,
-                DateTimeOffset.UtcNow.AddDays(-1),
-                DateTimeOffset.UtcNow.AddDays(1),
-                [1]
-            );
-            using X509Certificate2 whole = issued.CopyWithPrivateKey(key);
-            // As LoopbackServer does for its own one: the TLS of Windows takes no key that lives in memory alone.
-            return X509CertificateLoader.LoadPkcs12(whole.Export(X509ContentType.Pfx), null);
-        }
-
-        public void Dispose()
-        {
-            _key.Dispose();
-            Certificate.Dispose();
-        }
     }
 }
