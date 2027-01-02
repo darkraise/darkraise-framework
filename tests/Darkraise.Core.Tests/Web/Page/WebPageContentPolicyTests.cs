@@ -384,8 +384,24 @@ public sealed class WebPageContentPolicyTests
         );
 
         Assert.Equal(["good"], page.Log);
-        Func<string, bool> mayGo = _network.Requests[^1].MayRedirectTo!;
+        Func<string, bool> mayGo = _network.Requests.Single(asked => asked.Address == "https://site.test/good").MayRedirectTo!;
         Assert.Equal([true, false], [mayGo("https://cdn.test/b"), mayGo("https://else.test/")]);
+    }
+
+    [Theory]
+    [InlineData("<link rel=preload as=script href=/a><script nonce=n1 src=/a></script>")]
+    [InlineData("<script nonce=n1 src=/a></script><script src=/a></script>")]
+    [InlineData("<script src=/a></script><script nonce=n1 src=/a></script>")]
+    public void Those_held_to_different_sources_share_a_request(string html)
+    {
+        _network.Give(
+            "https://site.test/a",
+            _ => FakeNetwork.Answer(Cdn + "b", "text/javascript", Encoding.UTF8.GetBytes("console.log('ran')"))
+        );
+        using NetworkPage page = Open("script-src 'self' 'nonce-n1'", html);
+
+        Assert.Equal(["ran"], page.Log);
+        Assert.Equal(["https://site.test/a"], Loaded);
     }
 
     [Theory]

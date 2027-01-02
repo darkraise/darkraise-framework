@@ -277,7 +277,8 @@ blocks nothing, and `frame-ancestors` and `sandbox` count in a header alone. A f
 
 `SourceList` reads the sources and matches addresses, for `frame-ancestors` too: schemes, hosts with `*.`, ports, paths, nonces, hashes,
 `'strict-dynamic'` and `'unsafe-hashes'`. A page finds out which redirects its files take through `NetworkRequest.MayRedirectTo`: the network
-asks it before each step, whose path does not count, and ends the request with `RefusedRedirect` when it says no.
+asks it before each step, whose path does not count, and ends the request with `RefusedRedirect` when it says no. While the page loads, those who name an address share its one request whatever each
+is held to: a redirect is followed that one of them allows, and each has the file when its own policies allow every step.
 
 `ContentGuard` of the page's identity knows which policies stand before an element, and holds what it names to them through a `LoadGate`. What a
 policy refuses is as a file that could not be read: the element hears `error`, a request fails with a `TypeError`. A script, style or

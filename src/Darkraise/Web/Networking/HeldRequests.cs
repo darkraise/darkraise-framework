@@ -3,6 +3,8 @@ namespace Darkraise.Web.Networking;
 /// <summary>Sends the requests of a page that say which addresses a redirect may lead to.</summary>
 internal static class HeldRequests
 {
+    public const string Refusal = "The server sends the request on to an address that the page does not allow.";
+
     /// <summary>Sends a request and refuses an answer from where it may not go, whatever the network of a host does.</summary>
     public static async Task<NetworkResponse> SendHeldAsync(
         this IPageNetwork network,
@@ -19,10 +21,6 @@ internal static class HeldRequests
         )
             return response;
         response.Dispose();
-        return NetworkResponse.Failed(
-            request.Address,
-            NetworkFailure.RefusedRedirect,
-            "The server sends the request on to an address that the page does not allow."
-        );
+        return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedRedirect, Refusal);
     }
 }
