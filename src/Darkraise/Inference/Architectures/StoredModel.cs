@@ -105,7 +105,7 @@ internal sealed class StoredModel : IDisposable
                 ?? throw new UnsupportedFormatException(
                     $"The model is a {FileCursor.Quote(config.Architecture)}. Supported are {ListOf(Families.Keys)}."
                 );
-            VectorSettings? vectors = VectorSettings.Read(folder, config.Naming, limits);
+            VectorSettings? vectors = VectorSettings.Read(folder, config, limits);
             TransformerSpec spec = family.Read(
                 config,
                 vectors is null ? null : new HeadSpec(HeadKind.Vectors, []) { Vectors = vectors.Vectors },

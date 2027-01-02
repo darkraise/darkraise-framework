@@ -26,6 +26,9 @@ internal sealed record VectorSettings
     private const string PartFile = "config.json";
     private const string PoolingFlag = "pooling_mode_";
 
+    // How transformers names a network that ends behind its layers.
+    private const string HeadlessSuffix = "Model";
+
     // The result of the pooling has this name between the modules.
     private const string Vector = "sentence_embedding";
 
@@ -57,9 +60,9 @@ internal sealed record VectorSettings
     /// <summary>Reads the settings; null for a model that makes no vectors.</summary>
     /// <exception cref="FileFormatException">A file is damaged or over a limit, or wants what would give other vectors here.</exception>
     /// <exception cref="FileNotFoundException">A file that another one names is not there.</exception>
-    internal static VectorSettings? Read(ModelFolder folder, WeightNaming naming, InferenceLimits limits) =>
+    internal static VectorSettings? Read(ModelFolder folder, ModelConfig config, InferenceLimits limits) =>
         folder.Weights is GgufContainer gguf ? FromGguf(gguf, limits)
-        : naming == WeightNaming.Transformers ? FromFiles(folder, limits)
+        : config.Naming == WeightNaming.Transformers ? FromFiles(folder, config, limits)
         : null;
 
     private static VectorSettings? FromGguf(GgufContainer gguf, InferenceLimits limits)
@@ -107,9 +110,9 @@ internal sealed record VectorSettings
         );
     }
 
-    private static VectorSettings? FromFiles(ModelFolder folder, InferenceLimits limits)
+    private static VectorSettings? FromFiles(ModelFolder folder, ModelConfig config, InferenceLimits limits)
     {
-        if (ReadModules(folder) is not { } modules)
+        if (ReadModules(folder, config) is not { } modules)
             return null;
         List<DenseSpec> dense = [];
         foreach ((string kind, string path) in modules)
@@ -132,12 +135,13 @@ internal sealed record VectorSettings
         };
     }
 
-    // The modules run in the order of the list.
-    private static List<(string Kind, string Path)>? ReadModules(ModelFolder folder)
+    // The modules run in the order of the list. sentence-transformers also writes it for a network with a head of its own, which
+    // then makes something else than vectors when nothing pools.
+    private static List<(string Kind, string Path)>? ReadModules(ModelFolder folder, ModelConfig config)
     {
         if (folder.ReadFile(ModulesFile) is not { } json)
             return null;
-        List<(string Kind, string Path)> modules = [];
+        List<(string Type, string Kind, string Path)> modules = [];
         ModelJson.Read(ModulesFile, json, JsonValueKind.Array, root =>
         {
             if (root.GetArrayLength() > MostModules)
@@ -148,18 +152,26 @@ internal sealed record VectorSettings
             {
                 if (module.ValueKind != JsonValueKind.Object || Text(module, "type") is not { } type)
                     throw new MalformedFileException($"The {ModulesFile} of the model has a module without a type.");
-                string kind = type[(type.LastIndexOf('.') + 1)..];
-                // A module of another package is code of the model's own, whatever its name is.
-                if (
-                    !type.StartsWith(Package, StringComparison.Ordinal)
-                    || kind is not ("Transformer" or "Pooling" or "Dense" or "Normalize")
-                )
-                    throw new UnsupportedFormatException(
-                        $"The {ModulesFile} of the model has the module {FileCursor.Quote(type)}, which is not supported."
-                    );
-                modules.Add((kind, Text(module, "path") ?? ""));
+                modules.Add((type, type[(type.LastIndexOf('.') + 1)..], Text(module, "path") ?? ""));
             }
         });
+
+        if (
+            !modules.Any(module => module.Kind == "Pooling")
+            && !config.Texts("architectures").Any(network => network.EndsWith(HeadlessSuffix, StringComparison.Ordinal))
+        )
+            return null;
+        foreach ((string type, string kind, _) in modules)
+        {
+            // A module of another package is code of the model's own, whatever its name is.
+            if (
+                !type.StartsWith(Package, StringComparison.Ordinal)
+                || kind is not ("Transformer" or "Pooling" or "Dense" or "Normalize")
+            )
+                throw new UnsupportedFormatException(
+                    $"The {ModulesFile} of the model has the module {FileCursor.Quote(type)}, which is not supported."
+                );
+        }
 
         string order = string.Join(' ', modules.Select(module => module.Kind));
         int last = modules.Count - (order.EndsWith(" Normalize", StringComparison.Ordinal) ? 1 : 0);
@@ -175,7 +187,7 @@ internal sealed record VectorSettings
             throw new UnsupportedFormatException(
                 $"The network of the model lies in the folder {FileCursor.Quote(modules[0].Path)} of its own, which is not supported."
             );
-        return modules;
+        return [.. modules.Select(module => (module.Kind, module.Path))];
     }
 
     private static TextPooling ReadPooling(ModelFolder folder, string path)

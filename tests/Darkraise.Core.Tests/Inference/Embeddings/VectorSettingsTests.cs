@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Darkraise.Imaging;
 using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Translation;
 using Darkraise.Tests.Inference.Architectures;
 using Darkraise.Tests.Inference.Encoders;
@@ -300,6 +301,37 @@ public sealed class VectorSettingsTests : IDisposable
                 $"It is loaded with {loader}.",
                 Assert.Throws<UnsupportedFormatException>(() => EmbeddingModel.Load(path)).Message
             );
+    }
+
+    [Theory]
+    [InlineData("Transformer")]
+    [InlineData("Transformer LogitScore")]
+    public void A_list_of_modules_without_a_pooling_takes_no_model_from_its_class(string modules)
+    {
+        foreach (
+            (string source, string loader, Func<string, IDisposable> load) in new (string, string, Func<string, IDisposable>)[]
+            {
+                (EncoderCorpus.Folder("bert-texts"), nameof(TextClassifier), path => TextClassifier.Load(path)),
+                (EncoderCorpus.Folder("xlm-roberta-words"), nameof(TokenTagger), path => TokenTagger.Load(path)),
+                (DecoderCorpus.PathOf("qwen3", isGguf: false), nameof(LanguageModel), OpenLanguageModel),
+            }
+        )
+        {
+            foreach (string file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(_folder, Path.GetFileName(file)), overwrite: true);
+            WriteModules(modules.Split(' '));
+
+            load(_folder).Dispose();
+            Assert.EndsWith($"It is loaded with {loader}.", Assert.Throws<UnsupportedFormatException>(Load).Message);
+        }
+
+        // The folder has no tokenizer.
+        static IDisposable OpenLanguageModel(string path)
+        {
+            StoredModel model = DecoderCorpus.Open(path);
+            model.RequireLanguage();
+            return model;
+        }
     }
 
     [Theory]
