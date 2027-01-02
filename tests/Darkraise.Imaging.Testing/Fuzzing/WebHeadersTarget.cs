@@ -288,6 +288,7 @@ public static class WebHeadersTarget
     }
 
     private const int MostUnpacked = 2_097_152;
+    private const int FreeUnpacked = MostUnpacked / 16;
 
     private static void Packed(ReadOnlyMemory<byte> input)
     {
@@ -314,8 +315,13 @@ public static class WebHeadersTarget
 
     private static (byte[] Bytes, bool IsWhole) Unpacked(byte[] body, IReadOnlyList<string> layers, int piece)
     {
-        using Stream unpacked = ContentCoding.Undo(new Server(body, piece), layers);
-        return ReadAll(unpacked, 4096, MostUnpacked);
+        using Stream unpacked = ContentCoding.Undo(new Server(body, piece), layers, FreeUnpacked, "a");
+        (byte[] bytes, bool isWhole) = ReadAll(unpacked, 4096, MostUnpacked);
+        WebRun.Promise(
+            layers.Count == 0 || bytes.Length <= Math.Max(FreeUnpacked, 50L * body.Length + 49),
+            "A body unpacks to more than it may."
+        );
+        return (bytes, isWhole);
     }
 
     // What a body of a page does with the errors of .NET's own readers (AnswerBody.Fail).
@@ -329,7 +335,7 @@ public static class WebHeadersTarget
                 read.Write(buffer, 0, count);
         }
         catch (Exception e)
-            when (e is InvalidDataException
+            when (e is InvalidDataException or PageNetworkException
                 || e is InvalidOperationException
                     && e.Source?.StartsWith("System.IO.Compression", StringComparison.Ordinal) == true
             )
