@@ -63,6 +63,9 @@ public sealed class EmbeddingModel : IEmbeddingClient, IDisposable
     /// <returns>The vectors with the number of tokens that were read, or why there are none.</returns>
     /// <exception cref="ArgumentException">There is no text, one is null, or the vectors would have no numbers.</exception>
     /// <exception cref="ObjectDisposedException">The model was disposed before the vectors were done.</exception>
+    /// <exception cref="MalformedFileException">
+    /// The files of the model do not fit together: its tokenizer made of a text a token that the network does not have.
+    /// </exception>
     public async Task<LlmResult<EmbeddingBatch>> EmbedAsync(
         IReadOnlyList<string> texts,
         EmbeddingOptions? options = null,
