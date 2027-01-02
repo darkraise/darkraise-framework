@@ -7,7 +7,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using Darkraise.Imaging.Codecs.Dct;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 

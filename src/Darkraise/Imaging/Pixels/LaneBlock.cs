@@ -1,8 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
-using Darkraise.Imaging.Pixels;
 
-namespace Darkraise.Imaging.Codecs.Dct;
+namespace Darkraise.Imaging.Pixels;
 
 /// <summary>An 8x8 block of 32-bit lanes, a vector for each row, or for each column once it is transposed.</summary>
 [InlineArray(8)]
