@@ -11,6 +11,8 @@ public sealed partial class WebPage
     /// <summary>Gets the memory of the document that is shown.</summary>
     internal PageMemory? Memory => _current?.Memory;
 
+    internal PageDisk? Disk => _current?.Disk;
+
     private DisplayList PaintList(Load page, DocumentLayout layout, bool whole) =>
         layout.Paint(LayoutBudget.DisplayBytes(page.RoomForLayout(_place is null)), whole);
 
@@ -76,6 +78,8 @@ public sealed partial class WebPage
         private long _listBytes;
 
         internal required PageMemory Memory { get; init; }
+
+        internal required PageDisk Disk { get; init; }
 
         internal required bool IsFrame { get; init; }
 

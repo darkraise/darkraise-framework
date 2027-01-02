@@ -951,7 +951,8 @@ public sealed class WebImageStore
                 entry.Sheet,
                 isLast,
                 entry.Cors is { } credentials ? new CorsFetch(credentials, _page.ReferrerTo(entry.Location, policy)) : null,
-                entry.Gate
+                entry.Gate,
+                most: 0
             );
             return;
         }
@@ -981,11 +982,16 @@ public sealed class WebImageStore
     {
         if (read.Reason is { } reason)
             return new Header(null, null, null, 1, null, null, reason, read.Failure);
-        if (read.Content.Length > maxBytes)
+        if (read.Length > maxBytes)
             return new Header(null, null, null, 1, null, null, $"The image is larger than {maxBytes} bytes.");
         if (IsSvg(read))
         {
-            SvgSanitized sanitized = SvgSanitizer.Sanitize(read.Content.Span);
+            read = read.Whole(SvgDocument.MaxBytes);
+            if (read.Reason is { } unread)
+                return new Header(null, null, null, 1, null, null, unread);
+            SvgSanitized sanitized = read.Disk is null
+                ? SvgSanitizer.Sanitize(read.Content.Span)
+                : new SvgSanitized(null, [], SvgSanitizer.TooLarge(read.Length));
             if (sanitized.Document is null)
                 return new Header(null, null, null, 1, null, sanitized, null);
             try
@@ -1000,17 +1006,17 @@ public sealed class WebImageStore
         }
         try
         {
-            ImageInfo info = Codecs.Identify(
-                ByteSource.FromMemory(read.Content),
-                extensionHint: Extension(read.Location),
-                cancellationToken: token
-            );
+            ImageInfo info = Codecs.Identify(read.Open(), extensionHint: Extension(read.Location), cancellationToken: token);
             ImageSize size = info.Orientation >= 5 ? new(info.Height, info.Width) : new(info.Width, info.Height);
             return new Header(size, info, null, info.Orientation, null, null, null);
         }
         catch (FileFormatException e)
         {
             return new Header(null, null, null, 1, Undecodable(e), null, read.StatusRefusal);
+        }
+        catch (DiskFileException e)
+        {
+            return new Header(null, null, null, 1, null, null, e.Message);
         }
     }
 
@@ -1512,15 +1518,8 @@ public sealed class WebImageStore
                 return new Decoded([(raster, TimeSpan.Zero)], null, false);
             }
             if (file!.Reason is { } reason)
-                return new Decoded(
-                    null,
-                    (
-                        file.Failure == NetworkFailure.None ? PageIssueKind.File : PageIssueKind.Network,
-                        $"Image {Shown(job.Location)} could not be read again: {reason}"
-                    ),
-                    false
-                );
-            IByteSource source = ByteSource.FromMemory(file.Content);
+                return Unread(reason);
+            IByteSource source = file.Open();
             var decodeLimits = new DecodeLimits { MaxPixels = limits.MaxImagePixels };
             if (job.Animated)
                 return DecodeAnimation(job, source, decodeLimits, job.MaxFrameBytes, token);
@@ -1548,6 +1547,10 @@ public sealed class WebImageStore
         {
             return new Decoded(null, null, false);
         }
+        catch (DiskFileException e)
+        {
+            return Unread(e.Message);
+        }
         catch (FileFormatException e)
         {
             return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Undecodable(e)}"), false);
@@ -1557,6 +1560,16 @@ public sealed class WebImageStore
         {
             return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Sentence(e.Message)}"), false);
         }
+
+        Decoded Unread(string reason) =>
+            new(
+                null,
+                (
+                    file!.Failure == NetworkFailure.None ? PageIssueKind.File : PageIssueKind.Network,
+                    $"Image {Shown(job.Location)} could not be read again: {reason}"
+                ),
+                false
+            );
     }
 
     private static Decoded DecodeAnimation(

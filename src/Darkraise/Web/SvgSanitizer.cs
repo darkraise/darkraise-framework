@@ -43,15 +43,14 @@ internal static class SvgSanitizer
         }
     }
 
+    /// <summary>Says why a document of a length over the limit is not read.</summary>
+    public static string TooLarge(long length) =>
+        string.Create(CultureInfo.InvariantCulture, $"The SVG is {length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read.");
+
     private static byte[] Run(ReadOnlySpan<byte> document, int depth, Pass pass)
     {
         if (document.Length > SvgDocument.MaxBytes)
-            throw new Refused(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The SVG is {document.Length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read."
-                )
-            );
+            throw new Refused(TooLarge(document.Length));
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Ignore,

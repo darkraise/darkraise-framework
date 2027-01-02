@@ -104,7 +104,8 @@ internal sealed class FakeNetwork : IPageNetwork
         WebStorage? storage = null,
         IFieldEditorHost? editor = null,
         ISvgRasterizer? rasterizer = null,
-        bool fonts = true
+        bool fonts = true,
+        string? folder = null
     )
     {
         var log = new List<string>();
@@ -119,6 +120,7 @@ internal sealed class FakeNetwork : IPageNetwork
                 FieldEditor = editor,
                 SvgRasterizer = rasterizer,
                 Limits = limits ?? WebLimits.Default,
+                TemporaryFolder = folder,
                 LoadsFonts = fonts,
                 Media = new CssMedia
                 {

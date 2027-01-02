@@ -32,7 +32,7 @@ internal interface IPageMemoryHolder
 /// <summary>
 /// What a document of the window and its frames hold together, against <see cref="WebLimits.MemoryBudget"/>. Each kind tells by how
 /// much its own count has changed, where it counts. Pictures give way to everything else and layouts to scripts, fonts and
-/// style sheets. The count of pictures is told from any thread, all else happens on the owner thread.
+/// style sheets. The counts of pictures and of files that arrive are told from any thread, all else happens on the owner thread.
 /// </summary>
 /// <param name="max">The most bytes.</param>
 /// <param name="clock">The time of the page's host.</param>
@@ -58,13 +58,19 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     private long _layouts;
     private long _rest;
     private long _restOfFrames;
+    private long _arriving;
+    private long _arrivingOfFrames;
     private bool _hasReturned = true;
     private TimeSpan? _returnedAt;
     private int _timesGone;
 
     public long Max { get; } = max;
 
-    public long Held => Interlocked.Read(ref _pictures) + Interlocked.Read(ref _layouts) + Interlocked.Read(ref _rest);
+    public long Held =>
+        Interlocked.Read(ref _pictures)
+        + Interlocked.Read(ref _layouts)
+        + Interlocked.Read(ref _rest)
+        + Interlocked.Read(ref _arriving);
 
     /// <summary>Gets what is left, below zero when more is held than may be.</summary>
     public long Left => Max - Held;
@@ -95,6 +101,35 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     /// <summary>Pixels, files or names of pictures came or went. Any thread.</summary>
     public void ChangePictures(long by) => Interlocked.Add(ref _pictures, by);
 
+    /// <summary>Files that arrive hold more or less. Any thread.</summary>
+    public void ChangeArriving(long by, bool isFrame)
+    {
+        Interlocked.Add(ref _arriving, by);
+        if (isFrame)
+            Interlocked.Add(ref _arrivingOfFrames, by);
+    }
+
+    /// <summary>
+    /// Whether so much more of a file that is no picture may arrive in memory, when all else gives way; that of frames only while
+    /// their scripts could still take it. Any thread.
+    /// </summary>
+    public bool HasRoomToArrive(long bytes, bool isFrame) =>
+        Interlocked.Read(ref _rest)
+            + Interlocked.Read(ref _arriving)
+            + bytes
+            + Math.Min(Interlocked.Read(ref _layouts), LeastOfLayouts)
+            <= Max
+        && (
+            !isFrame || Interlocked.Read(ref _restOfFrames) + Interlocked.Read(ref _arrivingOfFrames) + bytes <= Max / FramesShare
+        );
+
+    /// <summary>Has the pictures give way to what arrived meanwhile.</summary>
+    public void MakeRoomForArrived()
+    {
+        if (Left < 0)
+            Give(0, MemoryStep.Drawn);
+    }
+
     /// <summary>Scripts, fonts or style sheets came or went.</summary>
     /// <param name="by">How much.</param>
     /// <param name="isFrame">Whether they are of a frame.</param>
@@ -103,7 +138,7 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     {
         Interlocked.Add(ref _rest, by);
         if (isFrame)
-            _restOfFrames += by;
+            Interlocked.Add(ref _restOfFrames, by);
         if (by <= 0 || Left >= 0 && (!isFrame || LeftOfFrames >= 0))
             return true;
         Give(0, MemoryStep.Drawn);

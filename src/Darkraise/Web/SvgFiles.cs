@@ -89,7 +89,8 @@ internal sealed class SvgFiles(PageFiles files, PageIdentity page, StyleEngine s
                 }
                 read();
             },
-            policy
+            policy,
+            most: MaxBytes
         );
 
     private (HtmlDocument? Document, int Length, string? Issue) Parse(PageFile answer)
@@ -100,7 +101,7 @@ internal sealed class SvgFiles(PageFiles files, PageIdentity page, StyleEngine s
             return (null, 0, "it is of another origin.");
         if (answer.MediaType is not ("image/svg+xml" or "text/xml" or "application/xml"))
             return (null, 0, "it is no SVG.");
-        if (answer.Content.Length > MaxBytes)
+        if (answer.Length > MaxBytes)
             return (null, 0, null);
         // As inline SVG is read, which has no namespace prefixes.
         var options = new HtmlParserOptions { MaxDepth = MaxDepth };

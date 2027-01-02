@@ -87,7 +87,10 @@ internal sealed class PageFonts
 
         public List<PageFontFace> Waiting { get; } = [];
 
-        public ReadOnlyMemory<byte> Bytes { get; set; }
+        public PageFile? Unread { get; set; }
+
+        // What its bytes count in memory until the font is made of them.
+        public long Waits { get; set; }
 
         public PageFontFile? File { get; set; }
 
@@ -127,6 +130,7 @@ internal sealed class PageFonts
     }
 
     private long _counted;
+    private long _waiting;
 
     /// <summary>Counts what the fonts hold now, and tells the page.</summary>
     internal long Count()
@@ -134,10 +138,19 @@ internal sealed class PageFonts
         long held = HeldBytes;
         if (!_isClosed)
         {
-            _memory.Change(held - _counted, _isFrame);
-            _counted = held;
+            // Set before: to make room the page may have them counted again.
+            long by = held + _waiting - _counted;
+            _counted += by;
+            _memory.Change(by, _isFrame);
         }
         return held;
+    }
+
+    private void Wait(Source source, long bytes)
+    {
+        _waiting += bytes - source.Waits;
+        source.Waits = bytes;
+        Count();
     }
 
     /// <summary>The faces of the rules, then those that scripts added.</summary>
@@ -434,6 +447,8 @@ internal sealed class PageFonts
         _counted = 0;
         _asked.Clear();
         _loading.Clear();
+        foreach (Source source in _unread)
+            source.Unread?.Disk?.Dispose();
         _unread.Clear();
         _sources.Clear();
     }
@@ -540,7 +555,10 @@ internal sealed class PageFonts
                 End(face, FontFaceStatus.Error);
                 return;
             }
-            var source = new Source("given by a script", null) { Bytes = given };
+            var source = new Source("given by a script", null)
+            {
+                Unread = new PageFile { Location = "", Content = given },
+            };
             source.Waiting.Add(face);
             _unread.Enqueue(source);
             ReadNext();
@@ -609,22 +627,31 @@ internal sealed class PageFonts
         _files.Read(
             resolved,
             NetworkDestination.Font,
-            static file => file,
+            static file =>
+            {
+                file.Disk?.Use();
+                return file;
+            },
             file =>
             {
                 if (_isClosed)
+                {
+                    file.Disk?.Dispose();
                     return;
+                }
+                source.Unread = file;
                 if ((file.Reason ?? file.StatusRefusal) is { } reason)
                 {
                     Fail(source, reason, file.Failure);
                     return;
                 }
-                source.Bytes = file.Content;
+                Wait(source, file.Content.Length);
                 _unread.Enqueue(source);
                 ReadNext();
             },
             sheet: sheet,
-            cors: cors
+            cors: cors,
+            most: 0
         );
     }
 
@@ -633,7 +660,7 @@ internal sealed class PageFonts
         while (!_isReading && !_isClosed && _unread.TryDequeue(out Source? source))
         {
             long room = RoomFor(source);
-            long most = UnpackedShare * (long)source.Bytes.Length;
+            long most = UnpackedShare * source.Unread!.Length;
             if ((room <= 0 || !HasMemoryFor(most)) && LetGo())
                 room = RoomFor(source);
             // Of all memory the page may have, when its fonts have room among themselves.
@@ -641,7 +668,7 @@ internal sealed class PageFonts
             bool isPageFull = room > 0 && left < most;
             if (isPageFull)
                 Fail(source, "The page holds all the memory it may.");
-            else if (room <= 0 || source.Bytes.Length > _options.Limits.MaxFontBytes)
+            else if (room <= 0 || source.Unread.Length > _options.Limits.MaxFontBytes)
                 Fail(source, room <= 0 ? "The page's fonts hold all the memory they may." : "The file is too large for a font.");
             else if (_spent > PageTime)
                 Fail(source, "Reading the page's fonts took too long.");
@@ -652,7 +679,7 @@ internal sealed class PageFonts
 
     private bool HasMemoryFor(long bytes) => _memory.MakeRoomForFont(bytes, _isFrame) >= bytes;
 
-    private long RoomFor(Source source) => _options.Limits.FontMemoryBudget - Count() - source.Bytes.Length;
+    private long RoomFor(Source source) => _options.Limits.FontMemoryBudget - Count() - source.Unread!.Length;
 
     // How many times the size of the largest file one may be unpacked.
     private const int UnpackedShare = 3;
@@ -660,12 +687,23 @@ internal sealed class PageFonts
     private void Read(Source source, int mostUnpacked)
     {
         _isReading = true;
-        ReadOnlyMemory<byte> bytes = source.Bytes;
-        source.Bytes = default;
+        PageFile unread = source.Unread!;
+        source.Unread = null;
+        // From here on the whole file is in memory. What a script gave counts as the script's.
+        if (source.Resolved is not null)
+            Wait(source, unread.Length);
         _host.RunBackground(() =>
         {
             long start = Stopwatch.GetTimestamp();
-            (PageFontFile? file, string? reason) = PageFontFile.Read(bytes, mostUnpacked, FileTime);
+            (PageFontFile? file, string? reason) = PageFiles.Make(
+                file =>
+                {
+                    PageFile whole = file.Whole();
+                    return whole.Reason is { } lost ? (null, lost) : PageFontFile.Read(whole.Content, mostUnpacked, FileTime);
+                },
+                unread
+            );
+            unread.Disk?.Dispose();
             TimeSpan spent = Stopwatch.GetElapsedTime(start);
             _host.Post(() =>
             {
@@ -673,6 +711,7 @@ internal sealed class PageFonts
                 _spent += spent;
                 if (_isClosed)
                     return;
+                Wait(source, 0);
                 if (file is null)
                     Fail(source, reason!);
                 else
@@ -694,7 +733,9 @@ internal sealed class PageFonts
     private void Fail(Source source, string reason, NetworkFailure failure = NetworkFailure.None)
     {
         source.HasFailed = true;
-        source.Bytes = default;
+        source.Unread?.Disk?.Dispose();
+        source.Unread = null;
+        Wait(source, 0);
         PageFontFace[] waiting = [.. source.Waiting];
         source.Waiting.Clear();
         (PageIssueKind Kind, string Message) issue = source.Resolved is { } resolved

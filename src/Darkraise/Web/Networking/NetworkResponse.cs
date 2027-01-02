@@ -266,7 +266,7 @@ public sealed class NetworkResponse : IDisposable
         _owner?.Dispose();
     }
 
-    private static NetworkContent TooLarge(int maxBytes) =>
+    internal static NetworkContent TooLarge(int maxBytes) =>
         NetworkContent.Failed(NetworkFailure.TooLarge, $"The answer is larger than {maxBytes} bytes.");
 }
 
