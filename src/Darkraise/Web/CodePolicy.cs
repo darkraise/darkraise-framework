@@ -109,9 +109,6 @@ internal sealed class CodePolicy(WebAddress self)
     /// <summary>Gets how far the document is read, by the place among its scripts.</summary>
     public int Reached { get; private set; } = OfServer;
 
-    /// <summary>Gets whether what the page asks for over http is asked for over https now.</summary>
-    public bool Upgrades => HasLimits && RulesAt(Reached)?.Upgrades == true;
-
     /// <summary>Gets what holds at a place of the document: the policies before it. Null when none limits anything.</summary>
     public LoadRules? RulesAt(int order)
     {
@@ -146,8 +143,6 @@ internal sealed class CodePolicy(WebAddress self)
             HasHeaderPolicy = true;
             AddPolicy(policy, OfServer, isReport: true, limitsLoads: limitsLoads);
         }
-        if (!_policies.Exists(static held => held.Policy.ReportTo is not null))
-            return;
         foreach ((string name, string address) in ContentPolicies.EndpointsOf(headers).Take(MostEndpoints))
             if (
                 WebAddress.Parse(address, self) is { } endpoint
@@ -228,16 +223,13 @@ internal sealed class CodePolicy(WebAddress self)
     /// Gets what gives the address to ask for in place of one that the page leads the window to: a server that has one of the pages
     /// with such a policy is led to over https (Upgrade Insecure Requests §4.1). Null for the same; any thread may use it.
     /// </summary>
-    public Func<WebAddress, WebAddress>? UpgradedPlaces
+    /// <param name="order">The place of the document whose policies count.</param>
+    public Func<WebAddress, WebAddress>? UpgradedPlacesAt(int order)
     {
-        get
-        {
-            if (!Upgrades)
-                return null;
-            HashSet<(string Host, int? Port)> hosts = [.. _upgradedHosts];
-            return address =>
-                hosts.Contains((address.Hostname ?? "", address.Port)) ? InsecureRequests.Upgraded(address) : address;
-        }
+        if (!HasLimits || RulesAt(order)?.Upgrades != true)
+            return null;
+        HashSet<(string Host, int? Port)> hosts = [.. _upgradedHosts];
+        return address => hosts.Contains((address.Hostname ?? "", address.Port)) ? InsecureRequests.Upgraded(address) : address;
     }
 
     private static string? PoliciesOf(HtmlElement element) =>

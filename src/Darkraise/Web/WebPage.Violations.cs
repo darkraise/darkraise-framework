@@ -59,8 +59,7 @@ public sealed partial class WebPage
             Line = place?.Line ?? 0,
             Column = place?.Column ?? 0,
         };
-        if (identity.CodePolicy is { } policies)
-            SendReports(load, policies, violation.Policy, text, identity.Initiator, address => identity.ReferrerTo(address));
+        SendReports(load, identity, violation.Policy, text, address => identity.ReferrerTo(address));
         if (load.Scripting is { } scripting)
             scripting.Dom.QueueViolation(text, violation.Element);
         else
@@ -85,7 +84,7 @@ public sealed partial class WebPage
         foreach (LoadPolicy violated in policies.ViolatedByFraming(own, around))
             SendReports(
                 load,
-                policies,
+                identity,
                 violated,
                 new ViolationText
                 {
@@ -96,21 +95,19 @@ public sealed partial class WebPage
                     IsReport = violated.IsReport,
                     Status = document.Result.Status,
                 },
-                identity.Initiator,
                 static _ => null
             );
     }
 
     private void SendReports(
         Load load,
-        CodePolicy policies,
+        PageIdentity identity,
         LoadPolicy policy,
         ViolationText text,
-        NetworkInitiator initiator,
         Func<string, string?> referrerTo
     )
     {
-        (IReadOnlyList<WebAddress> places, bool isEndpoint) = policies.ReportsOf(policy);
+        (IReadOnlyList<WebAddress> places, bool isEndpoint) = identity.CodePolicy!.ReportsOf(policy);
         if (places.Count == 0 || Reports is not { } reports || !load.MayReport(policy, text))
             return;
         byte[]? body = isEndpoint
@@ -120,13 +117,13 @@ public sealed partial class WebPage
             return;
         foreach (WebAddress place in places)
         {
-            string address = (policies.Upgrades ? InsecureRequests.Upgraded(place) : place).ToString();
+            string address = identity.Guard!.Upgraded(place).ToString();
             reports.Send(
                 new NetworkRequest
                 {
                     Address = address,
                     Destination = NetworkDestination.Report,
-                    Initiator = initiator,
+                    Initiator = identity.Initiator,
                     Method = "POST",
                     Headers =
                     [

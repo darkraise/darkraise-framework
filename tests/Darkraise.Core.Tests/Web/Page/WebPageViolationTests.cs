@@ -431,6 +431,22 @@ public sealed class WebPageViolationTests
     }
 
     [Fact]
+    public void A_link_of_a_page_without_scripts_is_followed_over_https()
+    {
+        _network.Html(
+            "http://site.test/page.html",
+            "<!doctype html><head><meta http-equiv=Content-Security-Policy content=upgrade-insecure-requests></head><body>"
+                + "<a href=http://site.test/next>next</a>"
+        );
+        using NetworkPage page = _network.Open("http://site.test/page.html");
+
+        WebInteraction.Click(page.View, "a");
+
+        Assert.Null(page.View.Dom);
+        Assert.Equal("https://site.test/next", page.Next.Address);
+    }
+
+    [Fact]
     public void A_nonce_is_hidden_from_the_markup_of_a_page_with_a_header()
     {
         const string Html =
@@ -524,6 +540,34 @@ public sealed class WebPageViolationTests
 
         Assert.Null(Assert.Single(page.View.FramePages).Dom);
         Assert.Single(page.Issues, issue => issue.Message.Contains("(frame-src)", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("", "<script></script>")]
+    [InlineData("style-src 'self' 'unsafe-inline'", "")]
+    public void A_style_attribute_is_held_to_a_policy_of_the_markup(string header, string script)
+    {
+        const string Html =
+            "<head><meta http-equiv=Content-Security-Policy content=\"style-src 'self'\"></head><body><p style='color: red'>a</p>";
+        using NetworkPage page = header.Length == 0 ? Open(Html + script) : Open(Html + script, Policy(header));
+
+        Assert.Single(
+            page.Issues,
+            issue => issue.Message.StartsWith("A style attribute does not count", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void A_policy_of_the_markup_reports_to_an_endpoint_of_the_header()
+    {
+        using NetworkPage page = Open(
+            "<head><meta http-equiv=Content-Security-Policy content=\"img-src 'self'; report-to a\"></head><body>"
+                + "<img src=https://cdn.test/a>",
+            ("Reporting-Endpoints", "a=\"/r\"")
+        );
+
+        Assert.Equal(["https://site.test/r"], Reports.Select(report => report.Address));
     }
 
     [Theory]

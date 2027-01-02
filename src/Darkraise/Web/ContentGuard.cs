@@ -82,23 +82,15 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     public bool HidesNonces => policy.HasHeaderPolicy;
 
     /// <summary>Gets what gives the address to ask for in place of one that the page leads the window to; null for the same.</summary>
-    public Func<WebAddress, WebAddress>? UpgradedPlaces
-    {
-        get
-        {
-            ReachHere();
-            return policy.UpgradedPlaces;
-        }
-    }
+    public Func<WebAddress, WebAddress>? UpgradedPlaces => IsActive ? policy.UpgradedPlacesAt(Here) : null;
 
     /// <summary>Gets the address that is asked for in place of one that the page names.</summary>
     public WebAddress Upgraded(WebAddress address) =>
         IsActive && Now?.Upgrades == true ? InsecureRequests.Upgraded(address) : address;
 
-    private LoadRules? Now
-    {
-        get { return IsActive ? policy.RulesAt(ReachHere() ? policy.Reached : int.MaxValue) : null; }
-    }
+    private int Here => ReachHere() ? policy.Reached : int.MaxValue;
+
+    private LoadRules? Now => IsActive ? policy.RulesAt(Here) : null;
 
     /// <summary>Gets what a file that no element names is held to.</summary>
     public LoadGate GateOf(PolicyDirective directive) =>
@@ -248,7 +240,8 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
         if (!IsActive || element.AttributeCount == 0)
             return;
         KeepHandlers(element);
-        KeepStyle(element, "style", _attributes, InlineKind.StyleAttribute);
+        if (element.GetAttributeValue("style") is { Length: > 0 } text)
+            Allows(element, text, isAttribute: true);
     }
 
     /// <summary>
@@ -421,7 +414,7 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
             return;
         for (HtmlElement? around = meta.ParentElement; around is not null; around = around.ParentElement)
         {
-            KeepStyle(around, "style", _attributes, InlineKind.StyleAttribute);
+            KeepStyle(around);
             KeepHandlers(around);
         }
         policy.AddAhead(meta, order);
@@ -461,7 +454,7 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
                 continue;
             }
             isBehind |= PlaceOf(element) is { } order && order >= policy.Reached;
-            KeepStyle(element, "style", _attributes, InlineKind.StyleAttribute);
+            KeepStyle(element);
             KeepHandlers(element);
             if (element.LocalName == "style" && !_styles.TryGetValue(element, out _))
                 Keep(element, string.Concat(StyleEngine.ChildTexts(element)), _styles, InlineKind.Style);
@@ -490,15 +483,10 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
             Report?.Invoke(kind, message, element);
     }
 
-    private void KeepStyle(
-        HtmlElement element,
-        string attribute,
-        ConditionalWeakTable<HtmlElement, Decision> decided,
-        InlineKind kind
-    )
+    private void KeepStyle(HtmlElement element)
     {
-        if (element.GetAttributeValue(attribute) is { Length: > 0 } text && !decided.TryGetValue(element, out _))
-            Keep(element, text, decided, kind);
+        if (element.GetAttributeValue("style") is { Length: > 0 } text && !_attributes.TryGetValue(element, out _))
+            Keep(element, text, _attributes, InlineKind.StyleAttribute);
     }
 
     private void Keep(HtmlElement element, string text, ConditionalWeakTable<HtmlElement, Decision> decided, InlineKind kind)
