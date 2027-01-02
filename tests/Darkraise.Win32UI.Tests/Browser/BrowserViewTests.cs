@@ -211,6 +211,9 @@ public sealed class BrowserViewTests : IDisposable
         View.Address.Box.SimulateTypedTextForTest("page");
         Assert.True(View.Address.Suggestions.IsOpen);
         Assert.Equal(["page", "Page A"], View.Address.List.Records.Select(record => record.Title));
+        RecordList list = View.Address.List;
+        list.LayOutForHostTest(list.Width, list.Height);
+        Assert.Equal((list.Height, 0), (list.List.Height, list.List.MaxScrollForTest));
         Assert.Equal("page", _browser.Active.Tab.Draft);
         Assert.True(_browser.Press(Escape));
         Assert.False(View.Address.Suggestions.IsOpen);

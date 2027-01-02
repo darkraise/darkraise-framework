@@ -95,7 +95,7 @@ internal sealed class RecordList : Panel
     /// <summary>Whether a row stands there that is no heading.</summary>
     public bool IsRow(int index) => index >= 0 && index < _records.Count && !_records[index].IsHeading;
 
-    public int HeightOf(int count) => count * List.ItemHeight;
+    public int HeightOf(int count) => List.HeightForRows(count);
 
     private void Paint(IDrawingContext ctx, ListBoxItemContext row)
     {

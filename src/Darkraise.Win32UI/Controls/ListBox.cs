@@ -145,6 +145,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         SyncRowTooltip();
     }
 
+    internal int MaxScrollForTest => MaxScroll;
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal int HoveredIndexForTest => _hoveredIndex;
@@ -360,7 +361,13 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     // ── Scroll metrics ──
 
     private int ItemStride => ItemHeight + 2;
-    private int ContentHeight => _items.Count * ItemStride - (_items.Count > 0 ? 2 : 0) + 4;
+    private int ContentHeight => RowsHeight(_items.Count);
+
+    /// <summary>The height at which the list shows that many rows without a scroll bar.</summary>
+    public int HeightForRows(int count) => InflateByBoxInsets(new Size(0, RowsHeight(count))).Height;
+
+    private int RowsHeight(int count) => count * ItemStride - (count > 0 ? 2 : 0) + 4;
+
     private int ViewHeight => LocalContentBox().Height;
     private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
 
@@ -1140,8 +1147,6 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        const int vertPad = 4;
-
         int h;
         if (HasExplicitHeight)
         {
@@ -1150,8 +1155,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         else
         {
             var visibleItems = Math.Min(_items.Count, 6);
-            int rows = visibleItems * ItemStride - (visibleItems > 0 ? 2 : 0) + vertPad;
-            h = InflateByBoxInsets(new Size(0, rows)).Height;
+            h = HeightForRows(visibleItems);
         }
 
         // 200 is the bordered default width; Padding widens it rather than narrowing the rows.
