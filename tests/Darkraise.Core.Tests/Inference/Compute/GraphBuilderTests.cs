@@ -92,7 +92,8 @@ public sealed class GraphBuilderTests
             ranges = _builder.Input("ranges", TensorType.I32, _rows, 2),
             otherRanges = _builder.Input("other ranges", TensorType.I32, _others, 2),
             narrow = _builder.Input("narrow", TensorType.F32, _rows, 7),
-            other = _builder.Input("other", TensorType.F32, _others, 8);
+            other = _builder.Input("other", TensorType.F32, _others, 8),
+            inputs = _builder.Input("inputs", TensorType.F32, _rows, 24);
         GraphValue square = _builder.Weight(new("square", TensorType.F32, 8, 8)),
             wide = _builder.Weight(new("wide", TensorType.F32, 8, 9)),
             row = _builder.Weight(new("row", TensorType.F32, 1, 8)),
@@ -191,6 +192,7 @@ public sealed class GraphBuilderTests
             ("SelectLargest 'n'", "the first -1", () => _builder.SelectLargest("n", _x, -1, 2)),
             ("StoreRows 'n'", "only a state", () => _builder.StoreRows("n", square, _x, ids)),
             ("StoreRows 'n'", "the state n has 7", () => _builder.StoreRows("n", narrowState, _x, ids)),
+            ("StoreRows 'n'", "cells of taken are written by 'first' already", () => _builder.StoreRows("n", taken, inputs, ids)),
             ("StoreRows 'n'", "targets has the rows others[6]", () => _builder.StoreRows("n", state, _x, otherIds)),
             ("Attention 'n'", "ranges has the rows others[6]", () => Attend(ranges: otherRanges)),
             ("Attention 'n'", "ranges must be an I32 input with 2", () => Attend(ranges: ids)),

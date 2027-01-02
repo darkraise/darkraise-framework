@@ -218,6 +218,7 @@ internal sealed class GraphBuilder
         node.RequireSameAxis("targets", targets, "x", x);
         if (x.Columns != state.Columns)
             throw node.Refuse($"x has {x.Columns} columns, but the state {state.Name} has {state.Columns}");
+        node.RequireUnwritten(state, _nodes.Where(other => other is not Compute.StoreRows));
         _nodes.Add(new StoreRows(state, x, targets) { Name = name });
     }
 
@@ -488,11 +489,13 @@ internal sealed class GraphBuilder
             RequireOwn("state", state);
             if (state.Kind != GraphValueKind.State || state.Type != TensorType.F32 || state.Columns != columns)
                 throw Refuse($"state must be an F32 state of {columns} columns, not {state}");
-            foreach (GraphNode other in _graph._nodes)
-            {
-                if (other.Written == state)
-                    throw Refuse($"the cells of {state.Name} are written by '{other.Name}' already");
-            }
+            RequireUnwritten(state, _graph._nodes);
+        }
+
+        internal void RequireUnwritten(GraphValue state, IEnumerable<GraphNode> others)
+        {
+            if (others.FirstOrDefault(other => other.Written == state) is { } writer)
+                throw Refuse($"the cells of {state.Name} are written by '{writer.Name}' already");
         }
 
         internal void RequireNumbers(string role, GraphValue value, int columns)
