@@ -252,6 +252,7 @@ internal sealed partial class DomBindings
         Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
         HtmlNode clone = node.Clone(deep);
         clone.SetOwnerDocument(owner);
+        Page.Identity.Guard?.CopyStyles(node, clone);
         CopyFields(node, clone);
         CopyUnstarted(node, clone);
         if (owner.Inert is null)

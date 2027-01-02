@@ -623,13 +623,18 @@ internal abstract class StyleHome
     public abstract void Trace(HeapTracer tracer);
 }
 
-internal sealed class AttributeHome(HtmlElement element) : StyleHome
+internal sealed class AttributeHome(HtmlElement element, ContentGuard? guard) : StyleHome
 {
-    public override string Text => element.GetAttributeValue("style") ?? "";
+    public override string Text =>
+        element.GetAttributeValue("style") is { } text && guard?.Allows(element, text, isAttribute: true) != false ? text : "";
 
     public override bool IsQuirky => element.OwnerDocument is { IsQuirksMode: true };
 
-    public override void Write(string text) => DomBindings.SetAttribute(element, "style", text);
+    public override void Write(string text)
+    {
+        guard?.TakeOwnStyle(element, text);
+        DomBindings.SetAttribute(element, "style", text);
+    }
 
     public override void Trace(HeapTracer tracer) => DomBindings.TraceTree(tracer, element);
 }

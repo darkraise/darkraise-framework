@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -69,12 +70,22 @@ internal sealed class PageFiles(
         public long Bytes => KeptBytes + 2L * Key.Length + File.Content.Length;
     }
 
-    private sealed class Request(string address, NetworkDestination destination, string? referrer, CorsFetch? cors)
+    private sealed class Request(
+        string address,
+        NetworkDestination destination,
+        string? referrer,
+        CorsFetch? cors,
+        LoadGate? gate
+    )
     {
         public string Address { get; } = address;
 
         // What another origin's server lets a page read, and what it does not, are two answers.
-        public string Key { get; } = cors is null ? address : $"{cors.Credentials} {address}";
+        // So are those held to different policies, which say where a redirect may lead.
+        public string Key { get; } =
+            (gate is null ? "" : gate.Key + " ") + (cors is null ? "" : $"{cors.Credentials} ") + address;
+
+        public LoadGate? Gate { get; } = gate;
 
         public CorsFetch? Cors { get; } = cors;
 
@@ -104,6 +115,7 @@ internal sealed class PageFiles(
     /// <param name="sheet">The style sheet that names the file, by where that was read from; null for the document.</param>
     /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
     /// <param name="cors">How a file is asked for that its server has to let the page read, with its referrer; null for any other.</param>
+    /// <param name="gate">What the page's policies hold the file to; null for one that no element names.</param>
     public void Read<T>(
         WebReference file,
         NetworkDestination destination,
@@ -112,9 +124,22 @@ internal sealed class PageFiles(
         ReferrerPolicy? referrer = null,
         string? sheet = null,
         bool isLast = false,
-        CorsFetch? cors = null
+        CorsFetch? cors = null,
+        LoadGate? gate = null
     )
     {
+        gate ??= destination == NetworkDestination.Document ? null : page.Guard?.GateOf(DirectiveOf(destination));
+        if (ReferenceEquals(gate, LoadGate.Open))
+            gate = null;
+        if (gate is not null && RefusalOf(gate, file, destination) is { } refusal)
+        {
+            host.RunBackground(() =>
+            {
+                T made = Make(work, new PageFile { Location = file.Location, Reason = refusal });
+                host.Post(() => done(made));
+            });
+            return;
+        }
         bool isCounted =
             _isLoading
             && file.Kind != WebReferenceKind.Data
@@ -131,7 +156,8 @@ internal sealed class PageFiles(
                     file.Location,
                     destination,
                     cors is null ? page.ReferrerTo(file.Location, referrer, sheet) : cors.Referrer,
-                    cors
+                    cors,
+                    gate
                 )
                 {
                     IsLast = isLast,
@@ -152,6 +178,24 @@ internal sealed class PageFiles(
             });
         }
     }
+
+    // The image of a secure page is asked for securely, and that is the address that counts.
+    private string? RefusalOf(LoadGate gate, WebReference file, NetworkDestination destination) =>
+        destination == NetworkDestination.Image
+        && file.Kind == WebReferenceKind.Web
+        && WebAddress.Parse(file.Location, null) is { } address
+            ? gate.RefusalOf(HttpPageNetwork.ImageAddressOf(page.Initiator, address))
+            : gate.RefusalOf(file);
+
+    private static PolicyDirective DirectiveOf(NetworkDestination destination) =>
+        destination switch
+        {
+            NetworkDestination.Style => PolicyDirective.StyleElement,
+            NetworkDestination.Script => PolicyDirective.ScriptElement,
+            NetworkDestination.Image => PolicyDirective.Image,
+            NetworkDestination.Font => PolicyDirective.Font,
+            _ => PolicyDirective.Connect,
+        };
 
     /// <summary>
     /// Works on a file off the owner thread, where an exception ends the process: one that memory lacks for is as one that
@@ -319,8 +363,9 @@ internal sealed class PageFiles(
                 Referrer = request.Referrer,
                 Mode = request.Cors is null ? NetworkMode.NoCors : NetworkMode.Cors,
                 Credentials = request.Cors?.Credentials ?? NetworkCredentials.Include,
+                MayRedirectTo = request.Gate?.MayRedirectTo,
             };
-            using NetworkResponse response = await network.SendAsync(asked, ended).ConfigureAwait(false);
+            using NetworkResponse response = await network.SendHeldAsync(asked, ended).ConfigureAwait(false);
             NetworkContent content = await response.ReadAsync(MaxBytesOf(request.Destination), null, ended).ConfigureAwait(false);
             file = PageFile.Of(response, content) with
             {

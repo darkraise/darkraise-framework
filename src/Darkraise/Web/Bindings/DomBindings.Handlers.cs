@@ -195,6 +195,8 @@ internal sealed partial class DomBindings
 
     private JsFunction? Compile(string source, string type, HtmlElement element, bool isWindow)
     {
+        if (Page.Identity.Guard?.AllowsHandler(element, source) == false)
+            return null;
         // What parsing and compiling the text makes, about, and the time they take.
         Heap.Allocate(64L * source.Length);
         Heap.Step(source.Length / 16);

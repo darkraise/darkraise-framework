@@ -113,7 +113,7 @@ internal sealed class PageIdentity
             Name = WebReference.Shown(own.Path[(own.Path.LastIndexOf('/') + 1)..] is { Length: > 0 } name ? name : own.Host),
             Hash = address.Fragment is { } fragment ? "#" + fragment : "",
             Referrer = ReferrerFor(referrer, own),
-            CodePolicy = new CodePolicy(),
+            CodePolicy = new CodePolicy(own),
         };
     }
 
@@ -134,6 +134,9 @@ internal sealed class PageIdentity
     /// gave its markup, whose scripts never do.
     /// </summary>
     public CodePolicy? CodePolicy { get; private init; }
+
+    /// <summary>Gets what holds the page to its policies; null where it can have none.</summary>
+    public ContentGuard? Guard => field ??= CodePolicy is { } policy ? new ContentGuard(policy) : null;
 
     /// <summary>
     /// Gets whether nobody on the way could change the page: it came with https, from this computer or from the page around it.
@@ -336,8 +339,9 @@ internal sealed class PageIdentity
     private ReferenceBase FindBase()
     {
         ReferenceBase own = _inherited?.Base ?? new ReferenceBase(_folder, Own);
-        if (Document?.DescendantElements().FirstOrDefault(IsBase)?.GetAttributeValue("href") is not { } href)
+        if (Document?.DescendantElements().FirstOrDefault(IsBase) is not { } element)
             return own;
+        string href = element.GetAttributeValue("href")!;
         WebReference to = WebReference.Resolve(href, own, IsWeb, HasNetwork);
         if (to.Kind == WebReferenceKind.Local)
             return new ReferenceBase(
@@ -348,7 +352,9 @@ internal sealed class PageIdentity
         // it did not.
         if (!HasNetwork)
             return own;
-        return WebAddress.Parse(href, own.Address) is { IsOpaque: false, Scheme: not ("data" or "javascript" or "file") } address
+        return
+            WebAddress.Parse(href, own.Address) is { IsOpaque: false, Scheme: not ("data" or "javascript" or "file") } address
+            && Guard?.AllowsBase(element, href, address) != false
             ? new ReferenceBase(null, address)
             : own;
     }

@@ -16,6 +16,9 @@ internal readonly record struct ImageChoice(string? Source, float Density = 1)
 
     /// <summary>Gets whose cookies go along when the server has to let the page read it; null when it is not asked.</summary>
     public NetworkCredentials? Cors { get; init; }
+
+    /// <summary>Gets whether an <c>object</c> element shows it, for which a page's policies have a directive of their own.</summary>
+    public bool IsObject { get; init; }
 }
 
 /// <summary>

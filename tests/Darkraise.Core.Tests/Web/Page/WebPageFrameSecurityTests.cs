@@ -16,7 +16,7 @@ public sealed class WebPageFrameSecurityTests
         Assert.Contains(page.Issues, issue => issue.Message.Contains(why, StringComparison.Ordinal));
 
     [Theory]
-    [InlineData("default-src *", "ran", "https://other.test", "k=v")]
+    [InlineData("default-src * 'unsafe-inline'", "ran", "https://other.test", "k=v")]
     [InlineData("sandbox", "", "opaque", "")]
     [InlineData("SANDBOX allow-scripts; sandbox allow-same-origin", "ran", "null", "")]
     [InlineData("sandbox allow-scripts allow-same-origin", "ran", "https://other.test", "k=v")]

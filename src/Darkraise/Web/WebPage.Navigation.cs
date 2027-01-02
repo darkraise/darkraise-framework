@@ -129,6 +129,9 @@ public sealed partial class WebPage
             return Task.FromResult(current.Result);
         }
         string text = address.ToString();
+        LoadGate? gate = _place?.Owner._current?.Identity.Guard?.GateOf(PolicyDirective.Frame);
+        if (gate?.RefusalOf(address) is { } refusal)
+            return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, refusal) with { Address = text });
         HistoryEntry? last = _history.Current;
         bool isShown = navigation.Method == "GET" && last?.Address == text;
         // A reload that a host asks for by its address.
@@ -157,6 +160,10 @@ public sealed partial class WebPage
             Body = navigation.Body,
             Referrer = navigation.Referrer,
             CacheMode = navigation.CacheMode,
+            MayRedirectTo =
+                navigation.MayRedirectTo is { } isLed && gate?.MayRedirectTo is { } isHeld
+                    ? to => isLed(to) && isHeld(to)
+                    : navigation.MayRedirectTo ?? gate?.MayRedirectTo,
         };
         var count = new ArrivalCount(this, load);
         _host.RunBackground(() => _ = AskAsync(network, request, navigation.DownloadName, load, count));
@@ -194,7 +201,7 @@ public sealed partial class WebPage
         WebDocument document;
         try
         {
-            NetworkResponse response = await network.SendAsync(request, load.Token).ConfigureAwait(false);
+            NetworkResponse response = await network.SendHeldAsync(request, load.Token).ConfigureAwait(false);
             count.Answered(response.Address, response.Length);
             // The name counts for files of the link's own site, not for what a redirect to another one gives or chooses.
             if (response.HasLeftOrigin || !WebOrigin.Of(response.Address).Equals(WebOrigin.Of(request.Address)))
@@ -255,7 +262,7 @@ public sealed partial class WebPage
         load.Allows &= Sandbox.Of(document.Headers);
         Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, request.Referrer, PlaceOf(load.Allows)));
         load.Identity.ReferrerPolicy = document.ReferrerPolicy;
-        load.Identity.CodePolicy?.Add(document.Headers);
+        load.Identity.CodePolicy?.Add(document.Headers, limitsLoads: document.Kind == DocumentKind.Markup);
         load.Result = document.Result;
         load.Refresh = document.Refresh;
         load.IsUnkept = document.IsUnkept;
@@ -354,7 +361,7 @@ public sealed partial class WebPage
     {
         if (page.Identity.IsWeb && ReferrerPolicies.OfMeta(meta) is { } policy)
             page.Identity.ReferrerPolicy = policy;
-        page.Identity.CodePolicy?.Add(meta);
+        page.Identity.Guard?.Take(meta, page.Document);
         if (HasNetwork && _refresh is null && RefreshIn(meta) is { } text)
             StartRefresh(text);
     }

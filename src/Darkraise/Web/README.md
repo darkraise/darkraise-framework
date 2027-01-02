@@ -251,8 +251,40 @@ What a frame may do beyond its box is decided in `WebPage.FrameRights.cs`:
 `sandbox` takes away what it does not allow, also from frames inside and from windows that are opened, but for `allow-popups-to-escape-sandbox`: scripts, the
 origin, forms, popups, the window, programs, message boxes and downloads (`SandboxAllows`). It stays when the page is loaded again or comes back from
 the history, and with a window that was opened from it until the user goes elsewhere. A server puts its own page in one with the `sandbox`
-directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` and those that forbid
-code made from text are read.
+directive of a Content-Security-Policy, in a frame or in the window.
+
+## Content-Security-Policy
+
+A page of the web loads, runs, styles and sends what its policies allow (CSP 3): each `Content-Security-Policy` header, each part of one between
+commas, and each `meta` element of the head with one, from its place on. Every policy has to allow it; `Content-Security-Policy-Report-Only`
+blocks nothing, and `frame-ancestors` and `sandbox` count in a header alone. A frame whose markup the page gives (`srcdoc`, `blob:`,
+`data:`, `about:blank`) has the page's policies, with the page's address as `'self'`. A page opened from a file or given as markup has none.
+
+| Directive | Holds |
+|---|---|
+| `script-src-elem`, else `script-src` | the files and texts of scripts, modules and what they import, `javascript:` addresses, preloads |
+| `script-src-attr`, else `script-src` | `on…` attributes |
+| `style-src-elem`, else `style-src` | linked and imported sheets, `style` elements |
+| `style-src-attr`, else `style-src` | `style` attributes of the markup, of `setAttribute` and of `innerHTML`; not what a script sets through `element.style` or a `CSSStyleSheet` |
+| `img-src` | images, those of sheets, SVG files that `use` names, the icon |
+| `font-src` | `@font-face` and `FontFace` |
+| `connect-src` | `fetch`, `XMLHttpRequest`, `sendBeacon` (which returns true all the same, as in Chrome), JSON modules |
+| `frame-src`, else `child-src` | where a frame goes, whoever sends it there |
+| `object-src` | the image of an `object` |
+| `default-src` | each of these that the policy does not name |
+| `base-uri` | the `base` element; one that is refused moves nothing |
+| `form-action` | where a form is sent |
+
+`SourceList` reads the sources and matches addresses, for `frame-ancestors` too: schemes, hosts with `*.`, ports, paths, nonces, hashes,
+`'strict-dynamic'` and `'unsafe-hashes'`. A page finds out which redirects its files take through `NetworkRequest.MayRedirectTo`: the network
+asks it before each step, whose path does not count, and ends the request with `RefusedRedirect` when it says no.
+
+`ContentGuard` of the page's identity knows which policies stand before an element, and holds what it names to them through a `LoadGate`. What a
+policy refuses is as a file that could not be read: the element hears `error`, a request fails with a `TypeError`. A script, style or
+handler of the markup that is refused is left out without an event. The report tells of each address once, with the directive.
+A list with more than 1,000 sources, and each policy of a page after the 63rd or beyond 64 Ki characters of all, lets nothing through.
+
+Left out: `securitypolicyviolation` events, `report-uri` and `report-to`, and `upgrade-insecure-requests`.
 
 ## Code from text
 

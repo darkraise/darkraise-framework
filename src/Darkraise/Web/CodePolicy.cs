@@ -6,11 +6,21 @@ using Darkraise.Web.Networking;
 namespace Darkraise.Web;
 
 /// <summary>
-/// Whether the scripts of a page of the web may make code from text: every policy of its server and of its markup has to allow it
-/// (CSP 3 §4.4.1, Trusted Types §4.4).
+/// The policies of a page of the web, those of its server and those of its markup in their order: whether its scripts may make code
+/// from text, which every policy has to allow (CSP 3 §4.4.1, Trusted Types §4.4), and which policies limit what it loads.
 /// </summary>
-internal sealed class CodePolicy
+/// <param name="self">The address of the page, which <c>'self'</c> stands for.</param>
+internal sealed class CodePolicy(WebAddress self)
 {
+    // Those that limit what is loaded, each from its place on. What has no room lets nothing through.
+    private const int MostPolicies = 64;
+    private const int MostText = 64 * 1024;
+    private const int OfServer = -1;
+
+    private readonly List<(int Order, LoadPolicy Policy)> _loads = [];
+    private readonly Dictionary<int, LoadRules> _rules = [];
+    private int _loadText;
+
     private const string Header = "Content-Security-Policy";
     private const string Refused = "Evaluating a string as JavaScript violates ";
 
@@ -58,18 +68,56 @@ internal sealed class CodePolicy
         return isTaken && name == "default" ? PolicyNameRefusal.Taken : PolicyNameRefusal.None;
     }
 
+    /// <summary>Gets whether a policy limits what the page loads, runs or sends.</summary>
+    public bool HasLimits => _loads.Count > 0;
+
+    /// <summary>Gets whether there is no room for more of those, and nothing is let through.</summary>
+    public bool IsFull { get; private set; }
+
+    /// <summary>Gets how far the document is read, by the place among its scripts.</summary>
+    public int Reached { get; private set; } = OfServer;
+
+    /// <summary>Gets what holds at a place of the document: the policies before it. Null when none limits anything.</summary>
+    public LoadRules? RulesAt(int order)
+    {
+        // Those of one place hold at each later one too, so that their number tells which they are.
+        int count = 0;
+        foreach ((int place, _) in _loads)
+            if (place <= order)
+                count++;
+        if (count == 0)
+            return null;
+        if (!_rules.TryGetValue(count, out LoadRules? rules))
+            _rules[count] = rules = new LoadRules(
+                [.. _loads.Where(load => load.Order <= order).Select(static load => load.Policy)],
+                self
+            );
+        return rules;
+    }
+
     /// <summary>Takes the policies of an answer.</summary>
-    public void Add(IReadOnlyList<NetworkHeader> headers)
+    /// <param name="headers">The answer's headers.</param>
+    /// <param name="limitsLoads">Whether they limit what the page loads too: not where the page is our own around a file.</param>
+    public void Add(IReadOnlyList<NetworkHeader> headers, bool limitsLoads = true)
     {
         foreach (string policy in ContentPolicies.ValuesOf(headers, Header))
+        {
             AddPolicy(policy);
+            if (limitsLoads)
+                AddLoads(policy, OfServer);
+        }
     }
+
+    /// <summary>Whether an element is a <c>meta</c> of the head that gives a policy.</summary>
+    public static bool IsPolicy(HtmlElement element) => PoliciesOf(element) is not null;
 
     /// <summary>Takes the policies of a <c>meta</c> element that a script put into the head.</summary>
     public void Add(HtmlElement meta)
     {
-        if (PoliciesOf(meta) is { } policies)
-            AddPolicies(policies);
+        if (PoliciesOf(meta) is not { } policies)
+            return;
+        AddPolicies(policies);
+        AddLoads(policies, Reached);
     }
 
     /// <summary>Takes the policies of a <c>meta</c> element of the markup, which count from there on.</summary>
@@ -77,13 +125,16 @@ internal sealed class CodePolicy
     /// <param name="order">Its place among the document's scripts.</param>
     public void AddAhead(HtmlElement meta, int order)
     {
-        if (PoliciesOf(meta) is { } policies)
-            _ahead.Enqueue((order, policies));
+        if (PoliciesOf(meta) is not { } policies)
+            return;
+        _ahead.Enqueue((order, policies));
+        AddLoads(policies, order);
     }
 
     /// <summary>The document is read up to a place.</summary>
     public void Reach(int order)
     {
+        Reached = Math.Max(Reached, order);
         while (_ahead.TryPeek(out (int Order, string Policies) next) && next.Order <= order)
         {
             AddPolicies(next.Policies);
@@ -94,8 +145,10 @@ internal sealed class CodePolicy
     /// <summary>Makes the policies of a page whose markup this page gives.</summary>
     public CodePolicy Copy()
     {
-        var copy = new CodePolicy
+        var copy = new CodePolicy(self)
         {
+            _loadText = _loadText,
+            IsFull = IsFull,
             _refusing = _refusing,
             RequiresTrustedTypes = RequiresTrustedTypes,
             _sizeOfNames = _sizeOfNames,
@@ -104,6 +157,7 @@ internal sealed class CodePolicy
         copy._knownNames.UnionWith(_knownNames);
         foreach ((_, string policies) in _ahead)
             copy.AddPolicies(policies);
+        copy._loads.AddRange(_loads.Select(static load => (OfServer, load.Policy)));
         return copy;
     }
 
@@ -112,6 +166,23 @@ internal sealed class CodePolicy
         && Header.Equals(element.GetAttributeValue("http-equiv"), StringComparison.OrdinalIgnoreCase)
             ? element.GetAttributeValue("content")
             : null;
+
+    private void AddLoads(string policies, int order)
+    {
+        foreach (Range part in policies.AsSpan().Split(','))
+        {
+            if (IsFull)
+                return;
+            string policy = policies[part];
+            IsFull = _loads.Count == MostPolicies - 1 || policy.Length > MostText - _loadText;
+            LoadPolicy? read = IsFull ? LoadPolicy.Nothing(_loads.Count) : LoadPolicy.Read(policy, _loads.Count);
+            if (read is null)
+                continue;
+            _loadText += policy.Length;
+            _loads.Add((order, read));
+            _rules.Clear();
+        }
+    }
 
     private void AddPolicies(string policies)
     {

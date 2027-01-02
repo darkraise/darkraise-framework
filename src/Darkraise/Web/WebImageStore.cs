@@ -359,11 +359,13 @@ public sealed class WebImageStore
     private Entry EntryOf(HtmlElement element) => EntryOf(element, ChoiceOf(element));
 
     private Entry EntryOf(HtmlElement element, ImageChoice choice) =>
-        choice.Source is { Length: > 0 } source ? Lookup(source, element, choice.From, isBackground: false, choice.Cors) : _empty;
+        choice.Source is { Length: > 0 } source
+            ? Lookup(source, element, choice.From, isBackground: false, choice.Cors, choice.IsObject)
+            : _empty;
 
     private ImageKey KeyOf(HtmlElement element) => KeyOf(ChoiceOf(element));
 
-    private static ImageKey KeyOf(ImageChoice choice) => new(choice.Source ?? "", choice.From, choice.Cors);
+    private static ImageKey KeyOf(ImageChoice choice) => new(choice.Source ?? "", choice.From, choice.Cors, choice.IsObject);
 
     // The entry of an image's source; one given back is still known to the images that asked for it.
     private Entry? Known(HtmlElement element) =>
@@ -407,6 +409,7 @@ public sealed class WebImageStore
         {
             From = from,
             Cors = !element.HasAttribute("crossorigin") ? null : WebPage.CredentialsOf(element),
+            IsObject = element.LocalName == "object",
         };
 
     // An image that is not given its source anew keeps what that started from when it was, as in Chrome.
@@ -692,7 +695,7 @@ public sealed class WebImageStore
 
     // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
     // in a sheet of that, or once a script has moved the document.
-    private readonly record struct ImageKey(string Source, string? From, NetworkCredentials? Cors = null)
+    private readonly record struct ImageKey(string Source, string? From, NetworkCredentials? Cors = null, bool IsObject = false)
     {
         internal int Length => Source.Length + (From?.Length ?? 0);
     }
@@ -711,9 +714,16 @@ public sealed class WebImageStore
     }
 
     // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
-    private Entry Lookup(string source, HtmlElement element, string? from, bool isBackground, NetworkCredentials? cors = null)
+    private Entry Lookup(
+        string source,
+        HtmlElement element,
+        string? from,
+        bool isBackground,
+        NetworkCredentials? cors = null,
+        bool isObject = false
+    )
     {
-        var key = new ImageKey(source, from, cors);
+        var key = new ImageKey(source, from, cors, isObject);
         if (_bySource.TryGetValue(key, out Entry? known))
         {
             known.Met = _paints;
@@ -747,7 +757,7 @@ public sealed class WebImageStore
             : address is not null
                 ? new WebReference(WebReferenceKind.Refused, "", "The object URL was never made by this page, or it was revoked.")
             : _page.Resolve(source, from);
-        string location = cors is null ? resolved.Location : $"{cors} {resolved.Location}";
+        string location = (isObject ? "object " : "") + (cors is null ? "" : $"{cors} ") + resolved.Location;
         if (resolved.IsLoadable && _byLocation.TryGetValue(location, out Entry? shared))
         {
             shared.Met = _paints;
@@ -761,6 +771,9 @@ public sealed class WebImageStore
             IsBackground = isBackground,
             Sheet = isBackground ? from : null,
             Cors = cors,
+            Gate = isBackground
+                ? _page.Guard?.GateOf(PolicyDirective.Image)
+                : _page.Guard?.GateOf(isObject ? PolicyDirective.Object : PolicyDirective.Image, element),
         };
         _entries.Add(entry);
         _bySource[key] = entry;
@@ -881,11 +894,14 @@ public sealed class WebImageStore
                 policy,
                 entry.Sheet,
                 isLast,
-                entry.Cors is { } credentials ? new CorsFetch(credentials, _page.ReferrerTo(entry.Location, policy)) : null
+                entry.Cors is { } credentials ? new CorsFetch(credentials, _page.ReferrerTo(entry.Location, policy)) : null,
+                entry.Gate
             );
             return;
         }
-        PageFile file = PageFile.Of(entry.Location, known);
+        PageFile file = entry.Gate?.RefusalOf(entry.File) is { } refusal
+            ? new PageFile { Location = entry.Location, Reason = refusal }
+            : PageFile.Of(entry.Location, known);
         _host.RunBackground(() =>
         {
             T made = PageFiles.Make(work, file);
@@ -1625,6 +1641,9 @@ public sealed class WebImageStore
 
         // Whose cookies go along when its server has to let the page read it.
         internal NetworkCredentials? Cors { get; init; }
+
+        // What the page's policies hold it to, its pixels as the size that was read before.
+        internal LoadGate? Gate { get; init; }
 
         // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
         internal ResourceLoadResult? Object { get; init; }

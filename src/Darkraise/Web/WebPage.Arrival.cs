@@ -186,7 +186,7 @@ public sealed partial class WebPage
         // The elements of the markup whose order counts, found as the document is scanned.
         internal void Place(HtmlElement element)
         {
-            if (element.LocalName is not ("link" or "style" or "script" or "img" or "iframe"))
+            if (element.LocalName is not ("link" or "style" or "script" or "img" or "iframe" or "base"))
                 return;
             bool isOfHead = false;
             for (HtmlElement? around = element.ParentElement; around is not null && !isOfHead; around = around.ParentElement)
@@ -196,6 +196,8 @@ public sealed partial class WebPage
 
         // How many of those elements there are so far.
         internal int Places => _places.Count;
+
+        internal int? PlaceIn(HtmlElement element) => _places.TryGetValue(element, out SheetPlace place) ? place.Order : null;
 
         internal int OrderOf(HtmlElement element) =>
             _places.TryGetValue(element, out SheetPlace place) ? place.Order : int.MaxValue;

@@ -27,6 +27,9 @@ public sealed partial class WebPage
         public ScriptModule? Module { get; set; }
 
         public ModuleFailure? Failure { get; set; }
+
+        // A policy of the page does not let it run, of which its element hears nothing.
+        public bool IsRefused { get; set; }
     }
 
     internal static NetworkCredentials CredentialsOf(HtmlElement element) =>
@@ -59,9 +62,18 @@ public sealed partial class WebPage
                 DestinationOf(type),
                 static _ => true,
                 static _ => { },
-                cors: FetchOf(load, element, file.Location)
+                cors: FetchOf(load, element, file.Location),
+                gate: GateOf(load, element, href, type)
             );
     }
+
+    private static LoadGate? GateOf(Load load, HtmlElement element, string href, ModuleType type) =>
+        load.Identity.Guard is not { } guard ? null
+        : element.LocalName != "link" ? guard.ScriptGateOf(element)
+        : guard.LinkGateOf(element, href, DirectiveOf(type));
+
+    private static PolicyDirective DirectiveOf(ModuleType type) =>
+        type == ModuleType.Json ? PolicyDirective.Connect : PolicyDirective.ScriptElement;
 
     private static NetworkDestination DestinationOf(ModuleType type) =>
         type == ModuleType.Json ? NetworkDestination.Json : NetworkDestination.Script;
@@ -82,6 +94,8 @@ public sealed partial class WebPage
         if (!_options.RunsScripts || load.PreloadedModules.TryGetValue(link, out string? known) && known == href)
             return;
         load.PreloadedModules.AddOrUpdate(link, href);
+        if (PreloadedType(link) is { } named)
+            load.TellRefused(link, "module", href, load.Identity.Resolve(href), DirectiveOf(named));
         if (load.Scripting is { } scripting)
         {
             scripting.Preload(link, href);
@@ -147,6 +161,11 @@ public sealed partial class WebPage
             string? integrity = element?.GetAttributeValue("integrity") ?? _importMaps.IntegrityOf(request.Address);
             bool isJson = request.Type == ModuleType.Json;
             WebReference file = Identity.Resolve(request.Address);
+            LoadTerms terms = element is null ? origin?.Terms ?? default : Identity.Guard?.TermsOf(element) ?? default;
+            LoadGate? gate =
+                element is not null ? GateOf(_load, element, request.Address, request.Type)
+                : isJson ? Identity.Guard?.GateNow(PolicyDirective.Connect)
+                : Identity.Guard?.ModuleGateOf(terms with { Integrity = integrity });
 
             if (WebReference.ObjectOf(request.Address) is { } address)
             {
@@ -158,6 +177,8 @@ public sealed partial class WebPage
                         Reason = "The object URL was never made by this page, or it was revoked.",
                     };
                 file = new WebReference(WebReferenceKind.Object, address, null);
+                if (gate?.RefusalOf(file) is { } refusal)
+                    given = new PageFile { Location = address, Reason = refusal };
                 Take(Read(given));
                 return;
             }
@@ -180,7 +201,8 @@ public sealed partial class WebPage
                     if (_page.Continue(_load))
                         Take(answer);
                 },
-                cors: new CorsFetch(credentials, referrer)
+                cors: new CorsFetch(credentials, referrer),
+                gate: gate
             );
 
             ModuleAnswer Read(PageFile read)
@@ -211,6 +233,7 @@ public sealed partial class WebPage
                     Asker = answer.Address,
                     Credentials = credentials,
                     Policy = answer.Policy == ReferrerPolicy.Default ? policy : answer.Policy,
+                    Terms = terms,
                 };
                 if (isJson || text.Length < LongScript || text.Length > Limits.MaxSourceLength)
                 {
@@ -344,6 +367,12 @@ public sealed partial class WebPage
                 return;
             }
             string text = script.Inline;
+            if (_load.Identity.Guard?.AllowsScript(element, text) == false)
+            {
+                script.IsRefused = true;
+                Loaded(null, null);
+                return;
+            }
             Heap.Allocate(Heap.StringBytes(text.Length));
             script.Text = text;
             ScriptOrigin origin = WebPage.OriginOf(_load, script);
@@ -377,7 +406,7 @@ public sealed partial class WebPage
         // after which the element counts as loaded.
         private void RunModule(PageScript script)
         {
-            if (!IsShown || Engine.StoppedBy is not null)
+            if (!IsShown || script.IsRefused || Engine.StoppedBy is not null)
                 return;
             if (script.Module is { } module)
                 Run(null, () => Engine.RunModule(module, Dom.Failed));
@@ -416,6 +445,8 @@ public sealed partial class WebPage
                 return;
             }
             string text = script.Inline;
+            if (_load.Identity.Guard?.AllowsScript(script.Element, text) == false)
+                return;
             string from = Identity.BaseAddress.ToString();
             ScriptResult result = Engine.RunTask(() =>
             {

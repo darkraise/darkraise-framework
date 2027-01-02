@@ -199,6 +199,10 @@ internal sealed partial class DomBindings
         return true;
     }
 
+    /// <summary>Gets the nonce that a script gave an element; null where none did, or the attribute changed since.</summary>
+    internal string? NonceSetOf(HtmlElement element) =>
+        WrapperOf(element)?.Nonce is { } own && own.Beside == element.GetAttributeValue("nonce") ? own.Value : null;
+
     // HTML §2.5.6: a nonce that a script sets is kept beside the attribute, which goes first again once it changes.
     private void AddNonce(JsObject p) =>
         Getter(
@@ -207,8 +211,8 @@ internal sealed partial class DomBindings
             static (_, self, _) =>
             {
                 DomNode node = ElementWrapper(self);
-                string? attribute = ((HtmlElement)node.Node).GetAttributeValue("nonce");
-                return node.Nonce is { } own && own.Beside == attribute ? own.Value : attribute ?? "";
+                var element = (HtmlElement)node.Node;
+                return node.Dom.NonceSetOf(element) ?? element.GetAttributeValue("nonce") ?? "";
             },
             static (realm, self, arguments) =>
             {

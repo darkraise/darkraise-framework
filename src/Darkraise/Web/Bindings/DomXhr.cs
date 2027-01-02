@@ -195,13 +195,15 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             return;
         _sentAt = dom.Page.Now;
         _sentBody = body;
-        if (DomBindings.IsAskedOfNetwork(address))
+        string? refusal = dom.ConnectGate?.RefusalOf(address);
+        if (refusal is null && DomBindings.IsAskedOfNetwork(address))
         {
             SendNow(address);
             return;
         }
-        string? reason = "too many requests wait.";
-        NetworkResponse? own = dom.HasRoomForTask ? dom.OwnAnswer(address, _method, _headers!, out _ownBytes, out reason) : null;
+        string? reason = refusal ?? "too many requests wait.";
+        NetworkResponse? own =
+            refusal is null && dom.HasRoomForTask ? dom.OwnAnswer(address, _method, _headers!, out _ownBytes, out reason) : null;
         if (own is null)
             dom.Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(address, reason));
         dom.QueueTask(
@@ -447,6 +449,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             Referrer = dom.OwnReferrer,
             ReferrerPolicy = dom.PagePolicy,
             Mode = NetworkMode.Cors,
+            MayRedirectTo = dom.ConnectGate?.MayRedirectTo,
             Credentials = HasCredentials ? NetworkCredentials.Include : NetworkCredentials.SameOrigin,
             // What a page hears of its upload tells how far another server took it.
             AsksFirst = _isUploadHeard,

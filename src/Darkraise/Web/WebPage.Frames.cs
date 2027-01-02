@@ -234,13 +234,30 @@ public sealed partial class WebPage
             Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, markup, asked));
         else if (WebReference.ObjectOf(source) is { } blob)
         {
-            if (page.Scripting?.Dom.ObjectAt(blob) is { IsLoaded: true } file)
+            if (
+                page
+                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
+                    .RefusalOf(new WebReference(WebReferenceKind.Object, blob, null)) is
+                { } refusal
+            )
+                Refuse(frame, refusal);
+            else if (page.Scripting?.Dom.ObjectAt(blob) is { IsLoaded: true } file)
                 Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, source, file, isOwn: true, asked));
             else
                 Refuse(frame, "Its address was never made by this page, or it was given up.");
         }
         else if (source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
+            if (
+                page
+                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
+                    .RefusalOf(new WebReference(WebReferenceKind.Data, source, null)) is
+                { } refusal
+            )
+            {
+                Refuse(frame, refusal);
+                return;
+            }
             ResourceLoadResult file = DataUri.Decode(source.Split('#')[0], _options.Limits.MaxResourceBytes);
             if (file.IsLoaded)
                 Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, source, file, isOwn: false, asked));

@@ -606,6 +606,7 @@ public sealed partial class WebPage : IDisposable
     private void Start(Load load, HtmlDocument document)
     {
         load.Document = load.Identity.Document = document;
+        GuardLoad(load);
         load.IsEarly = AppearsEarly(load);
         if (load.IsEarly)
             load.ShowBy = _host.Now + _options.Limits.SheetTimeout;
@@ -622,6 +623,7 @@ public sealed partial class WebPage : IDisposable
         {
             Meter = _meter,
             LoadLink = load.LoadLink,
+            StyleRules = load.Identity.Guard,
             IsReadable = load.IsReadable,
             ModuleNamed = (link, href) => PreloadModule(load, link, href),
             DocumentBase = () => load.Identity.BaseSource,
@@ -660,6 +662,25 @@ public sealed partial class WebPage : IDisposable
         LoadScripts(load);
         load.Images.ReadHeaders(document, () => ImagesRead(load));
         LoadSheets(load);
+    }
+
+    private static void GuardLoad(Load load)
+    {
+        if (load.Identity.Guard is not { } guard)
+            return;
+        guard.PlaceOf = load.PlaceIn;
+        guard.ReachHere = () =>
+        {
+            load.Scripting?.ReachHere();
+            return load.Scripting is not null;
+        };
+        guard.NonceSetOf = element => load.Scripting?.Dom.NonceSetOf(element);
+        guard.Report = (kind, message, element) =>
+            load.Runtime.Add(
+                kind,
+                RuntimeIssues.Cut(message),
+                element is null ? load.FileName : load.LocationOf(element.SourcePosition)
+            );
     }
 
     // Whether a post of the load's images may go on: the page lives, the load is shown or loading, on the owner thread.
@@ -706,7 +727,7 @@ public sealed partial class WebPage : IDisposable
     // of them are read; one that appears early takes each as it comes.
     private void ReadSheets(Load load)
     {
-        foreach (SheetKey key in load.TakeMissing())
+        foreach ((SheetKey key, LoadGate? gate) in load.TakeMissing())
         {
             WebReference resolved = load.Resolve(key);
             PageIdentity identity = load.Identity;
@@ -746,7 +767,8 @@ public sealed partial class WebPage : IDisposable
                 },
                 key.Policy,
                 key.IsImported ? key.Source : null,
-                cors: cors
+                cors: cors,
+                gate: gate
             );
         }
     }
@@ -840,7 +862,11 @@ public sealed partial class WebPage : IDisposable
             HtmlSourcePosition location = element.SourcePosition;
             if (load.IsEarly)
                 load.Place(element);
-            load.Identity.CodePolicy?.AddAhead(element, load.Places);
+            if (element.LocalName == "meta" && load.Identity.Guard is { } guard && CodePolicy.IsPolicy(element))
+            {
+                guard.Meet(element, load.Places);
+                load.Identity.BaseChanged();
+            }
             foreach (HtmlAttribute attribute in element.Attributes)
                 if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) && attribute.Name.Length > 2)
                 {
@@ -996,11 +1022,15 @@ public sealed partial class WebPage : IDisposable
 
         public string? Integrity { get; private init; }
 
-        public static SheetKey Of(HtmlElement link, string href, string? from, NetworkDestination destination) =>
+        // What the page's policies hold a link's file to; that of an import is known once it is asked for.
+        public LoadGate? Gate { get; private init; }
+
+        public static SheetKey Of(HtmlElement link, string href, string? from, NetworkDestination destination, LoadGate? gate) =>
             new(href, from, IsImported: false, destination, ReferrerPolicies.OfElement(link))
             {
                 Credentials = link.HasAttribute("crossorigin") ? CredentialsOf(link) : null,
                 Integrity = link.GetAttributeValue("integrity"),
+                Gate = gate,
             };
     }
 
@@ -1034,7 +1064,7 @@ public sealed partial class WebPage : IDisposable
         private const long MaxSheetText = 32L * 1024 * 1024;
 
         // The sheets not read yet: the ones to ask for, in order, and those with the ones being read.
-        private readonly List<SheetKey> _missing = [];
+        private readonly List<(SheetKey Key, LoadGate? Gate)> _missing = [];
         private readonly Dictionary<SheetKey, SheetPlace> _unread = [];
         private long _sheetText;
         private bool _leavesSheetsOut;
@@ -1141,7 +1171,16 @@ public sealed partial class WebPage : IDisposable
             Ask(new SheetKey(href, source, IsImported: true), () => PlaceOfImport(href, source));
 
         internal CssLoadedSheet? LoadLink(HtmlElement link, string href, string? from) =>
-            Ask(SheetKey.Of(link, href, from, NetworkDestination.Style), () => PlaceOf(link));
+            Ask(
+                SheetKey.Of(
+                    link,
+                    href,
+                    from,
+                    NetworkDestination.Style,
+                    Identity.Guard?.LinkGateOf(link, href, PolicyDirective.StyleElement)
+                ),
+                () => PlaceOf(link)
+            );
 
         // Whether the file a link preloads can be read, or null while that is not known.
         internal bool? IsReadable(HtmlElement link, string href, string? from, string kind)
@@ -1149,14 +1188,31 @@ public sealed partial class WebPage : IDisposable
             // A font is asked for when shown text needs it.
             if (kind == "font" && Identity.Resolve(href, from).Kind == WebReferenceKind.Web)
                 return true;
-            NetworkDestination destination = kind switch
+            (NetworkDestination destination, PolicyDirective directive) = kind switch
             {
-                "script" => NetworkDestination.Script,
-                "image" => NetworkDestination.Image,
-                _ => NetworkDestination.Other,
+                "script" => (NetworkDestination.Script, PolicyDirective.ScriptElement),
+                "image" => (NetworkDestination.Image, PolicyDirective.Image),
+                "track" => (NetworkDestination.Other, PolicyDirective.Media),
+                _ => (NetworkDestination.Other, PolicyDirective.Connect),
             };
-            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination), static () => SheetPlace.None);
+            string what = kind is "script" or "image" ? kind : "file";
+            LoadGate? gate = TellRefused(link, what, href, Identity.Resolve(href, from), directive);
+            CssLoadedSheet? answer = Ask(SheetKey.Of(link, href, from, destination, gate), static () => SheetPlace.None);
             return ReferenceEquals(answer, CssLoadedSheet.Pending) ? null : answer is { HasText: true };
+        }
+
+        // Nobody else tells of a file that a link asks for ahead. In the words of the element that uses it, it is told once.
+        internal LoadGate? TellRefused(HtmlElement link, string what, string href, WebReference file, PolicyDirective directive)
+        {
+            if (Identity.Guard is not { } guard)
+                return null;
+            LoadGate gate = guard.LinkGateOf(link, href, directive);
+            if (file.IsLoadable && gate.RefusalOf(file) is { } refusal)
+            {
+                (PageIssueKind kind, string message) = ReportClassification.Unloaded(what, href, file, refusal);
+                guard.Tell(kind, message, link);
+            }
+            return gate;
         }
 
         // The place is looked for only where the page still waits for sheets.
@@ -1195,8 +1251,9 @@ public sealed partial class WebPage : IDisposable
                 Sheets[key] = new SheetResult(null, resolved, null) { LastBuild = Styles.Builds };
                 return null;
             }
-            _unread.Add(key, IsEarly ? place() : SheetPlace.None);
-            _missing.Add(key);
+            SheetPlace stands = IsEarly ? place() : SheetPlace.None;
+            _unread.Add(key, stands);
+            _missing.Add((key, key.Gate ?? Identity.Guard?.GateAt(PolicyDirective.StyleElement, stands.Order)));
             return CssLoadedSheet.Pending;
         }
 
@@ -1229,9 +1286,9 @@ public sealed partial class WebPage : IDisposable
 
         internal WebReference Resolve(SheetKey key) => Identity.Resolve(key.Href, key.Source);
 
-        internal List<SheetKey> TakeMissing()
+        internal List<(SheetKey Key, LoadGate? Gate)> TakeMissing()
         {
-            List<SheetKey> missing = [.. _missing];
+            List<(SheetKey Key, LoadGate? Gate)> missing = [.. _missing];
             _missing.Clear();
             return missing;
         }

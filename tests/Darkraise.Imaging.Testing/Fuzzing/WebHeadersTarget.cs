@@ -35,10 +35,13 @@ public static class WebHeadersTarget
                 "src/Darkraise/Web/DownloadName.cs",
                 "src/Darkraise/Web/FramePolicy.cs",
                 "src/Darkraise/Web/FramingRules.cs",
+                "src/Darkraise/Web/LoadRules.cs",
                 "src/Darkraise/Web/Networking",
                 "src/Darkraise/Web/PageText.cs",
                 "src/Darkraise/Web/ReferrerPolicy.cs",
                 "src/Darkraise/Web/SandboxAllows.cs",
+                "src/Darkraise/Web/SourceList.cs",
+                "src/Darkraise/Web/SubresourceIntegrity.cs",
                 "src/Darkraise/Web/Bindings/ByteRange.cs",
                 "src/Darkraise/Web/Bindings/WebAddress.cs",
                 "src/Darkraise/Text/Html/Parsing/EncodingLabels.cs",
@@ -353,7 +356,8 @@ public static class WebHeadersTarget
         WebRun.Promise(!FramingRules.Allow(stricter, own, [own]), "One policy more lets a page show in a frame.");
         WebRun.Promise(Sandbox.Of(stricter) == SandboxAllows.None, "One policy more opens the sandbox.");
 
-        var code = new CodePolicy();
+        var self = WebAddress.Parse("https://www.example.co.uk/a/b", null)!;
+        var code = new CodePolicy(self);
         code.Add(headers);
         CodePolicy copy = code.Copy();
         WebRun.Promise(
@@ -369,7 +373,25 @@ public static class WebHeadersTarget
                     ),
                 "A second policy of a name may be made, and the first not."
             );
+        foreach (string address in (string[])["https://www.example.co.uk/c", "http://a.example/", "data:,a"])
+        {
+            var to = WebAddress.Parse(address, null)!;
+            LoadGate? gate = code.RulesAt(0)?.GateOf(PolicyDirective.Image);
+            LoadGate? copied = copy.RulesAt(0)?.GateOf(PolicyDirective.Image);
+            WebRun.Promise(gate?.RefusalOf(to) == copied?.RefusalOf(to), "A copy of a policy loads something else.");
+            WebRun.Promise(
+                gate?.RefusalOf(to) is not null || gate?.MayRedirectTo?.Invoke(address) != false,
+                "A redirect may not go where the page may."
+            );
+        }
         copy.Add(stricter);
+        WebRun.Promise(
+            copy.RulesAt(0)!
+                .GateOf(PolicyDirective.ScriptElement)
+                .RefusalOf(WebAddress.Parse("https://elsewhere.example/", null)!)
+                is not null,
+            "One policy more lets a script of elsewhere load."
+        );
         WebRun.Promise(copy.TrustedRefusal is not null, "One policy more lets a text become code.");
 
         foreach (NetworkHeader header in headers)
