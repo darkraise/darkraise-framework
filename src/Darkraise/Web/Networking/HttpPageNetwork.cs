@@ -111,7 +111,10 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         if (WebAddress.Parse(request.Address, null) is not { } address)
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
         PageStep step = PageStep.First(request, Secured(request, address));
-        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token);
+        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token)
+        {
+            Clears = Volatile.Read(ref _clears),
+        };
         try
         {
             while (true)

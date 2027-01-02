@@ -59,6 +59,9 @@ internal sealed class PageExchange : IDisposable
     /// <summary>Gets the site in the window whose page asks for a part of itself; null for the user and for a page itself.</summary>
     public string? Site { get; }
 
+    /// <summary>Gets how often the network had been cleared when the request came.</summary>
+    public int Clears { get; init; }
+
     /// <summary>Gets or sets whether the body of the last answer ends this, and no longer the request.</summary>
     public bool BelongsToBody { get; set; }
 
