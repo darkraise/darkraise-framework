@@ -12,6 +12,8 @@ internal static class EmbeddingJson
         ArgumentNullException.ThrowIfNull(texts);
         if (texts.Count == 0)
             throw new ArgumentException("There is no text to embed.", nameof(texts));
+        if (texts.Any(text => text is null))
+            throw new ArgumentException("A text is null.", nameof(texts));
         if (options?.Dimensions < 1)
             throw new ArgumentException($"{nameof(EmbeddingOptions.Dimensions)} is below 1.", nameof(options));
 
@@ -20,6 +22,15 @@ internal static class EmbeddingJson
             ? throw new ArgumentException("Neither the call nor the client names an embedding model.", nameof(options))
             : model;
     }
+
+    /// <summary>The error of a call that asks for what no hosted provider is sent; null when there is none.</summary>
+    internal static LlmError? FindUnsupported(EmbeddingOptions? options) =>
+        options?.Input is null
+            ? null
+            : new LlmError(
+                LlmErrorKind.Unsupported,
+                $"{nameof(EmbeddingOptions.Input)} is for a model of this process. Write into the texts what the provider's model wants before them."
+            );
 
     /// <summary>Reads the vectors of an answer.</summary>
     /// <param name="vectors">The arrays of numbers, in the order of the texts.</param>

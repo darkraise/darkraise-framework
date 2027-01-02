@@ -73,6 +73,8 @@ public sealed class OllamaClient : IChatClient, IEmbeddingClient, IModelCatalog
     )
     {
         var model = EmbeddingJson.Validate(texts, options, _embeddingModel);
+        if (EmbeddingJson.FindUnsupported(options) is { } unsupported)
+            return new LlmResult<EmbeddingBatch> { Error = unsupported };
         var body = JsonBody.Write(_codec.WriteEmbedding(texts, model, options?.Dimensions));
         var answer = await _transport.SendAsync(HttpMethod.Post, "embed", body, model, cancellationToken).ConfigureAwait(false);
         if (!answer.IsSuccessful)

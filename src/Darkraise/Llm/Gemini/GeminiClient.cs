@@ -70,6 +70,8 @@ public sealed class GeminiClient : IChatClient, IEmbeddingClient, IModelCatalog
     )
     {
         var model = EmbeddingJson.Validate(texts, options, _embeddingModel);
+        if (EmbeddingJson.FindUnsupported(options) is { } unsupported)
+            return new LlmResult<EmbeddingBatch> { Error = unsupported };
         var id = IdOf(model);
         // One request for each text: several parts of one content would give one vector for all of them.
         var body = new JsonObject

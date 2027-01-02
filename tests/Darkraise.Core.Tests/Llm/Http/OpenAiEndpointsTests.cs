@@ -57,6 +57,7 @@ public sealed class OpenAiEndpointsTests
         using var client = new TestClient(new ScriptedProvider());
 
         await Assert.ThrowsAsync<ArgumentException>(() => EmbedAsync(client, []));
+        await Assert.ThrowsAsync<ArgumentException>(() => EmbedAsync(client, ["a", null!]));
         await Assert.ThrowsAsync<ArgumentException>(() => EmbedAsync(client, ["a"], new EmbeddingOptions { Dimensions = 0 }));
         await Assert.ThrowsAsync<ArgumentException>(() =>
             OpenAiEndpoints.EmbedAsync(client.Transport, ["a"], null, "", "dimensions", default)

@@ -144,6 +144,19 @@ public sealed class OpenAiCompatibleClientTests
     }
 
     [Fact]
+    public async Task What_the_texts_are_for_is_refused_before_anything_is_sent()
+    {
+        var provider = new ScriptedProvider();
+        using var client = Create(provider, CompatibleServer.Groq);
+
+        var error = (await client.EmbedAsync(["a"], new EmbeddingOptions { Model = "m", Input = EmbeddingInput.Query })).Error;
+
+        Assert.Equal(LlmErrorKind.Unsupported, error?.Kind);
+        Assert.Contains("Input", error!.Message);
+        Assert.Empty(provider.Sent);
+    }
+
+    [Fact]
     public async Task The_container_gives_one_client_for_all_that_it_can_do()
     {
         var container = new ServiceContainer();

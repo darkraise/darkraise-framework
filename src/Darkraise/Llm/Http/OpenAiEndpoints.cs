@@ -23,6 +23,8 @@ internal static class OpenAiEndpoints
     )
     {
         var model = EmbeddingJson.Validate(texts, options, clientModel);
+        if (EmbeddingJson.FindUnsupported(options) is { } unsupported)
+            return new LlmResult<EmbeddingBatch> { Error = unsupported };
         var body = new JsonObject
         {
             ["model"] = model,
