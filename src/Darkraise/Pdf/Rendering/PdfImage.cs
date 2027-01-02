@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Numerics;
 using Darkraise.Pdf.Color;
 
@@ -164,11 +165,10 @@ internal sealed class PdfImage
     {
         if (Kind == PdfPixelKind.Coverage)
         {
-            byte flip = _isDefault ? (byte)0xFF : (byte)0;
             if (row.IsEmpty)
                 pixels[..Width].Clear();
-            for (int x = 0; x < row.Length * 8 && x < Width; x++)
-                pixels[x] = ((row[x >> 3] ^ flip) & (0x80 >> (x & 7))) != 0 ? (byte)0xFF : (byte)0;
+            else
+                Spread(row, _isDefault ? (byte)0xFF : (byte)0, _isDefault ? (byte)0 : (byte)0xFF, pixels[..Width]);
             return;
         }
 
@@ -184,10 +184,45 @@ internal sealed class PdfImage
             ReadShown(row, pixels);
     }
 
+    // Makes a byte of each bit, the highest of a byte first.
+    private static void Spread(ReadOnlySpan<byte> bits, byte clear, byte set, Span<byte> pixels)
+    {
+        const ulong Each = 0x0101010101010101,
+            Bits = 0x0102040810204080;
+        ulong all = clear * Each,
+            change = (ulong)(byte)(clear ^ set);
+        int x = 0;
+        for (; x + 8 <= pixels.Length; x += 8)
+        {
+            // No sum leaves its byte, whose highest bit then says whether the pixel's bit is set.
+            ulong isSet = ((((bits[x >> 3] * Each) & Bits) + 0x7F7F7F7F7F7F7F7F) >> 7) & Each;
+            BinaryPrimitives.WriteUInt64LittleEndian(pixels[x..], all ^ (isSet * change));
+        }
+
+        for (; x < pixels.Length; x++)
+            pixels[x] = (bits[x >> 3] & (0x80 >> (x & 7))) != 0 ? set : clear;
+    }
+
     private void ReadIndexed(ReadOnlySpan<byte> row, Span<byte> pixels)
     {
         int bits = _samples.Bits,
             channels = Channels;
+        if (channels == 1 && !row.IsEmpty && _samples.Components == 1 && bits is (1 or 8))
+        {
+            ReadOnlySpan<byte> palette = _palette;
+            pixels = pixels[..Width];
+            if (bits == 1)
+            {
+                Spread(row, palette[0], palette[3], pixels);
+                return;
+            }
+
+            row = row[..pixels.Length];
+            for (int x = 0; x < row.Length; x++)
+                pixels[x] = palette[row[x] * 3];
+            return;
+        }
+
         for (int x = 0, to = 0; x < Width; x++, to += channels)
         {
             int index = 0;

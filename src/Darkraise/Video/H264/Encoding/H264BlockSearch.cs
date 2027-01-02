@@ -38,7 +38,7 @@ internal sealed partial class H264BlockSearch : H264BlockCoder
         for (int i = 0; i < _ways.Length; i++)
             _ways[i] = new Way();
         if (shared.VectorCosts is { } costs)
-            _search = new H264VectorSearch(costs) { FurthestDown = shared.Down };
+            _search = new H264VectorSearch(costs) { FurthestDown = shared.Down, Rounds = 3 };
     }
 
     /// <summary>Finds and makes a macroblock.</summary>

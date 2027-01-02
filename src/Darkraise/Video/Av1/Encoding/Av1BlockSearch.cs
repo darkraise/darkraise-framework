@@ -70,7 +70,7 @@ internal sealed partial class Av1BlockSearch
             shared.Planes,
             static (_, _) => throw new InvalidOperationException()
         );
-        _search = new Av1VectorSearch(shared.VectorCosts!) { MostSample = (1 << _depth) - 1 };
+        _search = new Av1VectorSearch(shared.VectorCosts!) { MostSample = (1 << _depth) - 1, Rounds = 3 };
     }
 
     /// <summary>Begins with a row of squares in a tile.</summary>
@@ -94,16 +94,15 @@ internal sealed partial class Av1BlockSearch
     {
         if (row >= _header.MiRows || column >= _header.MiCols)
             return 0;
-        int half = 1 << level,
-            slice = half >> 1;
+        int half = 1 << level;
         BlockSize size = Squares[level];
         bool hasLower = row + half < _header.MiRows,
             hasRight = column + half < _header.MiCols,
             isWhole = hasLower && hasRight;
-        Span<int> ofCuts = stackalloc int[(int)PartitionType.Vert4 + 1];
+        Span<int> ofCuts = stackalloc int[(int)PartitionType.Split + 1];
         for (int cut = 0; cut < ofCuts.Length; cut++)
         {
-            if (level == 0 && cut > (int)PartitionType.Split || !isWhole && cut is not (1 or 2 or 3))
+            if (!isWhole && cut == (int)PartitionType.None)
                 continue;
             var costs = new SymbolCosts();
             _coder.CodePartition(ref costs, row, column, size, (PartitionType)cut);
@@ -125,7 +124,7 @@ internal sealed partial class Av1BlockSearch
             isEasy = block.Mode.Skip && block.IsInter;
         }
 
-        if (!isEasy && (level > 0 || best > 30 * SymbolCosts.Bit * _price))
+        if (!isEasy && (level > 0 || best > 90 * SymbolCosts.Bit * _price))
         {
             RestoreContexts(saved.Before, row, column, level);
             double cost = 0;
@@ -137,17 +136,11 @@ internal sealed partial class Av1BlockSearch
 
             Take(PartitionType.Split, cost, ofCuts);
             // Halves seldom help where a whole block or quarters are much better than the other.
-            bool canBeHalves = !isWhole || _shared.Depth.HasHalves && cost < 1.12 * ofWhole && ofWhole < 1.12 * cost;
-            double ofHalves = double.MaxValue;
+            bool canBeHalves = !isWhole || _shared.Depth.HasHalves && cost < 1.05 * ofWhole && ofWhole < 1.05 * cost;
             if (canBeHalves && hasRight)
-                ofHalves = TryParts(PartitionType.Horz, hasLower ? 2 : 1, half, 0, ofCuts);
+                TryParts(PartitionType.Horz, hasLower ? 2 : 1, half, 0, ofCuts);
             if (canBeHalves && hasLower)
-                ofHalves = Math.Min(ofHalves, TryParts(PartitionType.Vert, hasRight ? 2 : 1, 0, half, ofCuts));
-            if (isWhole && level > 0 && _shared.Depth.HasSlices && ofHalves < 1.02 * best)
-            {
-                TryParts(PartitionType.Horz4, 4, slice, 0, ofCuts);
-                TryParts(PartitionType.Vert4, 4, 0, slice, ofCuts);
-            }
+                TryParts(PartitionType.Vert, hasRight ? 2 : 1, 0, half, ofCuts);
         }
 
         if (lastCut != bestCut)
@@ -156,21 +149,14 @@ internal sealed partial class Av1BlockSearch
             _around.UpdatePartitionContext(row, column, ModeInfoReader.Subsize(size, bestCut)!.Value, size, bestCut);
         return best;
 
-        double TryParts(PartitionType cut, int count, int down, int across, Span<int> ofCuts)
+        void TryParts(PartitionType cut, int count, int down, int across, Span<int> ofCuts)
         {
             RestoreContexts(saved.Before, row, column, level);
             BlockSize part = ModeInfoReader.Subsize(size, cut)!.Value;
             double cost = 0;
             for (int i = 0; i < count && cost < best; i++)
-            {
-                (int r, int c) = (row + i * down, column + i * across);
-                // The last slice may lie beyond the picture.
-                if (r < _header.MiRows && c < _header.MiCols)
-                    cost += SearchBlock(r, c, part, cut);
-            }
-
+                cost += SearchBlock(row + i * down, column + i * across, part, cut);
             Take(cut, cost, ofCuts);
-            return cost;
         }
 
         void Take(PartitionType cut, double cost, Span<int> ofCuts)

@@ -62,31 +62,26 @@ internal sealed record Av1SearchDepth
         {
             Moved = 1,
             Within = 1,
-            Transforms = 1,
             Pictures = 3,
             HasHalves = false,
-            HasSlices = false,
             HasKinds = false,
             Reach = 4,
         };
 
     /// <summary>How many ways to make a block from other pictures are tried to the end.</summary>
-    internal int Moved { get; init; } = 3;
+    internal int Moved { get; init; } = 2;
 
     /// <summary>How many ways to make a block from what is around it are tried to the end.</summary>
-    internal int Within { get; init; } = 3;
+    internal int Within { get; init; } = 2;
 
     /// <summary>How often the largest transform of a block is cut at most.</summary>
-    internal int Transforms { get; init; } = 2;
+    internal int Transforms { get; init; } = 1;
 
     /// <summary>From how many pictures a block is tried to be made.</summary>
-    internal int Pictures { get; init; } = 5;
+    internal int Pictures { get; init; } = 4;
 
     /// <summary>Whether squares are cut into halves.</summary>
     internal bool HasHalves { get; init; } = true;
-
-    /// <summary>Whether squares are cut into four slices.</summary>
-    internal bool HasSlices { get; init; } = true;
 
     /// <summary>Whether other ways to mix samples are tried.</summary>
     internal bool HasFilters { get; init; } = true;

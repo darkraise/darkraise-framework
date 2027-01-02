@@ -485,4 +485,35 @@ public sealed class LzwTests
     }
 
     private static byte[] Bytes(params int[] values) => [.. values.Select(v => (byte)v)];
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(300)]
+    public void A_full_output_leaves_the_rest_of_the_input_to_the_next_call(int room)
+    {
+        byte[] expected = new byte[5000];
+        var random = new Random(5);
+        for (int i = 0; i < expected.Length; i++)
+            expected[i] = (byte)random.Next(3);
+        var stream = new ArrayBufferWriter<byte>();
+        var encoder = new LzwEncoder(LzwOptions.Gif(8), stream);
+        encoder.Encode(expected);
+        encoder.Finish();
+
+        var decoder = new LzwDecoder(LzwOptions.Gif(8));
+        ReadOnlySpan<byte> input = stream.WrittenSpan;
+        var decoded = new List<byte>();
+        byte[] output = new byte[room];
+        LzwResult result;
+        do
+        {
+            result = decoder.Decode(input, output);
+            input = input[decoder.Consumed..];
+            decoded.AddRange(output.AsSpan(0, result.Written));
+        } while (result.Status == LzwStatus.OutputFull);
+
+        Assert.Equal(LzwStatus.End, result.Status);
+        Assert.Equal(expected, decoded.ToArray());
+    }
 }

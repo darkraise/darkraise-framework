@@ -4,9 +4,12 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.Dct;
 
-// jidctred.c's jpeg_idct_4x4, _2x2 and _1x1 for DCT-domain scaled decode. Scalar only, at both bit depths: int
+// jidctred.c's jpeg_idct_4x4, _2x2 and _1x1 for DCT-domain scaled decode. Scalar at both bit depths but for the
+// 8-bit _4x4, which JpegIdct.Reduced.Vector.cs also has in vectors: int
 // dequantization and workspace, 64-bit where the C code uses JLONG; each core yields RANGE_MASK table indices that the
 // 8- or 12-bit entry point maps to samples.
 internal static partial class JpegIdct
@@ -25,6 +28,17 @@ internal static partial class JpegIdct
     public static void Islow4x4(ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers, Span<byte> output, int stride)
     {
         CheckReduced(4, coefficients.Length, multipliers.Length, output.Length, stride);
+        if (Width == SimdWidth.Scalar || !TryIslow4x4V128(coefficients, multipliers, output, stride))
+            Islow4x4Scalar(coefficients, multipliers, output, stride);
+    }
+
+    internal static void Islow4x4Scalar(
+        ReadOnlySpan<short> coefficients,
+        ReadOnlySpan<short> multipliers,
+        Span<byte> output,
+        int stride
+    )
+    {
         Span<int> dequantized = stackalloc int[64];
         Span<int> indices = stackalloc int[16];
         for (int i = 0; i < 64; i++)

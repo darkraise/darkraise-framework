@@ -7,6 +7,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 
@@ -20,7 +21,15 @@ internal interface ITransformLane<T>
 
     static abstract T Load(ReadOnlySpan<int> values);
 
+    static abstract T Load(ReadOnlySpan<short> values);
+
     static abstract void Store(T value, Span<int> values);
+
+    // The lanes in the opposite order.
+    static abstract T Reverse(T value);
+
+    // Count lines of Count numbers, turned so that lines become lanes.
+    static abstract void Turn(Span<T> block);
 
     // The values added to as many samples, which stay between 0 and max.
     static abstract void AddTo(T value, Span<ushort> samples, int max);
@@ -71,7 +80,13 @@ internal readonly struct ScalarLane(int value) : ITransformLane<ScalarLane>
 
     public static ScalarLane Load(ReadOnlySpan<int> values) => new(values[0]);
 
+    public static ScalarLane Load(ReadOnlySpan<short> values) => new(values[0]);
+
     public static void Store(ScalarLane value, Span<int> values) => values[0] = value._value;
+
+    public static ScalarLane Reverse(ScalarLane value) => value;
+
+    public static void Turn(Span<ScalarLane> block) { }
 
     public static void AddTo(ScalarLane value, Span<ushort> samples, int max) =>
         samples[0] = (ushort)Math.Clamp(samples[0] + value._value, 0, max);
@@ -130,6 +145,27 @@ internal readonly struct Vector128Lane(Vector128<int> value) : ITransformLane<Ve
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector128Lane Load(ReadOnlySpan<int> values) => new(Vector128.Create(values));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128Lane Load(ReadOnlySpan<short> values) =>
+        new(Vector128.WidenLower(Vector128.CreateScalar(MemoryMarshal.Read<long>(MemoryMarshal.AsBytes(values[..4]))).AsInt16()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128Lane Reverse(Vector128Lane value) =>
+        new(Vector128.Shuffle(value._value, Vector128.Create(3, 2, 1, 0)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Turn(Span<Vector128Lane> block)
+    {
+        block = block[..4];
+        (Vector128<int> a, Vector128<int> b, Vector128<int> c, Vector128<int> d) = LaneBlocks.Turn(
+            block[0]._value,
+            block[1]._value,
+            block[2]._value,
+            block[3]._value
+        );
+        (block[0], block[1], block[2], block[3]) = (new(a), new(b), new(c), new(d));
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Store(Vector128Lane value, Span<int> values) => value._value.CopyTo(values);
@@ -229,6 +265,21 @@ internal readonly struct Vector256Lane(Vector256<int> value) : ITransformLane<Ve
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector256Lane Load(ReadOnlySpan<int> values) => new(Vector256.Create(values));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256Lane Load(ReadOnlySpan<short> values)
+    {
+        Vector128<short> narrow = Vector128.Create(values[..8]);
+        return new(Vector256.Create(Vector128.WidenLower(narrow), Vector128.WidenUpper(narrow)));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256Lane Reverse(Vector256Lane value) =>
+        new(Vector256.Shuffle(value._value, Vector256.Create(7, 6, 5, 4, 3, 2, 1, 0)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Turn(Span<Vector256Lane> block) =>
+        LaneBlocks.Transpose(ref Unsafe.As<Vector256Lane, LaneBlock256>(ref block[..8][0]));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Store(Vector256Lane value, Span<int> values) => value._value.CopyTo(values);

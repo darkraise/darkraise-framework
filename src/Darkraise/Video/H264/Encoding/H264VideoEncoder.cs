@@ -16,23 +16,31 @@ internal sealed class H264VideoEncoder(
     /// <summary>From how many pictures of one list a picture is made at most.</summary>
     internal const int MostReferences = 3;
 
-    private readonly H264PictureEncoder _encoder = new(stream, limits.Level, depth, settings.Threads);
+    private readonly H264PictureEncoder _encoder = new(stream, limits.Level, depth);
+    private readonly List<H264Kept> _dropped = [];
     private readonly H264Kept?[] _kept = new H264Kept?[Places];
     private long _key;
     private int _number;
+    private int _keys;
 
     // Those of VP9, so that a step and a quality mean the same.
     protected override ReadOnlySpan<short> Steps => Vp9Tables.Ac8;
 
-    protected override byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int kept, int step)
+    protected override PlannedPicture Plan(
+        Picture<ushort> picture,
+        GroupPicture place,
+        PictureAnalysis analysis,
+        int kept,
+        int step
+    )
     {
         bool isKey = place.Before == Nothing;
         if (isKey)
-            (_key, _number) = (place.Number, 0);
+            (_key, _number, _keys) = (place.Number, 0, _keys + 1);
         long number = place.Number;
         H264Kept[] held = isKey ? [] : [.. _kept.Distinct().Where(one => one is not null).Cast<H264Kept>()];
         H264Kept[] dropped = [.. held.Where(one => IsDropped(one, kept))];
-        (int[] first, int[] second) = isKey ? ([], []) : Choose(number);
+        (int[] first, int[] second) = isKey ? ([], []) : Choose(place);
         var plan = new H264PicturePlan
         {
             Slice = new H264SlicePlan
@@ -42,6 +50,7 @@ internal sealed class H264VideoEncoder(
                     : second.Length > 0 ? H264SliceKind.B
                     : H264SliceKind.P,
                 IsKey = isKey,
+                Key = _keys - 1,
                 IsReference = kept != 0,
                 Number = _number,
                 // Each of both fields of a picture has a number, though they are shown together.
@@ -66,9 +75,22 @@ internal sealed class H264VideoEncoder(
             ],
             Quantizer = (int)Math.Round(6 * Math.Log2(Steps[step] / 8.0 / 0.625)),
         };
-        byte[] data = _encoder.Encode(picture, plan, out H264Kept? own);
-        if (own is null)
-            return data;
+        H264SlicePlan slice = plan.Slice;
+        if (kept == 0)
+        {
+            return new PlannedPicture(
+                threads =>
+                {
+                    H264Kept made = _encoder.Take(slice.Number, slice.Order);
+                    byte[] data = _encoder.Encode(picture, plan, made, threads);
+                    _encoder.Drop(made);
+                    return data;
+                },
+                [.. first, .. second]
+            );
+        }
+
+        H264Kept own = _encoder.Take(slice.Number, slice.Order);
         _number++;
         H264Kept[] before = [.. _kept.Distinct().Where(one => one is not null).Cast<H264Kept>()];
         for (int i = 0; i < Places; i++)
@@ -80,12 +102,19 @@ internal sealed class H264VideoEncoder(
         foreach (H264Kept one in before)
         {
             if (Array.IndexOf(_kept, one) < 0)
-                _encoder.Drop(one);
+                _dropped.Add(one);
         }
 
-        return data;
+        return new PlannedPicture(threads => _encoder.Encode(picture, plan, own, threads), [.. first, .. second]);
 
         (int, int) NumberOf(int one) => (_kept[one]!.Number, _kept[one]!.Order);
+    }
+
+    // Others of the group may still be made from these until all are encoded.
+    protected override void EndGroup()
+    {
+        _dropped.ForEach(_encoder.Drop);
+        _dropped.Clear();
     }
 
     // Whether a picture is in none of the places any more behind the one that is encoded.
@@ -101,14 +130,17 @@ internal sealed class H264VideoEncoder(
     }
 
     // Finds the pictures for both lists: the nearest before it and behind it, and the best of the others.
-    private (int[] First, int[] Second) Choose(long number)
+    private (int[] First, int[] Second) Choose(GroupPicture picture)
     {
+        long number = picture.Number;
         int past = Nearest(number, false),
             future = Nearest(number, true);
         var first = new List<int> { past };
         var others = Enumerable
             .Range(0, Places)
-            .Where(place => KeptIn(place) != Nothing && (future < 0 || KeptIn(place) != KeptIn(future)))
+            .Where(place =>
+                KeptIn(place) != Nothing && IsReady(place, picture) && (future < 0 || KeptIn(place) != KeptIn(future))
+            )
             .OrderBy(place => Math.Abs(KeptIn(place) - number) * (1 + LayerIn(place)));
         foreach (int place in others)
         {

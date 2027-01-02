@@ -27,6 +27,7 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
     // [component][slot]: one slot per MCU row in whole-image mode, one slot in single-MCU-row mode.
     private readonly short[][][] _rows;
     private readonly int[] _blocksPerLine;
+    private readonly int[] _verticalFactors;
     private readonly short[][] _multipliers;
     private readonly bool[] _latched;
     private readonly ushort[][] _quantValues;
@@ -43,6 +44,9 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
     private int[][]? _prevBitsLatch;
     private short[][]? _smoothed;
     private int _row;
+
+    // The MCU row of the block asked for last; the next one is mostly in the same.
+    private int _lastMcuRow;
 
     /// <summary>Creates a single-MCU-row store for <paramref name="frame"/>, latching each component's quantization table.</summary>
     /// <param name="frame">The frame.</param>
@@ -67,6 +71,7 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
         int slots = wholeImage ? frame.McuRows : 1;
         _rows = new short[count][][];
         _blocksPerLine = new int[count];
+        _verticalFactors = new int[count];
         _multipliers = new short[count][];
         _latched = new bool[count];
         _quantValues = new ushort[count][];
@@ -80,6 +85,7 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
             _prevCoefBits[i] = new int[64];
             JpegComponent component = frame.Components[i];
             _blocksPerLine[i] = BlocksPerLine(frame, component);
+            _verticalFactors[i] = component.V;
             _multipliers[i] = new short[64];
             _rows[i] = new short[slots][];
             for (int slot = 0; slot < slots; slot++)
@@ -159,13 +165,20 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
     /// <exception cref="InvalidOperationException">In single-MCU-row mode, the block belongs to an MCU row before the current one.</exception>
     public Span<short> Block(int component, int blockRow, int blockColumn)
     {
-        int v = _frame.Components[component].V;
-        int mcuRow = blockRow / v;
+        int v = _verticalFactors[component];
+        int mcuRow = _lastMcuRow;
+        int within = blockRow - (mcuRow * v);
+        if ((uint)within >= (uint)v)
+        {
+            mcuRow = blockRow / v;
+            within = blockRow - (mcuRow * v);
+            _lastMcuRow = mcuRow;
+        }
         if (_wholeImage)
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)mcuRow, (uint)_frame.McuRows, nameof(blockRow));
         else if (mcuRow != _row)
             AdvanceTo(mcuRow);
-        return At(component, mcuRow, blockRow - (mcuRow * v), blockColumn);
+        return At(component, mcuRow, within, blockColumn);
     }
 
     /// <summary>

@@ -14,6 +14,10 @@ internal static class Cdf
 
     internal const int ProbabilityTop = 1 << ProbabilityBits;
 
+    // One value of update_cdf: before is all ones for a value before the symbol's, 0 from there on.
+    internal static ushort Adapted(uint value, int before, int rate) =>
+        (ushort)(value + (((ProbabilityTop - value) >> rate) & (uint)before) - ((value >> rate) & ~(uint)before));
+
     // update_cdf: the rate is 4 + (count > 15) + (count > 31) + (nsymbs > 3), and the counter stops at 32.
     internal static void Update(Span<ushort> cdf, int symbol, int count)
     {

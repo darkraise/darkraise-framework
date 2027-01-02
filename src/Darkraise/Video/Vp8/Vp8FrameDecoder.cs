@@ -531,29 +531,25 @@ internal sealed class Vp8FrameDecoder
             if (column > 0)
             {
                 Vp8Dsp.HFilter16(light, at, stride, outer, inner, sudden);
-                Vp8Dsp.HFilter8(blue, colour, half, outer, inner, sudden);
-                Vp8Dsp.HFilter8(red, colour, half, outer, inner, sudden);
+                Vp8Dsp.HFilter8(blue, red, colour, half, outer, inner, sudden);
             }
 
             if (hasInner)
             {
                 Vp8Dsp.HFilter16i(light, at, stride, limit, inner, sudden);
-                Vp8Dsp.HFilter8i(blue, colour, half, limit, inner, sudden);
-                Vp8Dsp.HFilter8i(red, colour, half, limit, inner, sudden);
+                Vp8Dsp.HFilter8i(blue, red, colour, half, limit, inner, sudden);
             }
 
             if (row > 0)
             {
                 Vp8Dsp.VFilter16(light, at, stride, outer, inner, sudden);
-                Vp8Dsp.VFilter8(blue, colour, half, outer, inner, sudden);
-                Vp8Dsp.VFilter8(red, colour, half, outer, inner, sudden);
+                Vp8Dsp.VFilter8(blue, red, colour, half, outer, inner, sudden);
             }
 
             if (hasInner)
             {
                 Vp8Dsp.VFilter16i(light, at, stride, limit, inner, sudden);
-                Vp8Dsp.VFilter8i(blue, colour, half, limit, inner, sudden);
-                Vp8Dsp.VFilter8i(red, colour, half, limit, inner, sudden);
+                Vp8Dsp.VFilter8i(blue, red, colour, half, limit, inner, sudden);
             }
         }
     }

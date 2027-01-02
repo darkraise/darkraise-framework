@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
@@ -19,6 +21,7 @@ internal static partial class HuffmanScanDecoder
     /// </summary>
     /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, or a DC value overflows.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DecodeProgressiveScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scan);
@@ -154,6 +157,7 @@ internal static partial class HuffmanScanDecoder
     }
 
     // decode_mcu_AC_first: one block's band, or one block of a pending EOB run.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void AcFirst(
         ref MsbBitReader reader,
         JpegHuffmanDerivedTable table,
@@ -171,6 +175,16 @@ internal static partial class HuffmanScanDecoder
         }
         for (int k = ss; k <= se; k++)
         {
+            uint window = reader.Peek(32);
+            ulong entry = table.Fast(window);
+            if (((entry >> 16) & 15) != 0)
+            {
+                reader.Skip((byte)entry);
+                k += (int)(entry >> 20) & 15;
+                block[NaturalOrder[k]] = unchecked((short)(Value(window, entry) << al));
+                continue;
+            }
+
             int s = table.Decode(ref reader);
             int r = s >> 4;
             s &= 15;
@@ -196,6 +210,7 @@ internal static partial class HuffmanScanDecoder
     }
 
     // decode_mcu_AC_refine: correction bits for coefficients already nonzero, and newly nonzero ones of magnitude 1 << Al.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void AcRefine(
         ref MsbBitReader reader,
         JpegHuffmanDerivedTable table,
@@ -206,12 +221,12 @@ internal static partial class HuffmanScanDecoder
         Span<short> block
     )
     {
-        int p1 = 1 << al;
-        int m1 = -1 << al;
+        // The coefficients of the band that were nonzero before, by zigzag position.
+        ulong older = HuffmanScanEncoder.NonZeroAc(block, 0) & (ulong.MaxValue >> (63 - se));
         int k = ss;
         if (eobRun == 0)
         {
-            for (; k <= se; k++)
+            while (k <= se)
             {
                 int s = table.Decode(ref reader);
                 int r = s >> 4;
@@ -221,7 +236,7 @@ internal static partial class HuffmanScanDecoder
                     // The size of a new coefficient is always 1; libjpeg only warns when it is not.
                     if (s != 1)
                         table.BadCode = true;
-                    s = reader.Read(1) != 0 ? p1 : m1;
+                    s = reader.Read(1) != 0 ? 1 << al : -1 << al;
                 }
                 else if (r != 15)
                 {
@@ -232,35 +247,41 @@ internal static partial class HuffmanScanDecoder
                 }
 
                 // Skip r zero-history coefficients, appending a correction bit to each nonzero one on the way.
-                do
-                {
-                    ref short coefficient = ref block[NaturalOrder[k]];
-                    if (coefficient != 0)
-                        Correct(ref reader, ref coefficient, p1, m1);
-                    else if (--r < 0)
-                        break;
-                    k++;
-                } while (k <= se);
+                ulong zeros = ~older & (ulong.MaxValue << k) & (ulong.MaxValue >> (63 - se));
+                for (; r > 0; r--)
+                    zeros &= zeros - 1;
+                int at = zeros == 0 ? se + 1 : BitOperations.TrailingZeroCount(zeros);
+                ulong passed = at < 64 ? older & ((1UL << at) - 1) : older;
+                Correct(ref reader, passed & (ulong.MaxValue << k), al, block);
                 if (s != 0)
-                    block[NaturalOrder[k]] = (short)s;
+                    block[NaturalOrder[at]] = (short)s;
+                k = at + 1;
             }
         }
         if (eobRun > 0)
         {
-            for (; k <= se; k++)
-            {
-                ref short coefficient = ref block[NaturalOrder[k]];
-                if (coefficient != 0)
-                    Correct(ref reader, ref coefficient, p1, m1);
-            }
+            if (k <= se)
+                Correct(ref reader, older & (ulong.MaxValue << k), al, block);
             eobRun--;
         }
     }
 
-    // A correction bit of 1 raises the magnitude by 1 << Al, unless an earlier pass already did.
-    private static void Correct(ref MsbBitReader reader, ref short coefficient, int p1, int m1)
+    // A correction bit for each coefficient named. 1 raises its magnitude by 1 << Al, unless an earlier pass already did.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void Correct(ref MsbBitReader reader, ulong coefficients, int al, Span<short> block)
     {
-        if (reader.Read(1) != 0 && (coefficient & p1) == 0)
-            coefficient = unchecked((short)(coefficient + (coefficient >= 0 ? p1 : m1)));
+        while (coefficients != 0)
+        {
+            int count = Math.Min(BitOperations.PopCount(coefficients), 32);
+            uint bits = reader.Read(count) << (32 - count);
+            for (; count > 0; count--, bits <<= 1, coefficients &= coefficients - 1)
+            {
+                if (bits >> 31 == 0)
+                    continue;
+                ref short coefficient = ref block[NaturalOrder[BitOperations.TrailingZeroCount(coefficients)]];
+                if ((coefficient & (1 << al)) == 0)
+                    coefficient = unchecked((short)(coefficient + (coefficient >= 0 ? 1 << al : -1 << al)));
+            }
+        }
     }
 }

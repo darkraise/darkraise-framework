@@ -44,6 +44,8 @@ internal static partial class SimdChecks
         checks.Add(new(JxlModule, "simd JxlDct.ScaledDct", JxlScaledDct));
         checks.Add(new(JxlModule, "simd JxlGaborishStage.Filter", JxlGaborish));
         checks.Add(new(JxlModule, "simd JxlEpfStage.Filter", JxlEpf));
+        checks.Add(new(JxlModule, "simd JxlImageOutput.WriteBytes", JxlWriteBytes));
+        checks.Add(new(JxlModule, "simd JxlGroupDecoder.Dequantize", JxlDequantize));
         checks.Add(new(JxlModule, "simd JxlUpsamplingStage.Upsample", JxlUpsampling));
         checks.Add(new(JxlModule, "simd JxlXybStage.Convert", JxlXyb));
         checks.Add(new(JxlModule, "simd JxlYCbCrStage.Convert", JxlYCbCr));
@@ -171,6 +173,51 @@ internal static partial class SimdChecks
 
     // Each pass over 2x2 blocks, one of them left as it is (inverse sigma below kMinSigma) and one NaN, so the select,
     // the block-border multiplier and the weight's clamp at zero are all crossed.
+    private static void JxlWriteBytes(CheckContext context)
+    {
+        Random random = context.Random(3710);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            float[] samples = JxlSamples(random, trial, trial % 3 == 0 ? 4 : 1, specials: trial % 2 == 0);
+            int channels = 1 + (trial % 4);
+            JxlAgree(
+                context,
+                $"bytes of {trial} samples, {channels} channels",
+                () =>
+                {
+                    byte[] output = new byte[(trial * channels) + 1];
+                    output.AsSpan().Fill(99);
+                    JxlImageOutput.WriteBytes(samples, output, channels, trial * 5, trial);
+                    return Array.ConvertAll(output, value => (long)value);
+                }
+            );
+        }
+    }
+
+    private static void JxlDequantize(CheckContext context)
+    {
+        Random random = context.Random(3711);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int size = 64 << (trial % 4);
+            int[] quantized = new int[3 * size];
+            for (int i = 0; i < quantized.Length; i++)
+                quantized[i] = random.Next(3) == 0 ? random.Next(int.MinValue, int.MaxValue) : random.Next(-3, 4);
+            float[] table = JxlSamples(random, 3 * size, 1, specials: false);
+            float[] biases = JxlSamples(random, 4, 1, specials: false);
+            JxlAgree(
+                context,
+                $"dequantised {size}",
+                () =>
+                {
+                    float[] block = new float[3 * size];
+                    JxlGroupDecoder.Dequantize(quantized, block, table, size, (0.5f, 1.25f, -3f), (-0.25f, 0.9f), biases);
+                    return JxlBits(block);
+                }
+            );
+        }
+    }
+
     private static void JxlEpf(CheckContext context)
     {
         Random random = context.Random(3704);

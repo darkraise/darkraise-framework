@@ -85,6 +85,21 @@ public sealed class ConvertingSink : IFormatChoosingSink
         _inner.Begin(passThrough ? header : header with { Format = target });
     }
 
+    // The buffer that a codec's rows end in as they are, and the format it asks for; null when they are changed on the way.
+    internal static BufferSink? Direct(
+        IPixelSink sink,
+        PixelFormat native,
+        IReadOnlyList<PixelFormat> available,
+        out PixelFormat format
+    )
+    {
+        format = native;
+        if (sink is not ConvertingSink converting)
+            return sink as BufferSink;
+        format = converting.ChooseFormat(native, available);
+        return converting._selectTarget(format) == format ? converting._inner as BufferSink : null;
+    }
+
     private static bool Reaches(PixelFormat source, PixelFormat target) =>
         source == target || PixelConverter.CanConvert(source, target);
 

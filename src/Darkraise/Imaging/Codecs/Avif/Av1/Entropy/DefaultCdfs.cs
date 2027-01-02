@@ -58,8 +58,14 @@ internal sealed class FrameContext
     // coeff_base_cdf[5][2][42][5]
     internal Span<ushort> CoeffBaseCdf(int i0, int i1, int i2) => Words.AsSpan(895 + ((i0 * 2 + i1) * 42 + i2) * 5, 5);
 
+    // The same of every context.
+    internal Span<ushort> CoeffBaseCdfs(int i0, int i1) => Words.AsSpan(895 + ((i0 * 2 + i1) * 42 * 5), 42 * 5);
+
     // coeff_br_cdf[5][2][21][5]
     internal Span<ushort> CoeffBrCdf(int i0, int i1, int i2) => Words.AsSpan(2995 + ((i0 * 2 + i1) * 21 + i2) * 5, 5);
+
+    // The same of every context.
+    internal Span<ushort> CoeffBrCdfs(int i0, int i1) => Words.AsSpan(2995 + ((i0 * 2 + i1) * 21 * 5), 21 * 5);
 
     // newmv_cdf[6][3]
     internal Span<ushort> NewmvCdf(int i0) => Words.AsSpan(4045 + i0 * 3, 3);

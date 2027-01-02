@@ -831,6 +831,11 @@ The names that changed in the core library, for a search and replace in an appli
 
 ### Changed
 
+- Pictures decode and encode faster, with the same results: JPEG, WebP, PNG, GIF, BMP, TGA, QOI, TIFF, JPEG XL, AVIF and HEIF. The
+  first JPEG or WebP picture of a process takes a quarter to a half of the time. PDF pages with much small text or many pictures are
+  drawn faster.
+- Video is encoded faster: HEVC, H.264 and AV1 with `Effort.Good` take about half the processor time, for files 1 to 3 percent larger, and
+  several pictures are encoded at once. An encoder holds about twice as much memory as before, 500 MB for 1920 x 1080 pixels.
 - **Breaking:** opening or recovering a `.dfp` document no longer contacts a network path that the document names for its
   camera raw file: on Windows that signed in, with the user's credentials, to a server chosen by whoever made the document.
   The document opens with its develop settings, path and hash, and the new warning `ImportWarningKind.DevelopSourceNotChecked`.

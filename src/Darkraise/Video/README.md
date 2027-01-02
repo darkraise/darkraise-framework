@@ -122,16 +122,18 @@ writer.Finish();
 - For VP9 `Effort.Good` makes files a few percent smaller than libvpx with two passes and `cpu-used 1` for the same difference from the
   original, and `Fast` than with `cpu-used 4`. It needs three to four times as long as libvpx on one thread; more threads help, and the
   packets do not depend on how many there are.
-- For AV1 `Effort.Good` makes files 2 to 16 percent smaller than libaom 3.12 with two passes and `cpu-used 6` for the same difference in
-  brightness, on three clips; `Fast` is between 7 percent smaller and 9 percent larger. It is much slower than libaom: `Good` makes
-  about 0.6 pictures of 1920 x 1080 a second with 16 threads and `Fast` 2.5, and more than eight threads hardly help at that size.
-- For H.264 `Effort.Good` makes files as large as x264's `medium` or smaller, down to half, for the same difference from the original, on
-  three clips, and between 8 percent larger and 19 percent smaller than its `slower`; `Fast` makes them 5 to 50 percent smaller than
-  `veryfast`. x264 is three to five times as fast: here `Good` makes about 6 pictures of 1920 x 1080 a second with 16 threads and `Fast` 10
-  to 12. It writes the High profile, without interlacing.
-- For HEVC `Effort.Good` makes files 23 to 37 percent smaller than x265's `medium` for the same difference from the original, on three
-  clips, and `Fast` 17 to 35 percent smaller than `veryfast`. x265 is far faster, 30 times and 14 times: here `Good` makes about
-  1.5 pictures of 1920 x 1080 a second with 16 threads and `Fast` 5. It writes the Main profile, or Main 10 with 10 bits.
+- The sizes below are for the same difference from the original, on three clips of 1280 x 720 pixels: a crowd, a film with grain and an
+  animation. Speeds are for 1920 x 1080 pixels with 16 threads on eight busy cores.
+- For AV1 `Effort.Good` makes files between 3 percent smaller and 13 percent larger than libaom with two passes and `cpu-used 6`, but
+  for the film with grain, where they are 36 percent larger; `Fast` makes them 4 to 20 percent larger, and 44 percent for the film.
+  `Good` makes about 0.5 pictures a second and `Fast` 1.4.
+- For H.264 `Effort.Good` makes files 3 to 28 percent smaller than x264's `medium`, and `Fast` 6 to 32 percent smaller than `veryfast`.
+  x264 is far faster, 11 to 24 times on one thread: here `Good` makes about 5 pictures a second and `Fast` 7. It writes the High
+  profile, without interlacing.
+- For HEVC `Effort.Good` makes files 18 to 37 percent smaller than x265's `medium`, and `Fast` 14 to 30 percent smaller than `veryfast`.
+  x265 is faster, 6 to 13 times and 4 to 9 times on one thread: here `Good` makes about 1.6 pictures a second and `Fast` 4. It writes
+  the Main profile, or Main 10 with 10 bits.
+- Pictures that are not made from one another are encoded at once, but for VP9. The packets do not depend on the number of threads.
 - Colours have half the rows and columns (4:2:0), with 8 or 10 bits, and for H.264 with 8 only. Pictures of H.264 and HEVC have even
   sizes. Sixteen pictures wait to be encoded together (eight for H.264 where its level has no room for more, as at 1920 x 1080), so the
   packets come later than the pictures; it is not made for calls.
@@ -148,7 +150,7 @@ writer.Finish();
 - Pictures of H.264 and HEVC do not come in the order in which they are shown: a packet's `Time` says when it is shown, and `DecodeTime` when it
   is decoded, which for the first ones is before the video begins. MP4 files and transport streams keep both; Matroska
   files keep the first alone, from which readers find the other.
-- About 250 MB are held for 1920 x 1080 pixels, and 1 GB for 3840 x 2160.
+- About 500 MB are held for 1920 x 1080 pixels with many threads, and 2 GB for 3840 x 2160; half of that for VP9.
 
 ## Where it comes from
 

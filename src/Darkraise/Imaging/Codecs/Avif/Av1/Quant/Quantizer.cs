@@ -4,7 +4,12 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 
@@ -175,6 +180,8 @@ internal sealed class Quantizer
         int logScale = TxSizes.Scale(txSize);
         qcoeffs[..count].Clear();
         dqcoeffs[..count].Clear();
+        if (kind == QuantizerKind.Fp && _lowbd && Av1Simd.Width != SimdWidth.Scalar)
+            return QuantizeFpVectors(coeffs[..count], qcoeffs, dqcoeffs, TxSizes.Order(txSize, txType), logScale);
         return kind == QuantizerKind.Fp
             ? QuantizeFp(coeffs, qcoeffs, dqcoeffs, scan, count, logScale)
             : QuantizeB(coeffs, qcoeffs, dqcoeffs, scan, count, logScale);
@@ -261,9 +268,125 @@ internal sealed class Quantizer
         return eob;
     }
 
+    // The smallest magnitude that is quantised at all, and what one is rounded, multiplied and dequantised by.
+    private readonly record struct FpFactors(int Least, int Round, int Quant, int Dequant);
+
+    private FpFactors Fp(int k, int logScale) =>
+        new(
+            (_dequant[k] + (1 << (1 + logScale)) - 1) >> (1 + logScale),
+            RoundPowerOfTwo(_roundFp[k], logScale),
+            _quantFp[k],
+            _dequant[k]
+        );
+
+    // The lowbd form over whole blocks, whose products fit in 32 bits: every coefficient as an AC one, then the DC one
+    // again. order holds one more than each position's place in the scan.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private int QuantizeFpVectors(
+        ReadOnlySpan<int> coeffs,
+        Span<int> qcoeffs,
+        Span<int> dqcoeffs,
+        ReadOnlySpan<short> order,
+        int logScale
+    )
+    {
+        FpFactors ac = Fp(1, logScale);
+        int eob =
+            Av1Simd.Width == SimdWidth.V256
+                ? QuantizeFpV256(coeffs, qcoeffs, dqcoeffs, order, logScale, ac)
+                : QuantizeFpV128(coeffs, qcoeffs, dqcoeffs, order, logScale, ac);
+
+        FpFactors dc = Fp(0, logScale);
+        int sign = coeffs[0] >> 31;
+        int magnitude = (coeffs[0] ^ sign) - sign;
+        int level = magnitude < dc.Least ? 0 : (Math.Min(magnitude + dc.Round, short.MaxValue) * dc.Quant) >> (16 - logScale);
+        qcoeffs[0] = (level ^ sign) - sign;
+        dqcoeffs[0] = (((level * dc.Dequant) >> logScale) ^ sign) - sign;
+        // The DC coefficient is the first of every scan.
+        return eob > 1 ? eob
+            : level != 0 ? 1
+            : 0;
+    }
+
+    private static int QuantizeFpV128(
+        ReadOnlySpan<int> coeffs,
+        Span<int> qcoeffs,
+        Span<int> dqcoeffs,
+        ReadOnlySpan<short> order,
+        int logScale,
+        FpFactors factors
+    )
+    {
+        Vector128<int> least = Vector128.Create(factors.Least);
+        Vector128<int> round = Vector128.Create(factors.Round);
+        Vector128<int> last = Vector128<int>.Zero;
+        for (int i = 0; i < coeffs.Length; i += 4)
+        {
+            Vector128<int> coeff = Vector128.Create(coeffs.Slice(i, 4));
+            Vector128<int> sign = coeff >> 31;
+            Vector128<int> magnitude = (coeff ^ sign) - sign;
+            Vector128<int> kept = Vector128.GreaterThanOrEqual(magnitude, least);
+            if (kept == Vector128<int>.Zero)
+                continue;
+            Vector128<int> rounded = Vector128.Min(magnitude + round, Vector128.Create((int)short.MaxValue));
+            Vector128<int> level = ((rounded * factors.Quant) >> (16 - logScale)) & kept;
+            Vector128<int> dequantized = (level * factors.Dequant) >> logScale;
+            ((level ^ sign) - sign).CopyTo(qcoeffs.Slice(i, 4));
+            ((dequantized ^ sign) - sign).CopyTo(dqcoeffs.Slice(i, 4));
+            Vector128<int> ends = Vector128.WidenLower(
+                Vector128.CreateScalar(MemoryMarshal.Read<long>(MemoryMarshal.AsBytes(order.Slice(i, 4)))).AsInt16()
+            );
+            last = Vector128.Max(last, Vector128.AndNot(ends, Vector128.Equals(level, Vector128<int>.Zero)));
+        }
+
+        int eob = 0;
+        for (int i = 0; i < 4; i++)
+            eob = Math.Max(eob, last[i]);
+        return eob;
+    }
+
+    private static int QuantizeFpV256(
+        ReadOnlySpan<int> coeffs,
+        Span<int> qcoeffs,
+        Span<int> dqcoeffs,
+        ReadOnlySpan<short> order,
+        int logScale,
+        FpFactors factors
+    )
+    {
+        Vector256<int> least = Vector256.Create(factors.Least);
+        Vector256<int> round = Vector256.Create(factors.Round);
+        Vector256<int> last = Vector256<int>.Zero;
+        for (int i = 0; i < coeffs.Length; i += 8)
+        {
+            Vector256<int> coeff = Vector256.Create(coeffs.Slice(i, 8));
+            Vector256<int> sign = coeff >> 31;
+            Vector256<int> magnitude = (coeff ^ sign) - sign;
+            Vector256<int> kept = Vector256.GreaterThanOrEqual(magnitude, least);
+            if (kept == Vector256<int>.Zero)
+                continue;
+            Vector256<int> rounded = Vector256.Min(magnitude + round, Vector256.Create((int)short.MaxValue));
+            Vector256<int> level = ((rounded * factors.Quant) >> (16 - logScale)) & kept;
+            Vector256<int> dequantized = (level * factors.Dequant) >> logScale;
+            ((level ^ sign) - sign).CopyTo(qcoeffs.Slice(i, 8));
+            ((dequantized ^ sign) - sign).CopyTo(dqcoeffs.Slice(i, 8));
+            Vector256<int> ends = Vector256.Create(
+                Vector128.WidenLower(Vector128.Create(order.Slice(i, 8))),
+                Vector128.WidenUpper(Vector128.Create(order.Slice(i, 8)))
+            );
+            last = Vector256.Max(last, Vector256.AndNot(ends, Vector256.Equals(level, Vector256<int>.Zero)));
+        }
+
+        int eob = 0;
+        for (int i = 0; i < 8; i++)
+            eob = Math.Max(eob, last[i]);
+        return eob;
+    }
+
     // aom_quantize_b_helper_c (lowbd) and aom_highbd_quantize_b_helper_c without a matrix: the lowbd form clamps the
     // rounded magnitude to int16. A coefficient inside the zero bin quantises to zero in both, so the lowbd pre-scan
     // from the end changes nothing but the work done.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int QuantizeB(
         ReadOnlySpan<int> coeffs,
         Span<int> qcoeffs,

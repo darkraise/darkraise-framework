@@ -4,6 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // VP8ModeScore. YAcLevels is [16][16] and UvLevels [8][16], flattened; Derr is [u/v][block 1..3].
@@ -421,13 +424,10 @@ internal static class Vp8EncQuant
         int score = 0;
         while (numBlocks-- > 0)
         {
-            for (int i = 1; i < 16; ++i)
+            score += BitOperations.PopCount(Vp8EncDsp.NonZero(levels) & 0xFFFE);
+            if (score > thresh)
             {
-                score += levels[i] != 0 ? 1 : 0;
-                if (score > thresh)
-                {
-                    return false;
-                }
+                return false;
             }
             levels = levels[16..];
         }
@@ -932,6 +932,10 @@ internal static class Vp8EncQuant
         Vp8ModeScore rdBest = it.ScoreI4Best;
         ReadOnlySpan<ushort> fixedCostsI4 = FixedCostsI4Table;
         Span<short> tmpLevels = stackalloc short[16];
+        Span<short> pairLevels = stackalloc short[32];
+        Span<byte> pairRebuilt = stackalloc byte[3 * Bps + 8];
+        Vp8EncDsp.Trial trial = default,
+            secondTrial = default;
 
         if (enc.MaxI4HeaderBits == 0)
         {
@@ -956,7 +960,50 @@ internal static class Vp8EncQuant
 
             InitScore(rdI4);
             MakeIntra4Preds(it);
-            for (int mode = 0; mode < NumBModes; ++mode)
+            bool pairs = Vp8Dsp.Vectors && !it.DoTrellis;
+            int sourceTexture = pairs && tlambda != 0 ? Vp8EncDsp.Texture(src, WeightY) : 0;
+            for (int mode = 0; pairs && mode < NumBModes; ++mode)
+            {
+                int side = mode & 1;
+                if (side == 0)
+                    Vp8EncDsp.TryPair(
+                        src,
+                        it.YuvP.AsSpan(I4ModeOffsets[mode]),
+                        it.YuvP.AsSpan(I4ModeOffsets[mode + 1]),
+                        dqm.Y1,
+                        sourceTexture,
+                        tlambda != 0 ? WeightY : default,
+                        pairLevels,
+                        pairRebuilt,
+                        out trial,
+                        out secondTrial
+                    );
+                else
+                    trial = secondTrial;
+
+                // ScoreI4Mode without the object: the same sums, and most modes end at the first score.
+                Span<short> levels = pairLevels.Slice(16 * side, 16);
+                long distortion = trial.Error + (tlambda != 0 ? Mult8B(tlambda, trial.Texture) : 0);
+                long header = fixedCostsI4[modeCosts + mode];
+                long rate = mode > 0 && IsFlat(levels, kNumBlocks, FlatnessLimitI4) ? FlatnessPenalty * kNumBlocks : 0;
+                if (bestMode >= 0 && (rate + header) * lambda + RdDistoMult * distortion >= rdI4.Score)
+                    continue;
+                rate += GetCostLuma4(it, levels);
+                long score = (rate + header) * lambda + RdDistoMult * distortion;
+                if (bestMode >= 0 && score >= rdI4.Score)
+                    continue;
+                rdI4.D = trial.Error;
+                rdI4.SD = distortion - trial.Error;
+                rdI4.R = rate;
+                rdI4.H = header;
+                rdI4.Nz = (uint)(trial.NonZero << it.I4);
+                rdI4.Score = score;
+                bestMode = mode;
+                Vp8EncDsp.Copy4x4(pairRebuilt[(4 * side)..], bestBlock.AsSpan(bestBlockOff));
+                levels.CopyTo(rdBest.YAcLevels.AsSpan(it.I4 * 16, 16));
+            }
+
+            for (int mode = 0; !pairs && mode < NumBModes; ++mode)
             {
                 Vp8ModeScore rdTmp = it.ScoreI4Mode;
 
@@ -1339,19 +1386,12 @@ internal static class Vp8EncQuant
     // VP8SetResidualCoeffs (SetResidualCoeffs_C).
     public static void SetResidualCoeffs(ReadOnlySpan<short> coeffs, ref Vp8Residual res)
     {
-        res.Last = -1;
-        for (int n = 15; n >= 0; --n)
-        {
-            if (coeffs[n] != 0)
-            {
-                res.Last = n;
-                break;
-            }
-        }
+        res.Last = 31 - BitOperations.LeadingZeroCount(Vp8EncDsp.NonZero(coeffs));
         res.Coeffs = coeffs;
     }
 
     // VP8GetResidualCost (GetResidualCost_C).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static int GetResidualCost(int ctx0, ref Vp8Residual res)
     {
         int n = res.First;
@@ -1369,15 +1409,20 @@ internal static class Vp8EncQuant
         {
             return BitCost(0, p0);
         }
+        // No branch on a level or its sign, which cannot be predicted.
+        ReadOnlySpan<short> coeffs = res.Coeffs[..16];
+        ReadOnlySpan<ushort> fixedCosts = LevelFixedCostsTable;
+        int next = Vp8EncProba.RemappedIndex(type, n + 1, 0);
         for (; n < res.Last; ++n)
         {
-            int v = Math.Abs((int)res.Coeffs[n]);
-            int ctx = v >= 2 ? 2 : v;
-            cost += LevelCost(levelCost, t, v);
-            t = costs[Vp8EncProba.RemappedIndex(type, n + 1, ctx)];
+            int sign = coeffs[n] >> 31;
+            int v = (coeffs[n] ^ sign) - sign;
+            cost += fixedCosts[v] + levelCost[t + Math.Min(v, Vp8EncProba.MaxVariableLevel)];
+            t = costs[next + Math.Min(v, 2)];
+            next += Vp8EncProba.NumCtx;
         }
         {
-            int v = Math.Abs((int)res.Coeffs[n]);
+            int v = Math.Abs((int)coeffs[n]);
             cost += LevelCost(levelCost, t, v);
             if (n < 15)
             {

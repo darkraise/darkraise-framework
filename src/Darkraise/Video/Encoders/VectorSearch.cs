@@ -65,7 +65,7 @@ internal abstract class VectorSearch
         // A square around the best, which follows it, and then becomes smaller.
         for (int step = reach; step > 0; step >>= 1)
         {
-            for (int round = 0; round < 8; round++)
+            for (int round = 0; round < Rounds; round++)
             {
                 (int x, int y) middle = best;
                 for (int i = 0; i < 9; i++)
@@ -108,8 +108,12 @@ internal abstract class VectorSearch
             }
         }
 
+        Least = least;
         return vector;
     }
+
+    /// <summary>What the vector costs that was found last, as <see cref="TryPart"/> tells it.</summary>
+    internal double Least { get; private set; }
 
     private (int X, int Y) Clamp(int x, int y)
     {
@@ -150,8 +154,22 @@ internal abstract class VectorSearch
     /// <summary>Tells what a vector costs into the picture in which one was sought last.</summary>
     internal double TryPart(Vector vector)
     {
+        double price = _price * CostOf(vector.Y - _near.Y, vector.X - _near.X, _isFine);
+        if (((vector.X | vector.Y) & 7) == 0)
+        {
+            return price
+                + SampleMatch.Patterns(
+                    _source.AsSpan(_sourceAt),
+                    _sourceStride,
+                    _plane.Samples.AsSpan(_plane.PlaceOf(X + (vector.X >> 3), Y + (vector.Y >> 3))),
+                    _plane.Stride,
+                    Width,
+                    Height
+                );
+        }
+
         Make(_plane, vector, 0, _made, false);
-        return _price * CostOf(vector.Y - _near.Y, vector.X - _near.X, _isFine) + Compare(_made);
+        return price + Compare(_made);
     }
 
     /// <summary>Tells how far what was made of the block is from what it is to be.</summary>
@@ -168,6 +186,9 @@ internal abstract class VectorSearch
 
     /// <summary>How many pixels a vector leads up or down at most.</summary>
     internal int FurthestDown { get; init; } = Furthest;
+
+    /// <summary>How often the square follows the best vector at most before it becomes smaller.</summary>
+    internal int Rounds { get; init; } = 8;
 
     /// <summary>The largest sample.</summary>
     internal int MostSample { get; set; } = 255;

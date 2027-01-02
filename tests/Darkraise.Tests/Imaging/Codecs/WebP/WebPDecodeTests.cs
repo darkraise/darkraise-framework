@@ -677,6 +677,30 @@ public sealed class WebPDecodeTests
         }
     }
 
+    // The pooled canvas and a caller's buffer come with the bytes of an earlier picture.
+    [Theory]
+    [MemberData(nameof(TruncationPoints))]
+    public void A_cut_still_shows_nothing_of_the_memory_it_decodes_into(string id)
+    {
+        if (!id.StartsWith("r17-", StringComparison.Ordinal) || RecordRow("l").GetProperty("outcomes").GetProperty(id).GetProperty("exit").GetInt32() != 0)
+            return;
+        byte[] still = CorpusFile(id);
+        ImageInfo info = Identify(still);
+        int bytes = info.Width * info.Height * 4;
+        var held = new List<byte[]>();
+        for (int i = 0; i < 64; i++)
+        {
+            byte[] dirty = CodecBuffers.Rent(bytes);
+            dirty.AsSpan().Fill(0xA5);
+            held.Add(dirty);
+        }
+        held.ForEach(CodecBuffers.Return);
+
+        (_, List<Cap> frames) = DecodeAll(Codec, still);
+
+        AssertPixels(id, References(id)[0], Assert.Single(frames));
+    }
+
     // ---- limits (A8's decode clauses) -----------------------------------------------------------------------------
 
     private static byte[] ManyFrames(int count, int width, int height)

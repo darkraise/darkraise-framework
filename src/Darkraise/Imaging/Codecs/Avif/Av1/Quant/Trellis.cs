@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
@@ -110,6 +111,8 @@ internal static class Trellis
     // Optimises qcoeffs and dqcoeffs (the fp quantisation of tcoeffs, end of block eob > 0) in place and returns the
     // new end of block; rate is the block's coefficient rate with txTypeCost, the intra transform type's cost where
     // libaom adds one (luma, a set of more than one type, a lossy block), or 0.
+    [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int Optimize(
         ReadOnlySpan<int> tcoeffs,
         Span<int> qcoeffs,
@@ -132,7 +135,8 @@ internal static class Trellis
         ArgumentOutOfRangeException.ThrowIfLessThan(eob, 1);
         int width = TxSizes.CodedWidth(txSize);
         int height = TxSizes.CodedHeight(txSize);
-        Span<byte> levels = stackalloc byte[CoefficientWriter.LevelsSize];
+        Span<ushort> levels = stackalloc ushort[CoefficientWriter.LevelsSize];
+        levels = levels[..CoefficientWriter.LevelsLength(width, System.Numerics.BitOperations.Log2((uint)height))];
         CoefficientWriter.InitLevels(qcoeffs, width, height, levels);
         var block = new Block
         {
@@ -141,7 +145,7 @@ internal static class Trellis
             DqCoeffs = dqcoeffs,
             Levels = levels,
             Scan = TxSizes.Scan(txSize, txType),
-            Size = txSize,
+            Offsets = TxSizes.NzMapContextOffset(txSize),
             Class = TxSizes.Class(txType),
             Bhl = System.Numerics.BitOperations.Log2((uint)height),
             Width = width,
@@ -195,8 +199,17 @@ internal static class Trellis
             }
         }
 
-        for (; si >= 1; si--)
-            UpdateSimple(ref accuRate, si, ref block);
+        // Each call compiles for its class alone.
+        if (si >= 1)
+        {
+            accuRate += block.Class switch
+            {
+                TxClass.TwoD => UpdateSimple(si, ref block, TxClass.TwoD),
+                TxClass.Horizontal => UpdateSimple(si, ref block, TxClass.Horizontal),
+                _ => UpdateSimple(si, ref block, TxClass.Vertical),
+            };
+            si = 0;
+        }
 
         if (si == 0)
         {
@@ -210,6 +223,7 @@ internal static class Trellis
 
     // av1_cost_coeffs_txb (warehouse_efficients_txb): the rate of coding qcoeffs as they are, with txTypeCost as in
     // Optimize; an empty block costs its skip flag alone.
+    [SkipLocalsInit]
     internal static int CostCoefficients(
         ReadOnlySpan<int> qcoeffs,
         int eob,
@@ -226,12 +240,13 @@ internal static class Trellis
             return costs.TxbSkip[skipContext * 2 + 1];
         int width = TxSizes.CodedWidth(txSize);
         int height = TxSizes.CodedHeight(txSize);
-        Span<byte> levels = stackalloc byte[CoefficientWriter.LevelsSize];
+        Span<ushort> levels = stackalloc ushort[CoefficientWriter.LevelsSize];
+        levels = levels[..CoefficientWriter.LevelsLength(width, System.Numerics.BitOperations.Log2((uint)height))];
         CoefficientWriter.InitLevels(qcoeffs, width, height, levels);
         var block = new Block
         {
             Levels = levels,
-            Size = txSize,
+            Offsets = TxSizes.NzMapContextOffset(txSize),
             Class = TxSizes.Class(txType),
             Bhl = System.Numerics.BitOperations.Log2((uint)height),
             Width = width,
@@ -258,7 +273,7 @@ internal static class Trellis
         for (c = eob - 2; c >= 1; c--)
         {
             pos = scan[c];
-            int context = CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class);
+            int context = CoefficientWriter.NzMapContext(levels, pos, block.Bhl, block.Offsets, block.Class);
             int level = Math.Abs(qcoeffs[pos]);
             cost += costs.Base[context * TxbCosts.BaseWidth + Math.Min(level, 3)];
             if (level == 0)
@@ -272,7 +287,7 @@ internal static class Trellis
         int dc = qcoeffs[pos];
         int dcLevel = Math.Abs(dc);
         cost += costs.Base[
-            CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class) * TxbCosts.BaseWidth
+            CoefficientWriter.NzMapContext(levels, pos, block.Bhl, block.Offsets, block.Class) * TxbCosts.BaseWidth
                 + Math.Min(dcLevel, 3)
         ];
         if (dcLevel != 0)
@@ -293,7 +308,7 @@ internal static class Trellis
         bool isLast = si == eob - 1;
         int context = isLast
             ? CoefficientWriter.EobContext(si, b.Width, b.Bhl)
-            : CoefficientWriter.NzMapContext(b.Levels, ci, b.Bhl, b.Size, b.Class);
+            : CoefficientWriter.NzMapContext(b.Levels, ci, b.Bhl, b.Offsets, b.Class);
         if (qc == 0)
         {
             accuRate += b.Costs.Base[context * TxbCosts.BaseWidth];
@@ -331,7 +346,7 @@ internal static class Trellis
         {
             b.QCoeffs[ci] = qcLow;
             b.DqCoeffs[ci] = dqcLow;
-            b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = (byte)Math.Min(absQcLow, sbyte.MaxValue);
+            b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = CoefficientWriter.Counted(absQcLow);
             accuRate += rateLow;
             accuDist += distLow - dist0;
         }
@@ -342,27 +357,36 @@ internal static class Trellis
         }
     }
 
-    // update_coeff_simple: neither DC nor the last coefficient.
-    private static void UpdateSimple(ref int accuRate, int si, ref Block b)
+    // update_coeff_simple of the coefficients from si down to 1, neither DC nor the last one; returns their rate.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int UpdateSimple(int si, ref Block b, TxClass txClass)
     {
-        int ci = b.Scan[si];
-        int qc = b.QCoeffs[ci];
-        int context = CoefficientWriter.NzMapContext(b.Levels, ci, b.Bhl, b.Size, b.Class);
-        if (qc == 0)
+        ReadOnlySpan<short> scan = b.Scan[..(si + 1)];
+        ReadOnlySpan<int> baseCosts = b.Costs.Base;
+        Span<ushort> levels = b.Levels;
+        ReadOnlySpan<byte> offsets = b.Offsets;
+        Span<int> qcoeffs = b.QCoeffs;
+        int bhl = b.Bhl;
+        int rate = 0;
+        for (int i = scan.Length - 1; i >= 1; i--)
         {
-            accuRate += b.Costs.Base[context * TxbCosts.BaseWidth];
-            return;
+            int ci = scan[i];
+            int qc = qcoeffs[ci];
+            int context = CoefficientWriter.NzMapContext(levels, ci, bhl, offsets, txClass);
+            rate += qc == 0 ? baseCosts[context * TxbCosts.BaseWidth] : UpdateSimpleLevel(ci, qc, context, ref b);
         }
 
+        return rate;
+    }
+
+    private static int UpdateSimpleLevel(int ci, int qc, int context, ref Block b)
+    {
         int absQc = Math.Abs(qc);
         int absTqc = Math.Abs(b.TCoeffs[ci]);
         int absDqc = Math.Abs(b.DqCoeffs[ci]);
         int rateHere = TwoCoeffCostSimple(ci, absQc, context, ref b, out int rateLow);
         if (absDqc < absTqc)
-        {
-            accuRate += rateHere;
-            return;
-        }
+            return rateHere;
 
         int dqv = Dequant(ci, ref b);
         long rd = RdCost(b.RdMult, rateHere, Distortion(absTqc, absDqc, b.Shift));
@@ -370,18 +394,14 @@ internal static class Trellis
         int absDqcLow = (absQcLow * dqv) >> b.Shift;
         long rdLow = RdCost(b.RdMult, rateLow, Distortion(absTqc, absDqcLow, b.Shift));
         bool allowLower = b.Sharpness == 0 || absQc > 1;
-        if (rdLow < rd && allowLower)
-        {
-            bool negative = qc < 0;
-            b.QCoeffs[ci] = negative ? -absQcLow : absQcLow;
-            b.DqCoeffs[ci] = negative ? -absDqcLow : absDqcLow;
-            b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = (byte)Math.Min(absQcLow, sbyte.MaxValue);
-            accuRate += rateLow;
-        }
-        else
-        {
-            accuRate += rateHere;
-        }
+        if (rdLow >= rd || !allowLower)
+            return rateHere;
+
+        bool negative = qc < 0;
+        b.QCoeffs[ci] = negative ? -absQcLow : absQcLow;
+        b.DqCoeffs[ci] = negative ? -absDqcLow : absDqcLow;
+        b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = CoefficientWriter.Counted(absQcLow);
+        return rateLow;
     }
 
     // update_coeff_eob: a coefficient near the end of block, which may also become the new last one.
@@ -397,7 +417,7 @@ internal static class Trellis
     {
         int ci = b.Scan[si];
         int qc = b.QCoeffs[ci];
-        int context = CoefficientWriter.NzMapContext(b.Levels, ci, b.Bhl, b.Size, b.Class);
+        int context = CoefficientWriter.NzMapContext(b.Levels, ci, b.Bhl, b.Offsets, b.Class);
         if (qc == 0)
         {
             accuRate += b.Costs.Base[context * TxbCosts.BaseWidth];
@@ -492,7 +512,7 @@ internal static class Trellis
         {
             b.QCoeffs[ci] = qcLow;
             b.DqCoeffs[ci] = dqcLow;
-            b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = (byte)Math.Min(absQcLow, sbyte.MaxValue);
+            b.Levels[CoefficientWriter.PaddedIndex(ci, b.Bhl)] = CoefficientWriter.Counted(absQcLow);
         }
 
         if (b.QCoeffs[ci] != 0)
@@ -654,9 +674,9 @@ internal static class Trellis
         public ReadOnlySpan<int> TCoeffs;
         public Span<int> QCoeffs;
         public Span<int> DqCoeffs;
-        public Span<byte> Levels;
+        public Span<ushort> Levels;
         public ReadOnlySpan<short> Scan;
-        public TxSize Size;
+        public ReadOnlySpan<byte> Offsets;
         public TxClass Class;
         public int Bhl;
         public int Width;

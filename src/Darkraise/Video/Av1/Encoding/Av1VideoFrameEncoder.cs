@@ -17,7 +17,6 @@ internal sealed class Av1VideoFrameEncoder
     private readonly Kept?[] _kept = new Kept?[FrameHeader.RefFrames];
     private readonly Av1StreamWriter _stream;
     private readonly Av1SearchDepth _depth;
-    private readonly int _threads;
     private readonly int _width;
     private readonly int _height;
 
@@ -28,11 +27,10 @@ internal sealed class Av1VideoFrameEncoder
         CicpColour? color,
         double rate,
         Av1SearchDepth search,
-        int threads,
         int bitRate = 0
     )
     {
-        (_width, _height, _depth, _threads) = (width, height, search, threads);
+        (_width, _height, _depth) = (width, height, search);
         _stream = new Av1StreamWriter(width, height, depth, color, rate, bitRate);
         Size = SizeOf(width, height);
     }
@@ -44,27 +42,38 @@ internal sealed class Av1VideoFrameEncoder
 
     internal Av1StreamWriter Stream => _stream;
 
-    /// <summary>The last picture as a decoder makes it.</summary>
-    internal Av1Picture Made { get; private set; } = null!;
+    /// <summary>The picture in a place, as a decoder makes it.</summary>
+    internal Av1Picture MadeIn(int place) => _kept[place]!.Frame.Picture;
 
-    /// <summary>Encodes a picture.</summary>
+    /// <summary>Settles what a picture is made from, and gives what encodes it with so many threads when those are encoded.</summary>
     /// <param name="source">What it is to look like; beyond the picture its last samples are repeated.</param>
     /// <param name="plan">What it is.</param>
-    internal byte[] Encode(Picture<ushort> source, Av1FramePlan plan)
+    internal Func<int, byte[]> Plan(Picture<ushort> source, Av1FramePlan plan)
     {
         FrameHeader header = _stream.Begin(plan);
+        Kept[] from = plan.IsKey ? [] : [.. plan.References.Select(place => _kept[place]!)];
+        var own = new Kept();
+        for (int i = 0; i < _kept.Length; i++)
+        {
+            if ((header.RefreshFrameFlags >> i & 1) != 0)
+                _kept[i] = own;
+        }
+
+        return threads => Encode(source, plan, header, from, own, threads);
+    }
+
+    private byte[] Encode(Picture<ushort> source, Av1FramePlan plan, FrameHeader header, Kept[] from, Kept own, int threads)
+    {
         int depth = _stream.Sequence.BitDepth;
         FrameReferences? references = null;
         if (!plan.IsKey)
         {
-            DecodedFrame[] frames = [.. plan.References.Select(place => _kept[place]!.Frame)];
+            DecodedFrame[] frames = [.. from.Select(one => one.Frame)];
             references = new FrameReferences(_stream.Sequence, header, frames, null);
         }
 
         FrameContext odds =
-            plan.Odds == FrameHeader.PrimaryRefNone
-                ? DefaultCdfs.Create(plan.Step)
-                : _kept[plan.References[plan.Odds]]!.Frame.Context;
+            plan.Odds == FrameHeader.PrimaryRefNone ? DefaultCdfs.Create(plan.Step) : from[plan.Odds].Frame.Context;
         var shared = new Av1FrameSearch(_stream.Sequence, header, references, odds)
         {
             Source = source,
@@ -82,7 +91,7 @@ internal sealed class Av1VideoFrameEncoder
             int count = 0;
             foreach (int i in (ReadOnlySpan<int>)[0, 4, 1, 5, 2, 6, 3])
             {
-                Kept kept = _kept[plan.References[i]]!;
+                Kept kept = from[i];
                 if (count == _depth.Pictures || Array.IndexOf(shared.Pictures, kept.Padded) >= 0)
                     continue;
                 (shared.Pictures[i + 1], shared.Guesses[i + 1]) = (kept.Padded, plan.Guesses[i]);
@@ -90,31 +99,22 @@ internal sealed class Av1VideoFrameEncoder
             }
         }
 
-        Search(shared);
-        CdefParams? directions = Smooth(shared);
+        Search(shared, threads);
+        (CdefParams? directions, Av1Picture made) = Smooth(shared, threads);
         header.CdefBits = directions?.Bits ?? 0;
-        (byte[][] tiles, FrameContext end) = Write(shared, directions);
-        byte[] data = _stream.End(plan, header, directions, tiles);
-        Keep(plan, header, new DecodedFrame(Made, header, end, shared.Around.Motion, null));
-        return data;
-    }
-
-    private void Keep(Av1FramePlan plan, FrameHeader header, DecodedFrame frame)
-    {
-        if (header.RefreshFrameFlags == 0)
-            return;
-        var padded = new PaddedPlane(_width, _height);
-        padded.CopyFrom(frame.Picture.Y.Samples, frame.Picture.Y.Width);
-        var kept = new Kept(frame, padded);
-        for (int i = 0; i < _kept.Length; i++)
+        (byte[][] tiles, FrameContext end) = Write(shared, directions, threads);
+        own.Frame = new DecodedFrame(made, header, end, shared.Around.Motion, null);
+        if (header.RefreshFrameFlags != 0)
         {
-            if ((header.RefreshFrameFlags >> i & 1) != 0)
-                _kept[i] = kept;
+            own.Padded = new PaddedPlane(_width, _height);
+            own.Padded.CopyFrom(made.Y.Samples, made.Y.Width);
         }
+
+        return _stream.End(plan, header, directions, tiles);
     }
 
     // A square needs those to its left, above it, and above and to the right. So one row follows the other at a distance.
-    private void Search(Av1FrameSearch shared)
+    private void Search(Av1FrameSearch shared, int threads)
     {
         FrameHeader header = shared.Header;
         TileLayout tiles = _stream.Tiles;
@@ -122,7 +122,7 @@ internal sealed class Av1VideoFrameEncoder
             Size.Height / 64,
             Size.Width / 64,
             1,
-            _threads,
+            threads,
             () => new Av1BlockSearch(shared),
             (search, row, column) =>
             {
@@ -155,7 +155,7 @@ internal sealed class Av1VideoFrameEncoder
     }
 
     // Smooths the edges between blocks, and then what lies along edges in the picture.
-    private CdefParams? Smooth(Av1FrameSearch shared)
+    private (CdefParams? Directions, Av1Picture Made) Smooth(Av1FrameSearch shared, int threads)
     {
         FrameHeader header = shared.Header;
         int depth = _stream.Sequence.BitDepth;
@@ -165,20 +165,20 @@ internal sealed class Av1VideoFrameEncoder
         int[] widths = [_width, _width + 1 >> 1, _width + 1 >> 1],
             heights = [_height, _height + 1 >> 1, _height + 1 >> 1];
         DeblockGrid grid = MakeGrid(shared);
-        LoopFilterLevels levels = FindLevels(shared, coded, grid) with { HasNoDeltas = true };
+        LoopFilterLevels levels = FindLevels(shared, coded, grid, threads) with { HasNoDeltas = true };
         header.LoopFilterLevel = [levels.Luma0, levels.Luma1, levels.U, levels.V];
-        Deblock.Apply(coded, widths, heights, grid, levels, 1, 1, default, _threads);
+        Deblock.Apply(coded, widths, heights, grid, levels, 1, 1, default, threads);
         CdefParams directions = FindDirections(shared, coded);
         bool isSmoothed = directions.Bits > 0 || directions.Strengths[0] > 0 || directions.UvStrengths[0] > 0;
         if (isSmoothed)
-            Cdef.Apply(coded, 1, 1, directions, IsEmpty, header.MiRows, header.MiCols, depth, default, _threads);
-        Made = new Av1Picture(
+            Cdef.Apply(coded, 1, 1, directions, IsEmpty, header.MiRows, header.MiCols, depth, default, threads);
+        var made = new Av1Picture(
             Crop(coded[0], widths[0], heights[0]),
             Crop(coded[1], widths[1], heights[1]),
             Crop(coded[2], widths[2], heights[2]),
             Av1ChromaLayout.Y420
         );
-        return isSmoothed ? directions : null;
+        return (isSmoothed ? directions : null, made);
 
         bool IsEmpty(int row, int column) => shared.Around.Block(row, column)!.Mode.Skip;
     }
@@ -215,7 +215,7 @@ internal sealed class Av1VideoFrameEncoder
     }
 
     // Finds how strongly the edges are smoothed in each plane, by what comes nearest to the source.
-    private LoopFilterLevels FindLevels(Av1FrameSearch shared, Av1Plane[] coded, DeblockGrid grid)
+    private LoopFilterLevels FindLevels(Av1FrameSearch shared, Av1Plane[] coded, DeblockGrid grid, int threads)
     {
         FrameHeader header = shared.Header;
         int depth = _stream.Sequence.BitDepth;
@@ -257,14 +257,14 @@ internal sealed class Av1VideoFrameEncoder
             if (level > 0)
             {
                 tried = Crop(tried, tried.Width, tried.Height);
-                Deblock.ApplyTo(tried, plane, width, height, grid, level, 1, 1, _threads);
+                Deblock.ApplyTo(tried, plane, width, height, grid, level, 1, 1, threads);
             }
 
-            return errors[level] = 1 + ErrorOf(shared.Source, plane, tried, width, height);
+            return errors[level] = 1 + ErrorOf(shared.Source, plane, tried, width, height, threads);
         }
     }
 
-    private double ErrorOf(Picture<ushort> source, int plane, Av1Plane made, int width, int height)
+    private static double ErrorOf(Picture<ushort> source, int plane, Av1Plane made, int width, int height, int threads)
     {
         const int Columns = 1024;
         int rows = height + 63 >> 6,
@@ -273,7 +273,7 @@ internal sealed class Av1VideoFrameEncoder
         Parallel.For(
             0,
             rows,
-            new ParallelOptions { MaxDegreeOfParallelism = _threads },
+            new ParallelOptions { MaxDegreeOfParallelism = threads },
             i =>
             {
                 int whole = width & ~15,
@@ -329,7 +329,7 @@ internal sealed class Av1VideoFrameEncoder
         return cropped;
     }
 
-    private (byte[][] Tiles, FrameContext End) Write(Av1FrameSearch shared, CdefParams? directions)
+    private (byte[][] Tiles, FrameContext End) Write(Av1FrameSearch shared, CdefParams? directions, int threads)
     {
         FrameHeader header = shared.Header;
         TileLayout tiles = _stream.Tiles;
@@ -338,7 +338,7 @@ internal sealed class Av1VideoFrameEncoder
         Parallel.For(
             0,
             tiles.Count,
-            new ParallelOptions { MaxDegreeOfParallelism = _threads },
+            new ParallelOptions { MaxDegreeOfParallelism = threads },
             i =>
             {
                 var writer = new Av1TileWriter(shared, directions);
@@ -357,5 +357,10 @@ internal sealed class Av1VideoFrameEncoder
     }
 
     // A picture that others are made from, and its brightness with more around it.
-    private sealed record Kept(DecodedFrame Frame, PaddedPlane Padded);
+    private sealed class Kept
+    {
+        internal DecodedFrame Frame { get; set; } = null!;
+
+        internal PaddedPlane Padded { get; set; } = null!;
+    }
 }

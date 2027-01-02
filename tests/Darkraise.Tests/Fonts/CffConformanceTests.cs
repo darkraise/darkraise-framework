@@ -100,7 +100,7 @@ public sealed class CffConformanceTests
             }
 
             // The programs repeat the widths hmtx gives.
-            float[] widths = font.ReadWidths(new LoadContext(FontLimits.Default, Token));
+            IEnumerable<float> widths = glyphs.Select(glyph => font.ReadWidth(glyph, long.MaxValue, out _));
             Assert.Equal(
                 reading.GetProperty("locations")[0].GetProperty("advances").EnumerateArray().Select(width => width.GetSingle()),
                 widths

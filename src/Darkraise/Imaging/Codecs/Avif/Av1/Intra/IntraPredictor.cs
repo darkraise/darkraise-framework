@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
@@ -200,6 +201,7 @@ internal static class IntraPredictor
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void NonDirectional(
         PredictionMode mode,
         TxSize txSize,
@@ -299,6 +301,7 @@ internal static class IntraPredictor
         return (int)(((sum + ((w + h) >> 1)) >> shift1) * multiplier >> 17);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void DirectionalOrFilter(
         PredictionMode mode,
         int angle,
@@ -473,6 +476,7 @@ internal static class IntraPredictor
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Zone2(
         Span<ushort> plane,
         int offset,

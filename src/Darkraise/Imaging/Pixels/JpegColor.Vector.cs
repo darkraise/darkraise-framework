@@ -4,30 +4,36 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Darkraise.Imaging.Pixels;
 
-// The 8-bit YCbCr conversions in 32-bit lanes, 16 pixels a step: each table entry is computed as the multiply that
-// built it, which no 8-bit value overflows, so the lanes equal the table lookups. Pixels are packed into and out of
-// the interleaved layout through 32-bit staging rows; the tail goes through the scalar path.
+// The 8-bit YCbCr conversions: each table entry is computed as the multiply that built it, which the lanes hold exactly, so
+// that they equal the table lookups. To RGB a lane has 16 bits, a sample; from it 32, a whole pixel. The tail goes through
+// the scalar path.
 internal static partial class JpegColor
 {
-    private const int Step = 16;
+    // FIX of each factor: its 65536-fold, rounded.
+    private const int CrToR = 91881;
+    private const int CbToB = 116130;
+    private const int CrToG = -46802;
+    private const int CbToG = -22554;
+    private const int RToY = 19595;
+    private const int GToY = 38470;
+    private const int BToY = 7471;
+    private const int RToCb = -11059;
+    private const int GToCb = -21709;
+    private const int GToCr = -27439;
+    private const int BToCr = -5329;
 
-    private static readonly int CrToR = Fix(1.40200);
-    private static readonly int CbToB = Fix(1.77200);
-    private static readonly int CrToG = -Fix(0.71414);
-    private static readonly int CbToG = -Fix(0.34414);
-    private static readonly int RToY = Fix(0.29900);
-    private static readonly int GToY = Fix(0.58700);
-    private static readonly int BToY = Fix(0.11400);
-    private static readonly int RToCb = -Fix(0.16874);
-    private static readonly int GToCb = -Fix(0.33126);
-    private static readonly int Half = Fix(0.50000);
-    private static readonly int GToCr = -Fix(0.41869);
-    private static readonly int BToCr = -Fix(0.08131);
+    private static ReadOnlySpan<byte> Spread => [0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11, 255];
 
+    private static ReadOnlySpan<byte> Three => [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255];
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void YCbCrToRgbV256(
         ReadOnlySpan<byte> y,
         ReadOnlySpan<byte> cb,
@@ -38,28 +44,53 @@ internal static partial class JpegColor
     )
     {
         int pixel = CheckYCbCrToRgb(y.Length, cb.Length, cr.Length, output.Length, width, layout);
-        Span<int> red = stackalloc int[Step],
-            green = stackalloc int[Step],
-            blue = stackalloc int[Step];
+        bool redFirst = layout != RgbLayout.Bgra;
         int col = 0;
-        for (; col + Step <= width; col += Step)
+        // A step of three bytes a pixel writes four past its own.
+        int writable = Math.Min(width, (output.Length - (pixel == 3 ? 4 : 0)) / pixel);
+        for (; col + 16 <= writable; col += 16)
         {
-            for (int half = 0; half < Step; half += 8)
+            Vector256<short> luma = Widen256(ref MemoryMarshal.GetReference(y), col),
+                blue = Widen256(ref MemoryMarshal.GetReference(cb), col) - Vector256.Create((short)128),
+                red = Widen256(ref MemoryMarshal.GetReference(cr), col) - Vector256.Create((short)128);
+
+            // What is left of a factor once whole multiples are taken off fits a product of 16 bits. The double of a chroma
+            // leaves a bit more of the product, by which it is rounded.
+            Vector256<short> r = luma + red + Half(SimdOps.MultiplyHigh(red + red, Vector256.Create((short)(CrToR - 65536))));
+            Vector256<short> b =
+                luma + blue + blue + Half(SimdOps.MultiplyHigh(blue + blue, Vector256.Create((short)(CbToB - 131072))));
+            Vector256<short> weights = Vector256.Create((CbToG & 0xFFFF) | ((CrToG + 65536) << 16)).AsInt16();
+            Vector256<int> round = Vector256.Create(OneHalf);
+            Vector256<int> low = (SimdOps.MultiplyAddAdjacent(SimdOps.ZipLower(blue, red), weights) + round) >> ScaleBits,
+                high = (SimdOps.MultiplyAddAdjacent(SimdOps.ZipUpper(blue, red), weights) + round) >> ScaleBits;
+            Vector256<short> g = luma - red + SimdOps.NarrowHalves(low, high);
+
+            Vector256<ushort> outer = Bytes(redFirst ? r : b),
+                middle = Bytes(g),
+                third = Bytes(redFirst ? b : r);
+            Vector256<short> first = (outer | (middle << 8)).AsInt16(),
+                last = (third | Vector256.Create((ushort)0xFF00)).AsInt16();
+            Vector256<byte> pixels = SimdOps.ZipLower(first, last).AsByte(),
+                after = SimdOps.ZipUpper(first, last).AsByte();
+            ref byte to = ref Unsafe.Add(ref MemoryMarshal.GetReference(output), col * pixel);
+            if (pixel == 4)
             {
-                (Vector256<int> r, Vector256<int> g, Vector256<int> b) = YccToRgb(
-                    Load256(y, col + half),
-                    Load256(cb, col + half),
-                    Load256(cr, col + half)
-                );
-                r.CopyTo(red[half..]);
-                g.CopyTo(green[half..]);
-                b.CopyTo(blue[half..]);
+                Vector256.Create(pixels.GetLower(), after.GetLower()).StoreUnsafe(ref to);
+                Vector256.Create(pixels.GetUpper(), after.GetUpper()).StoreUnsafe(ref to, 32);
+                continue;
             }
-            Pack(red, green, blue, output[(col * pixel)..], layout);
+            Vector256<byte> three = Vector256.Create(Vector128.Create(Three), Vector128.Create(Three));
+            pixels = SimdOps.Shuffle(pixels, three);
+            after = SimdOps.Shuffle(after, three);
+            pixels.GetLower().StoreUnsafe(ref to);
+            after.GetLower().StoreUnsafe(ref to, 12);
+            pixels.GetUpper().StoreUnsafe(ref to, 24);
+            after.GetUpper().StoreUnsafe(ref to, 36);
         }
         YCbCrToRgbCore(y[col..], cb[col..], cr[col..], output[(col * pixel)..], width - col, layout, Tables8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void YCbCrToRgbV128(
         ReadOnlySpan<byte> y,
         ReadOnlySpan<byte> cb,
@@ -70,28 +101,49 @@ internal static partial class JpegColor
     )
     {
         int pixel = CheckYCbCrToRgb(y.Length, cb.Length, cr.Length, output.Length, width, layout);
-        Span<int> red = stackalloc int[Step],
-            green = stackalloc int[Step],
-            blue = stackalloc int[Step];
+        bool redFirst = layout != RgbLayout.Bgra;
         int col = 0;
-        for (; col + Step <= width; col += Step)
+        // A step of three bytes a pixel writes four past its own.
+        int writable = Math.Min(width, (output.Length - (pixel == 3 ? 4 : 0)) / pixel);
+        for (; col + 8 <= writable; col += 8)
         {
-            for (int quarter = 0; quarter < Step; quarter += 4)
+            Vector128<short> luma = Widen128(ref MemoryMarshal.GetReference(y), col),
+                blue = Widen128(ref MemoryMarshal.GetReference(cb), col) - Vector128.Create((short)128),
+                red = Widen128(ref MemoryMarshal.GetReference(cr), col) - Vector128.Create((short)128);
+
+            // What is left of a factor once whole multiples are taken off fits a product of 16 bits. The double of a chroma
+            // leaves a bit more of the product, by which it is rounded.
+            Vector128<short> r = luma + red + Half(SimdOps.MultiplyHigh(red + red, Vector128.Create((short)(CrToR - 65536))));
+            Vector128<short> b =
+                luma + blue + blue + Half(SimdOps.MultiplyHigh(blue + blue, Vector128.Create((short)(CbToB - 131072))));
+            Vector128<short> weights = Vector128.Create((CbToG & 0xFFFF) | ((CrToG + 65536) << 16)).AsInt16();
+            Vector128<int> round = Vector128.Create(OneHalf);
+            Vector128<int> low = (SimdOps.MultiplyAddAdjacent(SimdOps.ZipLower(blue, red), weights) + round) >> ScaleBits,
+                high = (SimdOps.MultiplyAddAdjacent(SimdOps.ZipUpper(blue, red), weights) + round) >> ScaleBits;
+            Vector128<short> g = luma - red + Vector128.NarrowWithSaturation(low, high);
+
+            Vector128<ushort> outer = Bytes(redFirst ? r : b),
+                middle = Bytes(g),
+                third = Bytes(redFirst ? b : r);
+            Vector128<short> first = (outer | (middle << 8)).AsInt16(),
+                last = (third | Vector128.Create((ushort)0xFF00)).AsInt16();
+            Vector128<byte> pixels = SimdOps.ZipLower(first, last).AsByte(),
+                after = SimdOps.ZipUpper(first, last).AsByte();
+            ref byte to = ref Unsafe.Add(ref MemoryMarshal.GetReference(output), col * pixel);
+            if (pixel == 4)
             {
-                (Vector128<int> r, Vector128<int> g, Vector128<int> b) = YccToRgb(
-                    Load128(y, col + quarter),
-                    Load128(cb, col + quarter),
-                    Load128(cr, col + quarter)
-                );
-                r.CopyTo(red[quarter..]);
-                g.CopyTo(green[quarter..]);
-                b.CopyTo(blue[quarter..]);
+                pixels.StoreUnsafe(ref to);
+                after.StoreUnsafe(ref to, 16);
+                continue;
             }
-            Pack(red, green, blue, output[(col * pixel)..], layout);
+            Vector128<byte> three = Vector128.Create(Three);
+            SimdOps.Shuffle(pixels, three).StoreUnsafe(ref to);
+            SimdOps.Shuffle(after, three).StoreUnsafe(ref to, 12);
         }
         YCbCrToRgbCore(y[col..], cb[col..], cr[col..], output[(col * pixel)..], width - col, layout, Tables8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void RgbToYCbCrV256(
         ReadOnlySpan<byte> rgb,
         int width,
@@ -102,28 +154,30 @@ internal static partial class JpegColor
     )
     {
         int pixel = CheckRgbToYCbCr(rgb.Length, width, layout, y.Length, cb.Length, cr.Length);
-        Span<int> red = stackalloc int[Step],
-            green = stackalloc int[Step],
-            blue = stackalloc int[Step];
+        bool redFirst = layout != RgbLayout.Bgra;
+        Vector256<short> lumaOuter = Pair256(redFirst ? RToY : BToY, redFirst ? BToY : RToY),
+            blueOuter = Pair256(redFirst ? -RToCb : -OneHalf, redFirst ? -OneHalf : -RToCb),
+            redOuter = Pair256(redFirst ? -OneHalf : -BToCr, redFirst ? -BToCr : -OneHalf);
         int col = 0;
-        for (; col + Step <= width; col += Step)
+        // A step of three bytes a pixel reads four past its own.
+        int readable = Math.Min(width, (rgb.Length - (pixel == 3 ? 4 : 0)) / pixel);
+        for (; col + 16 <= readable; col += 16)
         {
-            Unpack(rgb[(col * pixel)..], layout, red, green, blue);
-            for (int half = 0; half < Step; half += 8)
-            {
-                (Vector256<int> luma, Vector256<int> b, Vector256<int> r) = RgbToYcc(
-                    Vector256.Create<int>(red.Slice(half, 8)),
-                    Vector256.Create<int>(green.Slice(half, 8)),
-                    Vector256.Create<int>(blue.Slice(half, 8))
-                );
-                Store(luma, y.Slice(col + half, 8));
-                Store(b, cb.Slice(col + half, 8));
-                Store(r, cr.Slice(col + half, 8));
-            }
+            ref byte from = ref Unsafe.Add(ref MemoryMarshal.GetReference(rgb), col * pixel);
+            Vector256<byte> first = Load256(ref from, pixel),
+                second = Load256(ref Unsafe.Add(ref from, 8 * pixel), pixel);
+            Vector256<short> outer = (first.AsInt32() & Vector256.Create(0x00FF00FF)).AsInt16(),
+                outer2 = (second.AsInt32() & Vector256.Create(0x00FF00FF)).AsInt16(),
+                green = Greens(first),
+                green2 = Greens(second);
+            Store256(Luma(outer, green, lumaOuter), Luma(outer2, green2, lumaOuter), y, col);
+            Store256(Chroma(outer, green, blueOuter, -GToCb), Chroma(outer2, green2, blueOuter, -GToCb), cb, col);
+            Store256(Chroma(outer, green, redOuter, -GToCr), Chroma(outer2, green2, redOuter, -GToCr), cr, col);
         }
         RgbToYCbCrCore(rgb[(col * pixel)..], width - col, layout, y[col..], cb[col..], cr[col..], Tables8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void RgbToYCbCrV128(
         ReadOnlySpan<byte> rgb,
         int width,
@@ -134,146 +188,150 @@ internal static partial class JpegColor
     )
     {
         int pixel = CheckRgbToYCbCr(rgb.Length, width, layout, y.Length, cb.Length, cr.Length);
-        Span<int> red = stackalloc int[Step],
-            green = stackalloc int[Step],
-            blue = stackalloc int[Step];
+        bool redFirst = layout != RgbLayout.Bgra;
+        Vector128<short> lumaOuter = Pair128(redFirst ? RToY : BToY, redFirst ? BToY : RToY),
+            blueOuter = Pair128(redFirst ? -RToCb : -OneHalf, redFirst ? -OneHalf : -RToCb),
+            redOuter = Pair128(redFirst ? -OneHalf : -BToCr, redFirst ? -BToCr : -OneHalf);
         int col = 0;
-        for (; col + Step <= width; col += Step)
+        // A step of three bytes a pixel reads four past its own.
+        int readable = Math.Min(width, (rgb.Length - (pixel == 3 ? 4 : 0)) / pixel);
+        for (; col + 8 <= readable; col += 8)
         {
-            Unpack(rgb[(col * pixel)..], layout, red, green, blue);
-            for (int quarter = 0; quarter < Step; quarter += 4)
-            {
-                (Vector128<int> luma, Vector128<int> b, Vector128<int> r) = RgbToYcc(
-                    Vector128.Create<int>(red.Slice(quarter, 4)),
-                    Vector128.Create<int>(green.Slice(quarter, 4)),
-                    Vector128.Create<int>(blue.Slice(quarter, 4))
-                );
-                Store(luma, y.Slice(col + quarter, 4));
-                Store(b, cb.Slice(col + quarter, 4));
-                Store(r, cr.Slice(col + quarter, 4));
-            }
+            ref byte from = ref Unsafe.Add(ref MemoryMarshal.GetReference(rgb), col * pixel);
+            Vector128<byte> first = Load128(ref from, pixel),
+                second = Load128(ref Unsafe.Add(ref from, 4 * pixel), pixel);
+            Vector128<short> outer = (first.AsInt32() & Vector128.Create(0x00FF00FF)).AsInt16(),
+                outer2 = (second.AsInt32() & Vector128.Create(0x00FF00FF)).AsInt16(),
+                green = Greens(first),
+                green2 = Greens(second);
+            Store128(Luma(outer, green, lumaOuter), Luma(outer2, green2, lumaOuter), y, col);
+            Store128(Chroma(outer, green, blueOuter, -GToCb), Chroma(outer2, green2, blueOuter, -GToCb), cb, col);
+            Store128(Chroma(outer, green, redOuter, -GToCr), Chroma(outer2, green2, redOuter, -GToCr), cr, col);
         }
         RgbToYCbCrCore(rgb[(col * pixel)..], width - col, layout, y[col..], cb[col..], cr[col..], Tables8);
     }
 
-    private static (Vector256<int>, Vector256<int>, Vector256<int>) YccToRgb(
-        Vector256<int> y,
-        Vector256<int> cb,
-        Vector256<int> cr
-    )
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Widen256(ref byte samples, int start) =>
+        Vector256.WidenLower(Vector128.LoadUnsafe(ref samples, (nuint)start).ToVector256Unsafe()).AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Half(Vector256<short> value) => (value + Vector256<short>.One) >> 1;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<ushort> Bytes(Vector256<short> value) =>
+        Vector256.Min(Vector256.Max(value, Vector256<short>.Zero), Vector256.Create((short)255)).AsUInt16();
+
+    // Green's share of the luma passes 16 bits and is even, so half of it is taken of each of a pair.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Greens(Vector256<byte> pixels)
     {
-        Vector256<int> center = Vector256.Create(128);
-        Vector256<int> half = Vector256.Create(OneHalf);
-        Vector256<int> blue = cb - center,
-            red = cr - center;
-        Vector256<int> r = y + (((red * CrToR) + half) >> ScaleBits);
-        Vector256<int> g = y + (((blue * CbToG) + half + (red * CrToG)) >> ScaleBits);
-        Vector256<int> b = y + (((blue * CbToB) + half) >> ScaleBits);
-        Vector256<int> max = Vector256.Create(255);
-        return (
-            Vector256.Clamp(r, Vector256<int>.Zero, max),
-            Vector256.Clamp(g, Vector256<int>.Zero, max),
-            Vector256.Clamp(b, Vector256<int>.Zero, max)
+        Vector256<int> green = (pixels.AsInt32() >>> 8) & Vector256.Create(0xFF);
+        return (green | (green << 16)).AsInt16();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<int> Luma(Vector256<short> outer, Vector256<short> green, Vector256<short> weights) =>
+        (
+            SimdOps.MultiplyAddAdjacent(outer, weights)
+            + SimdOps.MultiplyAddAdjacent(green, Vector256.Create((short)(GToY / 2)))
+            + Vector256.Create(OneHalf)
+        ) >> ScaleBits;
+
+    // The weights are negated: a half fits 16 bits only below zero.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<int> Chroma(
+        Vector256<short> outer,
+        Vector256<short> green,
+        Vector256<short> weights,
+        [ConstantExpected] int greenWeight
+    ) =>
+        (
+            Vector256.Create((128 << ScaleBits) + OneHalf - 1)
+            - SimdOps.MultiplyAddAdjacent(outer, weights)
+            - SimdOps.MultiplyAddAdjacent(green, Vector256.Create(greenWeight).AsInt16())
+        ) >> ScaleBits;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Pair256(int low, int high) => Vector256.Create((low & 0xFFFF) | (high << 16)).AsInt16();
+
+    // Eight pixels, a lane for each, its bytes from the lowest up.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<byte> Load256(ref byte rgb, int pixel) =>
+        pixel == 4
+            ? Vector256.LoadUnsafe(ref rgb)
+            : SimdOps.Shuffle(
+                Vector256.Create(Vector128.LoadUnsafe(ref rgb), Vector128.LoadUnsafe(ref rgb, 12)),
+                Vector256.Create(Vector128.Create(Spread), Vector128.Create(Spread))
+            );
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store256(Vector256<int> first, Vector256<int> second, Span<byte> destination, int start)
+    {
+        Vector256<ushort> words = Vector256.Narrow(first.AsUInt32(), second.AsUInt32());
+        Vector128
+            .Narrow(words.GetLower(), words.GetUpper())
+            .StoreUnsafe(ref MemoryMarshal.GetReference(destination), (nuint)start);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Widen128(ref byte samples, int start) =>
+        Vector128
+            .WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref samples, start))).AsByte())
+            .AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Half(Vector128<short> value) => (value + Vector128<short>.One) >> 1;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<ushort> Bytes(Vector128<short> value) =>
+        Vector128.Min(Vector128.Max(value, Vector128<short>.Zero), Vector128.Create((short)255)).AsUInt16();
+
+    // Green's share of the luma passes 16 bits and is even, so half of it is taken of each of a pair.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Greens(Vector128<byte> pixels)
+    {
+        Vector128<int> green = (pixels.AsInt32() >>> 8) & Vector128.Create(0xFF);
+        return (green | (green << 16)).AsInt16();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> Luma(Vector128<short> outer, Vector128<short> green, Vector128<short> weights) =>
+        (
+            SimdOps.MultiplyAddAdjacent(outer, weights)
+            + SimdOps.MultiplyAddAdjacent(green, Vector128.Create((short)(GToY / 2)))
+            + Vector128.Create(OneHalf)
+        ) >> ScaleBits;
+
+    // The weights are negated: a half fits 16 bits only below zero.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> Chroma(
+        Vector128<short> outer,
+        Vector128<short> green,
+        Vector128<short> weights,
+        [ConstantExpected] int greenWeight
+    ) =>
+        (
+            Vector128.Create((128 << ScaleBits) + OneHalf - 1)
+            - SimdOps.MultiplyAddAdjacent(outer, weights)
+            - SimdOps.MultiplyAddAdjacent(green, Vector128.Create(greenWeight).AsInt16())
+        ) >> ScaleBits;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Pair128(int low, int high) => Vector128.Create((low & 0xFFFF) | (high << 16)).AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> Load128(ref byte rgb, int pixel) =>
+        pixel == 4 ? Vector128.LoadUnsafe(ref rgb) : SimdOps.Shuffle(Vector128.LoadUnsafe(ref rgb), Vector128.Create(Spread));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store128(Vector128<int> first, Vector128<int> second, Span<byte> destination, int start)
+    {
+        Vector128<ushort> words = Vector128.Narrow(first.AsUInt32(), second.AsUInt32());
+        Unsafe.WriteUnaligned(
+            ref Unsafe.Add(ref MemoryMarshal.GetReference(destination), start),
+            Vector128.Narrow(words, words).AsUInt64().ToScalar()
         );
-    }
-
-    private static (Vector128<int>, Vector128<int>, Vector128<int>) YccToRgb(
-        Vector128<int> y,
-        Vector128<int> cb,
-        Vector128<int> cr
-    )
-    {
-        Vector128<int> center = Vector128.Create(128);
-        Vector128<int> half = Vector128.Create(OneHalf);
-        Vector128<int> blue = cb - center,
-            red = cr - center;
-        Vector128<int> r = y + (((red * CrToR) + half) >> ScaleBits);
-        Vector128<int> g = y + (((blue * CbToG) + half + (red * CrToG)) >> ScaleBits);
-        Vector128<int> b = y + (((blue * CbToB) + half) >> ScaleBits);
-        Vector128<int> max = Vector128.Create(255);
-        return (
-            Vector128.Clamp(r, Vector128<int>.Zero, max),
-            Vector128.Clamp(g, Vector128<int>.Zero, max),
-            Vector128.Clamp(b, Vector128<int>.Zero, max)
-        );
-    }
-
-    private static (Vector256<int>, Vector256<int>, Vector256<int>) RgbToYcc(Vector256<int> r, Vector256<int> g, Vector256<int> b)
-    {
-        Vector256<int> chromaBias = Vector256.Create((128 << ScaleBits) + OneHalf - 1);
-        Vector256<int> y = ((r * RToY) + (g * GToY) + (b * BToY) + Vector256.Create(OneHalf)) >> ScaleBits;
-        Vector256<int> cb = ((r * RToCb) + (g * GToCb) + (b * Half) + chromaBias) >> ScaleBits;
-        Vector256<int> cr = ((r * Half) + (g * GToCr) + (b * BToCr) + chromaBias) >> ScaleBits;
-        return (y, cb, cr);
-    }
-
-    private static (Vector128<int>, Vector128<int>, Vector128<int>) RgbToYcc(Vector128<int> r, Vector128<int> g, Vector128<int> b)
-    {
-        Vector128<int> chromaBias = Vector128.Create((128 << ScaleBits) + OneHalf - 1);
-        Vector128<int> y = ((r * RToY) + (g * GToY) + (b * BToY) + Vector128.Create(OneHalf)) >> ScaleBits;
-        Vector128<int> cb = ((r * RToCb) + (g * GToCb) + (b * Half) + chromaBias) >> ScaleBits;
-        Vector128<int> cr = ((r * Half) + (g * GToCr) + (b * BToCr) + chromaBias) >> ScaleBits;
-        return (y, cb, cr);
-    }
-
-    private static Vector256<int> Load256(ReadOnlySpan<byte> samples, int start)
-    {
-        Span<int> eight = stackalloc int[8];
-        for (int i = 0; i < 8; i++)
-            eight[i] = samples[start + i];
-        return Vector256.Create<int>(eight);
-    }
-
-    private static Vector128<int> Load128(ReadOnlySpan<byte> samples, int start)
-    {
-        Span<int> four = stackalloc int[4];
-        for (int i = 0; i < 4; i++)
-            four[i] = samples[start + i];
-        return Vector128.Create<int>(four);
-    }
-
-    private static void Store(Vector256<int> values, Span<byte> destination)
-    {
-        for (int i = 0; i < 8; i++)
-            destination[i] = (byte)values[i];
-    }
-
-    private static void Store(Vector128<int> values, Span<byte> destination)
-    {
-        for (int i = 0; i < 4; i++)
-            destination[i] = (byte)values[i];
-    }
-
-    private static void Pack(
-        ReadOnlySpan<int> red,
-        ReadOnlySpan<int> green,
-        ReadOnlySpan<int> blue,
-        Span<byte> output,
-        RgbLayout layout
-    )
-    {
-        int pixel = PixelSize(layout);
-        (int r, int g, int b, int a) = Offsets(layout);
-        for (int i = 0, o = 0; i < Step; i++, o += pixel)
-        {
-            output[o + r] = (byte)red[i];
-            output[o + g] = (byte)green[i];
-            output[o + b] = (byte)blue[i];
-            if (a >= 0)
-                output[o + a] = 255;
-        }
-    }
-
-    private static void Unpack(ReadOnlySpan<byte> rgb, RgbLayout layout, Span<int> red, Span<int> green, Span<int> blue)
-    {
-        int pixel = PixelSize(layout);
-        (int r, int g, int b, _) = Offsets(layout);
-        for (int i = 0, o = 0; i < Step; i++, o += pixel)
-        {
-            red[i] = rgb[o + r];
-            green[i] = rgb[o + g];
-            blue[i] = rgb[o + b];
-        }
     }
 
     private static int CheckYCbCrToRgb(int y, int cb, int cr, int output, int width, RgbLayout layout)

@@ -29,7 +29,10 @@ internal static partial class HuffmanScanEncoder
         private readonly DerivedTable?[]? _derived;
         private readonly MsbBitWriter? _writer;
         private readonly int[] _lastDc;
-        private readonly byte[] _correctionBits = new byte[MaxCorrectionBits];
+
+        // The correction bits held for the EOB run, those of a block together and its first one highest.
+        private readonly (ulong Bits, int Count)[] _held = new (ulong, int)[MaxCorrectionBits];
+        private int _heldBlocks;
         private int _eobRun;
         private int _bufferedBits;
 
@@ -70,7 +73,7 @@ internal static partial class HuffmanScanEncoder
             MsbBitWriter writer
         ) => new(ss, se, ah, al, tables, null, derived, writer);
 
-        // component is the block's index among the scan's components; the block is in natural order.
+        // component is the block's index among the scan's components; the block is in zigzag order.
         public void EncodeBlock(int component, ReadOnlySpan<short> block)
         {
             if (_ss == 0)
@@ -107,32 +110,24 @@ internal static partial class HuffmanScanEncoder
 
         private void AcFirst(ReadOnlySpan<short> block)
         {
-            ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
             int table = _tables[0];
-            int run = 0;
-            for (int k = _ss; k <= _se; k++)
+            int last = _ss - 1;
+            for (ulong left = Band(NonZero(block, _al)); left != 0; left &= left - 1)
             {
-                int value = block[naturalOrder[k]];
+                int k = BitOperations.TrailingZeroCount(left);
+                int run = k - last - 1;
+                last = k;
+                int value = block[k];
                 int magnitude = Math.Abs(value) >> _al;
-                if (magnitude == 0)
-                {
-                    run++;
-                    continue;
-                }
                 EmitEobRun();
-                while (run > 15)
-                {
+                for (; run > 15; run -= 16)
                     EmitSymbol(table, 0xF0);
-                    run -= 16;
-                }
                 int bits = 32 - BitOperations.LeadingZeroCount((uint)magnitude);
                 if (bits > MaxCoefficientBits)
                     throw new InvalidOperationException("A DCT coefficient is out of range.");
-                EmitSymbol(table, (run << 4) + bits);
-                EmitBits(value < 0 ? (uint)~magnitude : (uint)magnitude, bits);
-                run = 0;
+                EmitSymbol(table, (run << 4) + bits, value < 0 ? ~magnitude : magnitude, bits);
             }
-            if (run > 0)
+            if (last < _se)
             {
                 _eobRun++;
                 if (_eobRun == MaxEobRun)
@@ -140,64 +135,82 @@ internal static partial class HuffmanScanEncoder
             }
         }
 
-        // The block's new correction bits go after the _bufferedBits already held for the EOB run; once anything is
-        // emitted the held bits are gone and new ones start over at the buffer's beginning.
+        // The coefficients that were nonzero before get a correction bit each, which goes out behind the next symbol.
         private void AcRefine(ReadOnlySpan<short> block)
         {
-            ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
             int table = _tables[0];
-            Span<int> absolute = stackalloc int[64];
-            int eob = 0;
-            for (int k = _ss; k <= _se; k++)
+            ulong older = Band(NonZero(block, _al + 1));
+            int last = _ss - 1;
+            for (ulong left = Band(NonZero(block, _al)) & ~older; left != 0; left &= left - 1)
             {
-                int magnitude = Math.Abs((int)block[naturalOrder[k]]) >> _al;
-                absolute[k] = magnitude;
-                if (magnitude == 1)
-                    eob = k;
-            }
-
-            int run = 0;
-            int start = _bufferedBits;
-            int count = 0;
-            for (int k = _ss; k <= _se; k++)
-            {
-                int magnitude = absolute[k];
-                if (magnitude == 0)
-                {
-                    run++;
-                    continue;
-                }
-                // ZRLs go out only before a newly nonzero coefficient; past the last one they fold into the EOB.
-                while (run > 15 && k <= eob)
-                {
-                    EmitEobRun();
-                    EmitSymbol(table, 0xF0);
-                    run -= 16;
-                    EmitBuffered(start, count);
-                    start = 0;
-                    count = 0;
-                }
-                if (magnitude > 1)
-                {
-                    _correctionBits[start + count++] = (byte)(magnitude & 1);
-                    continue;
-                }
+                int k = BitOperations.TrailingZeroCount(left);
+                ulong passed = older & ((1UL << k) - 1) & (ulong.MaxValue << (last + 1));
+                int count = BitOperations.PopCount(passed);
+                int run = k - last - 1 - count;
+                last = k;
                 EmitEobRun();
-                EmitSymbol(table, (run << 4) + 1);
-                EmitBits(block[naturalOrder[k]] < 0 ? 0u : 1u, 1);
-                EmitBuffered(start, count);
-                start = 0;
-                count = 0;
-                run = 0;
+                if (run > 15)
+                    run = EmitZeros(block, table, k, run, ref passed, ref count);
+                EmitSymbol(table, (run << 4) + 1, block[k] < 0 ? 0 : 1, 1);
+                EmitCorrections(Corrections(block, passed), count);
             }
 
-            if (run > 0 || count > 0)
+            if (last < _se)
             {
+                ulong rest = older & (ulong.MaxValue << (last + 1));
                 _eobRun++;
-                _bufferedBits += count;
+                if (rest != 0)
+                {
+                    int count = BitOperations.PopCount(rest);
+                    _held[_heldBlocks++] = (Corrections(block, rest), count);
+                    _bufferedBits += count;
+                }
                 if (_eobRun == MaxEobRun || _bufferedBits > MaxCorrectionBits - 64 + 1)
                     EmitEobRun();
             }
+        }
+
+        // The symbols for 16 zeros each ahead of coefficient k, each once the run has passed them and a coefficient that is
+        // not zero follows. Leaves the corrections behind the last one, and returns the zeros left.
+        private int EmitZeros(ReadOnlySpan<short> block, int table, int k, int run, ref ulong passed, ref int count)
+        {
+            int position = k - run - count;
+            ulong waiting = 0;
+            run = 0;
+            for (ulong left = passed | (1UL << k); left != 0; left &= left - 1)
+            {
+                int next = BitOperations.TrailingZeroCount(left);
+                run += next - position;
+                position = next + 1;
+                for (; run > 15; run -= 16)
+                {
+                    EmitSymbol(table, 0xF0);
+                    EmitCorrections(Corrections(block, waiting), BitOperations.PopCount(waiting));
+                    waiting = 0;
+                }
+                if (next != k)
+                    waiting |= 1UL << next;
+            }
+            passed = waiting;
+            count = BitOperations.PopCount(waiting);
+            return run;
+        }
+
+        // The lowest bit that the scan sends of each coefficient named, the first one's highest.
+        private ulong Corrections(ReadOnlySpan<short> block, ulong coefficients)
+        {
+            ulong bits = 0;
+            if (_writer is not null)
+                for (; coefficients != 0; coefficients &= coefficients - 1)
+                    bits = (bits << 1) | (uint)((Math.Abs((int)block[BitOperations.TrailingZeroCount(coefficients)]) >> _al) & 1);
+            return bits;
+        }
+
+        private void EmitCorrections(ulong bits, int count)
+        {
+            if (count > 32)
+                EmitBits((uint)(bits >> 32), count - 32);
+            EmitBits((uint)bits, Math.Min(count, 32));
         }
 
         private void EmitEobRun()
@@ -211,24 +224,25 @@ internal static partial class HuffmanScanEncoder
             if (bits != 0)
                 EmitBits((uint)_eobRun, bits);
             _eobRun = 0;
-            EmitBuffered(0, _bufferedBits);
+            foreach ((ulong held, int count) in _held.AsSpan(0, _heldBlocks))
+                EmitCorrections(held, count);
+            _heldBlocks = 0;
             _bufferedBits = 0;
         }
 
-        private void EmitBuffered(int start, int count)
-        {
-            for (int i = 0; i < count; i++)
-                EmitBits(_correctionBits[start + i], 1);
-        }
+        private void EmitSymbol(int table, int symbol) => EmitSymbol(table, symbol, 0, 0);
 
-        private void EmitSymbol(int table, int symbol)
+        // The symbol and the low bits of its value behind it.
+        private void EmitSymbol(int table, int symbol, int value, int bits)
         {
             if (_counts is not null)
                 _counts[table][symbol]++;
             else
-                Put(_writer!, _derived![table]!, symbol);
+                PutRaw(_writer!, _derived![table]!, symbol, (uint)value, bits);
         }
 
         private void EmitBits(uint value, int bits) => _writer?.Write(value, bits);
+
+        private ulong Band(ulong coefficients) => coefficients & (ulong.MaxValue << _ss) & (ulong.MaxValue >> (63 - _se));
     }
 }

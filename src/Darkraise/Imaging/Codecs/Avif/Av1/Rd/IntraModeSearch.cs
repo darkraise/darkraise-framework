@@ -4,9 +4,11 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -527,11 +529,7 @@ internal static class IntraModeSearch
                 int offset = origin + 4 * (row * stride + col);
                 IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, delta, false);
                 IntraPredictor.Predict(mode, delta, null, txSize, edges, reconstruction, offset, stride, bitDepth);
-                for (int y = 0; y < h; y++)
-                {
-                    for (int x = 0; x < w; x++)
-                        residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
-                }
+                DistortionSimd.Residual(source[offset..], reconstruction[offset..], stride, w, h, residual);
 
                 Distortion.Hadamard(txSize, residual, w, coeff, bitDepth);
                 satd += Distortion.Satd(coeff);
@@ -587,6 +585,7 @@ internal static class IntraModeSearch
     // prune_intra_mode_with_hog for luma: the histogram of Sobel gradient directions over the block's inner pixels,
     // scored by av1_intra_hog_model with its output precision reduced; directional modes scoring at most threshold
     // are masked.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void PruneWithHog(
         in IntraBlock block,
         ReadOnlySpan<ushort> s,
@@ -879,11 +878,7 @@ internal static class IntraModeSearch
 
         // A block is at most 64x64 samples.
         Span<short> diff = stackalloc short[bw * bh];
-        for (int y = 0; y < bh; y++)
-        {
-            for (int x = 0; x < bw; x++)
-                diff[y * bw + x] = (short)(source[offset + y * stride + x] - prediction[offset + y * stride + x]);
-        }
+        DistortionSimd.Residual(source[offset..], prediction[offset..], stride, bw, bh, diff);
 
         int count = step << 4;
         Span<short> lowCoeff = stackalloc short[256];

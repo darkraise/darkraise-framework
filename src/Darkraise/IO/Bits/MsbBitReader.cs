@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
@@ -21,10 +22,12 @@ internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing 
     private bool _stopped;
     private long _consumed;
 
-    // In Jpeg mode a data byte can span several input bytes (FF 00, fill before it), so the input offset just past each
-    // recently loaded byte is kept to report BytePosition exactly; the accumulator holds at most eight of them.
+    // In Jpeg mode a data byte can span several input bytes (FF 00, fill before it). To report BytePosition exactly, the
+    // input offset just past each recently loaded byte is noted when such a byte is loaded, for it and the ones before
+    // it; the accumulator holds at most eight. The bytes from the _plainFrom-th on span one input byte each.
     private OffsetRing _loadedEnds;
     private long _loaded;
+    private long _plainFrom;
 
     public int Marker { get; private set; } = -1;
 
@@ -37,7 +40,7 @@ internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing 
         get
         {
             int unread = _bits >> 3;
-            if (_stuffing == ByteStuffing.None || unread == 0)
+            if (_loaded - unread >= _plainFrom || unread == 0)
                 return _position - unread;
             long previous = _loaded - unread - 1;
             return previous < 0 ? 0 : _loadedEnds[(int)(previous % LoadedOffsetCount)];
@@ -111,7 +114,55 @@ internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing 
         _consumed += n;
     }
 
+    /// <summary>Loads what fits. False when fewer than 32 bits are left, which only the methods that count overruns may read.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryFill32()
+    {
+        if (_bits < 32)
+            Refill();
+        return _bits >= 32;
+    }
+
+    /// <summary>
+    /// The loaded bits, the next one highest, for a caller that keeps them in locals over many short reads. It takes at
+    /// most <paramref name="count"/> of them and gives back the rest with <see cref="PutBack"/>, before any other call.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void Take(out ulong bits, out int count)
+    {
+        bits = _accumulator;
+        count = _bits;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void PutBack(ulong bits, int count)
+    {
+        _consumed += _bits - count;
+        _accumulator = bits;
+        _bits = count;
+    }
+
     private void Refill()
+    {
+        if (_bits <= 56 && !_stopped && _data.Length - _position >= 8)
+        {
+            ulong eight = BinaryPrimitives.ReadUInt64BigEndian(_data[_position..]);
+            if (_stuffing == ByteStuffing.None || !HasFullByte(eight))
+            {
+                int count = (64 - _bits) >> 3;
+                _accumulator |= (eight & (ulong.MaxValue << (64 - (8 * count)))) >> _bits;
+                _bits += 8 * count;
+                _position += count;
+                _loaded += count;
+                return;
+            }
+        }
+        RefillByByte();
+    }
+
+    private static bool HasFullByte(ulong eight) => ((~eight - 0x0101010101010101UL) & eight & 0x8080808080808080UL) != 0;
+
+    private void RefillByByte()
     {
         while (_bits <= 56 && !_stopped)
         {
@@ -138,7 +189,11 @@ internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing 
                     _stopped = true;
                     break;
                 }
+                for (int back = 0; back < 8 && _loaded - back > _plainFrom; back++)
+                    _loadedEnds[(int)((_loaded - back - 1) % LoadedOffsetCount)] = _position - back;
                 _position = next + 1;
+                _loadedEnds[(int)(_loaded % LoadedOffsetCount)] = _position;
+                _plainFrom = _loaded + 1;
             }
             else
             {
@@ -146,8 +201,6 @@ internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing 
             }
             _accumulator |= (ulong)value << (56 - _bits);
             _bits += 8;
-            if (_stuffing == ByteStuffing.Jpeg)
-                _loadedEnds[(int)(_loaded % LoadedOffsetCount)] = _position;
             _loaded++;
         }
     }

@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.IO;
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
@@ -57,6 +59,11 @@ internal static class Vp8LDecoder
     // past a 10-bit primary) belongs to a complete subtree with at least w + 1 leaves, so the secondaries of an
     // n-symbol code hold at most 16n/3 entries.
     private const int PrimaryEntries = 1 << 10;
+
+    private const int MostBitsPerSymbol = 15;
+
+    // A pixel fills the bit window twice at most.
+    private const int MostBytesPerPixel = 16;
 
     private static readonly int[] AlphabetSizes =
     [
@@ -184,6 +191,13 @@ internal static class Vp8LDecoder
         public readonly HuffmanDecodeTable Blue = tables[2];
         public readonly HuffmanDecodeTable Alpha = tables[3];
         public readonly HuffmanDecodeTable Distance = tables[4];
+
+        // Whether red, blue and alpha have one symbol each, which OtherChannels then holds (and is 0 otherwise).
+        public readonly bool TrivialLiterals = tables[1].Single >= 0 && tables[2].Single >= 0 && tables[3].Single >= 0;
+        public readonly uint OtherChannels =
+            tables[1].Single >= 0 && tables[2].Single >= 0 && tables[3].Single >= 0
+                ? ((uint)tables[3].Single << 24) | ((uint)tables[1].Single << 16) | (uint)tables[2].Single
+                : 0;
     }
 
     // The groups an image stream decodes with, and the entropy image that picks one per tile (none: group 0 throughout).
@@ -300,11 +314,11 @@ internal static class Vp8LDecoder
                 _transforms = [.. transforms];
                 long count = (long)pixelWidth * height;
                 Charge(count * sizeof(uint), "pixel buffer");
-                _pixels = AllocationHook.Allocate<uint>(count);
+                _pixels = CodecBuffers.RentPixels(checked((int)count));
                 long cacheCount = (long)width * (1 + RowsPerBatch);
                 Charge(cacheCount * sizeof(uint), "row cache");
                 _rowCache = AllocationHook.Allocate<uint>(cacheCount);
-                pixels = _pixels;
+                pixels = _pixels.AsSpan(0, (int)count);
             }
 
             bool eightBit =
@@ -318,6 +332,8 @@ internal static class Vp8LDecoder
                 : cutOff ? EndRule.Stop
                 : EndRule.Fail;
             DecodeImageData(pixels, pixelWidth, height, codes, cache, cacheBits, level0: true, rule);
+            if (_pixels is not null)
+                CodecBuffers.ReturnPixels(_pixels);
             return _lastRow;
         }
 
@@ -578,6 +594,7 @@ internal static class Vp8LDecoder
         // lazily, and always before a lookup, so the cache a lookup sees is the same. At level 0 every completed batch of
         // RowsPerBatch rows goes through ProcessRows; a stream that stops at its end (EndRule.Stop) emits no more, as
         // libwebp's incremental decoder suspends there.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private void DecodeImageData(
             Span<uint> data,
             int width,
@@ -600,6 +617,75 @@ internal static class Vp8LDecoder
             HuffmanGroup group = codes.GroupAt(0, 0);
             if (level0)
                 _pixelsStarted = true;
+
+            // Until the last bytes a pixel cannot pass the end of the data, whatever it is.
+            LsbBitReader.Window bits = _reader.Enter();
+            ref byte bytes = ref MemoryMarshal.GetReference(_data);
+            int lastStart = _data.Length - MostBytesPerPixel;
+            while (pos < end && bits.Position <= lastStart)
+            {
+                if ((col & mask) == 0)
+                    group = codes.GroupAt(col, row);
+                bits.Refill(ref bytes);
+                int code = group.Green.Decode(ref bits);
+                uint pixel;
+                if (code < NumLiteralCodes)
+                {
+                    pixel = group.OtherChannels | ((uint)code << 8);
+                    if (!group.TrivialLiterals)
+                    {
+                        pixel |= (uint)group.Red.Decode(ref bits) << 16;
+                        pixel |= (uint)group.Blue.Decode(ref bits);
+                        if (bits.Count < MostBitsPerSymbol)
+                            bits.Refill(ref bytes);
+                        pixel |= (uint)group.Alpha.Decode(ref bits) << 24;
+                    }
+                }
+                else if (code < LengthCodeLimit)
+                {
+                    bits.Refill(ref bytes);
+                    int length = CopyDistance(code - NumLiteralCodes, ref bits);
+                    int distance = PlaneCodeToDistance(width, CopyDistance(group.Distance.Decode(ref bits), ref bits));
+                    if (pos < distance || end - pos < length)
+                        throw BadReference(pos, length, distance, end);
+                    CopyPixels(data.Slice(pos - distance, distance + length), distance);
+                    if (cache is not null)
+                        foreach (uint copied in data.Slice(pos, length))
+                            cache[(copied * HashMultiplier) >> hashShift] = copied;
+                    pos += length;
+                    col += length;
+                    while (col >= width)
+                    {
+                        col -= width;
+                        row++;
+                        EndRow(row, level0);
+                    }
+
+                    if (pos < end)
+                        group = codes.GroupAt(col, row);
+                    continue;
+                }
+                else if (code < cacheLimit)
+                {
+                    pixel = cache![code - LengthCodeLimit];
+                }
+                else
+                {
+                    throw new MalformedFileException($"VP8L green symbol {code} is past the alphabet.");
+                }
+
+                data[pos++] = pixel;
+                if (cache is not null)
+                    cache[(pixel * HashMultiplier) >> hashShift] = pixel;
+                if (++col == width)
+                {
+                    col = 0;
+                    row++;
+                    EndRow(row, level0);
+                }
+            }
+
+            _reader.Leave(bits);
             while (pos < end)
             {
                 if (rule == EndRule.AfterLastPixel && EndOfStream)
@@ -626,9 +712,7 @@ internal static class Vp8LDecoder
                     if (StopsAtEnd(rule))
                         break;
                     if (pos < distance || end - pos < length)
-                        throw new MalformedFileException(
-                            $"A VP8L backward reference at pixel {pos} copies {length} pixels from {distance} back in a {end}-pixel image."
-                        );
+                        throw BadReference(pos, length, distance, end);
                     for (int i = 0; i < length; i++)
                     {
                         uint pixel = data[pos - distance];
@@ -674,6 +758,28 @@ internal static class Vp8LDecoder
                 ProcessRows(height);
         }
 
+        private static MalformedFileException BadReference(int pos, int length, int distance, int end) =>
+            new($"A VP8L backward reference at pixel {pos} copies {length} pixels from {distance} back in a {end}-pixel image.");
+
+        // Repeats the first `distance` pixels over the rest.
+        private static void CopyPixels(Span<uint> pixels, int distance)
+        {
+            int length = pixels.Length - distance;
+            if (distance == 1)
+            {
+                pixels[1..].Fill(pixels[0]);
+            }
+            else if (distance >= length)
+            {
+                pixels[..length].CopyTo(pixels[distance..]);
+            }
+            else
+            {
+                for (int i = distance; i < pixels.Length; i++)
+                    pixels[i] = pixels[i - distance];
+            }
+        }
+
         // True when the stream has ended and the rule stops the decode there; throws when the rule fails it.
         private readonly bool StopsAtEnd(EndRule rule)
         {
@@ -702,6 +808,15 @@ internal static class Vp8LDecoder
             int extraBits = (symbol - 2) >> 1;
             int offset = (2 + (symbol & 1)) << extraBits;
             return offset + (int)ReadBits(extraBits) + 1;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int CopyDistance(int symbol, ref LsbBitReader.Window bits)
+        {
+            if (symbol < 4)
+                return symbol + 1;
+            int extraBits = (symbol - 2) >> 1;
+            return ((2 + (symbol & 1)) << extraBits) + bits.Take(extraBits) + 1;
         }
 
         private static int PlaneCodeToDistance(int width, int planeCode)

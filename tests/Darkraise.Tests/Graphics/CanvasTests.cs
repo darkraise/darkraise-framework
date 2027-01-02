@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Graphics;
+using Darkraise.Graphics.Rasterization;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -40,6 +41,39 @@ public sealed class CanvasTests
         canvas.Fill(all, new LinearGradientPaint(new(0, 64), new(0, 0), scene.Stops));
 
         PaintTests.AssertColors(scene, Pixels(target));
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void A_kept_coverage_draws_what_the_path_does(string name)
+    {
+        var format = (PixelFormat)typeof(PixelFormat).GetField(name)!.GetValue(null)!;
+        GraphicsPath path = GraphicsPath.Ellipse(new RectD(1.3, 2.6, 17.1, 11.9));
+        foreach (bool isPlain in (bool[])[true, false])
+        {
+            using PixelBuffer expected = PixelBuffer.Allocate(40, 30, format);
+            using PixelBuffer actual = PixelBuffer.Allocate(40, 30, format);
+            var ink = new SolidPaint(new ColorRgba(200, 30, 90, isPlain ? (byte)255 : (byte)120));
+            var canvases = (Expected: new Canvas(expected), Actual: new Canvas(actual));
+            foreach (Canvas canvas in (Canvas[])[canvases.Expected, canvases.Actual])
+            {
+                canvas.Fill(GraphicsPath.Rectangle(new RectD(0, 0, 40, 15)), new SolidPaint(new ColorRgba(255, 255, 255, 255)));
+                canvas.Clip(GraphicsPath.Rectangle(new RectD(2, 3, 35, 24)));
+                if (!isPlain)
+                    canvas.Clip(GraphicsPath.Ellipse(new RectD(0, 0, 40, 30)));
+            }
+
+            PathCoverage coverage = canvases.Actual.GetCoverage(path, Matrix3x2D.Identity)!;
+            foreach ((int x, int y) in ((int, int)[])[(0, 0), (9, 4), (-12, -7), (30, 22), (-50, 0), (0, 90)])
+            {
+                canvases.Expected.Matrix = new Matrix3x2D(1, 0, 0, 1, x, y);
+                canvases.Expected.Fill(path, ink);
+                canvases.Actual.Cover(coverage, x, y, ink);
+            }
+
+            for (int y = 0; y < 30; y++)
+                Assert.True(expected.GetRow(0, y).SequenceEqual(actual.GetRow(0, y)), $"{name}: row {y}");
+        }
     }
 
     [Theory]

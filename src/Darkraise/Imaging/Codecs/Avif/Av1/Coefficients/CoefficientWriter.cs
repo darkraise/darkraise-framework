@@ -4,10 +4,15 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 
@@ -33,6 +38,11 @@ internal struct EntropyContexts
 internal static class CoefficientWriter
 {
     private const int NumBaseLevels = 2;
+
+    // Counted's place of a level capped at 3, and the bits below it.
+    internal const int CappedShift = 12;
+    internal const int LevelMask = (1 << CappedShift) - 1;
+
     private const int BrCdfSize = 4;
     private const int CoeffBaseRange = 4 * (BrCdfSize - 1);
     private const int CoeffContextBits = 3;
@@ -138,6 +148,7 @@ internal static class CoefficientWriter
     }
 
     // av1_write_coeffs_txb, with the luma transform type av1_write_tx_type writes for an intra block.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Write(
         RangeEncoder w,
         FrameContext fc,
@@ -203,7 +214,9 @@ internal static class CoefficientWriter
         int width = TxSizes.CodedWidth(txSize);
         int height = TxSizes.CodedHeight(txSize);
         int bhl = Log2(height);
-        Span<byte> levels = stackalloc byte[LevelsSize];
+        ReadOnlySpan<byte> offsets = TxSizes.NzMapContextOffset(txSize);
+        Span<ushort> levels = stackalloc ushort[LevelsSize];
+        levels = levels[..LevelsLength(width, bhl)];
         InitLevels(qcoeffs, width, height, levels);
 
         for (int c = eob - 1; c >= 0; c--)
@@ -217,7 +230,7 @@ internal static class CoefficientWriter
             }
             else
             {
-                int context = NzMapContext(levels, pos, bhl, txSize, txClass);
+                int context = NzMapContext(levels, pos, bhl, offsets, txClass);
                 w.WriteSymbol(Math.Min(level, 3), fc.CoeffBaseCdf(txsContext, planeType, context), 4);
             }
 
@@ -300,16 +313,41 @@ internal static class CoefficientWriter
         return t;
     }
 
-    // av1_txb_init_levels: |coefficient| capped at 127, each column padded by TX_PAD_HOR zeros, then zero rows below.
-    internal static void InitLevels(ReadOnlySpan<int> coeffs, int width, int height, Span<byte> levels)
+    // A coefficient's level as the contexts count it: capped at 127, and above 12 bits capped at 3, so that one sum of a
+    // few neighbours holds both contexts' magnitudes.
+    internal static ushort Counted(int level) => (ushort)(Math.Min(level, sbyte.MaxValue) | (Math.Min(level, 3) << CappedShift));
+
+    // av1_txb_init_levels: each coefficient's level, each column padded by TX_PAD_HOR zeros, then zero rows below.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    internal static void InitLevels(ReadOnlySpan<int> coeffs, int width, int height, Span<ushort> levels)
     {
         levels.Clear();
         int stride = height + PadHorizontal;
+        bool vectors = Av1Simd.Width != SimdWidth.Scalar;
         for (int i = 0; i < width; i++)
         {
-            for (int j = 0; j < height; j++)
-                levels[i * stride + j] = (byte)Math.Min(Math.Abs(coeffs[i * height + j]), sbyte.MaxValue);
+            ReadOnlySpan<int> column = coeffs.Slice(i * height, height);
+            Span<ushort> target = levels.Slice(i * stride, height);
+            int j = vectors ? InitLevelsV128(column, target) : 0;
+            for (; j < height; j++)
+                target[j] = Counted(Math.Abs(column[j]));
         }
+    }
+
+    private static int InitLevelsV128(ReadOnlySpan<int> column, Span<ushort> target)
+    {
+        int j = 0;
+        for (; j + 8 <= target.Length; j += 8)
+        {
+            Vector128<short> level = Vector128.NarrowWithSaturation(
+                Vector128.Abs(Vector128.Create(column.Slice(j, 4))),
+                Vector128.Abs(Vector128.Create(column.Slice(j + 4, 4)))
+            );
+            Vector128<short> capped = Vector128.Min(level, Vector128.Create((short)3)) << CappedShift;
+            (Vector128.Min(level, Vector128.Create((short)sbyte.MaxValue)) | capped).AsUInt16().CopyTo(target.Slice(j, 8));
+        }
+
+        return j;
     }
 
     internal static int PaddedIndex(int index, int bhl) => index + ((index >> bhl) << PadHorizontalLog2);
@@ -326,46 +364,47 @@ internal static class CoefficientWriter
         return 3;
     }
 
-    // get_nz_mag and get_nz_map_ctx_from_stats.
-    internal static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize, TxClass txClass)
+    // get_nz_mag and get_nz_map_ctx_from_stats; offsets is TxSizes.NzMapContextOffset of the size.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int NzMapContext(ReadOnlySpan<ushort> levels, int index, int bhl, ReadOnlySpan<byte> offsets, TxClass txClass)
     {
         if (txClass == TxClass.TwoD && index == 0)
             return 0;
-        ReadOnlySpan<byte> l = levels[PaddedIndex(index, bhl)..];
-        int mag = ClipMax3(l[(1 << bhl) + PadHorizontal]);
-        mag += ClipMax3(l[1]);
+        ReadOnlySpan<ushort> l = levels[PaddedIndex(index, bhl)..];
+        int mag = l[(1 << bhl) + PadHorizontal];
+        mag += l[1];
         switch (txClass)
         {
             case TxClass.TwoD:
-                mag += ClipMax3(l[(1 << bhl) + PadHorizontal + 1]);
-                mag += ClipMax3(l[(2 << bhl) + (2 << PadHorizontalLog2)]);
-                mag += ClipMax3(l[2]);
+                mag += l[(1 << bhl) + PadHorizontal + 1];
+                mag += l[(2 << bhl) + (2 << PadHorizontalLog2)];
+                mag += l[2];
                 break;
             case TxClass.Vertical:
-                mag += ClipMax3(l[2]);
-                mag += ClipMax3(l[3]);
-                mag += ClipMax3(l[4]);
+                mag += l[2];
+                mag += l[3];
+                mag += l[4];
                 break;
             default:
-                mag += ClipMax3(l[(2 << bhl) + (2 << PadHorizontalLog2)]);
-                mag += ClipMax3(l[(3 << bhl) + (3 << PadHorizontalLog2)]);
-                mag += ClipMax3(l[(4 << bhl) + (4 << PadHorizontalLog2)]);
+                mag += l[(2 << bhl) + (2 << PadHorizontalLog2)];
+                mag += l[(3 << bhl) + (3 << PadHorizontalLog2)];
+                mag += l[(4 << bhl) + (4 << PadHorizontalLog2)];
                 break;
         }
 
-        int context = Math.Min((mag + 1) >> 1, 4);
+        int context = Math.Min(((mag >> CappedShift) + 1) >> 1, 4);
         int column = index >> bhl;
         return context
             + txClass switch
             {
-                TxClass.TwoD => TxSizes.NzMapContextOffset(txSize)[index],
+                TxClass.TwoD => offsets[index],
                 TxClass.Horizontal => NzMapContextOffset1D(column),
                 _ => NzMapContextOffset1D(index - (column << bhl)),
             };
     }
 
     // nz_map_ctx_offset_1d: NZ_MAP_CTX_0, _5 and _10 above SIG_COEF_CONTEXTS_2D.
-    private static int NzMapContextOffset1D(int position) =>
+    internal static int NzMapContextOffset1D(int position) =>
         SigCoefContexts2D
         + position switch
         {
@@ -375,7 +414,8 @@ internal static class CoefficientWriter
         };
 
     // get_br_ctx.
-    internal static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl, TxClass txClass)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int BrContext(ReadOnlySpan<ushort> levels, int index, int bhl, TxClass txClass)
     {
         int col = index >> bhl;
         int row = index - (col << bhl);
@@ -388,7 +428,7 @@ internal static class CoefficientWriter
             TxClass.Horizontal => levels[pos + (stride << 1)],
             _ => levels[pos + 2],
         };
-        mag = Math.Min((mag + 1) >> 1, 6);
+        mag = Math.Min(((mag & LevelMask) + 1) >> 1, 6);
         if (index == 0)
             return mag;
         bool near = txClass switch
@@ -411,8 +451,6 @@ internal static class CoefficientWriter
         for (int i = length - 1; i >= 0; i--)
             w.WriteLiteral((uint)((x >> i) & 1), 1);
     }
-
-    private static int ClipMax3(byte level) => Math.Min((int)level, 3);
 
     private static int SignOf(int signBits) =>
         signBits switch

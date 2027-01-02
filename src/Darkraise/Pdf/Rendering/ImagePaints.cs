@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Darkraise.Graphics;
 using Darkraise.Imaging.Primitives;
 
@@ -11,6 +12,10 @@ namespace Darkraise.Pdf.Rendering;
 /// <param name="transfer">What becomes of each level of its colours; null for the same.</param>
 internal sealed class PicturePaint(PlacedImage image, PlacedImage? mask, Vector3? matte, byte[][]? transfer) : Paint
 {
+    internal override bool HasPixels { get; } = mask is null && transfer is null && image.HasPixels;
+
+    internal override ReadOnlySpan<uint> GetPixels(int x, int y, int count) => image.GetPixels(y).Slice(x - image.Area.X, count);
+
     public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
     {
         image.GetRow(y).Slice(x - image.Area.X, pixels.Length).CopyTo(pixels);
@@ -85,6 +90,14 @@ internal sealed class TilePaint(RectI area) : Paint
             for (int i = 0; i < from.Length; i += 4)
             {
                 int left = Full - from[i + 3];
+                if (left == 0)
+                {
+                    from.Slice(i, 4).CopyTo(to[i..]);
+                    continue;
+                }
+
+                if (MemoryMarshal.Read<uint>(from.Slice(i, 4)) == 0)
+                    continue;
                 for (int part = i; part < i + 4; part++)
                     to[part] = (byte)(from[part] + (((to[part] * left) + (Full / 2)) / Full));
             }

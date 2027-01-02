@@ -9,6 +9,9 @@ internal sealed partial class H264BlockSearch
         Second = 1,
         Both = 2;
 
+    // How much worse a way can be at first sight than the best one, and is still tried.
+    private const double MovedLimit = 1.1;
+
     // The kinds of macroblocks of B in halves, by from which lists the first and the second come (table 7-14).
     private static ReadOnlySpan<byte> Pairs => [0, 2, 4, 3, 1, 5, 6, 7, 8];
 
@@ -19,12 +22,13 @@ internal sealed partial class H264BlockSearch
     // What is found for a part: for both lists the best reference, its vector, and what it costs to say so.
     private readonly Move[] _moves = new Move[2];
 
-    // For both lists and each reference the vector of the whole macroblock.
+    // For both lists the vector of the whole macroblock into each reference, and which of these is the best.
     private readonly Vector[][] _whole =
     [
         new Vector[H264VideoEncoder.MostReferences],
         new Vector[H264VideoEncoder.MostReferences],
     ];
+    private readonly int[] _references = new int[2];
     private readonly double[] _direct = new double[4];
     private int _count;
 
@@ -65,11 +69,13 @@ internal sealed partial class H264BlockSearch
             AddHalves(2);
         }
 
-        AddQuarters();
+        // Smaller parts seldom help where the expected motion does.
+        if (_ways[0].Estimate > _ways[1].Estimate)
+            AddQuarters();
         least = double.MaxValue;
         for (int i = 0; i < _count; i++)
             least = Math.Min(least, _ways[i].Estimate);
-        double limit = 1.4 * least;
+        double limit = MovedLimit * least;
         if (!_depth.StopsEarly)
             Try(_ways[0]);
         _ways[0].Estimate = double.MaxValue;
@@ -277,6 +283,8 @@ internal sealed partial class H264BlockSearch
             int count = _slice.References[list];
             for (int index = 0; index < count; index++)
             {
+                if (!isWhole && index != _references[list])
+                    continue;
                 Vector expected =
                     shape == 0 ? Expect(list, at, width, index) : ExpectOfHalf(list, at, shape == 1, quarter != 0, index);
                 Vector near = Double(expected);
@@ -291,7 +299,7 @@ internal sealed partial class H264BlockSearch
                         reach
                     )
                     : _search.Find(halves.Whole, near, false, [near, _whole[list][index]], reach);
-                double cost = _search.TryPart(vector);
+                double cost = _search.Least;
                 if (near != vector && _search.IsAllowed(near) && _search.TryPart(near) is var ofNear && ofNear <= cost)
                     (vector, cost) = (near, ofNear);
                 if (isWhole)
@@ -303,6 +311,9 @@ internal sealed partial class H264BlockSearch
                 if (cost < _moves[list].Estimate)
                     _moves[list] = new Move(index, Halve(vector), bits.Sum + ofVector, cost);
             }
+
+            if (isWhole)
+                _references[list] = _moves[list].Index;
         }
 
         int use = _moves[1].Index >= 0 && IsB && _moves[1].Estimate < _moves[0].Estimate ? Second : First;

@@ -106,6 +106,7 @@ internal sealed class JxlAcQuantizer(
     public static JxlFloat8 Levels(ref int first, nuint offset) =>
         new(Vector256.ConvertToSingle(Vector256.LoadUnsafe(ref first, offset)));
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Quantize(int group, float[][] dc, CancellationToken cancellationToken)
     {
         JxlBlockRect blocks = state.GroupBlocks(group);
@@ -136,6 +137,7 @@ internal sealed class JxlAcQuantizer(
     }
 
     // One transform to output[c][next]; returns the number of its coefficients.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int Transform(
         JxlAcStrategyType strategy,
         int blockX,
@@ -230,6 +232,7 @@ internal sealed class JxlAcQuantizer(
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Subtract(ReadOnlySpan<float> luma, float factor, Span<float> chroma)
     {
         ref float from = ref MemoryMarshal.GetReference(luma);
@@ -242,6 +245,7 @@ internal sealed class JxlAcQuantizer(
     }
 
     // QuantizeBlockAC: a value whose magnitude is under its quarter's threshold becomes 0, any other the nearest integer.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Quantize(
         Shape shape,
         ReadOnlySpan<float> block,

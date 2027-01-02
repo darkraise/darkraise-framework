@@ -45,6 +45,9 @@ internal static class CoefficientReader
     private const int CoeffContextMask = (1 << CoeffContextBits) - 1;
     private const int MaxGolombLength = 20;
 
+    // A found level is at most MaxBaseBrRange.
+    private const int PositionShift = 8;
+
     // av1_num_ext_tx_set.
     private static ReadOnlySpan<byte> SetSizes => [1, 2, 5, 7, 12, 16];
 
@@ -65,6 +68,7 @@ internal static class CoefficientReader
     // av1_get_txb_entropy_context byte for the above and left contexts. chromaTxType is av1_get_tx_type's type for a
     // chroma block. Returns the eob.
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int Read(
         RangeDecoder reader,
         FrameContext fc,
@@ -125,9 +129,11 @@ internal static class CoefficientReader
 
         int width = TxSizes.CodedWidth(txSize);
         int bhl = System.Numerics.BitOperations.Log2((uint)TxSizes.CodedHeight(txSize));
-        Span<byte> levels = stackalloc byte[CoefficientWriter.LevelsSize];
+        Span<ushort> levels = stackalloc ushort[CoefficientWriter.LevelsSize];
         levels = levels[..CoefficientWriter.LevelsLength(width, bhl)];
         levels.Clear();
+        // The levels that are not 0 and their positions, in the order they are read.
+        Span<int> found = stackalloc int[1024];
         int brContextSize = Math.Min(txsContext, 3);
 
         int last = scan[eob - 1];
@@ -135,39 +141,35 @@ internal static class CoefficientReader
             reader.ReadSymbol(fc.CoeffBaseEobCdf(txsContext, planeType, CoefficientWriter.EobContext(eob - 1, width, bhl)), 3)
             + 1;
         if (lastLevel > NumBaseLevels)
-            lastLevel += ReadBaseRange(
-                reader,
-                fc.CoeffBrCdf(brContextSize, planeType, CoefficientWriter.BrContext(levels, last, bhl, txClass))
-            );
-        levels[CoefficientWriter.PaddedIndex(last, bhl)] = (byte)lastLevel;
+            lastLevel += ReadBaseRange(reader, fc.CoeffBrCdf(brContextSize, planeType, LastRangeContext(last, bhl, txClass)));
+        levels[CoefficientWriter.PaddedIndex(last, bhl)] = CoefficientWriter.Counted(lastLevel);
+        found[0] = (last << PositionShift) | lastLevel;
 
-        for (int c = eob - 2; c >= 0; c--)
+        Span<ushort> baseCdfs = fc.CoeffBaseCdfs(txsContext, planeType);
+        Span<ushort> rangeCdfs = fc.CoeffBrCdfs(brContextSize, planeType);
+        ReadOnlySpan<short> rest = scan[..(eob - 1)];
+        // Each call compiles for its class alone.
+        int count = txClass switch
         {
-            int pos = scan[c];
-            int context = CoefficientWriter.NzMapContext(levels, pos, bhl, txSize, txClass);
-            int level = reader.ReadSymbol(fc.CoeffBaseCdf(txsContext, planeType, context), 4);
-            if (level > NumBaseLevels)
-                level += ReadBaseRange(
-                    reader,
-                    fc.CoeffBrCdf(brContextSize, planeType, CoefficientWriter.BrContext(levels, pos, bhl, txClass))
-                );
-            levels[CoefficientWriter.PaddedIndex(pos, bhl)] = (byte)level;
-        }
+            TxClass.TwoD => ReadLevels(reader, baseCdfs, rangeCdfs, rest, levels, bhl, txSize, TxClass.TwoD, found),
+            TxClass.Horizontal => ReadLevels(reader, baseCdfs, rangeCdfs, rest, levels, bhl, txSize, TxClass.Horizontal, found),
+            _ => ReadLevels(reader, baseCdfs, rangeCdfs, rest, levels, bhl, txSize, TxClass.Vertical, found),
+        };
 
         int culLevel = 0;
         int dcValue = 0;
-        for (int c = 0; c < eob; c++)
+        for (int i = count - 1; i >= 0; i--)
         {
-            int pos = scan[c];
-            int level = levels[CoefficientWriter.PaddedIndex(pos, bhl)];
-            if (level == 0)
-                continue;
-            int sign = c == 0 ? reader.ReadSymbol(fc.DcSignCdf(planeType, contexts.DcSignContext), 2) : reader.ReadBit();
+            int pos = found[i] >> PositionShift;
+            int level = found[i] & ((1 << PositionShift) - 1);
+            // Every scan starts at position 0.
+            int sign = pos == 0 ? reader.ReadSymbol(fc.DcSignCdf(planeType, contexts.DcSignContext), 2) : reader.ReadBit();
             if (level >= MaxBaseBrRange)
                 level += ReadGolomb(reader);
-            if (c == 0)
-                dcValue = sign != 0 ? -level : level;
-            coefficients[pos] = sign != 0 ? -level : level;
+            int value = (level ^ -sign) + sign;
+            if (pos == 0)
+                dcValue = value;
+            coefficients[pos] = value;
             // libaom masks the level to 20 bits before it counts toward the context.
             culLevel += level & 0xFFFFF;
         }
@@ -179,6 +181,90 @@ internal static class CoefficientReader
             culLevel += 2 << CoeffContextBits;
         entropyContext = (byte)culLevel;
         return eob;
+    }
+
+    // get_br_ctx_eob: the base range context of the last level, behind which all are 0.
+    private static int LastRangeContext(int position, int bhl, TxClass txClass)
+    {
+        int column = position >> bhl;
+        int row = position - (column << bhl);
+        return position == 0 ? 0
+            : Near(row, column, txClass) ? 7
+            : 14;
+    }
+
+    private static bool Near(int row, int column, TxClass txClass) =>
+        txClass switch
+        {
+            TxClass.TwoD => (row | column) < 2,
+            TxClass.Horizontal => column == 0,
+            _ => row == 0,
+        };
+
+    // The levels before the last one, from its position back to the first: CoefficientWriter's NzMapContext and BrContext
+    // over the levels read so far. Adds the ones that are not 0 to found, which holds the last level, and returns how many
+    // it holds then.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ReadLevels(
+        RangeDecoder reader,
+        Span<ushort> baseCdfs,
+        Span<ushort> rangeCdfs,
+        ReadOnlySpan<short> scan,
+        Span<ushort> levels,
+        int bhl,
+        TxSize txSize,
+        TxClass txClass,
+        Span<int> found
+    )
+    {
+        int count = 1;
+        int stride = CoefficientWriter.PaddedIndex(1 << bhl, bhl);
+        ReadOnlySpan<byte> offsets = txClass == TxClass.TwoD ? TxSizes.NzMapContextOffset(txSize) : [];
+        for (int c = scan.Length - 1; c >= 0; c--)
+        {
+            int pos = scan[c];
+            int column = pos >> bhl;
+            int row = pos - (column << bhl);
+            int at = CoefficientWriter.PaddedIndex(pos, bhl);
+            int near = levels[at + 1] + levels[at + stride];
+            int all;
+            int offset;
+            if (txClass == TxClass.TwoD)
+            {
+                near += levels[at + stride + 1];
+                all = near + levels[at + (2 * stride)] + levels[at + 2];
+                offset = offsets[pos];
+            }
+            else if (txClass == TxClass.Horizontal)
+            {
+                near += levels[at + (2 * stride)];
+                all = near + levels[at + (3 * stride)] + levels[at + (4 * stride)];
+                offset = CoefficientWriter.NzMapContextOffset1D(column);
+            }
+            else
+            {
+                near += levels[at + 2];
+                all = near + levels[at + 3] + levels[at + 4];
+                offset = CoefficientWriter.NzMapContextOffset1D(row);
+            }
+
+            int context =
+                txClass == TxClass.TwoD && pos == 0 ? 0 : Math.Min(((all >> CoefficientWriter.CappedShift) + 1) >> 1, 4) + offset;
+            int level = reader.ReadSymbol4(baseCdfs.Slice(context * 5, 5));
+            if (level > NumBaseLevels)
+            {
+                int rangeContext = Math.Min(((near & CoefficientWriter.LevelMask) + 1) >> 1, 6);
+                if (pos != 0)
+                    rangeContext += Near(row, column, txClass) ? 7 : 14;
+                level += ReadBaseRange(reader, rangeCdfs.Slice(rangeContext * 5, 5));
+            }
+
+            levels[at] = CoefficientWriter.Counted(level);
+            found[count] = (pos << PositionShift) | level;
+            count += (int)((uint)-level >> 31);
+        }
+
+        return count;
     }
 
     // av1_get_ext_tx_set_type of an intra transform.
@@ -288,7 +374,7 @@ internal static class CoefficientReader
         int added = 0;
         for (int idx = 0; idx < CoeffBaseRange; idx += BrCdfSize - 1)
         {
-            int k = reader.ReadSymbol(cdf, BrCdfSize);
+            int k = reader.ReadSymbol4(cdf);
             added += k;
             if (k < BrCdfSize - 1)
                 break;

@@ -4,14 +4,16 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 
-// CDEF's two kernels: cdef_find_dir and cdef_filter_block_internal. The vector paths work in 32-bit lanes, so every
-// sum, clamp and wrap is the scalar one; the direction costs stay scalar over the vector-built partial sums.
+// CDEF's two kernels: cdef_find_dir and cdef_filter_block_internal. The filter's vector paths work in 16-bit lanes,
+// which its sums never leave; the direction's work in 32-bit ones, and its costs stay scalar over the vector-built partial sums.
 internal static class CdefSimd
 {
     private const int Partials = 8 * 15;
@@ -52,6 +54,7 @@ internal static class CdefSimd
 
     // Each row is two 4-lane halves: lo holds columns 0 to 3, hi columns 4 to 7. A line's partial sums are added at
     // the row's offset into that direction's 15 entries (reversed for directions 3 and 4, pairwise for 1 and 3).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int FindDirectionV128(ReadOnlySpan<ushort> image, int offset, int stride, out int variance, int coeffShift)
     {
         Span<int> partial = stackalloc int[Partials];
@@ -98,6 +101,7 @@ internal static class CdefSimd
             (Vector128.Create((ReadOnlySpan<int>)partial.Slice(at, 4)) + values).CopyTo(partial[at..]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int FindDirectionV256(ReadOnlySpan<ushort> image, int offset, int stride, out int variance, int coeffShift)
     {
         Span<int> partial = stackalloc int[Partials];
@@ -310,8 +314,9 @@ internal static class CdefSimd
         return diff < 0 ? -value : value;
     }
 
-    // Four samples of one row per step: a row of 8 is two steps. The secondary taps' VeryLarge borders are masked out
-    // of the maximum as the scalar path skips them (every sample is at least 0, so a masked 0 never wins).
+    // Eight samples per step: a row of 8 or two of 4. They and every sum fit in 16 bits. The borders' VeryLarge is masked
+    // out of the maximum as the scalar path skips it (every sample is at least 0, so a masked 0 never wins).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterBlockV128(
         Span<ushort> dst,
         int dstOffset,
@@ -331,91 +336,104 @@ internal static class CdefSimd
         bool secondary = secStrength != 0;
         bool clip = primary && secondary;
         int odd = (priStrength >> coeffShift) & 1;
-        var tap0 = Vector128.Create(odd == 0 ? 4 : 3);
-        var tap1 = Vector128.Create(odd == 0 ? 2 : 3);
         int priShift = primary ? Math.Max(0, damping - Cdef.Msb(priStrength)) : 0;
         int secShift = secondary ? Math.Max(0, damping - Cdef.Msb(secStrength)) : 0;
-        var pri = Vector128.Create(priStrength);
-        var sec = Vector128.Create(secStrength);
-        Span<int> lanes = stackalloc int[4];
-        for (int i = 0; i < bh; i++)
+        var pri = Vector128.Create((short)priStrength);
+        var sec = Vector128.Create((short)secStrength);
+        int rows = 8 / bw;
+        for (int i = 0; i < bh; i += rows)
         {
-            for (int j = 0; j < bw; j += 4)
+            int position = at + (i * Cdef.Stride);
+            Vector128<short> x = LoadRows128(input, position, bw);
+            Vector128<short> sum = Vector128<short>.Zero;
+            Vector128<short> max = x;
+            Vector128<short> min = x;
+            for (int k = 0; k < 2; k++)
             {
-                int position = at + i * Cdef.Stride + j;
-                Vector128<int> x = Load(input, position);
-                Vector128<int> sum = Vector128<int>.Zero;
-                Vector128<int> max = x;
-                Vector128<int> min = x;
-                for (int k = 0; k < 2; k++)
+                if (primary)
                 {
-                    if (primary)
+                    int offset = Cdef.Direction(dir, k);
+                    Vector128<short> p0 = LoadRows128(input, position + offset, bw);
+                    Vector128<short> p1 = LoadRows128(input, position - offset, bw);
+                    Vector128<short> tap = Vector128.Create((short)(odd != 0 ? 3 : 4 - (2 * k)));
+                    sum += tap * (Constrain(p0 - x, pri, priShift) + Constrain(p1 - x, pri, priShift));
+                    if (clip)
                     {
-                        int offset = Cdef.Direction(dir, k);
-                        Vector128<int> p0 = Load(input, position + offset);
-                        Vector128<int> p1 = Load(input, position - offset);
-                        Vector128<int> tap = k == 0 ? tap0 : tap1;
-                        sum += tap * (Constrain(p0 - x, pri, priShift) + Constrain(p1 - x, pri, priShift));
-                        if (clip)
-                        {
-                            max = Vector128.Max(Vector128.Max(max, Visible(p0)), Visible(p1));
-                            min = Vector128.Min(Vector128.Min(min, p0), p1);
-                        }
-                    }
-
-                    if (secondary)
-                    {
-                        int plus = Cdef.Direction(dir + 2, k);
-                        int minus = Cdef.Direction(dir - 2, k);
-                        Vector128<int> s0 = Load(input, position + plus);
-                        Vector128<int> s1 = Load(input, position - plus);
-                        Vector128<int> s2 = Load(input, position + minus);
-                        Vector128<int> s3 = Load(input, position - minus);
-                        if (clip)
-                        {
-                            max = Vector128.Max(Vector128.Max(max, Visible(s0)), Visible(s1));
-                            max = Vector128.Max(Vector128.Max(max, Visible(s2)), Visible(s3));
-                            min = Vector128.Min(Vector128.Min(Vector128.Min(Vector128.Min(min, s0), s1), s2), s3);
-                        }
-
-                        Vector128<int> constrained =
-                            Constrain(s0 - x, sec, secShift)
-                            + Constrain(s1 - x, sec, secShift)
-                            + Constrain(s2 - x, sec, secShift)
-                            + Constrain(s3 - x, sec, secShift);
-                        sum += k == 0 ? constrained + constrained : constrained;
+                        max = Vector128.Max(Vector128.Max(max, Visible(p0)), Visible(p1));
+                        min = Vector128.Min(Vector128.Min(min, p0), p1);
                     }
                 }
 
-                Vector128<int> y =
-                    x + Vector128.ShiftRightArithmetic(Vector128.Create(8) + sum + Vector128.ShiftRightArithmetic(sum, 31), 4);
-                if (clip)
-                    y = Vector128.Min(Vector128.Max(y, min), max);
-                y.CopyTo(lanes);
-                int target = dstOffset + i * dstride + j;
-                for (int l = 0; l < 4; l++)
-                    dst[target + l] = (ushort)lanes[l];
+                if (secondary)
+                {
+                    int plus = Cdef.Direction(dir + 2, k);
+                    int minus = Cdef.Direction(dir - 2, k);
+                    Vector128<short> s0 = LoadRows128(input, position + plus, bw);
+                    Vector128<short> s1 = LoadRows128(input, position - plus, bw);
+                    Vector128<short> s2 = LoadRows128(input, position + minus, bw);
+                    Vector128<short> s3 = LoadRows128(input, position - minus, bw);
+                    if (clip)
+                    {
+                        max = Vector128.Max(Vector128.Max(max, Visible(s0)), Visible(s1));
+                        max = Vector128.Max(Vector128.Max(max, Visible(s2)), Visible(s3));
+                        min = Vector128.Min(Vector128.Min(Vector128.Min(Vector128.Min(min, s0), s1), s2), s3);
+                    }
+
+                    Vector128<short> constrained =
+                        Constrain(s0 - x, sec, secShift)
+                        + Constrain(s1 - x, sec, secShift)
+                        + Constrain(s2 - x, sec, secShift)
+                        + Constrain(s3 - x, sec, secShift);
+                    sum += k == 0 ? constrained + constrained : constrained;
+                }
             }
-        }
 
-        static Vector128<int> Load(ReadOnlySpan<ushort> input, int at) =>
-            Vector128.Create(input[at], input[at + 1], input[at + 2], input[at + 3]);
-
-        static Vector128<int> Visible(Vector128<int> sample) =>
-            Vector128.AndNot(sample, Vector128.Equals(sample, Vector128.Create((int)Cdef.VeryLarge)));
-
-        static Vector128<int> Constrain(Vector128<int> diff, Vector128<int> threshold, int shift)
-        {
-            Vector128<int> magnitude = Vector128.Abs(diff);
-            Vector128<int> value = Vector128.Min(
-                Vector128.Max(threshold - Vector128.ShiftRightArithmetic(magnitude, shift), Vector128<int>.Zero),
-                magnitude
-            );
-            return Vector128.ConditionalSelect(Vector128.LessThan(diff, Vector128<int>.Zero), -value, value);
+            Vector128<short> y = x + ((Vector128.Create((short)8) + sum + (sum >> 15)) >> 4);
+            if (clip)
+                y = Vector128.Min(Vector128.Max(y, min), max);
+            StoreRows128(dst, dstOffset + (i * dstride), dstride, y, bw);
         }
     }
 
-    // Eight samples per step: one row of 8, or two rows of 4.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> LoadRows128(ReadOnlySpan<ushort> input, int at, int bw) =>
+        bw == 8
+            ? Vector128.Create(input.Slice(at, 8)).AsInt16()
+            : Vector128.Create(Row4(input, at), Row4(input, at + Cdef.Stride)).AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong Row4(ReadOnlySpan<ushort> input, int at) =>
+        MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(input.Slice(at, 4)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreRows128(Span<ushort> dst, int at, int stride, Vector128<short> values, int bw)
+    {
+        if (bw == 8)
+        {
+            values.AsUInt16().CopyTo(dst.Slice(at, 8));
+            return;
+        }
+
+        values.AsUInt16().GetLower().CopyTo(dst.Slice(at, 4));
+        values.AsUInt16().GetUpper().CopyTo(dst.Slice(at + stride, 4));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Visible(Vector128<short> samples) =>
+        Vector128.AndNot(samples, Vector128.Equals(samples, Vector128.Create((short)Cdef.VeryLarge)));
+
+    // constrain: the difference's magnitude, held at what the threshold leaves of it, with its sign.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Constrain(Vector128<short> difference, Vector128<short> threshold, int shift)
+    {
+        Vector128<short> sign = difference >> 15;
+        Vector128<short> magnitude = Vector128.Abs(difference);
+        Vector128<short> left = Vector128.Max(threshold - (magnitude >> shift), Vector128<short>.Zero);
+        return (Vector128.Min(left, magnitude) ^ sign) - sign;
+    }
+
+    // The same over 16 samples: two rows of 8 or four of 4.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterBlockV256(
         Span<ushort> dst,
         int dstOffset,
@@ -435,29 +453,26 @@ internal static class CdefSimd
         bool secondary = secStrength != 0;
         bool clip = primary && secondary;
         int odd = (priStrength >> coeffShift) & 1;
-        var tap0 = Vector256.Create(odd == 0 ? 4 : 3);
-        var tap1 = Vector256.Create(odd == 0 ? 2 : 3);
         int priShift = primary ? Math.Max(0, damping - Cdef.Msb(priStrength)) : 0;
         int secShift = secondary ? Math.Max(0, damping - Cdef.Msb(secStrength)) : 0;
-        var pri = Vector256.Create(priStrength);
-        var sec = Vector256.Create(secStrength);
-        int rows = bw == 8 ? 1 : 2;
-        Span<int> lanes = stackalloc int[8];
+        var pri = Vector256.Create((short)priStrength);
+        var sec = Vector256.Create((short)secStrength);
+        int rows = 16 / bw;
         for (int i = 0; i < bh; i += rows)
         {
-            int position = at + i * Cdef.Stride;
-            Vector256<int> x = Load(input, position, bw);
-            Vector256<int> sum = Vector256<int>.Zero;
-            Vector256<int> max = x;
-            Vector256<int> min = x;
+            int position = at + (i * Cdef.Stride);
+            Vector256<short> x = LoadRows256(input, position, bw);
+            Vector256<short> sum = Vector256<short>.Zero;
+            Vector256<short> max = x;
+            Vector256<short> min = x;
             for (int k = 0; k < 2; k++)
             {
                 if (primary)
                 {
                     int offset = Cdef.Direction(dir, k);
-                    Vector256<int> p0 = Load(input, position + offset, bw);
-                    Vector256<int> p1 = Load(input, position - offset, bw);
-                    Vector256<int> tap = k == 0 ? tap0 : tap1;
+                    Vector256<short> p0 = LoadRows256(input, position + offset, bw);
+                    Vector256<short> p1 = LoadRows256(input, position - offset, bw);
+                    Vector256<short> tap = Vector256.Create((short)(odd != 0 ? 3 : 4 - (2 * k)));
                     sum += tap * (Constrain(p0 - x, pri, priShift) + Constrain(p1 - x, pri, priShift));
                     if (clip)
                     {
@@ -470,10 +485,10 @@ internal static class CdefSimd
                 {
                     int plus = Cdef.Direction(dir + 2, k);
                     int minus = Cdef.Direction(dir - 2, k);
-                    Vector256<int> s0 = Load(input, position + plus, bw);
-                    Vector256<int> s1 = Load(input, position - plus, bw);
-                    Vector256<int> s2 = Load(input, position + minus, bw);
-                    Vector256<int> s3 = Load(input, position - minus, bw);
+                    Vector256<short> s0 = LoadRows256(input, position + plus, bw);
+                    Vector256<short> s1 = LoadRows256(input, position - plus, bw);
+                    Vector256<short> s2 = LoadRows256(input, position + minus, bw);
+                    Vector256<short> s3 = LoadRows256(input, position - minus, bw);
                     if (clip)
                     {
                         max = Vector256.Max(Vector256.Max(max, Visible(s0)), Visible(s1));
@@ -481,7 +496,7 @@ internal static class CdefSimd
                         min = Vector256.Min(Vector256.Min(Vector256.Min(Vector256.Min(min, s0), s1), s2), s3);
                     }
 
-                    Vector256<int> constrained =
+                    Vector256<short> constrained =
                         Constrain(s0 - x, sec, secShift)
                         + Constrain(s1 - x, sec, secShift)
                         + Constrain(s2 - x, sec, secShift)
@@ -490,47 +505,35 @@ internal static class CdefSimd
                 }
             }
 
-            Vector256<int> y =
-                x + Vector256.ShiftRightArithmetic(Vector256.Create(8) + sum + Vector256.ShiftRightArithmetic(sum, 31), 4);
+            Vector256<short> y = x + ((Vector256.Create((short)8) + sum + (sum >> 15)) >> 4);
             if (clip)
                 y = Vector256.Min(Vector256.Max(y, min), max);
-            y.CopyTo(lanes);
-            int target = dstOffset + i * dstride;
-            for (int l = 0; l < 8; l++)
-                dst[target + (bw == 8 ? l : (l >> 2) * dstride + (l & 3))] = (ushort)lanes[l];
+            StoreRows256(dst, dstOffset + (i * dstride), dstride, y, bw);
         }
+    }
 
-        static Vector256<int> Load(ReadOnlySpan<ushort> input, int at, int bw)
-        {
-            if (bw == 8)
-            {
-                (Vector128<uint> lo, Vector128<uint> hi) = Vector128.Widen(Vector128.Create(input.Slice(at, 8)));
-                return Vector256.Create(lo, hi).AsInt32();
-            }
-            int next = at + Cdef.Stride;
-            return Vector256.Create(
-                input[at],
-                input[at + 1],
-                input[at + 2],
-                input[at + 3],
-                input[next],
-                input[next + 1],
-                input[next + 2],
-                input[next + 3]
-            );
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> LoadRows256(ReadOnlySpan<ushort> input, int at, int bw) =>
+        Vector256.Create(LoadRows128(input, at, bw), LoadRows128(input, at + (8 / bw * Cdef.Stride), bw));
 
-        static Vector256<int> Visible(Vector256<int> sample) =>
-            Vector256.AndNot(sample, Vector256.Equals(sample, Vector256.Create((int)Cdef.VeryLarge)));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreRows256(Span<ushort> dst, int at, int stride, Vector256<short> values, int bw)
+    {
+        StoreRows128(dst, at, stride, values.GetLower(), bw);
+        StoreRows128(dst, at + (8 / bw * stride), stride, values.GetUpper(), bw);
+    }
 
-        static Vector256<int> Constrain(Vector256<int> diff, Vector256<int> threshold, int shift)
-        {
-            Vector256<int> magnitude = Vector256.Abs(diff);
-            Vector256<int> value = Vector256.Min(
-                Vector256.Max(threshold - Vector256.ShiftRightArithmetic(magnitude, shift), Vector256<int>.Zero),
-                magnitude
-            );
-            return Vector256.ConditionalSelect(Vector256.LessThan(diff, Vector256<int>.Zero), -value, value);
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Visible(Vector256<short> samples) =>
+        Vector256.AndNot(samples, Vector256.Equals(samples, Vector256.Create((short)Cdef.VeryLarge)));
+
+    // constrain: the difference's magnitude, held at what the threshold leaves of it, with its sign.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<short> Constrain(Vector256<short> difference, Vector256<short> threshold, int shift)
+    {
+        Vector256<short> sign = difference >> 15;
+        Vector256<short> magnitude = Vector256.Abs(difference);
+        Vector256<short> left = Vector256.Max(threshold - (magnitude >> shift), Vector256<short>.Zero);
+        return (Vector256.Min(left, magnitude) ^ sign) - sign;
     }
 }

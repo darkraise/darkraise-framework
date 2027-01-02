@@ -80,8 +80,6 @@ internal sealed class Av1TileWriter
             PartitionType.None => (1, 0, 0),
             PartitionType.Horz => (2, half, 0),
             PartitionType.Vert => (2, 0, half),
-            PartitionType.Horz4 => (4, half >> 1, 0),
-            PartitionType.Vert4 => (4, 0, half >> 1),
             _ => (4, 1, 1),
         };
         for (int i = 0; i < count; i++)

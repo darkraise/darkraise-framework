@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Simd;
@@ -539,6 +540,7 @@ internal sealed class JxlStrategySearch
 
     // Quantises one channel, leaves the dequantised error of each coefficient in _errors, and gives the two parts of its
     // estimated bits: from the square roots of the levels, and from the count of the others than 0.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private (float Roots, float Zeros) Quantise(
         JxlAcStrategyType type,
         int channel,

@@ -1,10 +1,10 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.IO.Compression;
 
-// Tables are indexed by the code's bits in transmission order, first bit highest (an Lsb decode reverses what it
-// peeks). A primary table of up to 10 bits resolves short codes; a longer code's prefix entry points at a secondary
+// Tables are indexed by the code's bits in transmission order, first bit highest, or first bit lowest for Lsb codes. A primary table of up to 10 bits resolves short codes; a longer code's prefix entry points at a secondary
 // table for its remaining bits.
 internal sealed class HuffmanDecodeTable
 {
@@ -86,7 +86,7 @@ internal sealed class HuffmanDecodeTable
             lastUsed = s;
         }
         if (used == 1)
-            return new HuffmanDecodeTable([], 0, 0, lastUsed, order);
+            return new HuffmanDecodeTable([(uint)lastUsed << PayloadShift], 0, 0, lastUsed, order);
         CheckCodeSpace(counts, allowIncomplete);
 
         var symbols = new int[used];
@@ -123,10 +123,38 @@ internal sealed class HuffmanDecodeTable
             throw new InvalidOperationException("This table decodes most-significant-bit-first codes.");
         if (_single >= 0)
             return _single;
-        uint peeked = reader.Peek(_peekBits);
-        uint reversed = (uint)((ReversedBytes[peeked & 0xFF] << 8) | ReversedBytes[(peeked >> 8) & 0xFF]) >> (16 - _peekBits);
-        uint entry = Lookup(reversed);
-        reader.Skip((int)(entry & LengthMask));
+        uint bits = reader.PeekUnchecked(_peekBits);
+        uint[] entries = _entries;
+        uint entry = entries[bits & ((1u << _primaryBits) - 1)];
+        if ((entry & PointerFlag) != 0)
+        {
+            uint suffix = (bits >> _primaryBits) & ((1u << (int)(entry & LengthMask)) - 1);
+            entry = entries[(entry >> PayloadShift) + suffix];
+        }
+        if ((entry & LengthMask) == 0)
+            ThrowUnassigned(Reverse(bits, _peekBits));
+        reader.Consume((int)(entry & LengthMask));
+        return (int)(entry >> PayloadShift);
+    }
+
+    // The only symbol of a code with one, which takes no bits, or -1.
+    internal int Single => _single;
+
+    // Decodes a symbol of a complete code, least significant bit first, from a window with as many valid bits as its longest.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int Decode(ref LsbBitReader.Window window)
+    {
+        uint[] entries = _entries;
+        uint entry = entries[(uint)window.Bits & ((1u << _primaryBits) - 1)];
+        if ((entry & PointerFlag) != 0)
+        {
+            uint suffix = (uint)(window.Bits >> _primaryBits) & ((1u << (int)(entry & LengthMask)) - 1);
+            entry = entries[(entry >> PayloadShift) + suffix];
+        }
+
+        int length = (int)(entry & LengthMask);
+        window.Bits >>= length;
+        window.Count -= length;
         return (int)(entry >> PayloadShift);
     }
 
@@ -140,11 +168,12 @@ internal sealed class HuffmanDecodeTable
             entry = _entries[(entry >> PayloadShift) + suffix];
         }
         if ((entry & LengthMask) == 0)
-            throw new MalformedFileException(
-                $"Huffman code {Convert.ToString(bits, 2).PadLeft(_peekBits, '0')} is not assigned."
-            );
+            ThrowUnassigned(bits);
         return entry;
     }
+
+    private void ThrowUnassigned(uint bits) =>
+        throw new MalformedFileException($"Huffman code {Convert.ToString(bits, 2).PadLeft(_peekBits, '0')} is not assigned.");
 
     private static void CheckCodeSpace(ReadOnlySpan<int> counts, bool allowIncomplete)
     {
@@ -224,8 +253,29 @@ internal sealed class HuffmanDecodeTable
                 entries.AsSpan(start, 1 << (width - extra)).Fill(entry);
             }
         }
+        if (order == BitOrder.Lsb)
+        {
+            ReverseIndexes(entries.AsSpan(0, 1 << primaryBits), primaryBits);
+            for (int prefix = 0; prefix < widths.Length; prefix++)
+                if (widths[prefix] > 0)
+                    ReverseIndexes(entries.AsSpan(offsets[prefix], 1 << widths[prefix]), widths[prefix]);
+        }
         return new HuffmanDecodeTable(entries, longest, primaryBits, -1, order);
     }
+
+    private static void ReverseIndexes(Span<uint> table, int width)
+    {
+        for (uint i = 0; i < table.Length; i++)
+        {
+            uint other = Reverse(i, width);
+            if (i < other)
+                (table[(int)i], table[(int)other]) = (table[(int)other], table[(int)i]);
+        }
+    }
+
+    // The low bits of value, at most 16, in the other order.
+    private static uint Reverse(uint value, int width) =>
+        (uint)((ReversedBytes[value & 0xFF] << 8) | ReversedBytes[(value >> 8) & 0xFF]) >> (16 - width);
 
     private static byte[] BuildReversedBytes()
     {

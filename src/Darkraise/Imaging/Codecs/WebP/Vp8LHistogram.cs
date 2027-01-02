@@ -4,6 +4,11 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // Also ports the scalar (*_C) entropy, log2 and vector helpers of src/dsp/lossless_enc.c, the prefix coding and
@@ -41,6 +46,9 @@ internal static class Vp8LEntropy
     public const int ApproxLogWithCorrectionMax = 65536;
     public const int ApproxLogMax = 4096;
     public const int PrefixLookupIdxMax = 512;
+
+    // The most counts of one kind: literals, lengths and the largest cache of colours.
+    private const int MostSymbols = NumLiteralCodes + NumLengthCodes + (1 << Vp8LBackwardRefs.MaxColorCacheBits);
     public const ushort NonTrivialSym = 0xffff;
     public const long Int64Max = long.MaxValue;
     private const double Log2ReciprocalFixedDouble = 12102203.161561485379934310913085937500;
@@ -134,28 +142,29 @@ internal static class Vp8LEntropy
         return (uint)(Log2ReciprocalFixedDouble * WebPMath.Log(v) + .5);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static ulong CombinedShannonEntropy(ReadOnlySpan<uint> x, ReadOnlySpan<uint> y)
     {
+        ref uint xs = ref MemoryMarshal.GetReference(x[..256]),
+            ys = ref MemoryMarshal.GetReference(y[..256]);
         ulong retval = 0;
         uint sumX = 0,
             sumXY = 0;
-        for (int i = 0; i < 256; ++i)
+        for (int i = 0; i < 256; i += 16)
         {
-            uint xi = x[i];
-            if (xi != 0)
+            uint used = NonzerosOf16(ref Unsafe.Add(ref xs, i), ref Unsafe.Add(ref ys, i));
+            for (; used != 0; used &= used - 1)
             {
-                uint xy = xi + y[i];
+                int at = i + BitOperations.TrailingZeroCount(used);
+                uint xi = Unsafe.Add(ref xs, at),
+                    xy = xi + Unsafe.Add(ref ys, at);
                 sumX += xi;
-                retval += FastSLog2(xi);
                 sumXY += xy;
-                retval += FastSLog2(xy);
-            }
-            else if (y[i] != 0)
-            {
-                sumXY += y[i];
-                retval += FastSLog2(y[i]);
+                // That of 0 is 0.
+                retval += FastSLog2(xi) + FastSLog2(xy);
             }
         }
+
         return FastSLog2(sumX) + FastSLog2(sumXY) - retval;
     }
 
@@ -163,17 +172,42 @@ internal static class Vp8LEntropy
     {
         ulong retval = 0;
         uint sumX = 0;
-        for (int i = 0; i < n; ++i)
+        foreach (uint xi in x[..n])
         {
-            int xi = (int)x[i];
             if (xi != 0)
             {
-                sumX += (uint)xi;
-                retval += FastSLog2((uint)xi);
+                sumX += xi;
+                retval += FastSLog2(xi);
             }
         }
+
         return FastSLog2(sumX) - retval;
     }
+
+    // A bit for each of 16 places where one of two counts is not 0.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint NonzerosOf16(ref uint x, ref uint y)
+    {
+        return ~MaskOf16(Zeros(ref x, ref y, 0), Zeros(ref x, ref y, 4), Zeros(ref x, ref y, 8), Zeros(ref x, ref y, 12))
+            & 0xFFFF;
+
+        static Vector128<uint> Zeros(ref uint x, ref uint y, nuint at) =>
+            Vector128.Equals(Vector128.LoadUnsafe(ref x, at) | Vector128.LoadUnsafe(ref y, at), Vector128<uint>.Zero);
+    }
+
+    // A bit for each of 16 places where a count is not that before it.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ChangesOf16(ref uint x)
+    {
+        return ~MaskOf16(Same(ref x, 0), Same(ref x, 4), Same(ref x, 8), Same(ref x, 12)) & 0xFFFF;
+
+        static Vector128<uint> Same(ref uint x, nuint at) =>
+            Vector128.Equals(Vector128.LoadUnsafe(ref x, at), Vector128.LoadUnsafe(ref Unsafe.Subtract(ref x, 1), at));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint MaskOf16(Vector128<uint> a, Vector128<uint> b, Vector128<uint> c, Vector128<uint> d) =>
+        Vector128.Narrow(Vector128.Narrow(a, b), Vector128.Narrow(c, d)).ExtractMostSignificantBits();
 
     public static void BitEntropyInit(out Vp8LBitEntropy entropy)
     {
@@ -250,14 +284,26 @@ internal static class Vp8LEntropy
         iPrev = i;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void GetEntropyUnrefined(ReadOnlySpan<uint> x, int length, out Vp8LBitEntropy bitEntropy, out Vp8LStreaks stats)
     {
         int i;
         int iPrev = 0;
+        x = x[..length];
+        ref uint first = ref MemoryMarshal.GetReference(x);
         uint xPrev = x[0];
         stats = default;
         BitEntropyInit(out bitEntropy);
-        for (i = 1; i < length; ++i)
+        for (i = 1; i + 16 <= length; i += 16)
+        {
+            for (uint changes = ChangesOf16(ref Unsafe.Add(ref first, i)); changes != 0; changes &= changes - 1)
+            {
+                int at = i + BitOperations.TrailingZeroCount(changes);
+                GetEntropyUnrefinedHelper(Unsafe.Add(ref first, at), at, ref xPrev, ref iPrev, ref bitEntropy, ref stats);
+            }
+        }
+
+        for (; i < length; ++i)
         {
             uint xi = x[i];
             if (xi != xPrev)
@@ -269,6 +315,7 @@ internal static class Vp8LEntropy
         bitEntropy.Entropy = FastSLog2(bitEntropy.Sum) - bitEntropy.Entropy;
     }
 
+    [SkipLocalsInit]
     public static void GetCombinedEntropyUnrefined(
         ReadOnlySpan<uint> x,
         ReadOnlySpan<uint> y,
@@ -277,21 +324,9 @@ internal static class Vp8LEntropy
         out Vp8LStreaks stats
     )
     {
-        int i;
-        int iPrev = 0;
-        uint xyPrev = x[0] + y[0];
-        stats = default;
-        BitEntropyInit(out bitEntropy);
-        for (i = 1; i < length; ++i)
-        {
-            uint xy = x[i] + y[i];
-            if (xy != xyPrev)
-            {
-                GetEntropyUnrefinedHelper(xy, i, ref xyPrev, ref iPrev, ref bitEntropy, ref stats);
-            }
-        }
-        GetEntropyUnrefinedHelper(0, i, ref xyPrev, ref iPrev, ref bitEntropy, ref stats);
-        bitEntropy.Entropy = FastSLog2(bitEntropy.Sum) - bitEntropy.Entropy;
+        Span<uint> sums = stackalloc uint[MostSymbols];
+        AddVector(x, y, sums, length);
+        GetEntropyUnrefined(sums, length, out bitEntropy, out stats);
     }
 
     public static uint ExtraCost(ReadOnlySpan<uint> population, int length)
@@ -306,19 +341,17 @@ internal static class Vp8LEntropy
 
     public static void AddVector(ReadOnlySpan<uint> a, ReadOnlySpan<uint> b, Span<uint> output, int size)
     {
-        for (int i = 0; i < size; ++i)
-        {
-            output[i] = a[i] + b[i];
-        }
+        ref uint from = ref MemoryMarshal.GetReference(a[..size]),
+            other = ref MemoryMarshal.GetReference(b[..size]),
+            to = ref MemoryMarshal.GetReference(output[..size]);
+        int i = 0;
+        for (; i + 4 <= size; i += 4)
+            (Vector128.LoadUnsafe(ref from, (nuint)i) + Vector128.LoadUnsafe(ref other, (nuint)i)).StoreUnsafe(ref to, (nuint)i);
+        for (; i < size; ++i)
+            Unsafe.Add(ref to, i) = Unsafe.Add(ref from, i) + Unsafe.Add(ref other, i);
     }
 
-    public static void AddVectorEq(ReadOnlySpan<uint> a, Span<uint> output, int size)
-    {
-        for (int i = 0; i < size; ++i)
-        {
-            output[i] += a[i];
-        }
-    }
+    public static void AddVectorEq(ReadOnlySpan<uint> a, Span<uint> output, int size) => AddVector(a, output, output, size);
 
     public static int VectorMismatch(ReadOnlySpan<uint> array1, ReadOnlySpan<uint> array2, int length) =>
         array1[..length].CommonPrefixLength(array2[..length]);

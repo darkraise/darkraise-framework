@@ -4,9 +4,12 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
@@ -118,6 +121,7 @@ internal sealed class JxlGroupDecoder
 
     // The group of blocks at (x0, y0), width x height, read from readers, one per pass; shifts are the passes'
     // coefficient shifts.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Decode(
         JxlVarDctFrame frame,
         JxlBitReader[] readers,
@@ -374,6 +378,7 @@ internal sealed class JxlGroupDecoder
 
     // DecodeACVarBlock: the number of non-zero coefficients, predicted from the blocks above and to the left, then each
     // coefficient in the channel's order until that many were read.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReadVarBlock(
         JxlEntropyDecoder decoder,
         JxlEntropyCode code,
@@ -433,24 +438,81 @@ internal sealed class JxlGroupDecoder
         decoder.ReadHybridUintClustered(context < code.Contexts ? code.Cluster(context) : 0);
 
     // DequantBlock and DequantLane: X and B dequantised with their luma correlation added.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Dequantize(JxlVarDctFrame frame, JxlAcStrategyType type, int size, float scaled, float xcc, float bcc)
     {
         float scaledX = scaled * _xDmMultiplier;
         float scaledB = scaled * _bDmMultiplier;
         var (table, offset) = frame.Matrices.Matrix(type, 0);
-        ReadOnlySpan<float> biases = _biases;
-        for (int k = 0; k < size; k++)
+        Dequantize(_quantized, _block, table.AsSpan(offset), size, (scaledX, scaled, scaledB), (xcc, bcc), _biases);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    internal static void Dequantize(
+        ReadOnlySpan<int> quantized,
+        Span<float> block,
+        ReadOnlySpan<float> table,
+        int size,
+        (float X, float Y, float B) scales,
+        (float X, float B) fromLuma,
+        ReadOnlySpan<float> biases
+    )
+    {
+        SimdWidth width = JxlSimd.Width;
+        int k = 0;
+        if (width == SimdWidth.V256)
+            k = Dequantize<JxlLane256>(quantized, block, table, size, k, scales, fromLuma, biases);
+        if (width != SimdWidth.Scalar)
+            k = Dequantize<JxlLane128>(quantized, block, table, size, k, scales, fromLuma, biases);
+        Dequantize<JxlScalarLane>(quantized, block, table, size, k, scales, fromLuma, biases);
+    }
+
+    // The coefficients of the three channels from k while a whole lane fits; returns where it stopped.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int Dequantize<T>(
+        ReadOnlySpan<int> quantized,
+        Span<float> block,
+        ReadOnlySpan<float> table,
+        int size,
+        int k,
+        (float X, float Y, float B) scales,
+        (float X, float B) fromLuma,
+        ReadOnlySpan<float> biases
+    )
+        where T : unmanaged, IJxlLane<T>
+    {
+        ReadOnlySpan<int> quantizedX = quantized[..size],
+            quantizedY = quantized.Slice(size, size),
+            quantizedB = quantized.Slice(2 * size, size);
+        ReadOnlySpan<float> tableX = table[..size],
+            tableY = table.Slice(size, size),
+            tableB = table.Slice(2 * size, size);
+        Span<float> blockX = block[..size],
+            blockY = block.Slice(size, size),
+            blockB = block.Slice(2 * size, size);
+        T scaleX = T.Splat(scales.X),
+            scaleY = T.Splat(scales.Y),
+            scaleB = T.Splat(scales.B),
+            xcc = T.Splat(fromLuma.X),
+            bcc = T.Splat(fromLuma.B),
+            biasX = T.Splat(biases[0]),
+            biasY = T.Splat(biases[1]),
+            biasB = T.Splat(biases[2]),
+            reciprocal = T.Splat(-biases[3]);
+        for (; k + T.Count <= size; k += T.Count)
         {
-            float xMul = table[offset + k] * scaledX;
-            float yMul = table[offset + size + k] * scaled;
-            float bMul = table[offset + (2 * size) + k] * scaledB;
-            float dequantXcc = JxlQuantizer.AdjustQuantBias(0, _quantized[k], biases) * xMul;
-            float dequantY = JxlQuantizer.AdjustQuantBias(1, _quantized[size + k], biases) * yMul;
-            float dequantBcc = JxlQuantizer.AdjustQuantBias(2, _quantized[(2 * size) + k], biases) * bMul;
-            _block[k] = MathF.FusedMultiplyAdd(xcc, dequantY, dequantXcc);
-            _block[size + k] = dequantY;
-            _block[(2 * size) + k] = MathF.FusedMultiplyAdd(bcc, dequantY, dequantBcc);
+            T x =
+                JxlQuantizer.AdjustQuantBias(T.LoadIntegers(quantizedX[k..]), biasX, reciprocal) * (T.Load(tableX[k..]) * scaleX);
+            T y =
+                JxlQuantizer.AdjustQuantBias(T.LoadIntegers(quantizedY[k..]), biasY, reciprocal) * (T.Load(tableY[k..]) * scaleY);
+            T b =
+                JxlQuantizer.AdjustQuantBias(T.LoadIntegers(quantizedB[k..]), biasB, reciprocal) * (T.Load(tableB[k..]) * scaleB);
+            T.Store(T.MulAdd(xcc, y, x), blockX[k..]);
+            T.Store(y, blockY[k..]);
+            T.Store(T.MulAdd(bcc, y, b), blockB[k..]);
         }
+
+        return k;
     }
 
     // PredictFromTopAndLeft over the group's non-zero counts.

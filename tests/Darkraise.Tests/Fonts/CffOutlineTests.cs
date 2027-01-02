@@ -343,14 +343,17 @@ public sealed class CffOutlineTests
         Assert.Throws<LimitExceededException>(() => instance.GetLeftSideBearing(0));
     }
 
-    // Reading the widths runs every program, so what they cost together is charged to the load.
+    // A width is read when it is asked for, and all of a font's share what they may cost.
     [Fact]
-    public void Widths_that_take_endless_work_stop_the_load()
+    public void Widths_that_take_endless_work_leave_the_default_to_the_others()
     {
         var limits = new FontLimits { MaxGlyphWork = 10_000, MaxDecompressedBytes = 1_000_000 };
+        CffBuilder font = Endless(200, "");
+        font.Glyphs[^1] = Code("7 0 hmoveto endchar");
 
-        Assert.Equal(0, Load(Endless(50, ""), limits).DefaultInstance.GetAdvanceWidth(0));
-        Assert.Throws<LimitExceededException>(() => Load(Endless(200, ""), limits));
+        Assert.Equal(7, Load(font, limits).DefaultInstance.GetAdvanceWidth(199));
+        FontInstance instance = Load(font, limits).DefaultInstance;
+        Assert.All(Enumerable.Range(0, 200), glyph => Assert.Equal(0, instance.GetAdvanceWidth((ushort)glyph)));
     }
 
     [Fact]

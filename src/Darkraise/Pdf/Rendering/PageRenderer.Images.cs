@@ -15,9 +15,7 @@ namespace Darkraise.Pdf.Rendering;
 // Pictures.
 internal sealed partial class PageRenderer
 {
-    private const long MaxKeptImageBytes = 64L << 20;
-
-    private readonly Dictionary<PdfStream, (PdfImage? Image, SizeI Needed)> _images = [];
+    private readonly ImageCache _images = new();
 
     private void DrawImage(ImageObject one, DrawingState state, in Matrix3x2 toPixels, RectI place)
     {
@@ -98,20 +96,10 @@ internal sealed partial class PageRenderer
             (int)Math.Min(MathF.Ceiling(PdfMatrix.GetHorizontalScale(matrix)), PdfImage.MaxSide),
             (int)Math.Min(MathF.Ceiling(PdfMatrix.GetVerticalScale(matrix)), PdfImage.MaxSide)
         );
-        if (
-            _images.TryGetValue(one.Stream, out var known)
-            && (known.Image is null || (known.Needed.Width >= needed.Width && known.Needed.Height >= needed.Height))
-        )
-        {
-            return known.Image;
-        }
-
-        PdfImage? image = new ImageReader(_file, _work, needed, _cancellationToken).Read(one.Stream, one.Resources, false);
-        _images.Remove(one.Stream);
-        if (_images.Values.Sum(kept => kept.Image?.Bytes ?? 0) + (image?.Bytes ?? 0) > MaxKeptImageBytes)
-            _images.Clear();
-        if (image is null || image.Bytes <= MaxKeptImageBytes)
-            _images[one.Stream] = (image, needed);
+        if (_images.TryGet(one.Stream, needed, out PdfImage? image))
+            return image;
+        image = new ImageReader(_file, _work, needed, _cancellationToken).Read(one.Stream, one.Resources, false);
+        _images.Add(one.Stream, needed, image);
         return image;
     }
 }

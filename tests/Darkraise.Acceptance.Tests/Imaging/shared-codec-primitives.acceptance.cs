@@ -3203,6 +3203,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", "libjpeg-turbo", "3.1.4.1"),
             ("Imaging/Codecs/Dct/JpegFdct.cs", "libjpeg-turbo", "3.1.4.1"),
             ("Imaging/Codecs/Dct/JpegFdct.Vector.cs", "libjpeg-turbo", "3.1.4.1"),
+            ("Imaging/Codecs/Dct/JpegDctLanes.cs", "libjpeg-turbo", "3.1.4.1"),
+            ("Imaging/Codecs/Dct/JpegQuantizer.cs", "libjpeg-turbo", "3.1.4.1"),
             ("Imaging/Pixels/JpegColor.cs", "libjpeg-turbo", "3.1.4.1"),
             ("Imaging/Pixels/JpegColor.Vector.cs", "libjpeg-turbo", "3.1.4.1"),
             ("Imaging/Pixels/JpegResample.cs", "libjpeg-turbo", "3.1.4.1"),

@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
@@ -24,6 +25,14 @@ internal sealed class JpegHuffmanDerivedTable
 
     // (length << 8) | symbol for every 8-bit prefix starting with a code of at most 8 bits; (9 << 8) otherwise.
     private readonly int[] _lookup = new int[1 << Lookahead];
+
+    /// <summary>The bits of the window that index <see cref="Fast"/>.</summary>
+    public const int FastBits = 10;
+
+    // For every prefix that starts with a code of at most FastBits bits, the bits of its code and value together, its code's
+    // length and its symbol, a byte each from the lowest up, and above them the value when the prefix holds all of it, else
+    // 0. An entry is 0 for the other prefixes.
+    private readonly ulong[] _fast = new ulong[1 << FastBits];
 
     private JpegHuffmanDerivedTable(byte[] values) => _values = values;
 
@@ -105,6 +114,23 @@ internal sealed class JpegHuffmanDerivedTable
             }
         }
 
+        p = 0;
+        for (int l = 1; l <= FastBits; l++)
+        {
+            for (int i = 1; i <= table.Bits[l]; i++, p++)
+            {
+                uint symbol = table.Values[p];
+                uint entry = (symbol << 16) | ((uint)l << 8) | ((uint)l + (symbol & 15));
+                Span<ulong> entries = derived._fast.AsSpan(huffcode[p] << (FastBits - l), 1 << (FastBits - l));
+                entries.Fill(entry);
+                int size = (int)symbol & 15;
+                int rest = FastBits - l - size;
+                if (size != 0 && rest >= 0)
+                    for (int at = 0; at < entries.Length; at++)
+                        entries[at] |= (ulong)(uint)HuffmanScanDecoder.Extend(at >> rest, size) << 32;
+            }
+        }
+
         if (isDc)
         {
             int largest = lossless ? 16 : 15;
@@ -114,6 +140,13 @@ internal sealed class JpegHuffmanDerivedTable
         }
         return derived;
     }
+
+    /// <summary>
+    /// The symbol a 32-bit window starts with: the bits of its code and value together in the low byte, its code's
+    /// length in the next, the symbol in the third, and in the upper half the value, or 0 when it is too long. 0 when the code is longer than <see cref="FastBits"/>, or none.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong Fast(uint window) => _fast[window >> (32 - FastBits)];
 
     /// <summary>
     /// Set when <see cref="Decode"/> met a code no symbol has, or a scan decoder a symbol its pass cannot hold

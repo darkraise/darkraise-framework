@@ -50,13 +50,13 @@ internal sealed record H264SearchDepth
         };
 
     /// <summary>How many of the ways to make a macroblock from other pictures are tried to the end.</summary>
-    internal int Moved { get; init; } = 4;
+    internal int Moved { get; init; } = 2;
 
     /// <summary>How many of the ways to make a block from what is around it are.</summary>
     internal int Within { get; init; } = 3;
 
     /// <summary>How much worse the samples around a macroblock can be at first sight than other pictures, and are still tried.</summary>
-    internal double WithinLimit { get; init; } = 2;
+    internal double WithinLimit { get; init; } = 1.2;
 
     /// <summary>How many pictures it is made from beside the nearest before it and behind it.</summary>
     internal int Others { get; init; } = 2;

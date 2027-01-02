@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.IO.Compression;
@@ -42,6 +44,7 @@ internal sealed class LzwEncoder
         Emit(_clear);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Encode(ReadOnlySpan<byte> data)
     {
         if (_finished)
@@ -55,20 +58,31 @@ internal sealed class LzwEncoder
             i = 1;
         }
         int earlyChange = _options.EarlyChange;
+        int current = _current;
+        int clear = _clear;
+        ref int keys = ref MemoryMarshal.GetArrayDataReference(_keys);
+        ref short codes = ref MemoryMarshal.GetArrayDataReference(_codes);
         for (; i < data.Length; i++)
         {
-            int symbol = CheckSymbol(data[i]);
-            int key = ((_current << 8) | symbol) + 1;
-            int slot = (int)((uint)key * 2654435761u >> (32 - HashBits));
-            while (_keys[slot] != 0 && _keys[slot] != key)
-                slot = (slot + 1) & (HashSize - 1);
-            if (_keys[slot] == key)
+            int symbol = data[i];
+            if (symbol >= clear)
             {
-                _current = _codes[slot];
+                _current = current;
+                CheckSymbol((byte)symbol);
+            }
+            int key = ((current << 8) | symbol) + 1;
+            int slot = (int)((uint)key * 2654435761u >> (32 - HashBits));
+            // Every slot is below HashSize, the length of both tables.
+            int taken;
+            while ((taken = Unsafe.Add(ref keys, slot)) != 0 && taken != key)
+                slot = (slot + 1) & (HashSize - 1);
+            if (taken == key)
+            {
+                current = Unsafe.Add(ref codes, slot);
                 continue;
             }
 
-            Emit(_current);
+            Emit(current);
             if (earlyChange == 0 && _next == TableSize)
             {
                 Emit(_clear);
@@ -90,8 +104,9 @@ internal sealed class LzwEncoder
                     _width++;
                 }
             }
-            _current = symbol;
+            current = symbol;
         }
+        _current = current;
     }
 
     public void Finish()

@@ -873,7 +873,7 @@ public sealed class AotMatrixAcceptanceTests
     private static readonly string[] SimdMethodsNamedInSection34 =
     [
         "JpegIdct.Islow8x8",
-        "JpegFdct.Islow8x8",
+        "JpegFdct.Transform",
         "Quantize",
         "JpegColor",
         "JpegResample",

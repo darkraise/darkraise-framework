@@ -389,13 +389,21 @@ internal sealed class JxlVarDctFrame
             int vshift = subsampling.VShift(c);
             int channelWidth = (int)JxlFrameDimensions.DivCeil(width, 1 << hshift);
             int channelHeight = (int)JxlFrameDimensions.DivCeil(height, 1 << vshift);
-            planes[c] = _budget.Allocate<float>((long)channelWidth * channelHeight, "float plane");
-            for (int y = 0; y < channelHeight; y++)
+            if (channelWidth == stride && Pixels[c].Length == (long)channelWidth * channelHeight)
             {
-                Pixels[c].AsSpan(y * stride, channelWidth).CopyTo(planes[c].AsSpan(y * channelWidth, channelWidth));
+                planes[c] = Pixels[c];
+            }
+            else
+            {
+                planes[c] = _budget.Allocate<float>((long)channelWidth * channelHeight, "float plane");
+                for (int y = 0; y < channelHeight; y++)
+                {
+                    Pixels[c].AsSpan(y * stride, channelWidth).CopyTo(planes[c].AsSpan(y * channelWidth, channelWidth));
+                }
+
+                _budget.Release(Pixels[c]);
             }
 
-            _budget.Release(Pixels[c]);
             planes[c] = JxlChromaUpsamplingStage.Apply(
                 planes[c],
                 channelWidth,

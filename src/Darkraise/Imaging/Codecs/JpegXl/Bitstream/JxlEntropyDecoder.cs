@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
@@ -1226,6 +1227,10 @@ internal sealed class JxlEntropyDecoder
 
     private readonly JxlEntropyCode _code;
     private readonly JxlBitReader _reader;
+    private readonly JxlEntropyCode.AliasEntry[][]? _aliasTables;
+    private readonly JxlEntropyCode.HybridConfig[] _configs;
+    private readonly int _logEntrySize;
+    private readonly bool _lz77;
     private readonly long _maxSymbols;
     private readonly uint[] _special;
     private uint _state;
@@ -1239,6 +1244,10 @@ internal sealed class JxlEntropyDecoder
     {
         _code = code;
         _reader = reader;
+        _aliasTables = code.AliasTables;
+        _configs = code.Configs;
+        _logEntrySize = code.LogEntrySize;
+        _lz77 = code.Lz77;
         _maxSymbols = maxSymbols;
         _state = Signature << 16;
         if (code.AliasTables is not null)
@@ -1301,13 +1310,18 @@ internal sealed class JxlEntropyDecoder
             throw new LimitExceededException($"The JPEG XL entropy stream holds more than {_maxSymbols} values.");
         }
 
-        if (_code.Lz77 && _toCopy > 0)
+        if (!_lz77)
+        {
+            return ReadHybrid(_configs[cluster], ReadSymbol(cluster));
+        }
+
+        if (_toCopy > 0)
         {
             return CopyOne();
         }
 
         uint token = ReadSymbol(cluster);
-        if (_code.Lz77 && token >= _code.Lz77MinSymbol)
+        if (token >= _code.Lz77MinSymbol)
         {
             _toCopy = unchecked(ReadHybrid(_code.Lz77Length, token - _code.Lz77MinSymbol) + _code.Lz77MinLength);
             int distanceCluster = _code.Lz77Cluster;
@@ -1325,11 +1339,7 @@ internal sealed class JxlEntropyDecoder
         }
 
         uint value = ReadHybrid(_code.Configs[cluster], token);
-        if (_code.Lz77)
-        {
-            Remember(value);
-        }
-
+        Remember(value);
         return value;
     }
 
@@ -1411,12 +1421,12 @@ internal sealed class JxlEntropyDecoder
 
     private uint ReadSymbol(int cluster)
     {
-        if (_code.PrefixCodes is { } codes)
+        if (_aliasTables is not { } tables)
         {
-            return (uint)codes[cluster].Decode(_reader);
+            return (uint)_code.PrefixCodes![cluster].Decode(_reader);
         }
 
-        var (symbol, offset, frequency) = Lookup(_code.AliasTables![cluster], _state & (TabSize - 1));
+        var (symbol, offset, frequency) = Lookup(tables[cluster], _state & (TabSize - 1));
         _state = frequency * (_state >> LogTabSize) + offset;
         if (_state < 1u << 16)
         {
@@ -1426,24 +1436,26 @@ internal sealed class JxlEntropyDecoder
         return symbol;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private (uint Symbol, uint Offset, uint Frequency) Lookup(JxlEntropyCode.AliasEntry[] table, uint res)
     {
-        int logEntrySize = _code.LogEntrySize;
-        var entry = table[res >> logEntrySize];
+        int logEntrySize = _logEntrySize;
+        ref readonly JxlEntropyCode.AliasEntry entry = ref table[res >> logEntrySize];
         int position = (int)(res & ((1u << logEntrySize) - 1));
-        bool right = position >= entry.Cutoff;
-        uint symbol = right ? entry.RightValue : res >> logEntrySize;
-        uint offset = (uint)((right ? entry.RightOffset : 0) + position);
-        return (symbol, offset, right ? entry.RightFrequency : entry.Frequency);
+        // All ones for the bucket's other value: no branch, since which one it is cannot be predicted.
+        int right = (entry.Cutoff - 1 - position) >> 31;
+        uint bucket = res >> logEntrySize;
+        uint symbol = bucket ^ ((bucket ^ entry.RightValue) & (uint)right);
+        uint offset = (uint)((entry.RightOffset & right) + position);
+        return (symbol, offset, entry.Frequency ^ ((entry.Frequency ^ entry.RightFrequency) & (uint)right));
     }
 
-    private uint ReadHybrid(JxlEntropyCode.HybridConfig config, uint token)
-    {
-        if (token < config.SplitToken)
-        {
-            return token;
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadHybrid(JxlEntropyCode.HybridConfig config, uint token) =>
+        token < config.SplitToken ? token : ReadExtra(config, token);
 
+    private uint ReadExtra(JxlEntropyCode.HybridConfig config, uint token)
+    {
         int inToken = config.Msb + config.Lsb;
         int bits = (int)((config.SplitExponent - inToken + ((token - config.SplitToken) >> inToken)) & 31);
         uint low = token & ((1u << config.Lsb) - 1);
