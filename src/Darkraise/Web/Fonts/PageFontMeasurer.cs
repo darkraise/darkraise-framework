@@ -256,6 +256,14 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         return entry;
     }
 
+    /// <summary>Lets go of the faces that styles had before the last layout, which no text may ask for again.</summary>
+    internal void LetGo()
+    {
+        foreach (Entry entry in _entries)
+            if (entry.Generation != _generation)
+                Refresh(entry);
+    }
+
     private void Refresh(Entry entry)
     {
         entry.Generation = _generation;

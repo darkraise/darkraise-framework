@@ -48,6 +48,8 @@ public sealed partial class WebPage
                 next = fonts;
             if (DueOf(_current?.Styles.Motion) is { } motion && !(next <= motion))
                 next = motion;
+            if (MemoryDue is { } memory && !(next <= memory))
+                next = memory;
             return next;
         }
     }
@@ -347,7 +349,9 @@ public sealed partial class WebPage
             if (!movesFonts && now.Layout == _laidOutStyles.Layout && layout.Restyle(movesOverflow, new LayoutBudget(_meter)))
                 return movesOverflow ? StyleImpact.Overflow : StyleImpact.Paint;
         }
-        _layout = RunLayout(page, new LayoutBudget(_meter), _layout, keeps: true);
+        _layout = RunLayout(page, new LayoutBudget(_meter, room: page.RoomForLayout(_place is null)), _layout, keeps: true);
+        page.HoldLayout(_layout.HeldBytes);
+        NoteCut(page, _layout.IsCut);
         return StyleImpact.Layout;
     }
 
@@ -493,6 +497,8 @@ public sealed partial class WebPage
             page._engine = Engine;
             Dom = new DomBindings(Engine, load.Document, this, around?.Dom);
             _main._kin.Add(this);
+            if (ReferenceEquals(_main, this))
+                Engine.Realm.Heap.HostCount = load.Memory.Change;
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
             load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);

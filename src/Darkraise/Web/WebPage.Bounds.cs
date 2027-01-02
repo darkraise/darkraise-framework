@@ -84,7 +84,7 @@ public sealed partial class WebPage
             {
                 page.Styles.StylePart();
                 _meter.Begin(_host.Now + time);
-                _layout = RunLayout(page, new LayoutBudget(_meter, part));
+                _layout = RunLayout(page, new LayoutBudget(_meter, part, page.RoomForLayout(_place is null)));
                 laidOut = part;
                 break;
             }
@@ -98,6 +98,7 @@ public sealed partial class WebPage
             }
         }
         page.Styles.StylesPseudoElements = false;
+        page.HoldLayout(_layout?.HeldBytes ?? 0);
         if (_layout is null)
             return;
         Settle(page, StyleImpact.Layout);

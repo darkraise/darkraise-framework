@@ -46,6 +46,9 @@ public sealed partial class DisplayList
     /// <summary>Whether the page's scrollbars are dark: the root element's used <c>color-scheme</c>.</summary>
     public bool UsesDarkScheme { get; init; }
 
+    // What its items and hit regions are counted at.
+    internal long HeldBytes { get; init; }
+
     // Why the list ends before everything is drawn.
     internal DisplayListCut Cut { get; init; }
 

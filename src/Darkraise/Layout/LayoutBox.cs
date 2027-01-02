@@ -415,7 +415,7 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal List<LineBox>? Lines { get; set; }
 
-    // What the lines count as against the pass's budget.
+    // What the lines, or the tracks of a grid, count as against the pass's budget.
     internal long LineBytes { get; set; }
 
     // Each character's advance in the lines as placed, by the index of the inline content's text.

@@ -21,6 +21,7 @@ public sealed class WebLimits
     private int _maxBoxLayouts = LayoutLimits.MaxBoxLayouts;
     private TimeSpan _layoutTimeout = TimeSpan.FromSeconds(2);
     private TimeSpan _sheetTimeout = TimeSpan.FromSeconds(3);
+    private long _memoryBudget = 1024L * 1024 * 1024;
     private int _maxResourceBytes = 256 * 1024 * 1024;
     private int _maxFontBytes = 16 * 1024 * 1024;
     private long _fontMemoryBudget = 128L * 1024 * 1024;
@@ -108,6 +109,23 @@ public sealed class WebLimits
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
             _sheetTimeout = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets the most bytes that the page of the window and its frames may hold together: the pixels and the kept files of their
+    /// images, their fonts and style sheets, layouts and display lists, and what their scripts hold. Each kind has its own limit
+    /// beside this one. Images give way first, those that are not drawn before the others; then layouts are cut short, and only
+    /// scripts, fonts and style sheets that need all of it on their own stop the scripts. Defaults to 1 GiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">When set below 1.</exception>
+    public long MemoryBudget
+    {
+        get => _memoryBudget;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _memoryBudget = value;
         }
     }
 

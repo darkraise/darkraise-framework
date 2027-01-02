@@ -169,6 +169,9 @@ counts its parts each time it is worked out, and keeps the last result for the n
 | lines, fragments and grid tracks (`MaxLineBytes`) | 128 MiB, about 350,000 lines | the rest of each paragraph stays on one line |
 | the items of a frame (`MaxDisplayBytes`) | 128 MiB, about 700,000 items | the rest is not painted; open groups are closed |
 
+A web page whose memory is short gives a pass less than these: half of the room that there is, a quarter and a quarter
+(`LayoutBudget`; `src/Darkraise/Web/README.md`, "Memory"). `DocumentLayout.HeldBytes` and `DisplayList.HeldBytes` say what was counted.
+
 A display list that ends early, for its size or its time, says so in `DisplayList.Cut`.
 
 A page's frame leaves out the text, backgrounds and borders of boxes that lie further than a window away from the window on any

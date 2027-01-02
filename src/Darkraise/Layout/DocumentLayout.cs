@@ -60,9 +60,18 @@ internal sealed class DocumentLayout
 
     private IReadOnlyList<HtmlElement> TopElements { get; init; } = [];
 
+    // Boxes, text, lines or items of its display list were left out for their size.
+    internal bool IsCut =>
+        Issues.Any(issue => issue.Kind is LayoutIssueKind.ContentSize or LayoutIssueKind.LineSize or LayoutIssueKind.DisplaySize);
+
     private bool RunsScripts { get; init; }
 
-    private long LinesTaken { get; init; }
+    private long LinesTaken { get; set; }
+
+    // What its boxes, text and lines are counted at.
+    internal long HeldBytes => ContentTaken + LinesTaken;
+
+    private long ContentTaken { get; init; }
 
     private bool ReadsListItems { get; init; }
 
@@ -354,6 +363,7 @@ internal sealed class DocumentLayout
                 TopElements = topLayer ?? [],
                 RunsScripts = scripting,
                 LinesTaken = budget.LinesTaken,
+                ContentTaken = budget.ContentTaken,
                 ReadsListItems = builder.ReadsListItems,
                 IsReusable = context.Keeps && !isCut && !builder.IsMisled && context.AskedCount <= LayoutLimits.MaxAskedImages,
                 ScrollWidth = viewportWidth,
@@ -362,7 +372,7 @@ internal sealed class DocumentLayout
             if (root is not null)
             {
                 if (isOver)
-                    layout.TakePlaces(last!);
+                    layout.LinesTaken -= layout.TakePlaces(last!);
                 layout.MeasureOverflow(root, resetsScrolling: isOver);
             }
             if (context.BudgetSpent)
@@ -388,7 +398,8 @@ internal sealed class DocumentLayout
         _resetsScrolling = false;
     }
 
-    private void TakePlaces(DocumentLayout last)
+    // What stands where it did goes over; what the lines of the boxes that are gone were counted at comes back.
+    private long TakePlaces(DocumentLayout last)
     {
         (_places, _scrollers, _shifts, _transformed, _walk) = (
             last._places,
@@ -405,6 +416,7 @@ internal sealed class DocumentLayout
             null
         );
         // The boxes that the last layout had and this one has not.
+        long lines = 0;
         var gone = new Stack<LayoutBox>(last.TopLayer);
         gone.Push(last.Root!);
         while (gone.TryPop(out LayoutBox? box))
@@ -414,6 +426,7 @@ internal sealed class DocumentLayout
                 box.IsTakenOver = false;
                 continue;
             }
+            lines += box.LineBytes + (box.Slices is { } slices ? ColumnLayout.BytesOf(slices.Count) : 0);
             _shifts.Remove(box);
             if (box.Element is { } element)
             {
@@ -424,6 +437,7 @@ internal sealed class DocumentLayout
             foreach (LayoutBox child in box.Children)
                 gone.Push(child);
         }
+        return lines;
     }
 
     // The boxes have other styles than when they were last walked, by which an inline one may count otherwise.

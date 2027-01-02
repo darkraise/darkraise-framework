@@ -284,10 +284,12 @@ public sealed partial class WebPage : IDisposable
         TellHistory();
         RunRefresh();
         _sought = null;
+        HoldLists();
         if (_current is not { } page)
             return null;
         if (_layoutStopped is null)
         {
+            TakeBack(page);
             AdvanceGlides();
             MoveAnimations(page);
             page.Scripting?.Dom.RunDue();
@@ -341,7 +343,12 @@ public sealed partial class WebPage : IDisposable
                 () =>
                 {
                     _paintDirty = false;
-                    DisplayList frame = layout.Paint(whole: PaintsWhole);
+                    DisplayList frame = PaintList(page, layout, PaintsWhole);
+                    _whole = null;
+                    HoldLists();
+                    page.HoldDisplay(frame.HeldBytes);
+                    if (frame.Cut == DisplayListCut.Size)
+                        NoteCut(page, isCut: true);
                     inTime = frame.Cut != DisplayListCut.Time;
                     if (!inTime)
                     {
@@ -366,7 +373,6 @@ public sealed partial class WebPage : IDisposable
                         SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
                         frame = find.Paint(frame);
                     }
-                    _whole = null;
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
                     // As a layout that ended late: this frame is shown, and it is the last one.
                     if (
@@ -566,6 +572,8 @@ public sealed partial class WebPage : IDisposable
             BegunAt = _host.Now,
             Asked = address,
             IsBlank = isBlank,
+            Memory = _place?.Memory ?? new PageMemory(_options.Limits.MemoryBudget, () => _host.Now),
+            TakeLess = TakeLess,
         };
         load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
@@ -576,7 +584,14 @@ public sealed partial class WebPage : IDisposable
     private void Identify(Load load, PageIdentity identity)
     {
         load.Identity = identity;
-        load.Files = new PageFiles(_options, _host, identity, (asked, read) => FilesCounted(load, asked, read), load.Token);
+        load.Files = new PageFiles(
+            _options,
+            _host,
+            identity,
+            load.Memory,
+            (asked, read) => FilesCounted(load, asked, read),
+            load.Token
+        );
     }
 
     // A post of a load goes on only while the page lives, the load is the latest and nobody cancelled it.
@@ -635,6 +650,7 @@ public sealed partial class WebPage : IDisposable
             _host,
             load.Identity,
             load.Files,
+            load.Memory,
             _meter,
             () => load.Styles.KnownRules?.FontFaces ?? [],
             () => FontsMoved(load)
@@ -645,6 +661,7 @@ public sealed partial class WebPage : IDisposable
             _host,
             load.Identity,
             load.Files,
+            load.Memory,
             load.Styles,
             () => Owns(load),
             layout =>
@@ -658,6 +675,7 @@ public sealed partial class WebPage : IDisposable
             },
             load.Token
         );
+        load.Memory.Join(load);
         Scan(load, RunsScriptsOf(load));
         LoadScripts(load);
         load.Images.ReadHeaders(document, () => ImagesRead(load));
@@ -819,6 +837,7 @@ public sealed partial class WebPage : IDisposable
         _stoppedUnpainted = _isPart = false;
         _imagesDue = null;
         _lastLayout = default;
+        _owesFrame = false;
         _movesContent = false;
         _fragmentAt = null;
         _scrollX = _scrollY = 0;
@@ -1048,7 +1067,7 @@ public sealed partial class WebPage : IDisposable
     }
 
     // One load: its document and styles while its sheets arrive, then the page's current one.
-    private sealed partial class Load(CancellationTokenSource cancellation, CancellationToken callers)
+    private sealed partial class Load(CancellationTokenSource cancellation, CancellationToken callers) : IPageMemoryHolder
     {
         private readonly CancellationTokenRegistration _callers = callers.UnsafeRegister(
             static source => ((CancellationTokenSource)source!).Cancel(),
@@ -1233,7 +1252,7 @@ public sealed partial class WebPage : IDisposable
             }
             if (IsFull(href))
                 Release();
-            if (IsFull(href))
+            if (IsFull(href) || !Memory.HasRoom(href.Length * (long)sizeof(char)))
             {
                 if (!_leavesSheetsOut)
                     Runtime.Add(
@@ -1244,7 +1263,7 @@ public sealed partial class WebPage : IDisposable
                 _leavesSheetsOut = true;
                 return CssLoadedSheet.LeftOut;
             }
-            _sheetText += href.Length;
+            HoldSheets(href.Length);
             WebReference resolved = Resolve(key);
             if (!resolved.IsLoadable)
             {
@@ -1263,7 +1282,7 @@ public sealed partial class WebPage : IDisposable
                 CanImport(sheet.Location, place);
             result.LastBuild = Styles.Builds;
             Sheets[key] = result;
-            _sheetText += result.Sheet?.Text.Length ?? 0;
+            HoldSheets(result.Sheet?.Text.Length ?? 0);
         }
 
         private bool IsFull(string href) => Sheets.Count + _unread.Count >= MaxSheets || _sheetText + href.Length > MaxSheetText;
@@ -1280,7 +1299,7 @@ public sealed partial class WebPage : IDisposable
                 if (result.LastBuild < build - 1)
                 {
                     Sheets.Remove(key);
-                    _sheetText -= key.Href.Length + (result.Sheet?.Text.Length ?? 0);
+                    HoldSheets(-key.Href.Length - (result.Sheet?.Text.Length ?? 0));
                 }
         }
 
@@ -1323,8 +1342,11 @@ public sealed partial class WebPage : IDisposable
         internal void Finish(WebLoadResult result)
         {
             _callers.Dispose();
-            if (_completion.TrySetResult(result) && !result.IsLoaded)
-                cancellation.Dispose();
+            if (!_completion.TrySetResult(result) || result.IsLoaded)
+                return;
+            cancellation.Dispose();
+            Files?.Close();
+            LeaveMemory();
         }
 
         internal void Fail(Exception exception) => _completion.TrySetException(exception);
@@ -1341,6 +1363,7 @@ public sealed partial class WebPage : IDisposable
             Files?.Close();
             Images?.Close();
             Fonts?.Close();
+            LeaveMemory();
             Styles?.Dispose();
         }
 
@@ -1355,6 +1378,7 @@ public sealed partial class WebPage : IDisposable
             Images.Close();
             Fonts.Close();
             Scripting?.End();
+            LeaveMemory();
             Styles.Dispose();
         }
     }

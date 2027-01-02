@@ -307,6 +307,40 @@ public sealed class PageFontLoadingTests
     }
 
     [Fact]
+    public void A_font_that_the_page_has_no_memory_for_is_not_shown()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give(Site + "a", "font/ttf", [.. Narrow, .. new byte[50_000]])
+            .Html(Site + "page.html", Page(Face("url(a)"), "<span id=s>a</span>"));
+        using NetworkPage page = network.Page(limits: new WebLimits { MemoryBudget = 100_000 });
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        (PageIssueKind Kind, string Message) issue = Assert.Single(page.Issues);
+        Assert.StartsWith($"Font {Site}a not loaded: The page holds all the memory it may.", issue.Message);
+    }
+
+    [Theory]
+    [InlineData(1 << 20, 150_000)]
+    [InlineData(70_000, 1 << 30)]
+    public void A_font_that_no_text_uses_any_more_gives_its_room_to_the_next(int fonts, int memory)
+    {
+        FakeNetwork network = new FakeNetwork();
+        for (int i = 0; i < 4; i++)
+            network.Give($"{Site}{i}", "font/ttf", [.. TestFont.Of("abc ", 300 + i * 100).Bytes(), .. new byte[30_000]]);
+        network.Html(Site + "page.html", Page(Face("url(0)"), "<span id=s>a</span>"));
+        using NetworkPage page = network.Page(limits: new WebLimits { FontMemoryBudget = fonts, MemoryBudget = memory });
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        for (int i = 1; i < 4; i++)
+        {
+            page.Run($"{{ const s = document.styleSheets[0]; s.deleteRule(0); s.insertRule('{Face($"url({i})")}', 0) }}");
+            page.Settle();
+            Assert.Equal(30 + 10 * i, WidthOf(page));
+        }
+        Assert.Empty(page.Issues);
+    }
+
+    [Fact]
     public void A_page_without_a_network_asks_for_none()
     {
         using var folder = new TempFolder();
