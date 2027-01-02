@@ -28,6 +28,7 @@ internal static partial class SimdChecks
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyEvenShift", MultiplyEvenShift));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent", c => SimdOpsHelpers(c, shuffle: false)));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.Shuffle", c => SimdOpsHelpers(c, shuffle: true)));
+        checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyHigh", MultiplyHigh));
     }
 
     private static void IdctIslow8x8(CheckContext context)
@@ -203,6 +204,35 @@ internal static partial class SimdChecks
     {
         SimdOpsRounds(context, shuffle, context.Random(12), minimumEvery: 0);
         SimdOpsRounds(context, shuffle, context.Random(1207), minimumEvery: 50);
+    }
+
+    private static void MultiplyHigh(CheckContext context)
+    {
+        Random random = context.Random(1208);
+        short[] ends = [short.MinValue, short.MaxValue, -1, 0, 1];
+        short[] left = new short[8];
+        short[] right = new short[8];
+        for (int i = 0; i < 20_000; i++)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                left[k] = i % 4 == 0 ? ends[random.Next(ends.Length)] : (short)random.Next(short.MinValue, short.MaxValue + 1);
+                right[k] = i % 4 == 0 ? ends[random.Next(ends.Length)] : (short)random.Next(short.MinValue, short.MaxValue + 1);
+            }
+
+            Vector128<short> a = Vector128.Create(left);
+            Vector128<short> b = Vector128.Create(right);
+            bool same =
+                SimdOps.MultiplyHighPortable(a, b) == SimdOps.MultiplyHighIsa(a, b)
+                && SimdOps.MultiplyHighPortable(a.AsUInt16(), b.AsUInt16())
+                    == SimdOps.MultiplyHighIsa(a.AsUInt16(), b.AsUInt16());
+            for (int k = 0; k < 8; k++)
+                same &=
+                    SimdOps.MultiplyHigh(a, b)[k] == (short)((left[k] * right[k]) >> 16)
+                    && SimdOps.MultiplyHigh(a.AsUInt16(), b.AsUInt16())[k]
+                        == (ushort)(((uint)(ushort)left[k] * (ushort)right[k]) >> 16);
+            context.Require(same, "SimdOps.MultiplyHigh: Isa, Portable and plain code differ");
+        }
     }
 
     private static void SimdOpsRounds(CheckContext context, bool shuffle, Random random, int minimumEvery)

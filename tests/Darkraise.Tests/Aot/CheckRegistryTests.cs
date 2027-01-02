@@ -63,6 +63,17 @@ public sealed class CheckRegistryTests
         ("Imaging/Codecs/WebP", "simd Vp8LTransforms.AddGreenToBlueAndRed"),
         ("Imaging/Codecs/WebP", "simd Vp8LTransforms.ColorRun"),
         ("Imaging/Codecs/WebP", "simd Vp8Upsampler.UpsampleLinePair"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.FTransform2"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.ITransform2"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.TryPair"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.Texture"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.ClippedLevels"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.TrueMotion"),
+        ("Imaging/Codecs/WebP", "simd Vp8LPredictorEncoder.PredictorSub"),
+        ("Imaging/Codecs/WebP", "simd Vp8LPredictorEncoder.CountTransformed"),
+        ("Imaging/Codecs/WebP", "simd Vp8LEntropy.CombinedShannonEntropy"),
+        ("Imaging/Codecs/WebP", "simd Vp8LEntropy.GetEntropyUnrefined"),
+        ("Imaging/Codecs/WebP", "simd Vp8LEntropy.AddVector"),
         ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
         ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
         ("Imaging/Pixels", "simd JpegResample.UpsampleH2V1Fancy"),
@@ -74,6 +85,7 @@ public sealed class CheckRegistryTests
         ("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent"),
         ("Imaging/Pixels", "simd SimdOps.MultiplyEvenShift"),
         ("Imaging/Pixels", "simd SimdOps.Shuffle"),
+        ("Imaging/Pixels", "simd SimdOps.MultiplyHigh"),
         ("Imaging/Kernels", "simd InvertKernel.ProcessRow"),
         ("Imaging/Develop/Pipeline", "simd ColorRows.Clamp"),
         ("Imaging/Develop/Pipeline", "simd ColorRows.Gather"),
@@ -236,7 +248,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(479, CheckRegistry.All.Count);
+        Assert.Equal(491, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

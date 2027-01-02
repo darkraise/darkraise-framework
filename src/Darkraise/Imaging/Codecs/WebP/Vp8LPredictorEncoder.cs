@@ -25,7 +25,7 @@ internal static partial class Vp8LPredictorEncoder
 
     private static ReadOnlySpan<sbyte> GreenRedToBlueDeltas => [16, 16, 8, 4, 2, 2, 2];
 
-    private readonly record struct Multipliers(byte GreenToRed, byte GreenToBlue, byte RedToBlue);
+    internal readonly record struct Multipliers(byte GreenToRed, byte GreenToBlue, byte RedToBlue);
 
     // VP8LResidualImage. argb (width * height) becomes the residuals; image receives the predictor sub-image. Sizes, as
     // vp8l_enc.c's AllocateTransformBuffer allocates them: argbScratch at least (width + 1) * 2 words (libwebp adds
@@ -276,7 +276,7 @@ internal static partial class Vp8LPredictorEncoder
         };
 
     // VP8LPredictorsSub[mode] (PredictorSub<mode>_C): the input pixels start at s[inPos], the row above at s[upperPos].
-    private static void PredictorSub(int mode, ReadOnlySpan<uint> s, int inPos, int upperPos, int numPixels, Span<uint> output)
+    internal static void PredictorSub(int mode, ReadOnlySpan<uint> s, int inPos, int upperPos, int numPixels, Span<uint> output)
     {
         int done = Vp8Dsp.Vectors ? PredictorSubV128(mode, s, inPos, upperPos, numPixels, output) : 0;
         for (int x = done; x < numPixels; ++x)
@@ -827,7 +827,7 @@ internal static partial class Vp8LPredictorEncoder
     }
 
     // Counts the red or the blue of pixels after their colour transform.
-    private static void CountTransformed(ReadOnlySpan<uint> pixels, Multipliers m, bool red, Span<uint> histo)
+    internal static void CountTransformed(ReadOnlySpan<uint> pixels, Multipliers m, bool red, Span<uint> histo)
     {
         int done = Vp8Dsp.Vectors ? CountTransformedV128(pixels, m, red, histo) : 0;
         foreach (uint argb in pixels[done..])

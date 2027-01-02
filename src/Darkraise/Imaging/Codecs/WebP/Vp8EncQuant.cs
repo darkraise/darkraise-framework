@@ -5,7 +5,6 @@
 // and public NuGet distribution.
 
 using System.Numerics;
-
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Imaging.Codecs.WebP;
