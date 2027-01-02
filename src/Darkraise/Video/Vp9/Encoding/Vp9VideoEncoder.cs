@@ -35,7 +35,14 @@ internal sealed class Vp9VideoEncoder(
 
     protected override ReadOnlySpan<short> Steps => Vp9FrameEncoder.StepsOf(format.Depth);
 
-    protected override byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int kept, int step)
+    // The odds of a layer come from its last picture, so one follows the other.
+    protected override PlannedPicture Plan(
+        Picture<ushort> picture,
+        GroupPicture place,
+        PictureAnalysis analysis,
+        int kept,
+        int step
+    )
     {
         long number = place.Number;
         var plan = new Vp9FramePlan
@@ -65,7 +72,7 @@ internal sealed class Vp9VideoEncoder(
             };
         }
 
-        return _encoder.Encode(picture, plan);
+        return new PlannedPicture(_ => _encoder.Encode(picture, plan), null);
     }
 
     protected override byte[] WriteShown(int place) => Vp9HeaderWriter.WriteShown(place, format.Depth);

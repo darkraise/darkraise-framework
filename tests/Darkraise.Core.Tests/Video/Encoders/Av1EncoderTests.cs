@@ -1,3 +1,4 @@
+using System.Numerics;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
@@ -107,8 +108,7 @@ public sealed class Av1EncoderTests
             bitDepth,
             null,
             25,
-            isFast ? Av1SearchDepth.Fast : new Av1SearchDepth(),
-            2
+            isFast ? Av1SearchDepth.Fast : new Av1SearchDepth()
         );
         var decoder = new Av1Decoder { IsVideo = true };
         foreach (Av1FramePlan plan in plans)
@@ -116,13 +116,14 @@ public sealed class Av1EncoderTests
             Picture<ushort> picture = MovingPictures.Make(width, height, plan.Order, bitDepth);
             for (int i = 0; i < picture.Planes[0].Length && noise > 0; i++)
                 picture.Planes[0][i] = (ushort)Math.Clamp(picture.Planes[0][i] + random.Next(-noise, noise + 1), 0, 255);
-            byte[] frame = encoder.Encode(picture, plan),
+            byte[] frame = encoder.Plan(picture, plan)(2),
                 shown = plan.IsShown ? [] : Av1StreamWriter.WriteShown(1),
                 data = [0x12, 0, .. plan.IsKey ? encoder.Stream.SequenceData : [], .. frame, .. shown];
             Av1Picture made = Assert.Single(decoder.Decode(data, 0, data.Length, default)).Picture;
-            Assert.Equal(encoder.Made.Y.Samples, made.Y.Samples);
-            Assert.Equal(encoder.Made.U!.Samples, made.U!.Samples);
-            Assert.Equal(encoder.Made.V!.Samples, made.V!.Samples);
+            Av1Picture own = encoder.MadeIn(BitOperations.TrailingZeroCount(plan.Kept));
+            Assert.Equal(own.Y.Samples, made.Y.Samples);
+            Assert.Equal(own.U!.Samples, made.U!.Samples);
+            Assert.Equal(own.V!.Samples, made.V!.Samples);
         }
     }
 

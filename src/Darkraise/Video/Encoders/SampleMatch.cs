@@ -153,16 +153,32 @@ internal static class SampleMatch
         Check(b.Length, strideB, width, height);
         ref ushort first = ref MemoryMarshal.GetReference(a),
             second = ref MemoryMarshal.GetReference(b);
-        int size = ((width | height) & 7) != 0 ? 4 : 8;
         long sum = 0;
-        for (int row = 0; row < height; row += size)
+        if (((width | height) & 7) != 0)
         {
-            for (int i = 0; i < width; i += size)
+            for (int row = 0; row < height; row += 4)
             {
-                ref ushort x = ref Unsafe.Add(ref first, row * strideA + i),
-                    y = ref Unsafe.Add(ref second, row * strideB + i);
-                sum += size == 8 ? PatternsOf8(ref x, strideA, ref y, strideB) : PatternsOf4(ref x, strideA, ref y, strideB);
+                for (int i = 0; i < width; i += 4)
+                    sum += PatternsOf4(
+                        ref Unsafe.Add(ref first, row * strideA + i),
+                        strideA,
+                        ref Unsafe.Add(ref second, row * strideB + i),
+                        strideB
+                    );
             }
+
+            return (int)sum;
+        }
+
+        for (int row = 0; row < height; row += 8)
+        {
+            ref ushort x = ref Unsafe.Add(ref first, row * strideA),
+                y = ref Unsafe.Add(ref second, row * strideB);
+            int i = 0;
+            for (; SimdSupport.Detected == SimdWidth.V256 && i + 16 <= width; i += 16)
+                sum += PatternsOf16(ref Unsafe.Add(ref x, i), strideA, ref Unsafe.Add(ref y, i), strideB);
+            for (; i < width; i += 8)
+                sum += PatternsOf8(ref Unsafe.Add(ref x, i), strideA, ref Unsafe.Add(ref y, i), strideB);
         }
 
         return (int)sum;
@@ -172,14 +188,14 @@ internal static class SampleMatch
     // |a - b| are together, so that nothing passes 16 bits.
     private static int PatternsOf8(ref ushort a, int strideA, ref ushort b, int strideB)
     {
-        Vector128<short> v0 = Row(ref a, ref b, 0, strideA, strideB),
-            v1 = Row(ref a, ref b, 1, strideA, strideB),
-            v2 = Row(ref a, ref b, 2, strideA, strideB),
-            v3 = Row(ref a, ref b, 3, strideA, strideB),
-            v4 = Row(ref a, ref b, 4, strideA, strideB),
-            v5 = Row(ref a, ref b, 5, strideA, strideB),
-            v6 = Row(ref a, ref b, 6, strideA, strideB),
-            v7 = Row(ref a, ref b, 7, strideA, strideB);
+        Vector128<short> v0 = RowV128(ref a, ref b, 0, strideA, strideB),
+            v1 = RowV128(ref a, ref b, 1, strideA, strideB),
+            v2 = RowV128(ref a, ref b, 2, strideA, strideB),
+            v3 = RowV128(ref a, ref b, 3, strideA, strideB),
+            v4 = RowV128(ref a, ref b, 4, strideA, strideB),
+            v5 = RowV128(ref a, ref b, 5, strideA, strideB),
+            v6 = RowV128(ref a, ref b, 6, strideA, strideB),
+            v7 = RowV128(ref a, ref b, 7, strideA, strideB);
         (v0, v4) = (v0 + v4, v0 - v4);
         (v1, v5) = (v1 + v5, v1 - v5);
         (v2, v6) = (v2 + v6, v2 - v6);
@@ -219,37 +235,93 @@ internal static class SampleMatch
         }
     }
 
+    // Two blocks beside one another.
+    private static int PatternsOf16(ref ushort a, int strideA, ref ushort b, int strideB)
+    {
+        Vector256<short> v0 = RowV256(ref a, ref b, 0, strideA, strideB),
+            v1 = RowV256(ref a, ref b, 1, strideA, strideB),
+            v2 = RowV256(ref a, ref b, 2, strideA, strideB),
+            v3 = RowV256(ref a, ref b, 3, strideA, strideB),
+            v4 = RowV256(ref a, ref b, 4, strideA, strideB),
+            v5 = RowV256(ref a, ref b, 5, strideA, strideB),
+            v6 = RowV256(ref a, ref b, 6, strideA, strideB),
+            v7 = RowV256(ref a, ref b, 7, strideA, strideB);
+        (v0, v4) = (v0 + v4, v0 - v4);
+        (v1, v5) = (v1 + v5, v1 - v5);
+        (v2, v6) = (v2 + v6, v2 - v6);
+        (v3, v7) = (v3 + v7, v3 - v7);
+        (v0, v2) = (v0 + v2, v0 - v2);
+        (v1, v3) = (v1 + v3, v1 - v3);
+        (v4, v6) = (v4 + v6, v4 - v6);
+        (v5, v7) = (v5 + v7, v5 - v7);
+        (v0, v1) = (v0 + v1, v0 - v1);
+        (v2, v3) = (v2 + v3, v2 - v3);
+        (v4, v5) = (v4 + v5, v4 - v5);
+        (v6, v7) = (v6 + v7, v6 - v7);
+        // Putting rows together by turns three times exchanges rows and columns; each time is followed by a step.
+        (v0, v4) = Turn(v0, v4);
+        (v1, v5) = Turn(v1, v5);
+        (v2, v6) = Turn(v2, v6);
+        (v3, v7) = Turn(v3, v7);
+        (v0, v2) = Turn(v0, v2);
+        (v1, v3) = Turn(v1, v3);
+        (v4, v6) = Turn(v4, v6);
+        (v5, v7) = Turn(v5, v7);
+        Vector256<int> sum = Last(v0, v1) + Last(v2, v3) + Last(v4, v5) + Last(v6, v7);
+        // Each of both blocks is rounded by itself.
+        return (Vector128.Sum(sum.GetLower()) + 2 >> 2) + (Vector128.Sum(sum.GetUpper()) + 2 >> 2);
+
+        static (Vector256<short>, Vector256<short>) Turn(Vector256<short> a, Vector256<short> b)
+        {
+            Vector256<short> lower = SimdOps.ZipLower(a, b),
+                upper = SimdOps.ZipUpper(a, b);
+            return (lower + upper, lower - upper);
+        }
+
+        static Vector256<int> Last(Vector256<short> a, Vector256<short> b)
+        {
+            Vector256<short> lower = Vector256.Abs(SimdOps.ZipLower(a, b)),
+                upper = Vector256.Abs(SimdOps.ZipUpper(a, b));
+            return SimdOps.MultiplyAddAdjacent(Vector256.Max(lower, upper), Vector256<short>.One);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<short> Row(ref ushort a, ref ushort b, int row, int strideA, int strideB) =>
+    private static Vector256<short> RowV256(ref ushort a, ref ushort b, int row, int strideA, int strideB) =>
+        (Vector256.LoadUnsafe(ref a, (nuint)(row * strideA)) - Vector256.LoadUnsafe(ref b, (nuint)(row * strideB))).AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> RowV128(ref ushort a, ref ushort b, int row, int strideA, int strideB) =>
         (Vector128.LoadUnsafe(ref a, (nuint)(row * strideA)) - Vector128.LoadUnsafe(ref b, (nuint)(row * strideB))).AsInt16();
 
     private static int PatternsOf4(ref ushort a, int strideA, ref ushort b, int strideB)
     {
-        Span<int> v = stackalloc int[16];
-        for (int row = 0; row < 4; row++)
-        {
-            for (int i = 0; i < 4; i++)
-                v[4 * row + i] = Unsafe.Add(ref a, row * strideA + i) - Unsafe.Add(ref b, row * strideB + i);
-        }
-
-        for (int i = 0; i < 4; i++)
-            Step(ref v[i], ref v[4 + i], ref v[8 + i], ref v[12 + i]);
-        int sum = 0;
-        for (int i = 0; i < 16; i += 4)
-        {
-            Step(ref v[i], ref v[i + 1], ref v[i + 2], ref v[i + 3]);
-            sum += Math.Abs(v[i]) + Math.Abs(v[i + 1]) + Math.Abs(v[i + 2]) + Math.Abs(v[i + 3]);
-        }
-
+        // Rows 0 and 1 in one vector, 2 and 3 in the other.
+        Vector128<short> upper = TwoRows(ref a, strideA, ref b, strideB),
+            lower = TwoRows(ref Unsafe.Add(ref a, 2 * strideA), strideA, ref Unsafe.Add(ref b, 2 * strideB), strideB);
+        (upper, lower) = (upper + lower, upper - lower);
+        (upper, lower) = Turn(upper, lower);
+        (upper, lower) = Turn(upper, lower);
+        (upper, lower) = Turn(upper, lower);
+        Vector128<short> first = Vector128.Abs(upper),
+            second = Vector128.Abs(lower);
         // As large as for 8 x 8.
-        return sum + 1 >> 2;
+        return Vector128.Sum(SimdOps.MultiplyAddAdjacent(first + second, Vector128<short>.One)) + 1 >> 2;
 
-        static void Step(ref int a, ref int b, ref int c, ref int d)
+        static (Vector128<short>, Vector128<short>) Turn(Vector128<short> a, Vector128<short> b)
         {
-            (int e, int f, int g, int h) = (a + c, b + d, a - c, b - d);
-            (a, b, c, d) = (e + f, e - f, g + h, g - h);
+            Vector128<short> even = SimdOps.ZipLower(a, b),
+                odd = SimdOps.ZipUpper(a, b);
+            return (even + odd, even - odd);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> TwoRows(ref ushort a, int strideA, ref ushort b, int strideB) =>
+        (
+            Vector128.Create(LoadRow(ref a, 4).GetLower(), LoadRow(ref Unsafe.Add(ref a, strideA), 4).GetLower())
+            - Vector128.Create(LoadRow(ref b, 4).GetLower(), LoadRow(ref Unsafe.Add(ref b, strideB), 4).GetLower())
+        ).AsInt16();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ushort> LoadRow(ref ushort from, int width) =>

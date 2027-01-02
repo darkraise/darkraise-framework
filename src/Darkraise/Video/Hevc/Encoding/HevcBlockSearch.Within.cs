@@ -67,7 +67,7 @@ internal sealed partial class HevcBlockSearch
         PutModes(found.Block, x, y, 1 << log2);
         Weigh(found, x, y, log2, error);
         Mark(x, y, log2, 0);
-        if (log2 == Smallest && (_depth.Within > 1 || _shared.References is null))
+        if (log2 == Smallest && _shared.References is null)
             SearchQuarters(x, y);
 
         // In the measure by which other pictures are judged.

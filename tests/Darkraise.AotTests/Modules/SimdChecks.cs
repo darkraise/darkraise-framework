@@ -144,7 +144,16 @@ internal static partial class SimdChecks
                 "Vp9Motion.Pair",
             ],
             ["simd SampleMatch.Differences"] = ["SampleMatch.DifferencesOfRow", "SampleMatch.LoadRow"],
-            ["simd SampleMatch.Patterns"] = ["SampleMatch.PatternsOf8", "SampleMatch.Row"],
+            ["simd SampleMatch.Patterns"] =
+            [
+                "SampleMatch.LoadRow",
+                "SampleMatch.PatternsOf16",
+                "SampleMatch.PatternsOf4",
+                "SampleMatch.PatternsOf8",
+                "SampleMatch.RowV128",
+                "SampleMatch.RowV256",
+                "SampleMatch.TwoRows",
+            ],
             ["simd Vp9ForwardTransforms.Transform"] =
             [
                 "Vp9ForwardTransforms.Multiply",

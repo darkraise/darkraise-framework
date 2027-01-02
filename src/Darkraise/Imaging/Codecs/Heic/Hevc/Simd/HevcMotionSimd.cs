@@ -201,12 +201,15 @@ internal static class HevcMotionSimd
         int shift
     )
     {
-        bool isScalar = HevcSimd.Width == SimdWidth.Scalar;
+        SimdWidth vectors = HevcSimd.Width;
+        bool isScalar = vectors == SimdWidth.Scalar;
         for (int y = 0; y < height; y++)
         {
             ReadOnlySpan<ushort> source = from.Slice(y * fromStride, width);
             Span<short> row = to.Slice(y * toStride, width);
             int x = 0;
+            for (; vectors == SimdWidth.V256 && x <= row.Length - Vector256<short>.Count; x += Vector256<short>.Count)
+                (Vector256.Create(source.Slice(x, Vector256<short>.Count)) << shift).AsInt16().CopyTo(row[x..]);
             for (; !isScalar && x <= row.Length - Lanes; x += Lanes)
                 (Vector128.Create(source.Slice(x, Lanes)) << shift).AsInt16().CopyTo(row[x..]);
             for (; x < row.Length; x++)
@@ -228,12 +231,22 @@ internal static class HevcMotionSimd
         int shift = 14 - bitDepth;
         short round = (short)(1 << (shift - 1));
         short highest = (short)((1 << bitDepth) - 1);
-        bool isScalar = HevcSimd.Width == SimdWidth.Scalar;
+        SimdWidth vectors = HevcSimd.Width;
+        bool isScalar = vectors == SimdWidth.Scalar;
         for (int y = 0; y < height; y++)
         {
             ReadOnlySpan<short> source = from.Slice(y * fromStride, width);
             Span<ushort> row = to.Slice(y * toStride, width);
             int x = 0;
+            for (; vectors == SimdWidth.V256 && x <= row.Length - Vector256<short>.Count; x += Vector256<short>.Count)
+            {
+                Vector256<short> sum = Vector256.AddSaturate(
+                    Vector256.Create(source.Slice(x, Vector256<short>.Count)),
+                    Vector256.Create(round)
+                );
+                Keep(sum >> shift, highest).CopyTo(row[x..]);
+            }
+
             for (; !isScalar && x <= row.Length - Lanes; x += Lanes)
             {
                 Vector128<short> sum = Vector128.AddSaturate(Vector128.Create(source.Slice(x, Lanes)), Vector128.Create(round));
@@ -260,13 +273,26 @@ internal static class HevcMotionSimd
         int shift = 15 - bitDepth;
         short round = (short)(1 << (shift - 1));
         short highest = (short)((1 << bitDepth) - 1);
-        bool isScalar = HevcSimd.Width == SimdWidth.Scalar;
+        SimdWidth vectors = HevcSimd.Width;
+        bool isScalar = vectors == SimdWidth.Scalar;
         for (int y = 0; y < height; y++)
         {
             ReadOnlySpan<short> a = first.Slice(y * fromStride, width);
             ReadOnlySpan<short> b = second.Slice(y * fromStride, width);
             Span<ushort> row = to.Slice(y * toStride, width);
             int x = 0;
+            for (; vectors == SimdWidth.V256 && x <= row.Length - Vector256<short>.Count; x += Vector256<short>.Count)
+            {
+                Vector256<short> sum = Vector256.AddSaturate(
+                    Vector256.AddSaturate(
+                        Vector256.Create(a.Slice(x, Vector256<short>.Count)),
+                        Vector256.Create(b.Slice(x, Vector256<short>.Count))
+                    ),
+                    Vector256.Create(round)
+                );
+                Keep(sum >> shift, highest).CopyTo(row[x..]);
+            }
+
             for (; !isScalar && x <= row.Length - Lanes; x += Lanes)
             {
                 // A sum that does not fit is above every sample, or below 0.
@@ -285,6 +311,10 @@ internal static class HevcMotionSimd
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ushort> Keep(Vector128<short> samples, short highest) =>
         Vector128.Min(Vector128.Max(samples, Vector128<short>.Zero), Vector128.Create(highest)).AsUInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<ushort> Keep(Vector256<short> samples, short highest) =>
+        Vector256.Min(Vector256.Max(samples, Vector256<short>.Zero), Vector256.Create(highest)).AsUInt16();
 
     // 8.5.3.3.4.3.
     internal static void Weigh(

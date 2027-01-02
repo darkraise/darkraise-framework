@@ -10,6 +10,9 @@ internal sealed class HevcPictureSearch
 {
     internal required Picture<ushort> Source { get; init; }
 
+    /// <summary>Whether others are made from it.</summary>
+    internal required bool IsReference { get; init; }
+
     internal required HevcPictureMaps Maps { get; init; }
 
     internal required HevcSliceHeader Header { get; init; }
@@ -49,7 +52,6 @@ internal sealed record HevcSearchDepth
             HasUnevenHalves = false,
             CutsTransforms = false,
             Others = 0,
-            WithinLimit = 1.1,
             StopsEarly = true,
         };
 
@@ -60,10 +62,10 @@ internal sealed record HevcSearchDepth
     internal int Merged { get; init; } = 2;
 
     /// <summary>How many of the ways to make a block from other pictures are tried to the end.</summary>
-    internal int Moved { get; init; } = 4;
+    internal int Moved { get; init; } = 3;
 
     /// <summary>How much worse the samples around a block can be at first sight than other pictures, and are still tried.</summary>
-    internal double WithinLimit { get; init; } = 1.2;
+    internal double WithinLimit { get; init; } = 1.05;
 
     /// <summary>How many pictures it is made from beside the nearest before it and behind it.</summary>
     internal int Others { get; init; } = 2;
