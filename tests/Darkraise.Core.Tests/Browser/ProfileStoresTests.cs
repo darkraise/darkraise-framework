@@ -307,7 +307,7 @@ public sealed class ProfileStoresTests
         Assert.Contains("history.json", _disk.Files.Keys);
 
         Assert.True(await profile.ClearAsync(BrowsingData.History));
-        Assert.Equal(["bookmarks.json", "cookies.bin", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["bookmarks.json", "cookies.bin", "https.bin", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("b.example", TextOf("settings.json"));
         await profile.ClearAsync(BrowsingData.All);
         Assert.Equal(["bookmarks.json", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
@@ -329,6 +329,33 @@ public sealed class ProfileStoresTests
 
         Assert.Equal(["history.json"], told);
         Assert.Equal("[]", TextOf("history.json"));
+    }
+
+    [Fact]
+    public async Task A_site_that_no_longer_wants_https_alone_does_not_come_back_from_another_browser()
+    {
+        DateTimeOffset now = _clock.GetUtcNow();
+        StrictHost bank = new("bank.example", now.AddDays(1), true);
+        StrictHost shop = new("shop.example", now.AddDays(1), false);
+        StrictHost wiki = new("wiki.example", now.AddDays(2), false);
+        BrowserProfile profile = Open();
+        profile.StrictHosts.Save([bank, shop]);
+        profile = await ReopenAsync(profile);
+        Assert.DoesNotContain("bank", TextOf("https.bin"));
+        Assert.Equal([bank, shop], profile.StrictHosts.Read());
+        var writer = new ProfileWriter(_disk, _clock);
+        var other = new StrictHostFile(_disk, writer, _disk);
+        other.Read();
+
+        profile.StrictHosts.Save([shop]);
+        await profile.Writer.FlushAsync();
+        other.Save([bank, shop, wiki]);
+        await writer.FlushAsync();
+
+        Assert.Equal([shop, wiki], new StrictHostFile(_disk, writer, _disk).Read());
+        Assert.True(await profile.ClearAsync(BrowsingData.Cookies));
+        Assert.DoesNotContain("https.bin", _disk.Files.Keys);
+        Assert.Empty(profile.StrictHosts.Read());
     }
 
     [Fact]
@@ -449,6 +476,7 @@ public sealed class ProfileStoresTests
         profile = Open();
         Assert.Empty(profile.History.Items);
         Assert.Empty(profile.Cookies.Read());
+        Assert.Empty(profile.StrictHosts.Read());
         Assert.Empty(profile.Session.Before.Tabs);
         await profile.CloseAsync();
         Assert.Equal(["bookmarks.json", "settings.json"], _disk.Files.Keys.Order(StringComparer.Ordinal));
@@ -463,5 +491,6 @@ public sealed class ProfileStoresTests
         profile.Settings.SetZoom("https://b.example/", 2);
         profile.Session.Save(new Session(["https://b.example/"], 0, []));
         profile.Cookies.Save([new WebCookie("a", "b", "b.example", true, "/", now.AddDays(1), now, now, true, true, default)]);
+        profile.StrictHosts.Save([new StrictHost("b.example", now.AddDays(1), false)]);
     }
 }

@@ -31,6 +31,7 @@ internal sealed class BrowserHarness : IDisposable
         Files = files ?? new MemoryProfile();
         Profile = new BrowserProfile(Files, Files, Files, Host.Post, TimeProvider.System);
         network?.ImportCookies(Profile.Cookies.Read());
+        network?.ImportStrictHosts(Profile.StrictHosts.Read());
         Session = new BrowserSession(Profile, network ?? (IPageNetwork)Network, Host) { MakeView = MakeView, Clock = Clock };
         Session.Start();
         View = new BrowserView(Session, Clock);

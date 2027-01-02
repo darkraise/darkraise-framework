@@ -41,6 +41,7 @@ internal sealed record DownloadEntry(
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(List<DownloadEntry>))]
 [JsonSerializable(typeof(List<WebCookie>))]
+[JsonSerializable(typeof(List<StrictHost>))]
 [JsonSerializable(typeof(Session))]
 internal sealed partial class ProfileJson : JsonSerializerContext
 {

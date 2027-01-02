@@ -210,7 +210,7 @@ internal sealed class BrowserSession : IDisposable
     /// <summary>Lets the pages of a site ask the servers of this computer and of its local network.</summary>
     public void AllowLocalNetwork(WebOrigin origin) => (Network as HttpPageNetwork)?.AllowLocalNetwork(origin);
 
-    /// <summary>Removes the history, the closed tabs, the cookies, what sites stored, the cache and who may use the local network.</summary>
+    /// <summary>Removes the history, the closed tabs, the cookies, what sites stored, which want https alone, the cache and who may use the local network.</summary>
     /// <returns>Whether all of it is gone from the disk too.</returns>
     public async Task<bool> ClearBrowsingDataAsync()
     {
@@ -223,10 +223,13 @@ internal sealed class BrowserSession : IDisposable
         return isGone;
     }
 
-    public void SaveCookies()
+    /// <summary>Saves what the network has of the sites: the cookies, and which of them want https alone.</summary>
+    public void SaveSites()
     {
-        if (Network is HttpPageNetwork network)
-            Profile.Cookies.Save(network.ExportCookies());
+        if (Network is not HttpPageNetwork network)
+            return;
+        Profile.Cookies.Save(network.ExportCookies());
+        Profile.StrictHosts.Save(network.ExportStrictHosts());
     }
 
     /// <summary>Gives the profile what the next start needs. The browser ends after this.</summary>
@@ -236,7 +239,7 @@ internal sealed class BrowserSession : IDisposable
             Profile.Session.KeepOffered(WithTabs(offered));
         else
             KeepTabs();
-        SaveCookies();
+        SaveSites();
     }
 
     // The user has not said whether the tabs offered are to be opened, so that they are offered again. Those of now come with them when

@@ -73,6 +73,7 @@ internal sealed class BrowserApp : DarkraiseApplication
             }
         );
         _network.ImportCookies(_profile.Cookies.Read());
+        _network.ImportStrictHosts(_profile.StrictHosts.Read());
         _session = new BrowserSession(_profile, _network, _host);
         _session.Start();
         var view = new BrowserView(_session, TimeProvider.System);
