@@ -1350,6 +1350,29 @@ def plain_rotary(theta):
     return {"rope_type": "default", "rope_theta": theta}
 
 
+# The sixth layer sees the whole text, and the longest text is several windows long.
+GEMMA3_SETTINGS = {
+    "num_hidden_layers": 7,
+    "sliding_window": 6,
+    "hidden_activation": "gelu_pytorch_tanh",
+    "tie_word_embeddings": True,
+    "rope_parameters": {
+        "full_attention": {"rope_type": "linear", "rope_theta": 1e6, "factor": 8.0},
+        "sliding_attention": plain_rotary(10000.0),
+    },
+}
+# The model with images around it, which the engine leaves out.
+GEMMA3_VISION = {
+    "model_type": "siglip_vision_model",
+    "hidden_size": 8,
+    "intermediate_size": 8,
+    "num_hidden_layers": 1,
+    "num_attention_heads": 1,
+    "image_size": 28,
+    "patch_size": 14,
+}
+
+
 # For each model its class, its settings, the type of its weights in model.safetensors, and whether its config.json has the
 # rotary positions as versions of transformers before 5 wrote them. Every published model so far is of these.
 DECODER_MODELS = {
@@ -1364,14 +1387,18 @@ DECODER_MODELS = {
         "float32",
         True,
     ),
+    # A GGUF file cannot say that the scale of the attention has nothing to do with the heads.
+    "gemma3": ("Gemma3", {**GEMMA3_SETTINGS, "query_pre_attn_scalar": 20}, "bfloat16", True),
+    "gemma3-wrapped": ("Gemma3", {**GEMMA3_SETTINGS, "query_pre_attn_scalar": 12}, "float16", False),
 }
+FOLDERS_ALONE = {"gemma3"}
 
 
 def decoder_config(kind, settings):
     import transformers
 
     settings = {**DECODER_SHAPE, "rms_norm_eps": 1e-5, **settings}
-    return getattr(transformers, kind + "Config")(
+    return getattr(transformers, kind + ("TextConfig" if kind == "Gemma3" else "Config"))(
         **{name: value for name, value in settings.items() if name != "head_dim" or value is not None},
         bos_token_id=1,
         eos_token_id=2,
@@ -1384,14 +1411,19 @@ def head_width(config):
     return getattr(config, "head_dim", None) or config.hidden_size // config.num_attention_heads
 
 
-def scatter_decoder(model, dtype):
+def scatter_decoder(model, kind, dtype):
     """Random weights that leave every term of the network visible, as the numbers that a file of the type holds."""
     import torch
 
     with torch.no_grad():
         for name, parameter in model.named_parameters():
             if "norm" in name:
-                parameter.uniform_(0.6, 1.4)
+                # Gemma adds 1 to them. Its last one makes up for the small output matrix.
+                is_last = name == "model.norm.weight"
+                parameter.uniform_(*((0.6, 1.4) if kind != "Gemma3" else (4.0, 6.0) if is_last else (-0.4, 0.4)))
+            elif kind == "Gemma3" and "embed" in name:
+                # It is multiplied by 7 and is the output too, so with more every token would be followed by itself.
+                parameter.normal_(0.0, 0.1)
             else:
                 parameter.normal_(0.0, 0.5 if name.endswith("bias") or "embed" in name else 0.25)
             parameter.copy_(parameter.to(getattr(torch, dtype)))
@@ -1406,7 +1438,8 @@ def decoder_rows(model, ids):
 
     def run(network):
         rows = []
-        modules = [network.model.embed_tokens, *network.model.layers, network.model.norm]
+        text = getattr(network.model, "language_model", network.model)
+        modules = [text.embed_tokens, *text.layers, text.norm]
         hooks = [module.register_forward_hook(lambda _, __, result: rows.append(result[0])) for module in modules]
         with torch.no_grad():
             logits = network(torch.tensor([ids]), use_cache=False).logits[0]
@@ -1433,12 +1466,15 @@ def decoder_controls(model, kind, settings):
             change(other)
         return other
 
-    def with_rotary(rotary):
+    def with_settings(**others):
         import transformers
 
-        other = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, {**settings, "rope_parameters": rotary}))
+        other = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, {**settings, **others}))
         other.load_state_dict(model.state_dict())
         return other.eval()
+
+    def with_rotary(rotary):
+        return with_settings(rope_parameters=rotary)
 
     def neighbours(other):
         config = other.config
@@ -1448,9 +1484,10 @@ def decoder_controls(model, kind, settings):
                 for parameter in product.parameters():
                     parameter.copy_(gguf_pairs(parameter, heads))
 
-    def gelu(other):
+    def other_activation(other):
         for layer in other.model.layers:
-            layer.mlp.act_fn = torch.nn.GELU()
+            # What the norm behind it leaves of the other form of the same curve is too little to see.
+            layer.mlp.act_fn = torch.nn.SiLU() if kind == "Gemma3" else torch.nn.GELU()
 
     def without_biases(other):
         for layer in other.model.layers:
@@ -1501,9 +1538,37 @@ def decoder_controls(model, kind, settings):
 
         return other, patched()
 
+    def without_norm(name):
+        def change(other):
+            for layer in other.model.layers:
+                setattr(layer, name, torch.nn.Identity())
+
+        return change
+
+    def norms_as_stored(other):
+        for name, parameter in other.named_parameters():
+            if "norm" in name:
+                parameter.sub_(1.0)
+
     yield "the pairs of the rotary positions", changed(neighbours), contextlib.nullcontext()
-    yield "the activation of the gate", changed(gelu), contextlib.nullcontext()
+    yield "the activation of the gate", changed(other_activation), contextlib.nullcontext()
     rotary = settings["rope_parameters"]
+    if kind == "Gemma3":
+        full, local = rotary["full_attention"], rotary["sliding_attention"]
+        scaled = {name: value for name, value in full.items() if name != "rope_theta"}
+        for term, other in (
+            ("the window", with_settings(sliding_window=DECODER_SHAPE["max_position_embeddings"])),
+            ("the base of the layers with a window", with_rotary({**rotary, "sliding_attention": plain_rotary(1e6)})),
+            ("the factor", with_rotary({**rotary, "full_attention": plain_rotary(1e6)})),
+            ("the factor in the layers with a window", with_rotary({**rotary, "sliding_attention": {**local, **scaled}})),
+            ("the scale of the attention", with_settings(query_pre_attn_scalar=8)),
+            ("the norm behind the attention", changed(without_norm("post_attention_layernorm"))),
+            ("the norm behind the feed-forward part", changed(without_norm("post_feedforward_layernorm"))),
+            ("the 1 that is added to the norms", changed(norms_as_stored)),
+            ("the scale of the embedding", changed(lambda other: other.model.embed_tokens.embed_scale.fill_(1.0))),
+        ):
+            yield term, other, contextlib.nullcontext()
+        return
     if rotary["rope_type"] == "default":
         yield "the base of the rotary positions", with_rotary(plain_rotary(100.0)), contextlib.nullcontext()
     else:
@@ -1547,6 +1612,10 @@ def write_decoder_gguf(path, model, kind, rotary, dtype):
         writer.add_rope_scaling_type(gguf.RopeScalingType.NONE)
         writer.add_rope_scaling_factor(1)
         writer.add_rope_scaling_orig_ctx_len(config.max_position_embeddings)
+    if kind == "Gemma3":
+        writer.add_rope_scaling_type(gguf.RopeScalingType.LINEAR)
+        writer.add_rope_scaling_factor(rotary["factor"])
+        writer.add_sliding_window(config.sliding_window)
     writer.add_rope_freq_base(theta)
     if architecture == "llama":
         writer.add_vocab_size(config.vocab_size)
@@ -1563,6 +1632,8 @@ def write_decoder_gguf(path, model, kind, rotary, dtype):
         if architecture == "llama" and stem.endswith(("q_proj", "k_proj")):
             rows = gguf_pairs(rows, config.num_attention_heads if stem.endswith("q_proj") else config.num_key_value_heads)
         stored = f"{names.get_name(stem)}.{suffix}"
+        if kind == "Gemma3" and stem.endswith("norm"):
+            rows = rows + 1
         if rows.ndim == 2 and dtype == "float16":
             writer.add_tensor(stored, rows.numpy().astype(np.float16))
         elif rows.ndim == 2 and dtype == "bfloat16":
@@ -1581,6 +1652,11 @@ def write_older_config(path, rotary):
     with open(path, encoding="utf-8") as file:
         config = json.load(file)
     del config["rope_parameters"]
+    if "full_attention" in rotary:
+        config["rope_local_base_freq"] = rotary["sliding_attention"]["rope_theta"]
+        config["sliding_window_pattern"] = 6
+        del config["layer_types"]
+        rotary = rotary["full_attention"]
     config["rope_theta"] = rotary["rope_theta"]
     rest = {name: value for name, value in rotary.items() if name != "rope_theta"}
     if rotary["rope_type"] == "dynamic":
@@ -1588,6 +1664,18 @@ def write_older_config(path, rotary):
     config["rope_scaling"] = None if rotary["rope_type"] == "default" else rest
     config["torch_dtype"] = config.pop("dtype")
     write_json(path, config, indent=2)
+
+
+def wrapped(model, kind):
+    """The model with a part for images before it, whose weights nobody looks at here."""
+    import transformers
+
+    config = getattr(transformers, kind + "Config")(
+        text_config=model.config.to_dict(), vision_config=GEMMA3_VISION, image_token_index=DECODER_SHAPE["vocab_size"] - 1
+    )
+    other = getattr(transformers, kind + "ForConditionalGeneration")(config)
+    other.model.language_model.load_state_dict(model.model.state_dict())
+    return other
 
 
 def write_decoder(folder, name, seed, floats):
@@ -1600,15 +1688,17 @@ def write_decoder(folder, name, seed, floats):
     kind, settings, dtype, is_older = DECODER_MODELS[name]
     start_torch(seed)
     model = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, settings))
-    model = scatter_decoder(model, dtype)
+    model = scatter_decoder(model, kind, dtype)
     rotary = settings["rope_parameters"]
     target = os.path.join(folder, name)
     # The frequencies of the rotary positions are never rounded, so it is a copy that becomes smaller.
-    copy.deepcopy(model).to(getattr(torch, dtype)).save_pretrained(target)
+    whole = wrapped(model, kind) if name.endswith("-wrapped") else copy.deepcopy(model)
+    whole.to(getattr(torch, dtype)).save_pretrained(target)
     os.remove(os.path.join(target, "generation_config.json"))
     if is_older:
         write_older_config(os.path.join(target, "config.json"), rotary)
-    write_decoder_gguf(os.path.join(folder, name + ".gguf"), model, kind, rotary, dtype)
+    if name not in FOLDERS_ALONE:
+        write_decoder_gguf(os.path.join(folder, name + ".gguf"), model, kind, rotary.get("full_attention", rotary), dtype)
 
     random = np.random.default_rng(seed)
     sequences = [random.integers(0, DECODER_SHAPE["vocab_size"], length).tolist() for length in DECODER_LENGTHS]

@@ -15,13 +15,38 @@
       "files": [
         {
           "path": "cases/decoders/expected.f32",
-          "bytes": 820992,
-          "sha256": "eb697cf2fbff280e2f42e9d50629d1ba1af9e09e57b37323416ea595c6a9d679"
+          "bytes": 1403904,
+          "sha256": "0089fb7abee0c475cb9a9be83ed37435bfa6bad17bb87339997c4173a3a1c3b9"
         },
         {
           "path": "cases/decoders/expected.json",
-          "bytes": 9626,
-          "sha256": "86edbc01fe9a92819ec6cbcb8fe01ccec6863c22dd69e231d8329c5986a4cbf5"
+          "bytes": 15408,
+          "sha256": "9b4f9fe700e40e2d549d8c3b7e66e0c2bd033aab9e2e0f5353d4b3f2c6ed4d4e"
+        },
+        {
+          "path": "cases/decoders/gemma3-wrapped.gguf",
+          "bytes": 279808,
+          "sha256": "483bc2e0b9460dfff0feb5095d222219cf92dc0f1c48eb9e8a9faec5a20bc1bf"
+        },
+        {
+          "path": "cases/decoders/gemma3-wrapped/config.json",
+          "bytes": 1930,
+          "sha256": "74afeb8d4e9204c0434f4ff12274e8b47daa598ecd62f1e9e0729ba97e23dc11"
+        },
+        {
+          "path": "cases/decoders/gemma3-wrapped/model.safetensors",
+          "bytes": 297112,
+          "sha256": "de79cd62b9a2d6a4e6cc74e77fb9f3bdf51c16137852043e7b4142acba83bef9"
+        },
+        {
+          "path": "cases/decoders/gemma3/config.json",
+          "bytes": 980,
+          "sha256": "b15af5971c9ff1aa7a34393c006867ad9edb95a2cef7351cd284f4ae6c2f40e1"
+        },
+        {
+          "path": "cases/decoders/gemma3/model.safetensors",
+          "bytes": 280064,
+          "sha256": "7569693a57b7c7f8b0d79a8e41ccb0c04881b6f22a6bb2942f8f70cec239756d"
         },
         {
           "path": "cases/decoders/hunyuan.gguf",
