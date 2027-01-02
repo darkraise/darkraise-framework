@@ -10,6 +10,8 @@ public sealed class RevocationTests : IDisposable
 {
     private const string List = "http://lists.example/a.crl";
 
+    private static readonly ListPlace Place = new(List, false);
+
     private readonly TestAuthority _authority = new();
 
     public void Dispose() => _authority.Dispose();
@@ -123,30 +125,123 @@ public sealed class RevocationTests : IDisposable
         DateTimeOffset now = DateTimeOffset.UtcNow;
         byte[] bytes = _authority.ListOf(2, 200);
 
-        RevocationList list = RevocationList.Read(bytes, _authority.Certificate, now)!;
+        RevocationList list = RevocationList.Read(bytes, _authority.Certificate, Place, now)!;
 
         Assert.Equal((2, true, true, false), (list.Count, list.Contains([2]), list.Contains([0, 200]), list.Contains([3])));
-        Assert.Equal(0, RevocationList.Read(_authority.ListOf(), _authority.Certificate, now)!.Count);
+        Assert.Equal(0, RevocationList.Read(_authority.ListOf(), _authority.Certificate, Place, now)!.Count);
         // The names of the two are the same, and only the key tells them apart.
-        Assert.Null(RevocationList.Read(bytes, stranger.Certificate, now));
-        Assert.Null(RevocationList.Read(bytes, _authority.Certificate, now.AddDays(2)));
-        Assert.Null(RevocationList.Read(bytes.AsMemory(0, bytes.Length / 2), _authority.Certificate, now));
-        Assert.Null(RevocationList.Read("<html>"u8.ToArray(), _authority.Certificate, now));
+        Assert.Null(RevocationList.Read(bytes, stranger.Certificate, Place, now));
+        Assert.Null(RevocationList.Read(bytes, _authority.Certificate, Place, now.AddDays(2)));
+        Assert.Null(RevocationList.Read(bytes.AsMemory(0, bytes.Length / 2), _authority.Certificate, Place, now));
+        Assert.Null(RevocationList.Read("<html>"u8.ToArray(), _authority.Certificate, Place, now));
     }
 
     [Theory]
     // Of the certificates of other authorities too; of those of servers alone.
-    [InlineData("2.5.29.28", true, 0x84, false)]
-    [InlineData("2.5.29.28", false, 0x84, false)]
-    [InlineData("2.5.29.28", true, 0x81, true)]
+    [InlineData("2.5.29.28", true, 0x84, false, false)]
+    [InlineData("2.5.29.28", false, 0x84, false, false)]
+    [InlineData("2.5.29.28", true, 0x81, false, true)]
+    [InlineData("2.5.29.28", true, 0x81, true, false)]
+    // Of those of authorities alone; for some of the reasons; of attributes; of what there is not.
+    [InlineData("2.5.29.28", true, 0x82, false, false)]
+    [InlineData("2.5.29.28", true, 0x82, true, true)]
+    [InlineData("2.5.29.28", true, 0x83, false, false)]
+    [InlineData("2.5.29.28", true, 0x85, false, false)]
+    [InlineData("2.5.29.28", true, 0x86, false, false)]
     // A list of changes.
-    [InlineData("2.5.29.27", true, 0x81, false)]
-    [InlineData("2.5.29.99", false, 0x81, true)]
-    public void A_list_that_may_mean_something_else_is_no_list(string extension, bool isCritical, byte tag, bool expected)
+    [InlineData("2.5.29.27", true, 0x81, false, false)]
+    [InlineData("2.5.29.99", false, 0x81, false, true)]
+    public void A_list_that_may_mean_something_else_is_no_list(
+        string extension,
+        bool isCritical,
+        byte tag,
+        bool isOfAuthority,
+        bool expected
+    )
     {
         byte[] list = Signed(extension, isCritical, [0x30, 3, tag, 1, 0xff]);
 
-        Assert.Equal(expected, RevocationList.Read(list, _authority.Certificate, DateTimeOffset.UtcNow)?.Contains([5]) == true);
+        var place = new ListPlace(List, isOfAuthority);
+        Assert.Equal(
+            expected,
+            RevocationList.Read(list, _authority.Certificate, place, DateTimeOffset.UtcNow)?.Contains([5]) == true
+        );
+    }
+
+    [Theory]
+    [InlineData("http://lists.example/a.crl", true)]
+    [InlineData("http://lists.example/b.crl", false)]
+    public void A_part_of_a_list_is_for_the_certificates_that_name_it(string address, bool expected)
+    {
+        var scope = new AsnWriter(AsnEncodingRules.DER);
+        using (scope.PushSequence())
+        using (scope.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+        using (scope.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            foreach (string name in (string[])["http://mirror.example/a.crl", address])
+                scope.WriteCharacterString(UniversalTagNumber.IA5String, name, new Asn1Tag(TagClass.ContextSpecific, 6));
+        byte[] list = Signed("2.5.29.28", true, scope.Encode());
+
+        Assert.Equal(expected, RevocationList.Read(list, _authority.Certificate, Place, DateTimeOffset.UtcNow) is not null);
+    }
+
+    [Theory]
+    [InlineData(1, 2, false)]
+    [InlineData(5, 2, true)]
+    [InlineData(1, 7, true)]
+    public async Task Each_certificate_of_a_chain_is_in_the_list_of_the_one_above_it(byte server, byte middle, bool expected)
+    {
+        using var root = new TestAuthority(isRsa: true);
+        using var below = new TestAuthority(root, "Below", middle, "http://root.example/r.crl");
+        using X509Certificate2 certificate = below.Issue("wiki.example", serial: server, list: List);
+        var lists = new RevocationLists(
+            (address, _) => Task.FromResult<ReadOnlyMemory<byte>?>(address == List ? below.ListOf(5) : root.ListOf(7)),
+            TimeProvider.System
+        );
+
+        Assert.Equal(new ListPlace("http://root.example/r.crl", true), RevocationList.PlaceOf(below.Certificate));
+        Assert.Equal(expected, await lists.HasRevokedAsync([certificate, below.Certificate, root.Certificate], default));
+    }
+
+    [Fact]
+    public async Task A_list_serves_until_the_next_one_is_there_or_it_ends()
+    {
+        var clock = new ManualClock();
+        using X509Certificate2 bad = _authority.Issue("bad.example", serial: 2, list: List);
+        byte[] first = _authority.ListOf(clock.GetUtcNow().AddDays(7), 2);
+        int asked = 0;
+        Task<ReadOnlyMemory<byte>?> answer = Task.FromResult<ReadOnlyMemory<byte>?>(first);
+        var lists = new RevocationLists(
+            (_, _) =>
+            {
+                Interlocked.Increment(ref asked);
+                return answer;
+            },
+            clock
+        );
+        Assert.True(await IsRevokedAsync());
+
+        var slow = new TaskCompletionSource<ReadOnlyMemory<byte>?>();
+        answer = slow.Task;
+        clock.Advance(TimeSpan.FromHours(12));
+        Assert.True(await IsRevokedAsync());
+        await Until(() => asked == 2);
+        slow.SetResult(null);
+        Assert.True(await IsRevokedAsync());
+        Assert.Equal(2, asked);
+
+        answer = Task.FromResult<ReadOnlyMemory<byte>?>(_authority.ListOf(clock.GetUtcNow().AddDays(7), 9));
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await Until(() => !IsRevokedAsync().Result);
+
+        answer = Task.FromResult<ReadOnlyMemory<byte>?>(first);
+        clock.Advance(TimeSpan.FromHours(12));
+        await Until(() => IsRevokedAsync().Result);
+        answer = Task.FromResult<ReadOnlyMemory<byte>?>(null);
+        clock.Advance(TimeSpan.FromDays(7));
+        Assert.False(await IsRevokedAsync());
+
+        Task<bool> IsRevokedAsync() =>
+            lists.HasRevokedAsync([bad, _authority.Certificate], default).WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     private PageSites Sites(TimeProvider? clock = null)

@@ -11,7 +11,6 @@ internal sealed class RevocationList
     private const string ScopeId = "2.5.29.28";
 
     private static readonly Asn1Tag First = new(TagClass.ContextSpecific, 0);
-    private static readonly Asn1Tag Indirect = new(TagClass.ContextSpecific, 4);
     private static readonly Asn1Tag Address = new(TagClass.ContextSpecific, 6);
 
     // In their order. The last 16 bytes of each, of the 20 that one may have: authorities put at least 8 random bytes into them.
@@ -28,8 +27,8 @@ internal sealed class RevocationList
     /// <param name="serial">The certificate's serial number, its highest byte first.</param>
     public bool Contains(ReadOnlySpan<byte> serial) => Array.BinarySearch(_serials, Short(serial)) >= 0;
 
-    /// <summary>Gets the http address at which a certificate says that the list of its authority is; null for none.</summary>
-    public static string? PlaceOf(X509Certificate2 certificate)
+    /// <summary>Gets where a certificate says that the list of its authority is; null for nowhere that http leads to.</summary>
+    public static ListPlace? PlaceOf(X509Certificate2 certificate)
     {
         if (certificate.Extensions.FirstOrDefault(static one => one.Oid?.Value == PlacesId) is not { } extension)
             return null;
@@ -43,17 +42,15 @@ internal sealed class RevocationList
                     continue;
                 AsnReader name = place.ReadSequence(First);
                 // What is left says that the list is another authority's, or has some of the reasons alone.
-                if (place.HasData || !name.PeekTag().HasSameClassAndValue(First))
-                    continue;
-                AsnReader names = name.ReadSequence(First);
-                while (names.HasData)
-                    if (!names.PeekTag().HasSameClassAndValue(Address))
-                        names.ReadEncodedValue();
-                    else if (
-                        names.ReadCharacterString(UniversalTagNumber.IA5String, Address) is var address
-                        && address.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                    )
-                        return address;
+                if (
+                    !place.HasData
+                    && AddressesIn(name).Find(static one => one.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                        is { } address
+                )
+                    return new ListPlace(
+                        address,
+                        certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(static one => one.CertificateAuthority)
+                    );
             }
         }
         catch (AsnContentException) { }
@@ -63,12 +60,13 @@ internal sealed class RevocationList
     /// <summary>Reads a list that came from anywhere.</summary>
     /// <param name="bytes">The bytes.</param>
     /// <param name="issuer">The certificate of the authority whose list it has to be.</param>
+    /// <param name="place">What the list is for. An authority may have split it, and signs each part.</param>
     /// <param name="now">The time.</param>
     /// <returns>
-    /// The list; null when the authority has not signed it, when it is too old, and when it may mean something else than that the
-    /// authority's own certificates in it are revoked.
+    /// The list; null when the authority has not signed it, when it is too old, and when it may mean something else than that
+    /// those of the authority's own certificates that name this place are revoked if they are in it, and else are not.
     /// </returns>
-    public static RevocationList? Read(ReadOnlyMemory<byte> bytes, X509Certificate2 issuer, DateTimeOffset now)
+    public static RevocationList? Read(ReadOnlyMemory<byte> bytes, X509Certificate2 issuer, ListPlace place, DateTimeOffset now)
     {
         try
         {
@@ -78,7 +76,7 @@ internal sealed class RevocationList
             ReadOnlyMemory<byte> algorithm = whole.PeekEncodedValue();
             string method = whole.ReadSequence().ReadObjectIdentifier();
             return MaySign(issuer) && IsSigned(signed.Span, method, whole.ReadBitString(out _), issuer)
-                ? Read(list, algorithm.Span, issuer, now)
+                ? Read(list, algorithm.Span, issuer, place, now)
                 : null;
         }
         catch (Exception e) when (e is AsnContentException or CryptographicException)
@@ -87,7 +85,13 @@ internal sealed class RevocationList
         }
     }
 
-    private static RevocationList? Read(AsnReader list, ReadOnlySpan<byte> algorithm, X509Certificate2 issuer, DateTimeOffset now)
+    private static RevocationList? Read(
+        AsnReader list,
+        ReadOnlySpan<byte> algorithm,
+        X509Certificate2 issuer,
+        ListPlace place,
+        DateTimeOffset now
+    )
     {
         if (list.PeekTag().HasSameClassAndValue(Asn1Tag.Integer))
             list.ReadInteger();
@@ -111,37 +115,68 @@ internal sealed class RevocationList
                 AsnReader entry = entries.ReadSequence();
                 serials.Add(Short(entry.ReadIntegerBytes().Span));
                 entry.ReadEncodedValue();
-                if (entry.HasData && !IsUnderstood(entry.ReadSequence()))
+                if (entry.HasData && !IsUnderstood(entry.ReadSequence(), place))
                     return null;
             }
         }
-        if (list.HasData && !IsUnderstood(list.ReadSequence(First).ReadSequence()))
+        if (list.HasData && !IsUnderstood(list.ReadSequence(First).ReadSequence(), place))
             return null;
         serials.Sort();
         return new RevocationList([.. serials], ends);
     }
 
-    // What must be understood is not, but for the scope of a list: one of changes alone is such a case, and one that has the
-    // certificates of other authorities too.
-    private static bool IsUnderstood(AsnReader extensions)
+    // What must be understood is not, but for the scope of a list: one of changes alone is such a case.
+    private static bool IsUnderstood(AsnReader extensions, ListPlace place)
     {
         while (extensions.HasData)
         {
             AsnReader extension = extensions.ReadSequence();
             string id = extension.ReadObjectIdentifier();
             bool isCritical = extension.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean) && extension.ReadBoolean();
-            if (isCritical && id != ScopeId)
+            if (id == ScopeId ? !Covers(extension.ReadOctetString(), place) : isCritical)
                 return false;
-            if (id != ScopeId)
-                continue;
-            AsnReader scope = new AsnReader(extension.ReadOctetString(), AsnEncodingRules.DER).ReadSequence();
-            while (scope.HasData)
-                if (!scope.PeekTag().HasSameClassAndValue(Indirect))
-                    scope.ReadEncodedValue();
-                else if (scope.ReadBoolean(Indirect))
-                    return false;
         }
         return true;
+    }
+
+    // RFC 5280 §6.3.3 (b)(2).
+    private static bool Covers(byte[] extension, ListPlace place)
+    {
+        AsnReader scope = new AsnReader(extension, AsnEncodingRules.DER).ReadSequence();
+        while (scope.HasData)
+        {
+            Asn1Tag tag = scope.PeekTag();
+            if (tag.TagClass != TagClass.ContextSpecific)
+                return false;
+            bool isCovered = tag.TagValue switch
+            {
+                0 => AddressesIn(scope.ReadSequence(First)).Contains(place.Address),
+                // For servers alone, and for authorities alone.
+                1 => !scope.ReadBoolean(tag) || !place.IsOfAuthority,
+                2 => !scope.ReadBoolean(tag) || place.IsOfAuthority,
+                // With the certificates of other authorities, and for attributes alone.
+                4 or 5 => !scope.ReadBoolean(tag),
+                // For some of the reasons alone.
+                _ => false,
+            };
+            if (!isCovered)
+                return false;
+        }
+        return true;
+    }
+
+    private static List<string> AddressesIn(AsnReader point)
+    {
+        var addresses = new List<string>();
+        if (!point.PeekTag().HasSameClassAndValue(First))
+            return addresses;
+        AsnReader names = point.ReadSequence(First);
+        while (names.HasData)
+            if (names.PeekTag().HasSameClassAndValue(Address))
+                addresses.Add(names.ReadCharacterString(UniversalTagNumber.IA5String, Address));
+            else
+                names.ReadEncodedValue();
+        return addresses;
     }
 
     private static bool MaySign(X509Certificate2 issuer) =>
@@ -178,3 +213,8 @@ internal sealed class RevocationList
         return number;
     }
 }
+
+/// <summary>Where a certificate says that the list of its authority is.</summary>
+/// <param name="Address">The http address.</param>
+/// <param name="IsOfAuthority">Whether the certificate is one of an authority, which may have a list of their own.</param>
+internal readonly record struct ListPlace(string Address, bool IsOfAuthority);

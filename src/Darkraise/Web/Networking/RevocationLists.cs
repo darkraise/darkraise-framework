@@ -5,8 +5,8 @@ namespace Darkraise.Web.Networking;
 
 /// <summary>
 /// Looks up certificates in the lists of revoked ones that their authorities sign. A list is read once for all of its authority's
-/// certificates and kept for hours; whoever needs it waits for a short while, and goes on without it when it is not there by then.
-/// Every member may be called from any thread.
+/// certificates and read again after hours, while the old one still serves; whoever needs one that is not there waits for a short
+/// while, and goes on without it. Every member may be called from any thread.
 /// </summary>
 /// <param name="read">Gets the bytes at an http address, a bounded number of them; null when they cannot be had.</param>
 /// <param name="clock">The time.</param>
@@ -24,7 +24,7 @@ internal sealed class RevocationLists(Func<string, CancellationToken, Task<ReadO
     private static readonly TimeSpan RetryTime = TimeSpan.FromMinutes(10);
 
     private readonly Lock _gate = new();
-    private readonly Dictionary<Place, Kept> _lists = [];
+    private readonly Dictionary<(ListPlace Place, string Authority), Kept> _lists = [];
     private readonly SharedPlaces _reads = new(MaxReads, MaxReads, 0);
 
     /// <summary>Gets whether a certificate is known to be revoked.</summary>
@@ -35,59 +35,88 @@ internal sealed class RevocationLists(Func<string, CancellationToken, Task<ReadO
     {
         var looked = new List<(Kept List, ReadOnlyMemory<byte> Serial)>();
         for (int i = 0; i < chain.Count - 1; i++)
-            if (RevocationList.PlaceOf(chain[i]) is { } address && Find(address, chain[i + 1]) is { } list)
+            if (RevocationList.PlaceOf(chain[i]) is { } place && Find(place, chain[i + 1]) is { } list)
                 looked.Add((list, chain[i].SerialNumberBytes));
         await Task.WhenAll(looked.Select(static one => one.List.Settled)).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return looked.Exists(static one => one.List.Result?.Contains(one.Serial.Span) == true);
+        return looked.Exists(static one => one.List.List?.Contains(one.Serial.Span) == true);
     }
 
-    private Kept? Find(string address, X509Certificate2 issuer)
+    private Kept? Find(ListPlace place, X509Certificate2 issuer)
     {
-        var place = new Place(address, issuer.GetCertHashString(HashAlgorithmName.SHA256));
+        var key = (place, issuer.GetCertHashString(HashAlgorithmName.SHA256));
         DateTimeOffset now = clock.GetUtcNow();
         lock (_gate)
         {
-            if (_lists.TryGetValue(place, out Kept? kept) && !IsOld(kept, now))
-                return kept;
-            _lists.Remove(place);
-            while (_lists.Count >= MaxLists || _lists.Values.Sum(static one => one.Result?.Count ?? 0) > MaxSerials)
+            if (_lists.TryGetValue(key, out Kept? old) && !IsOld(old, now))
+                return old;
+            while (
+                _lists.Count - (old is null ? 0 : 1) >= MaxLists
+                || _lists.Values.Sum(static one => one.List?.Count ?? 0) > MaxSerials
+            )
             {
-                var ended = _lists.Where(static one => one.Value.Reading.IsCompleted).ToArray();
+                var ended = _lists.Where(one => one.Value.Reading.IsCompleted && one.Value != old).ToArray();
                 if (ended.Length == 0)
-                    return null;
+                    return old;
                 _lists.Remove(ended.MinBy(static one => one.Value.Since).Key);
             }
+            // Until the next one is there, the list holds for as long as its authority says.
+            RevocationList? known = old?.List is { } list && now < list.Ends ? list : null;
             byte[] authority = issuer.RawData;
-            Task<RevocationList?> reading = Task.Run(() => ReadAsync(address, authority));
-            return _lists[place] = new Kept(reading, Task.WhenAny(reading, Task.Delay(Patience, clock)), now);
+            return _lists[key] = new Kept(known, now, kept => ReadAsync(kept, place, authority), clock);
         }
     }
 
-    private static bool IsOld(Kept list, DateTimeOffset now) =>
-        list.Reading.IsCompleted
-        && (list.Result is { } known ? now >= known.Ends || now - list.Since >= Lifetime : now - list.Since >= RetryTime);
+    private static bool IsOld(Kept kept, DateTimeOffset now) =>
+        kept.Reading.IsCompleted
+        && (
+            now >= kept.List?.Ends
+            || now - kept.Since >= (kept.Reading is { IsCompletedSuccessfully: true, Result: true } ? Lifetime : RetryTime)
+        );
 
-    private async Task<RevocationList?> ReadAsync(string address, byte[] authority)
+    private async Task<bool> ReadAsync(Kept kept, ListPlace place, byte[] authority)
     {
-        using IDisposable place = await _reads.EnterAsync(null, CancellationToken.None).ConfigureAwait(false);
+        using IDisposable turn = await _reads.EnterAsync(null, CancellationToken.None).ConfigureAwait(false);
         try
         {
             using var limit = new CancellationTokenSource(ReadTimeout, clock);
-            if (await read(address, limit.Token).ConfigureAwait(false) is not { } bytes)
-                return null;
+            if (await read(place.Address, limit.Token).ConfigureAwait(false) is not { } bytes)
+                return false;
             using X509Certificate2 issuer = X509CertificateLoader.LoadCertificate(authority);
-            return RevocationList.Read(bytes, issuer, clock.GetUtcNow());
+            if (RevocationList.Read(bytes, issuer, place, clock.GetUtcNow()) is not { } list)
+                return false;
+            kept.List = list;
+            return true;
         }
         catch (OperationCanceledException)
         {
-            return null;
+            return false;
         }
     }
 
-    private readonly record struct Place(string Address, string Authority);
-
-    private sealed record Kept(Task<RevocationList?> Reading, Task Settled, DateTimeOffset Since)
+    private sealed class Kept
     {
-        public RevocationList? Result => Reading.IsCompletedSuccessfully ? Reading.Result : null;
+        private volatile RevocationList? _list;
+
+        public Kept(RevocationList? known, DateTimeOffset since, Func<Kept, Task<bool>> read, TimeProvider clock)
+        {
+            (_list, Since) = (known, since);
+            Reading = Task.Run(() => read(this));
+            Settled = known is null ? Task.WhenAny(Reading, Task.Delay(Patience, clock)) : Task.CompletedTask;
+        }
+
+        public DateTimeOffset Since { get; }
+
+        /// <summary>Gets the reading; whether it gave a list.</summary>
+        public Task<bool> Reading { get; }
+
+        /// <summary>Gets what whoever needs the list waits for.</summary>
+        public Task Settled { get; }
+
+        /// <summary>Gets or sets the list that holds; null for none.</summary>
+        public RevocationList? List
+        {
+            get => _list;
+            set => _list = value;
+        }
     }
 }

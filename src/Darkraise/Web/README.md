@@ -1022,14 +1022,17 @@ directive twice says nothing. Numbers are left out. The standard has every answe
 because the parts of a page could fill the list with names, or write a number that knows the user again into it. 2,000 hosts are
 kept; one more pushes out one of the site that has the most of them. Another part of an https page than an image is refused
 over http whatever its server has said, as the Fetch standard has it, so that no page learns where the user has been. The list is
-in memory; the host program saves it, as private as the cookies, and `Clear` forgets it.
+in memory; the host program saves it, as private as the cookies, and `Clear` forgets it. Of a saved list the last 2,000 are taken.
+What the answer to a request from before `Clear` says is not taken, neither here nor by the cookies.
 
 **Revoked certificates** (`PageNetworkOptions.ChecksRevocation`, off by default; `RevocationLists`, `RevocationList`). Once the system
 trusts a certificate, an authority has signed the address in it at which the list of revoked ones is. The network reads that list as
 it reads anything else: http alone, redirects too, 16 MiB and a minute at most, no cookies, and never from the local network. The list
-counts when its authority has signed it, its date has not passed, and everything in it that has to be understood is (RFC 5280 §5). It
-is kept for 12 hours at most and serves all certificates of the authority that name it; one that could not be had is asked for again
-after 10 minutes. A new connection waits for a list before its first request, two seconds at most from the moment it was first asked
+counts when its authority has signed it, its date has not passed, everything in it that has to be understood is (RFC 5280 §5), and it
+is for the certificate: an authority may split its list, and a part names the addresses it is at and whether it has servers or
+authorities alone (§6.3.3). A list serves all certificates of the authority that name it. After 12 hours it is read again, and the old
+one serves until the new one is there or its own date comes; one that could not be had is asked for again
+after 10 minutes. A new connection waits for a list that is not there before its first request, two seconds at most from the moment it was first asked
 for; without it the connection goes on, as in other browsers, and a list that comes later counts for the next connection. The servers of an authority learn that one of its many certificates was met, and not
 which. Not looked at: servers of the local network, certificates without an http list, and authorities that were added to the
 system's, which Windows tells apart (`StoreName.AuthRoot`) and other systems only for those of the user's own store. OCSP is not
