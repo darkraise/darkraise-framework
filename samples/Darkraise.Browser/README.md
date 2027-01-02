@@ -88,7 +88,6 @@ script finds undefined. Sites miss most:
 - `contentEditable`, and drawing on a `canvas`.
 - What a page keeps in `indexedDB` is there until the page is left.
 - Files picked in a form.
-- Of a Content-Security-Policy the reports to the server, the `securitypolicyviolation` event and `upgrade-insecure-requests`.
 - A frame of the page's own origin is as far from it as one of another site: `contentDocument` is null, but for the blank frames that
   the page made itself.
 - The font a page brings, while a text field in it is being typed in: the field's text shows in a font of the system until the field

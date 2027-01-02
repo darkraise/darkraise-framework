@@ -63,7 +63,8 @@ public sealed partial class WebPage
                 static _ => true,
                 static _ => { },
                 cors: FetchOf(load, element, file.Location),
-                gate: GateOf(load, element, href, type)
+                gate: GateOf(load, element, href, type),
+                tells: false
             );
     }
 
@@ -170,11 +171,14 @@ public sealed partial class WebPage
             // Told before anyone else can name the module, and wait for this answer with leave of its own.
             if (gate?.RefusalOf(file) is { } refusal)
             {
+                Identity.Guard!.TellRefusal(gate, file);
                 Refuse(refusal, NetworkFailure.None);
                 return;
             }
             if (file.Kind == WebReferenceKind.Object)
             {
+                if (gate is not null)
+                    Identity.Guard!.TellRefusal(gate, file);
                 string address = file.Location;
                 PageFile given = Dom.ObjectAt(address) is { } bytes
                     ? PageFile.Of(address, bytes)
@@ -238,6 +242,7 @@ public sealed partial class WebPage
                     Credentials = credentials,
                     Policy = answer.Policy == ReferrerPolicy.Default ? policy : answer.Policy,
                     Terms = terms,
+                    Address = file.Location,
                 };
                 if (isJson || text.Length < LongScript || text.Length > Limits.MaxSourceLength)
                 {
@@ -374,7 +379,10 @@ public sealed partial class WebPage
                     && ModuleFileOf(address) is var file
                     && guard.ScriptGateOf(element).RefusalOf(file) is { } refusal
                 )
+                {
+                    guard.TellRefusal(guard.ScriptGateOf(element), file);
                     NotLoaded(address, file, refusal);
+                }
                 else
                     Engine.LoadModule(address, element, Loaded);
                 return;

@@ -351,6 +351,9 @@ public sealed partial class ScriptEngine
     internal ScriptError ErrorHere(JsException exception) =>
         ErrorOf(_realm.Materialize(exception), _realm.Interpreter.CurrentPosition);
 
+    // Where the running script is, told without making an object.
+    internal ScriptError PlaceHere => ErrorOf(JsValue.Undefined, _realm.Interpreter.CurrentPosition);
+
     // The error a host reports for an exception it caught itself (a job of its own that threw).
     internal ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
 
@@ -450,10 +453,10 @@ public sealed class ScriptEngineOptions
     internal IModuleHost? ModuleHost { get; init; }
 
     // Asked each time a script makes code from a text (eval, new Function), for what refuses it; null refuses every text.
-    internal Func<JsException?>? CodeFromText { get; init; }
+    internal TextCodeRule? CodeFromText { get; init; }
 
     // The same for a text that the page vouched for (JsTrustedCode); CodeFromText is asked where this is null.
-    internal Func<JsException?>? CodeFromTrustedText { get; init; }
+    internal TextCodeRule? CodeFromTrustedText { get; init; }
 
     // The origin (ScriptError.Origin) of code that a text becomes while no script runs: a timer that calls eval itself.
     internal object? OriginOfUnasked { get; init; }

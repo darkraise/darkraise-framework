@@ -102,7 +102,14 @@ internal sealed class PageIdentity
     /// <param name="isLocalNetwork">Whether this computer or the local network answered.</param>
     /// <param name="referrer">The address of the page that led here, or null.</param>
     /// <param name="place">Where the page stands.</param>
-    public static PageIdentity OfAnswer(WebAddress address, bool isLocalNetwork, string? referrer, IdentityPlace place = default)
+    /// <param name="status">The server's status code.</param>
+    public static PageIdentity OfAnswer(
+        WebAddress address,
+        bool isLocalNetwork,
+        string? referrer,
+        IdentityPlace place = default,
+        int status = 0
+    )
     {
         WebAddress own = address with { Fragment = null };
         string whole = own.ToString();
@@ -114,6 +121,7 @@ internal sealed class PageIdentity
             Hash = address.Fragment is { } fragment ? "#" + fragment : "",
             Referrer = ReferrerFor(referrer, own),
             CodePolicy = new CodePolicy(own),
+            Status = status,
         };
     }
 
@@ -164,6 +172,9 @@ internal sealed class PageIdentity
 
     /// <summary>Gets what <c>document.referrer</c> says.</summary>
     public string Referrer { get; private init; } = "";
+
+    /// <summary>Gets the status code that its server answered with; 0 for a page of no server.</summary>
+    public int Status { get; private init; }
 
     public WebOrigin Origin { get; }
 
@@ -268,7 +279,21 @@ internal sealed class PageIdentity
     /// The style sheet it stands in, by where that was read from, or a <see cref="BaseSource"/>; null for the document.
     /// </param>
     public WebReference Resolve(string reference, string? source = null) =>
-        WebReference.Resolve(reference, BaseOf(source), IsWeb, HasNetwork);
+        Upgraded(WebReference.Resolve(reference, BaseOf(source), IsWeb, HasNetwork));
+
+    // Upgrade Insecure Requests §4.1.
+    private WebReference Upgraded(WebReference file) =>
+        file.Kind == WebReferenceKind.Web
+        && Guard is { IsActive: true } guard
+        && WebAddress.Parse(file.Location, null) is { } address
+        && guard.Upgraded(address) is var asked
+        && asked != address
+            ? file with
+            {
+                Location = asked.ToString(),
+                Named = file.Location,
+            }
+            : file;
 
     /// <summary>Gets the whole address of a reference of the document, fragment and all; null when it is none.</summary>
     public string? AddressOf(string reference) =>
@@ -372,7 +397,8 @@ internal sealed class PageIdentity
         return from.Scheme == "https" && to.Scheme != "https" ? "" : from.Origin + "/";
     }
 
-    private static WebAddress WithoutUser(WebAddress address) =>
+    /// <summary>Gets an address without its user, its password and its fragment.</summary>
+    public static WebAddress WithoutUser(WebAddress address) =>
         (address.With("username", "")?.With("password", "") ?? address) with
         {
             Fragment = null,

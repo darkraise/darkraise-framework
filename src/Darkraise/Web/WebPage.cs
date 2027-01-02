@@ -684,25 +684,6 @@ public sealed partial class WebPage : IDisposable
         LoadSheets(load);
     }
 
-    private static void GuardLoad(Load load)
-    {
-        if (load.Identity.Guard is not { } guard)
-            return;
-        guard.PlaceOf = load.PlaceIn;
-        guard.ReachHere = () =>
-        {
-            load.Scripting?.ReachHere();
-            return load.Scripting is not null;
-        };
-        guard.NonceSetOf = element => load.Scripting?.Dom.NonceSetOf(element);
-        guard.Report = (kind, message, element) =>
-            load.Runtime.Add(
-                kind,
-                RuntimeIssues.Cut(message),
-                element is null ? load.FileName : load.LocationOf(element.SourcePosition)
-            );
-    }
-
     // Whether a post of the load's images may go on: the page lives, the load is shown or loading, on the owner thread.
     private bool Owns(Load load) =>
         !_disposed
@@ -901,6 +882,11 @@ public sealed partial class WebPage : IDisposable
                             ReportClassification.HandlerNotRun(attribute.Name)
                         );
                 }
+            if (load.Identity.Guard is { } watching)
+            {
+                watching.HideNonce(element);
+                watching.Look(element);
+            }
             string name = element.LocalName;
             if (name is "a" or "area" && element.GetAttributeValue("href") is { } href && WebReference.ScriptOf(href) is not null)
             {

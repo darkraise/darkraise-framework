@@ -42,6 +42,9 @@ internal sealed class HistoryDocument
 
     public string? Referrer { get; init; }
 
+    /// <summary>Gets what the form that it came from was held to, as it is when it is sent again; null for no form.</summary>
+    public LoadGate? FormGate { get; init; }
+
     /// <summary>Gets or sets the origin of the page that the address gave; null until it has given one.</summary>
     public WebOrigin? Origin { get; set; }
 

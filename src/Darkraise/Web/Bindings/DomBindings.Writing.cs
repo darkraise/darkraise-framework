@@ -107,7 +107,7 @@ internal sealed partial class DomBindings
             areTrusted &= trusted is not null;
             texts[i] = trusted ?? Text(Realm, arguments[i]);
         }
-        if (areTrusted || !Page.RequiresTrustedTypes)
+        if (areTrusted || !Page.WatchesTrustedTypes)
             return texts;
         long length = texts.Sum(static text => (long)text.Length);
         if (length > Realm.MaxStringLength)

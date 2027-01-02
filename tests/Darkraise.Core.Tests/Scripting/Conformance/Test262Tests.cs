@@ -174,7 +174,7 @@ public sealed partial class Test262Tests
                     Limits = new ScriptLimits { TaskTimeout = TaskTimeout },
                     Console = (_, text) => printed.Add(text),
                     ModuleHost = modules,
-                    CodeFromText = () => null,
+                    CodeFromText = (_, _) => null,
                 }
             );
             bool isAsync = file.Flags.Contains("async");

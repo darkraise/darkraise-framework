@@ -101,7 +101,9 @@ public sealed partial class WebPage
             return;
         }
         LoadGate? gate = identity.Guard?.GateNow(PolicyDirective.FormAction);
-        if (WebAddress.Parse(sent.Href, from.Base) is { } action && gate?.RefusalOf(action) is { } refusal)
+        HeldLoad? held =
+            WebAddress.Parse(sent.Href, from.Base) is { } action && gate is not null ? identity.Guard?.Hold(gate, action) : null;
+        if (held?.Refusal is { } refusal)
         {
             RefuseToLeave(page, sent.Action, refusal.TrimEnd('.'));
             return;
@@ -111,28 +113,41 @@ public sealed partial class WebPage
         else if (StaysOn(page, sent))
             MoveToFragment(page, sent.Location[(sent.Location.IndexOf('#') + 1)..], isReplacing: false);
         else if (!source.ByScript)
-            Leave(WayTo(page, sent, NavigationMode.Push, gate), isUsers: true);
+            Leave(WayTo(page, sent, NavigationMode.Push, gate, held), isUsers: true);
         else if (!HasActivation && (sent.NewWindow || NeedsUser(sent.Kind)))
             RefuseToLeave(page, sent.Action);
         else
-            LeaveLater(page, WayTo(page, sent, ModeOf(page, NavigationMode.Push), gate));
+            LeaveLater(page, WayTo(page, sent, ModeOf(page, NavigationMode.Push), gate, held));
     }
 
-    private static WebNavigationEventArgs WayTo(Load page, FormSubmission sent, NavigationMode mode, LoadGate? gate) =>
-        new(sent.Href, sent.Location, sent.NewWindow)
+    private static WebNavigationEventArgs WayTo(
+        Load page,
+        FormSubmission sent,
+        NavigationMode mode,
+        LoadGate? gate,
+        HeldLoad? held
+    )
+    {
+        WebNavigation? to = sent.Navigation;
+        string location = sent.Location;
+        if (held?.Upgraded is { } upgraded && sent.Kind == PageDestinationKind.Web && to is not null)
+            to = to with { Address = location = upgraded(WebAddress.Parse(to.Address, null)!).ToString(), Upgraded = upgraded };
+        return new WebNavigationEventArgs(sent.Href, location, sent.NewWindow)
         {
-            Navigation = sent.Navigation is { } to
+            Navigation = to is not null
                 ? to with
                 {
                     Initiator = page.Identity.Initiator,
                     Referrer = page.Identity.ReferrerTo(to.Address, sent.Referrer),
-                    MayRedirectTo = gate?.MayRedirectTo,
+                    MayRedirectTo = held?.MayRedirectTo,
+                    FormGate = gate is null || ReferenceEquals(gate, LoadGate.Open) ? null : gate,
                     ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
                 }
                 : null,
             Program = sent.Kind == PageDestinationKind.Program ? sent.Action : null,
             Window = sent.Window,
         };
+    }
 
     // Whether a form that sends nothing but its address leads to a fragment of the page as it is. A file's query is not
     // kept, so that whether it is another cannot be told.

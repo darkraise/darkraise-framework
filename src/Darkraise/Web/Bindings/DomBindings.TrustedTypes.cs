@@ -121,20 +121,23 @@ internal sealed partial class DomBindings
             return trusted;
         string text = Text(realm, given);
         DomBindings dom = Of(realm);
-        if (!dom.Page.RequiresTrustedTypes)
+        if (!dom.Page.WatchesTrustedTypes)
             return text;
         string name = TrustedKinds[(int)kind];
+        sink ??= $"{type} {member}";
         string reason = "";
         if (dom._defaultTrustedPolicy is { } policy)
         {
             if (policy.Makers[(int)kind] is { } maker)
             {
-                JsValue made = maker.Call(JsValue.Undefined, [text, "Trusted" + name, sink ?? $"{type} {member}"]);
+                JsValue made = maker.Call(JsValue.Undefined, [text, "Trusted" + name, sink]);
                 if (!made.IsNullish)
                     return Text(realm, made);
             }
             reason = " and the 'default' policy failed to execute";
         }
+        if (!dom.Page.RefusesText(sink, text))
+            return text;
         string failed = isMethod
             ? $"Failed to execute '{member}' on '{type}'"
             : $"Failed to set the '{member}' property on '{type}'";
@@ -214,7 +217,7 @@ internal sealed partial class DomBindings
     private string? CodeToRun(DomNode wrapper, HtmlElement script)
     {
         string text = TextOf(script);
-        if (!Page.RequiresTrustedTypes || text == (wrapper.GivenCode ?? ""))
+        if (!Page.WatchesTrustedTypes || text == (wrapper.GivenCode ?? ""))
             return text;
         try
         {
@@ -248,6 +251,9 @@ internal sealed partial class DomBindings
             return null;
         }
     }
+
+    /// <summary>Gets whether the page has a policy of its own that checks texts that become code.</summary>
+    internal bool ChecksCode => _defaultTrustedPolicy?.Makers[(int)TrustedKind.Script] is not null;
 
     private void TraceTrusted(HeapTracer tracer)
     {

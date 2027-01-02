@@ -103,9 +103,15 @@ internal sealed class PageFiles(
             }
         }
 
-        public PageFile Held(PageFile file, LoadGate? gate)
+        public PageFile Held(PageFile file, LoadGate? gate, Action<LoadPolicy>? tell)
         {
             lock (_lock)
+            {
+                if (gate is not null && tell is not null)
+                {
+                    var way = new HeldWay(gate, tell);
+                    _steps.ForEach(step => way.MayGoTo(step));
+                }
                 return file.Reason is not null || Allow(gate)
                     ? file
                     : new PageFile
@@ -114,6 +120,7 @@ internal sealed class PageFiles(
                         Failure = NetworkFailure.RefusedRedirect,
                         Reason = HeldRequests.Refusal,
                     };
+            }
         }
 
         private bool Allow(LoadGate? gate) => gate is null || _steps.TrueForAll(step => gate.MayRedirectTo!(step));
@@ -128,6 +135,8 @@ internal sealed class PageFiles(
 
         // Null while no policy limits the page.
         public Redirects? Redirects { get; init; }
+
+        public Func<WebAddress, WebAddress>? Upgraded { get; init; }
 
         public CorsFetch? Cors { get; } = cors;
 
@@ -158,6 +167,7 @@ internal sealed class PageFiles(
     /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
     /// <param name="cors">How a file is asked for that its server has to let the page read, with its referrer; null for any other.</param>
     /// <param name="gate">What the page's policies hold the file to; null for one that no element names.</param>
+    /// <param name="tells">Whether what goes against a policy is told: not for a file that is asked for again.</param>
     public void Read<T>(
         WebReference file,
         NetworkDestination destination,
@@ -167,13 +177,18 @@ internal sealed class PageFiles(
         string? sheet = null,
         bool isLast = false,
         CorsFetch? cors = null,
-        LoadGate? gate = null
+        LoadGate? gate = null,
+        bool tells = true
     )
     {
         gate ??= destination == NetworkDestination.Document ? null : page.Guard?.GateOf(DirectiveOf(destination));
         if (ReferenceEquals(gate, LoadGate.Open))
             gate = null;
-        if (gate is not null && RefusalOf(gate, file, destination) is { } refusal)
+        WebAddress? asked = gate is null ? null : AskedFor(file, destination);
+        if (
+            gate is not null
+            && (tells ? page.Guard!.TellRefusal(gate, file, asked) : RefusalOf(gate, file, asked)) is { } refusal
+        )
         {
             host.RunBackground(() =>
             {
@@ -203,8 +218,10 @@ internal sealed class PageFiles(
                 {
                     IsLast = isLast,
                     Redirects = page.Guard is { IsActive: true } ? new Redirects() : null,
+                    Upgraded = gate is { Upgrades: true } ? gate.Upgraded : null,
                 },
                 gate,
+                gate is null || !tells ? null : page.Guard!.TellerOf(gate, file),
                 Deliver
             );
         else
@@ -222,13 +239,16 @@ internal sealed class PageFiles(
         }
     }
 
-    // The image of a secure page is asked for securely, and that is the address that counts.
-    private string? RefusalOf(LoadGate gate, WebReference file, NetworkDestination destination) =>
+    // The image of a secure page is asked for securely, and that is the address that counts. Null for the same.
+    private WebAddress? AskedFor(WebReference file, NetworkDestination destination) =>
         destination == NetworkDestination.Image
         && file.Kind == WebReferenceKind.Web
         && WebAddress.Parse(file.Location, null) is { } address
-            ? gate.RefusalOf(HttpPageNetwork.ImageAddressOf(page.Initiator, address))
-            : gate.RefusalOf(file);
+            ? HttpPageNetwork.ImageAddressOf(page.Initiator, address)
+            : null;
+
+    private static string? RefusalOf(LoadGate gate, WebReference file, WebAddress? asked) =>
+        asked is null ? gate.RefusalOf(file) : gate.RefusalOf(asked);
 
     private static PolicyDirective DirectiveOf(NetworkDestination destination) =>
         destination switch
@@ -349,13 +369,13 @@ internal sealed class PageFiles(
         }
     }
 
-    private void Ask(IPageNetwork network, Request request, LoadGate? gate, Action<PageFile> deliver)
+    private void Ask(IPageNetwork network, Request request, LoadGate? gate, Action<LoadPolicy>? tell, Action<PageFile> deliver)
     {
         PageFile? kept;
         Request? next = null;
         lock (_lock)
         {
-            if (!TryGetKept(request, gate, out kept))
+            if (!TryGetKept(request, gate, tell, out kept))
             {
                 if (_requests.TryGetValue(request.Key, out Request? same) && MayShare(same.Redirects, gate))
                 {
@@ -375,7 +395,7 @@ internal sealed class PageFiles(
             Start(network, next);
 
         Action<PageFile> HeldTo(Request asked) =>
-            asked.Redirects is { } redirects ? file => deliver(redirects.Held(file, gate)) : deliver;
+            asked.Redirects is { } redirects ? file => deliver(redirects.Held(file, gate, tell)) : deliver;
     }
 
     // What was asked for before the page had a policy does not tell where it was sent on to.
@@ -414,6 +434,7 @@ internal sealed class PageFiles(
                 Mode = request.Cors is null ? NetworkMode.NoCors : NetworkMode.Cors,
                 Credentials = request.Cors?.Credentials ?? NetworkCredentials.Include,
                 MayRedirectTo = request.Redirects is { } redirects ? redirects.MayGoTo : null,
+                Upgraded = request.Upgraded,
             };
             using NetworkResponse response = await network.SendHeldAsync(asked, ended).ConfigureAwait(false);
             NetworkContent content = await response.ReadAsync(MaxBytesOf(request.Destination), null, ended).ConfigureAwait(false);
@@ -457,7 +478,7 @@ internal sealed class PageFiles(
         Deliver(request, file);
     }
 
-    private bool TryGetKept(Request request, LoadGate? gate, [NotNullWhen(true)] out PageFile? file)
+    private bool TryGetKept(Request request, LoadGate? gate, Action<LoadPolicy>? tell, [NotNullWhen(true)] out PageFile? file)
     {
         file = null;
         if (
@@ -470,7 +491,7 @@ internal sealed class PageFiles(
             node.Value = node.Value with { IsNeeded = false };
         _keptOrder.Remove(node);
         _keptOrder.AddLast(node);
-        file = node.Value.Redirects?.Held(node.Value.File, gate) ?? node.Value.File;
+        file = node.Value.Redirects?.Held(node.Value.File, gate, tell) ?? node.Value.File;
         return true;
     }
 

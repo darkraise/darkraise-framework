@@ -3,13 +3,18 @@ using Darkraise.Scripting.Parsing;
 
 namespace Darkraise.Scripting.Runtime;
 
+/// <summary>Says what refuses a text that is to become code, or null.</summary>
+/// <param name="text">The text.</param>
+/// <param name="isFunction">Whether it is the whole text of a function that a constructor makes.</param>
+internal delegate JsException? TextCodeRule(string text, bool isFunction);
+
 // Code that scripts make from text: eval, and the constructors of functions. It runs within the task that made it.
 internal sealed partial class Realm
 {
     // Asked before each text becomes code, for what refuses it. Null refuses every text, and there is no `eval`.
-    public Func<JsException?>? CodeFromText { get; }
+    public TextCodeRule? CodeFromText { get; }
 
-    public Func<JsException?>? CodeFromTrustedText { get; init; }
+    public TextCodeRule? CodeFromTrustedText { get; init; }
 
     // The origin of code that a built-in function makes while no script runs, as when a timer calls eval.
     public object? OriginOfUnasked { get; init; }
@@ -68,7 +73,8 @@ internal sealed partial class Realm
             text,
             directIn: null,
             (written, source) =>
-                Compiler.Compile(Parser.ParseFunctionText(written, parametersEnd, isAsync, Limits), source).Code.Functions[0]
+                Compiler.Compile(Parser.ParseFunctionText(written, parametersEnd, isAsync, Limits), source).Code.Functions[0],
+            isFunction: true
         );
         var function = new ScriptFunction(this, template, null);
         if (newTarget is not null)
@@ -96,14 +102,14 @@ internal sealed partial class Realm
 
     // Code of a direct eval has what is of the script around it besides the names: a handler attribute's scope and a module's
     // imports.
-    private T Compile<T>(in JsValue text, ScriptSource? directIn, Func<string, ScriptSource, T> compile)
+    private T Compile<T>(in JsValue text, ScriptSource? directIn, Func<string, ScriptSource, T> compile, bool isFunction = false)
     {
         var trusted = text.ObjectOrNull as JsTrustedCode;
-        if ((trusted is null ? CodeFromText! : CodeFromTrustedText!)() is { } refusal)
-            throw refusal;
         if ((trusted?.Text.Length ?? text.StringLength) > Limits.MaxSourceLength)
             throw JsException.Range($"The script is longer than {Limits.MaxSourceLength} characters");
         string written = trusted?.Text ?? text.AsStringUnchecked;
+        if ((trusted is null ? CodeFromText! : CodeFromTrustedText!)(written, isFunction) is { } refusal)
+            throw refusal;
         // Reading it can end within its first token, and all of it is walked over to place an error.
         Heap.Step(written.Length >> 7);
         SourcePosition at = Interpreter.CurrentPosition;

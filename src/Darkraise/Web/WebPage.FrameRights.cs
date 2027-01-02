@@ -163,13 +163,18 @@ public sealed partial class WebPage
         : null;
 
     // A page of the web says who may show it in a frame.
-    private bool MayFrame(IReadOnlyList<NetworkHeader> headers, string address)
+    private bool MayFrame(Load load, WebDocument document, WebAddress address)
     {
+        IReadOnlyList<NetworkHeader> headers = document.Headers;
         var around = new List<WebOrigin>();
         for (WebPage? page = Parent; page is not null; page = page.Parent)
             if (page._current is { } shown)
                 around.Add(shown.Identity.Origin);
-        return around.Count == 0 || FramingRules.Allow(headers, WebOrigin.Of(address), around);
+        if (around.Count == 0)
+            return true;
+        var own = WebOrigin.Of(address.ToString());
+        ReportFraming(load, document, address, own, around);
+        return FramingRules.Allow(headers, own, around);
     }
 
     // A script leads another page of the window somewhere (its window's location).

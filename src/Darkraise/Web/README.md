@@ -256,8 +256,9 @@ directive of a Content-Security-Policy, in a frame or in the window.
 ## Content-Security-Policy
 
 A page of the web loads, runs, styles and sends what its policies allow (CSP 3): each `Content-Security-Policy` header, each part of one between
-commas, and each `meta` element of the head with one, from its place on. Every policy has to allow it; `Content-Security-Policy-Report-Only`
-blocks nothing, and `frame-ancestors` and `sandbox` count in a header alone. A frame whose markup the page gives (`srcdoc`, `blob:`,
+commas, and each `meta` element of the head with one, from its place on. Every policy has to allow it. One of a
+`Content-Security-Policy-Report-Only` header blocks nothing, and what goes against it is told all the same; `frame-ancestors`, `sandbox` and
+`report-uri` count in a header alone. A frame whose markup the page gives (`srcdoc`, `blob:`,
 `data:`, `about:blank`) has the page's policies, with the page's address as `'self'`. A page opened from a file or given as markup has none.
 
 | Directive | Holds |
@@ -273,7 +274,7 @@ blocks nothing, and `frame-ancestors` and `sandbox` count in a header alone. A f
 | `object-src` | the image of an `object` |
 | `default-src` | each of these that the policy does not name |
 | `base-uri` | the `base` element; one that is refused moves nothing |
-| `form-action` | where a form is sent |
+| `form-action` | where a form is sent, its redirects, and both again when it is sent again from the history or by a reload |
 
 `SourceList` reads the sources and matches addresses, for `frame-ancestors` too: schemes, hosts with `*.`, ports, paths, nonces, hashes,
 `'strict-dynamic'` and `'unsafe-hashes'`. A page finds out which redirects its files take through `NetworkRequest.MayRedirectTo`: the network
@@ -286,9 +287,46 @@ handler of the markup that is refused is left out without an event. The report t
 A policy changes nothing of what stands before it: a style, a link and a handler stay as they were decided, whenever the handler's event comes.
 A module script with a `src` has to be allowed itself, also when a preload or an import brought the module before; one that is refused to an
 element or an import is asked for again when another names it. The hash of a `javascript:` address is that of the whole address, escapes included.
-A list with more than 1,000 sources, and each policy of a page after the 63rd or beyond 64 Ki characters of all, lets nothing through.
+A policy that a script's `meta` element gives holds the images and frames of the markup behind that script too, though they were asked for
+ahead: an image that the markup names before the script as well is there already, and stays.
+A list with more than 1,000 sources, and each policy of a page after the 63rd or beyond 64 Ki characters of all, lets nothing through. Of those
+that only report, the ones after the 16th or beyond 64 Ki characters do not count.
 
-Left out: `securitypolicyviolation` events, `report-uri` and `report-to`, and `upgrade-insecure-requests`.
+A nonce counts for no element whose tag gave an attribute twice, and for no script with `<script`, `<style` or `<link` in an attribute. Where a
+policy came with a header, the nonce of an element that is in the page is out of its attribute, which is empty for `getAttribute` and for
+selectors; `element.nonce` has it, and so has a copy of the element.
+
+### What the page and its server are told
+
+Each thing that goes against a policy is a `securitypolicyviolation` event in a task of its own, at the element when that is in the page and
+else at the document: files, redirects, frames, forms, the base, scripts, handlers and styles of the markup, `eval` and its kin, and what Trusted
+Types want checked. `ContentGuard` finds them, and `WebPage.Violations.cs` tells of them. Handlers and `style` attributes are told of as they
+come into the page, not when they are used.
+
+- `blockedURI` is the address as the page named it, never the one that a redirect led to. An address that is not of the web is its scheme alone, and
+  none has its user, password or fragment.
+- Where a page in a frame goes by itself, the page around it is told the scheme alone, unless both are of one origin.
+- `sample` has the first 40 characters of a text where the directive has `'report-sample'`, and always for Trusted Types.
+- `sourceFile`, `lineNumber` and `columnNumber` say where the script stands that did it, by the address that the page named it by.
+
+`report-uri` gets each as `application/csp-report`; `report-to`, which takes its place, as `application/reports+json` at the endpoint that the
+`Reporting-Endpoints` header of the same answer names, over https alone. A report is a request of the page with the destination `Report`, under
+the network's ordinary rules: local network, insecure parts of a secure page, and cookies of the page's own origin alone. It follows no redirect, is held to no policy, and counts
+neither as a file of the page nor among its scripts' requests. It goes on when the page is gone. A server that has its page shown in a frame against its `frame-ancestors`
+gets a report, and no page hears of that.
+
+| Limit | |
+|---|---|
+| Told to a page | 4,096, and 4 Mi characters |
+| Reports of a page | 100 different ones, each to at most 8 addresses and of at most 64 KiB |
+| Reports of a window on their way (`PolicyReports`) | 8 at once for at most 30 seconds, 256 or 1 MiB that wait; the rest are left out |
+
+### `upgrade-insecure-requests`
+
+What the page names over `http:` is asked for over `https:`, but not on this computer: its files and frames, what its scripts ask, where its forms go, and
+where its links and scripts lead to on its own host and port; redirects too. `PageIdentity.Resolve` changes the address of a file, `LoadGate.Upgraded` that of anything
+else and `NetworkRequest.Upgraded` that of a redirect. The policies are asked about the new address, those that only report about the old one.
+Every page in a frame has the same, whatever its origin. In a policy that only reports it does not count.
 
 ## Memory
 
@@ -338,9 +376,9 @@ to allow it.
 
 | A policy with | Text |
 |---|---|
-| `script-src`, or without that `default-src`, that lacks `'unsafe-eval'` | becomes no code: Chrome's `EvalError`; a timer's string is dropped, and its number is 0 |
+| `script-src`, or without that `default-src`, that lacks `'unsafe-eval'` | becomes no code: Chrome's `EvalError`; a timer's string is dropped, and its number is 0. With `'trusted-types-eval'` a text that the page checked does where a policy has `require-trusted-types-for` |
 | `require-trusted-types-for 'script'` | the same, whatever `script-src` says; the timers throw a `TypeError`. A `TrustedScript` that a policy of the page made is taken by `eval` and the timers where `'unsafe-eval'` is not missing |
-| none of them, or only a `Content-Security-Policy-Report-Only` | becomes code |
+| none of them, or only a `Content-Security-Policy-Report-Only` | becomes code; the page's `default` policy for texts is asked there too, and what goes against the policy is told |
 
 `trustedTypes` makes policies as the `trusted-types` directives allow, and these make `TrustedHTML`, `TrustedScript` and
 `TrustedScriptURL`. Under `require-trusted-types-for 'script'` the members and attributes that take markup, code or a script's address

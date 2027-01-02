@@ -203,6 +203,38 @@ internal sealed partial class DomBindings
     internal string? NonceSetOf(HtmlElement element) =>
         WrapperOf(element)?.Nonce is { } own && own.Beside == element.GetAttributeValue("nonce") ? own.Value : null;
 
+    // HTML §2.5.6: where a header brought the page a policy, the nonce of an element that comes into the page goes out of its
+    // attribute, where a style sheet could read it.
+    private void HideNonce(HtmlElement element)
+    {
+        if (Page.Identity.Guard?.HidesNonces != true || element.GetAttributeValue("nonce") is not { Length: > 0 } nonce)
+            return;
+        nonce = NonceSetOf(element) ?? nonce;
+        element.SetAttribute("nonce", "");
+        KeepNonce(element, nonce);
+    }
+
+    private void KeepNonce(HtmlElement element, string nonce)
+    {
+        Heap.Allocate(Heap.ObjectBytes);
+        This(Wrap(element)).Nonce = new(nonce, element.GetAttributeValue("nonce"));
+        _hasNonces = true;
+    }
+
+    // Whether an element has one beside its attribute, which its copies have too.
+    private bool _hasNonces;
+
+    private string? NonceBeside(HtmlElement element) => NonceSetOf(element) ?? Page.Identity.Guard?.HiddenNonceOf(element);
+
+    private void CopyNonces(HtmlNode from, HtmlNode to)
+    {
+        if (!_hasNonces && Page.Identity.Guard?.HidesNonces != true)
+            return;
+        foreach ((HtmlNode old, HtmlNode made) in Walk(from).Prepend(from).Zip(Walk(to).Prepend(to)))
+            if (old is HtmlElement element && NonceBeside(element) is { } nonce)
+                KeepNonce((HtmlElement)made, nonce);
+    }
+
     // HTML §2.5.6: a nonce that a script sets is kept beside the attribute, which goes first again once it changes.
     private void AddNonce(JsObject p) =>
         Getter(
@@ -212,14 +244,13 @@ internal sealed partial class DomBindings
             {
                 DomNode node = ElementWrapper(self);
                 var element = (HtmlElement)node.Node;
-                return node.Dom.NonceSetOf(element) ?? element.GetAttributeValue("nonce") ?? "";
+                return node.Dom.NonceBeside(element) ?? element.GetAttributeValue("nonce") ?? "";
             },
             static (realm, self, arguments) =>
             {
                 DomNode node = ElementWrapper(self);
                 string value = Text(realm, Argument(arguments, 0));
-                Heap.Allocate(Heap.ObjectBytes);
-                node.Nonce = new(value, ((HtmlElement)node.Node).GetAttributeValue("nonce"));
+                node.Dom.KeepNonce((HtmlElement)node.Node, value);
                 return JsValue.Undefined;
             }
         );
