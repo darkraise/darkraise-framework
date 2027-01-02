@@ -131,10 +131,19 @@ internal sealed class KeyValueCache(int slots, Action<int, int, int> copy, TextC
 
     /// <summary>
     /// Keeps what recurrent layers know of the tokens of a slot. When too much is kept, what was saved behind the result of a tool
-    /// goes first, because the next question parts before it, and then what was not used for the longest time.
+    /// goes first, because the next question parts before it, and then what was not used for the longest time. Texts that were read
+    /// together and begin alike have one save.
     /// </summary>
     internal void Save(CacheSlot slot, bool isBehindToolResult)
     {
+        if (FindSave(slot, isBehindToolResult) is { } known)
+        {
+            known.LastUse = ++_uses;
+            cells!.Share(known.Cell);
+            slot.Saves.Add(known);
+            return;
+        }
+
         SavedState[] saved = [.. _slots.SelectMany(other => other.Saves).Distinct()];
         // Half of the cells are for the running step.
         if (saved.Length >= cells!.Count / 2)
@@ -148,6 +157,24 @@ internal sealed class KeyValueCache(int slots, Action<int, int, int> copy, TextC
         }
 
         slot.Saves.Add(new SavedState(slot.Tokens.Count, cells.Share(slot.Cell), isBehindToolResult) { LastUse = ++_uses });
+    }
+
+    /// <summary>What another slot has saved behind the same tokens, unless it goes before what is to be saved now.</summary>
+    private SavedState? FindSave(CacheSlot slot, bool isBehindToolResult)
+    {
+        ReadOnlySpan<int> tokens = CollectionsMarshal.AsSpan(slot.Tokens);
+        foreach (CacheSlot other in _slots)
+        {
+            if (
+                other != slot
+                && other.Saves.Find(save => save.Position == slot.Tokens.Count) is { } save
+                && (isBehindToolResult || !save.IsBehindToolResult)
+                && CollectionsMarshal.AsSpan(other.Tokens).StartsWith(tokens)
+            )
+                return save;
+        }
+
+        return null;
     }
 
     /// <summary>How many of the first tokens of a slot a text can go on from.</summary>

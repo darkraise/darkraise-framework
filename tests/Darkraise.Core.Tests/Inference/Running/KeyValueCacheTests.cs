@@ -142,6 +142,33 @@ public sealed class KeyValueCacheTests
     }
 
     [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(false, true, 1)]
+    // The save of the one would go before that of the other.
+    [InlineData(true, false, 2)]
+    public void Texts_that_are_read_together_save_the_same_beginning_once(bool isFirstTool, bool isSecondTool, int saves)
+    {
+        TextCells cells = new(12);
+        KeyValueCache cache = new(3, (_, _, _) => { }, cells);
+        CacheSlot first = cache.Take([.. Enumerable.Range(0, 60)]),
+            second = cache.Take([.. Enumerable.Range(0, 60)]),
+            other = cache.Take([.. Enumerable.Range(100, 60)]);
+        Read(cache, first, 40, isSaved: true, isFirstTool);
+        cache.BeginStep(other);
+        cache.EndStep(other, hasWorked: true);
+        other.Tokens.AddRange(Enumerable.Range(100, 40));
+        cache.Save(other, isBehindToolResult: false);
+        Read(cache, second, 40, isSaved: true, isSecondTool);
+
+        Assert.Equal(40, Assert.Single(second.Saves).Position);
+        Assert.Equal(saves, first.Saves.Concat(second.Saves).Distinct().Count());
+        Assert.NotEqual(first.Saves[0].Cell, other.Saves[0].Cell);
+        foreach (CacheSlot slot in new[] { first, second, other })
+            cache.Forget(slot);
+        Assert.Equal(0, cells.InUse);
+    }
+
+    [Theory]
     // Nothing is known, and only the place before the answer is saved.
     [InlineData(0, 0, new[] { 200 })]
     // The prompts part in a text that began shortly before.
