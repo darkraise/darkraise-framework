@@ -462,7 +462,7 @@ internal sealed partial class DomBindings
     {
         tracer.Visit(_fonts);
         tracer.Visit(_fontsReady);
-        tracer.Add(Page.Fonts.HeldBytes);
+        tracer.AddOfHost(Page.Fonts.Count());
         foreach (PageFontFace face in Page.Fonts.Faces)
             tracer.Visit(face.Shown as HeapItem);
         foreach (FontWait wait in _fontWaits)

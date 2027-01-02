@@ -19,6 +19,7 @@ internal sealed class PageFiles(
     WebPageOptions options,
     IWebHost host,
     PageIdentity page,
+    PageMemory memory,
     Action<int, int> counted,
     CancellationToken token
 )
@@ -233,7 +234,7 @@ internal sealed class PageFiles(
             _requests.Clear();
             _kept.Clear();
             _keptOrder.Clear();
-            _heldBytes = 0;
+            Hold(-_heldBytes);
             _reading.Dispose();
         }
     }
@@ -370,29 +371,59 @@ internal sealed class PageFiles(
         return true;
     }
 
-    // The file kept last stays also when it is larger than all may be together.
+    // The file kept last stays also when it is larger than all may be together, unless the page has no room for it.
     private void Keep(Kept kept)
     {
         if (_kept.TryGetValue(kept.Key, out LinkedListNode<Kept>? known))
             Drop(known);
         LinkedListNode<Kept> node = _keptOrder.AddLast(kept);
         _kept[kept.Key] = node;
-        _heldBytes += kept.Bytes;
+        Hold(kept.Bytes);
         LinkedListNode<Kept>? next = _keptOrder.First;
-        while (next is { } oldest && oldest != node && (_heldBytes > _maxKeptBytes || _keptOrder.Count > MaxKept))
+        while (
+            next is { } oldest && oldest != node && (_heldBytes > _maxKeptBytes || _keptOrder.Count > MaxKept || memory.Left < 0)
+        )
         {
             next = oldest.Next;
             if (!oldest.Value.IsNeeded)
                 Drop(oldest);
         }
-        while (_keptOrder.Count > 1 && (_heldBytes > _maxHeldBytes || _keptOrder.Count > MaxKept))
+        while (_keptOrder.Count > 1 && (_heldBytes > _maxHeldBytes || _keptOrder.Count > MaxKept || memory.Left < 0))
             Drop(_keptOrder.First!);
+        if (memory.Left < 0)
+            Drop(node);
+    }
+
+    /// <summary>Gets the bytes of the files kept.</summary>
+    public long HeldBytes => Interlocked.Read(ref _heldBytes);
+
+    /// <summary>Lets go of kept files until the page has room, those whose pixels are to be read yet last.</summary>
+    public void LetGo(long bytes)
+    {
+        lock (_lock)
+        {
+            LinkedListNode<Kept>? next = _keptOrder.First;
+            while (next is { } oldest && memory.Left < bytes)
+            {
+                next = oldest.Next;
+                if (!oldest.Value.IsNeeded)
+                    Drop(oldest);
+            }
+            while (_keptOrder.First is { } needed && memory.Left < bytes)
+                Drop(needed);
+        }
+    }
+
+    private void Hold(long bytes)
+    {
+        Interlocked.Add(ref _heldBytes, bytes);
+        memory.ChangePictures(bytes);
     }
 
     private void Drop(LinkedListNode<Kept> node)
     {
         _kept.Remove(node.Value.Key);
         _keptOrder.Remove(node);
-        _heldBytes -= node.Value.Bytes;
+        Hold(-node.Value.Bytes);
     }
 }

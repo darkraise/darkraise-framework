@@ -26,7 +26,7 @@ public sealed partial class WebPage
             () =>
             {
                 layout.Paginate(pages);
-                items = WithViews(page, layout.Paint());
+                items = WithViews(page, PaintList(page, layout, whole: true));
             }
         );
         return inTime ? (items!, pages, layout) : null;
@@ -41,6 +41,6 @@ public sealed partial class WebPage
         if (_current is not { } page)
             return null;
         DisplayList? items = null;
-        return Bounded(page, _host.Now, () => items = WithViews(page, layout.Paint())) ? items : null;
+        return Bounded(page, _host.Now, () => items = WithViews(page, PaintList(page, layout, whole: true))) ? items : null;
     }
 }

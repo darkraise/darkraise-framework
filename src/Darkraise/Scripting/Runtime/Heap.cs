@@ -52,8 +52,9 @@ internal sealed class Heap(Agent agent)
     private long _unmeasuredBytes;
     private int _mark;
 
-    // What the last measurement found, as the share counts it.
+    // What the last measurement found, as the share counts it, and without what the host counts itself.
     private long _live;
+    private long _told;
 
     public bool MeasureDue => _unmeasuredBytes >= MeasureAfter;
 
@@ -159,6 +160,10 @@ internal sealed class Heap(Agent agent)
             Interpreter.RequestCheck();
     }
 
+    // The host's count, told by how much the scripts hold more or less than when they were last measured; false when that is more
+    // than it has room for.
+    public Func<long, bool>? HostCount { get; set; }
+
     // The engine was stopped for what it holds.
     public bool IsFull { get; private set; }
 
@@ -168,10 +173,11 @@ internal sealed class Heap(Agent agent)
     public void Measure()
     {
         _unmeasuredBytes = 0;
-        long live = LiveBytes(agent.Limits.MaxLiveBytes);
+        (long live, long ofHost) = Walk(agent.Limits.MaxLiveBytes);
         bool fits = agent.Limits.Share?.Change(_live, live) ?? true;
         _live = live;
-        if (live <= agent.Limits.MaxLiveBytes && fits)
+        bool hasRoom = Tell(live - ofHost);
+        if (live <= agent.Limits.MaxLiveBytes && fits && hasRoom)
         {
             // What the task made and let go of is gone, and what it holds was counted; only a built-in that runs, or what an
             // instruction does as it calls another function, can hold what the walk does not see.
@@ -186,9 +192,9 @@ internal sealed class Heap(Agent agent)
         IsFull = true;
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
-            fits
-                ? $"The scripts hold more than {Megabytes(agent.Limits.MaxLiveBytes)}"
-                : $"The scripts of the frames hold more than {Megabytes(agent.Limits.Share!.Max)} together",
+            !fits ? $"The scripts of the frames hold more than {Megabytes(agent.Limits.Share!.Max)} together"
+                : live > agent.Limits.MaxLiveBytes ? $"The scripts hold more than {Megabytes(agent.Limits.MaxLiveBytes)}"
+                : "The scripts need more memory than the page has left",
             Interpreter.CurrentPosition
         )
         {
@@ -201,14 +207,26 @@ internal sealed class Heap(Agent agent)
     {
         agent.Limits.Share?.Change(_live, 0);
         _live = 0;
+        Tell(0);
+        HostCount = null;
+    }
+
+    private bool Tell(long bytes)
+    {
+        long by = bytes - _told;
+        _told = bytes;
+        return HostCount?.Invoke(by) ?? true;
     }
 
     // The estimated size of everything reachable, or some size past the cap once it is passed.
-    public long LiveBytes(long cap = long.MaxValue)
+    public long LiveBytes(long cap = long.MaxValue) => Walk(cap).Live;
+
+    private (long Live, long OfHost) Walk(long cap)
     {
         var tracer = new HeapTracer(++_mark);
         agent.Trace(tracer);
-        return tracer.Run(cap);
+        long live = tracer.Run(cap);
+        return (live, tracer.HostBytes);
     }
 
     public static string Megabytes(long bytes) => bytes % (1024 * 1024) == 0 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes} bytes";
@@ -228,6 +246,15 @@ internal sealed class HeapTracer(int mark)
     private HashSet<object>? _seen;
 
     public void Add(long bytes) => _bytes += bytes;
+
+    // Of what was added, what the host counts itself.
+    public long HostBytes { get; private set; }
+
+    public void AddOfHost(long bytes)
+    {
+        _bytes += bytes;
+        HostBytes += bytes;
+    }
 
     // For what a host's items refer to that is no HeapItem (a document's nodes): true the first time an object is seen.
     public bool FirstVisit(object item) => (_seen ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(item);

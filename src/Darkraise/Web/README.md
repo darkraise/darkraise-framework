@@ -211,7 +211,7 @@ deep; the others are an empty box and an item of the report.
   nothing for frames. An `ImageItem` knows the store that has its picture. Printed pages have what the frames show.
 - **Time and memory** - The frames of a window have together what the scripts of one page have: past it they are held, and the one that took the
   most is stopped, with a sentence in its box, and so is one whose scripts were stopped for their memory. One update gives them a quarter of `LayoutTimeout`, the next goes on with the others. Their scripts
-  hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory.
+  hold together at most `ScriptLimits.MaxLiveBytes`, one of them half of that; a layout has half the time, and pictures a sixteenth of the memory. All of it counts with the window's ("Memory").
   Their documents hold together the nodes and the markup that one page may (1,000,000 nodes): a frame that finds nothing left says so in its box. Markup that a page gives a
   frame is read one frame after the other, and after a tenth of a second the window has its turn.
 - **Input** - The pointer is a frame's when it is over its content box, and until the button is up when that went down there. Wheel and scroll keys that a
@@ -253,6 +253,34 @@ origin, forms, popups, the window, programs, message boxes and downloads (`Sandb
 the history, and with a window that was opened from it until the user goes elsewhere. A server puts its own page in one with the `sandbox`
 directive of a Content-Security-Policy, in a frame or in the window; of its other directives only `frame-ancestors` and those that forbid
 code made from text are read.
+
+## Memory
+
+`WebLimits.MemoryBudget` (1 GiB) holds for all that the page of the window and its frames keep together. It is one count for each document
+of the window (`PageMemory`), which goes with that document: a page that is loaded while another is shown has its own. Each kind tells by how much
+its own count has changed, where it counts anyway, and keeps its own limit as the most that it may take.
+
+| Kind | What counts | Its own limit |
+| --- | --- | --- |
+| Images | decoded pixels, with those a decode reserves; the files kept for them; the text of their sources | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
+| Layouts | boxes, text, lines and the display list, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
+| Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and once more for all frames |
+| Fonts | the unpacked files | `FontMemoryBudget` (128 MiB) |
+| Style sheets | their text and addresses | 32 Mi characters a document |
+
+When it is full, they give way in this order, over all frames:
+
+1. The kept files of images, those whose pixels are to be read yet last; then the pixels that the latest frame did not draw, the longest unused first.
+2. An image or a font that still has no room is not taken: the image is laid out and drawn empty, the text is shown in the next font. Scripts,
+   layouts, fonts and style sheets that grow also take the pixels that are drawn. An image that had to go comes back with a later frame, once there is
+   a sixty-fourth of the whole more than it takes, and twice as much each time that it goes, so none is decoded and dropped in turn.
+3. A layout gets what scripts, fonts and style sheets leave, and at least a sixteenth of the whole for all layouts together: half of its room for boxes and text, a quarter for lines and a
+   quarter for the display list, and past that it is cut as at its own limits. The window has at least half of what the frames and it share. Scripts that
+   grow have a layout that holds more than that laid out again.
+4. Scripts are stopped when they, the fonts and the style sheets need all of it on their own. Images never count against them.
+
+What is left out is in the report, as at the kind's own limit. What is let go of is given back when it goes: an image or a frame taken out of the document, a page that is closed; script objects with the
+next measurement.
 
 ## Code from text
 
@@ -307,7 +335,7 @@ host's clock from the moment their frames arrive (a delay of 10 ms or less shows
 `NextFrameAt` says when a drawn animation next changes, and `Update()` repaints when it has.
 
 Limits (`WebLimits`, each reported): an image of more than `MaxImagePixels` (64 Mi pixels, 256 MiB of BGRA) is laid
-out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB), each decode's full size
+out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB) and `MemoryBudget` ("Memory"), each decode's full size
 reserved before it starts, with images the latest display list did not draw evicted first, least recently drawn
 first; an image that still does not fit is drawn empty until room is made; an animation whose frames pass
 `MaxAnimationBytes` (256 MiB) shows its first frame. A page names at most 4,096 sources, or 256 Mi characters of them, at

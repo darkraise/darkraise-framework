@@ -78,6 +78,7 @@ public sealed class WebImageStore
     private readonly IWebHost _host;
     private readonly PageIdentity _page;
     private readonly PageFiles _files;
+    private readonly PageMemory _memory;
     private readonly StyleEngine _styles;
     private readonly CancellationToken _token;
     private readonly Func<bool> _alive;
@@ -92,6 +93,9 @@ public sealed class WebImageStore
     private int _headersPending;
     private Action? _headersDone;
     private long _paints;
+
+    // The last paint whose images are all known.
+    private long _painted;
     private long _held;
     private long _reserved;
     private double _scale = 1;
@@ -103,6 +107,7 @@ public sealed class WebImageStore
         IWebHost host,
         PageIdentity page,
         PageFiles files,
+        PageMemory memory,
         StyleEngine styles,
         Func<bool> alive,
         Action<bool> changed,
@@ -116,6 +121,7 @@ public sealed class WebImageStore
         _host = host;
         _page = page;
         _files = files;
+        _memory = memory;
         _styles = styles;
         _token = token;
         _alive = alive;
@@ -162,7 +168,7 @@ public sealed class WebImageStore
             Status.Broken => WebImageState.Broken,
             Status.Refused => WebImageState.NotShown,
             _ when entry.Frames is not null => WebImageState.Shown,
-            _ when entry.OverBudget => WebImageState.NotShown,
+            _ when entry.IsLeftOut => WebImageState.NotShown,
             _ => WebImageState.Loading,
         };
     }
@@ -515,13 +521,14 @@ public sealed class WebImageStore
                     break;
             }
         }
+        _painted = paint;
         LimitMagnified(drawn);
         foreach (Entry entry in drawn)
         {
-            if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.OverBudget || CouldFit(entry)))
+            if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.IsLeftOut || CouldFit(entry)))
             {
                 entry.Queued = true;
-                entry.OverBudget = false;
+                entry.OverBudget = entry.OverMemory = false;
                 _waiting.Enqueue(entry);
             }
             if (entry.Frames is { Length: > 1 })
@@ -564,7 +571,7 @@ public sealed class WebImageStore
     // natural size too: soft is better than absent.
     private void LimitMagnified(List<Entry> drawn)
     {
-        long room = _options.Limits.ImageMemoryBudget;
+        long room = Math.Min(_options.Limits.ImageMemoryBudget, _held + _reserved + _memory.Left);
         // What a decode takes beyond the pixels it leaves: the most of all, whose that is, and the most of the others.
         Entry? largest = null;
         long most = 0;
@@ -640,7 +647,7 @@ public sealed class WebImageStore
     }
 
     // The report's rows, each at the element it was first found on.
-    internal int IssueCount => _entries.Sum(entry => entry.Rows.Count + (entry.OverBudget ? 1 : 0));
+    internal int IssueCount => _entries.Sum(entry => entry.Rows.Count + (entry.IsLeftOut ? 1 : 0));
 
     internal IEnumerable<(HtmlSourcePosition At, PageIssueKind Kind, string Message)> Issues()
     {
@@ -655,6 +662,12 @@ public sealed class WebImageStore
                     PageIssueKind.Limit,
                     $"Image {entry.Shown} is not shown: the page's images need more than the {_options.Limits.ImageMemoryBudget.ToString("N0", CultureInfo.InvariantCulture)}-byte budget."
                 );
+            else if (entry.OverMemory)
+                yield return (
+                    at,
+                    PageIssueKind.Limit,
+                    $"Image {entry.Shown} is not shown: the page needs its {_memory.Max.ToString("N0", CultureInfo.InvariantCulture)} bytes of memory for the rest."
+                );
         }
     }
 
@@ -664,6 +677,8 @@ public sealed class WebImageStore
         _closed = true;
         foreach (Entry entry in _entries)
             Drop(entry);
+        Reserve(-_reserved);
+        NameSources(-_sourceText);
         _waiting.Clear();
         _next.Clear();
     }
@@ -724,9 +739,9 @@ public sealed class WebImageStore
             _untilRelease = LookupsPerRelease;
             Release();
         }
-        if (IsFull(key))
+        if (IsFull(key) || !_memory.TryMakeRoom(key.Length * (long)sizeof(char)))
             return _refused ??= Refused(element);
-        _sourceText += key.Length;
+        NameSources(key.Length);
         // An image the store let go of keeps what it was given, also once its object URL is revoked.
         if (
             !isBackground
@@ -778,6 +793,12 @@ public sealed class WebImageStore
     // The inline svgs are in the document, which bounds them.
     private bool IsFull(ImageKey key) => _entries.Count - _inline.Count >= MaxSources || _sourceText + key.Length > MaxSourceText;
 
+    private void NameSources(long characters)
+    {
+        _sourceText += characters;
+        _memory.ChangePictures(characters * sizeof(char));
+    }
+
     // Gives back the sources that no image in the document names, and that were neither met nor drawn since the last
     // paint: a script put others in their place.
     private void Release(bool objects = false)
@@ -808,7 +829,8 @@ public sealed class WebImageStore
             if (entry.IsDropped)
             {
                 _bySource.Remove(key);
-                _sourceText -= key.Length;
+                if (!_closed)
+                    NameSources(-key.Length);
             }
         foreach ((string location, Entry entry) in _byLocation)
             if (entry.IsDropped)
@@ -1136,7 +1158,8 @@ public sealed class WebImageStore
                 fits = FitsReduced(need);
             if (!fits)
             {
-                entry.OverBudget = !isDrawable;
+                entry.OverBudget = !isDrawable && !_isMemoryShort;
+                entry.OverMemory = !isDrawable && _isMemoryShort;
                 continue;
             }
             // An animation's frames take up to MaxAnimationBytes more, as far as the budget has room: the decode keeps
@@ -1148,11 +1171,11 @@ public sealed class WebImageStore
                         0,
                         Math.Min(
                             _options.Limits.MaxAnimationBytes - frames,
-                            _options.Limits.ImageMemoryBudget - _held - _reserved - need
+                            Math.Min(_options.Limits.ImageMemoryBudget - _held - _reserved, _memory.Left) - need
                         )
                     )
                 : need;
-            _reserved += grant;
+            Reserve(grant);
             entry.Decoding = true;
             DecodesInFlight++;
             Start(entry, grant, Animates(entry) ? grant - frames : 0);
@@ -1169,28 +1192,67 @@ public sealed class WebImageStore
     // Whether an image refused for the budget might fit now: room was freed, or an image the latest list did not draw, or one
     // held larger than wanted, can give way.
     private bool CouldFit(Entry entry) =>
-        _held + _reserved + Reservation(entry, entry.Drawn) <= _options.Limits.ImageMemoryBudget
-        || _entries.Any(other => other.Frames is not null && other.LastUsed < _paints && !other.Decoding)
+        entry.OverMemory && _memory.CouldTakeBack(Reservation(entry, entry.Drawn), entry.TimesGone)
+        || entry.OverBudget
+            && (_held + _reserved + Reservation(entry, entry.Drawn) <= _options.Limits.ImageMemoryBudget || _entries.Any(IsSpare))
         || entry.Frames is null && _entries.Any(HoldsMore);
+
+    // Whether the latest list did not draw an image that has pixels.
+    private bool IsSpare(Entry entry) => entry.Frames is not null && entry.LastUsed < _painted && !entry.Decoding;
+
+    /// <summary>Gets the bytes of the pixels that the latest frame did not draw.</summary>
+    internal long SpareBytes => _entries.Where(IsSpare).Sum(static entry => entry.HeldBytes);
+
+    /// <summary>Lets go of pixels until the page has room, those that are drawn only when told.</summary>
+    internal void LetGo(long bytes, bool drawn)
+    {
+        foreach (Entry spare in _entries.Where(IsSpare).OrderBy(static entry => entry.LastUsed).ToList())
+            if (_memory.Left < bytes)
+                Drop(spare);
+        if (!drawn)
+            return;
+        bool isOther = false;
+        for (int i = _entries.Count - 1; i >= 0 && _memory.Left < bytes; i--)
+            if (_entries[i] is { Frames: not null, Decoding: false } shown)
+            {
+                Drop(shown);
+                shown.OverMemory = isOther = true;
+                shown.TimesGone++;
+            }
+        if (isOther)
+            _changed(false);
+    }
+
+    private void Reserve(long bytes)
+    {
+        _reserved += bytes;
+        _memory.ChangePictures(bytes);
+    }
+
+    private void Hold(long bytes)
+    {
+        _held += bytes;
+        _memory.ChangePictures(bytes);
+    }
+
+    // The last reservation did not fit for what the page holds beside its images.
+    private bool _isMemoryShort;
 
     // Whether a reservation fits, after evicting images the latest list did not draw, least recently drawn first.
     private bool Fits(long need)
     {
         long budget = _options.Limits.ImageMemoryBudget;
-        if (_held + _reserved + need <= budget)
-            return true;
-        foreach (
-            Entry old in _entries
-                .Where(e => e.Frames is not null && e.LastUsed < _paints && !e.Decoding)
-                .OrderBy(e => e.LastUsed)
-                .ToList()
-        )
-        {
-            Drop(old);
-            if (_held + _reserved + need <= budget)
-                return true;
-        }
-        return false;
+        _isMemoryShort = !_memory.CouldMakeRoom(need);
+        if (_isMemoryShort)
+            return false;
+        if (_held + _reserved + need > budget)
+            foreach (Entry old in _entries.Where(IsSpare).OrderBy(static entry => entry.LastUsed).ToList())
+            {
+                Drop(old);
+                if (_held + _reserved + need <= budget)
+                    break;
+            }
+        return _held + _reserved + need <= budget && _memory.TryMakeRoom(need);
     }
 
     // Whether a drawn image holds more pixels than it is wanted at now.
@@ -1209,7 +1271,8 @@ public sealed class WebImageStore
     {
         long budget = _options.Limits.ImageMemoryBudget;
         List<Entry> larger = [.. _entries.Where(HoldsMore)];
-        if (_held + _reserved + need - larger.Sum(entry => entry.HeldBytes) > budget)
+        long spare = larger.Sum(static entry => entry.HeldBytes);
+        if (_held + _reserved + need - spare > budget || need - spare > _memory.Left)
             return false;
         foreach (Entry entry in larger)
         {
@@ -1219,7 +1282,7 @@ public sealed class WebImageStore
                 entry.Queued = true;
                 _waiting.Enqueue(entry);
             }
-            if (_held + _reserved + need <= budget)
+            if (_held + _reserved + need <= budget && need <= _memory.Left)
                 break;
         }
         return true;
@@ -1231,7 +1294,7 @@ public sealed class WebImageStore
             return;
         foreach (Held frame in frames)
             frame.Buffer.Dispose();
-        _held -= entry.HeldBytes;
+        Hold(-entry.HeldBytes);
         entry.HeldBytes = 0;
         entry.Frames = null;
         entry.ShownFrame = 0;
@@ -1270,7 +1333,9 @@ public sealed class WebImageStore
             result.Dispose();
             return;
         }
-        _reserved -= reserved;
+        // What is no picture took the room meanwhile.
+        bool isLate = _memory.Left < 0;
+        Reserve(-reserved);
         DecodesInFlight--;
         entry.Decoding = false;
         if (entry.IsDropped)
@@ -1287,12 +1352,17 @@ public sealed class WebImageStore
                 entry.Fail(failure);
             result.Dispose();
         }
+        else if (isLate && result.Frames is not null)
+        {
+            entry.OverMemory = entry.Frames is null;
+            result.Dispose();
+        }
         else if (result.Frames is { } frames)
         {
             Drop(entry);
             entry.Frames = [.. frames.Select(frame => new Held(frame.Buffer, Frame(frame.Buffer), frame.Delay))];
             entry.HeldBytes = frames.Sum(frame => (long)frame.Buffer.GetStride(0) * frame.Buffer.Height);
-            _held += entry.HeldBytes;
+            Hold(entry.HeldBytes);
             entry.DecodedSize = new SizeI(frames[0].Buffer.Width, frames[0].Buffer.Height);
             entry.RasterSize = stale ? default : job.Target;
             if (result.FirstFrameOnly && !entry.TellsFirstFrame)
@@ -1685,6 +1755,13 @@ public sealed class WebImageStore
         internal bool Decoding { get; set; }
 
         internal bool OverBudget { get; set; }
+
+        // The page holds too much beside its images, and how many times its pixels had to go for that while they were drawn.
+        internal bool OverMemory { get; set; }
+
+        internal int TimesGone { get; set; }
+
+        internal bool IsLeftOut => OverBudget || OverMemory;
 
         internal void Fail((PageIssueKind Kind, string Message) row)
         {

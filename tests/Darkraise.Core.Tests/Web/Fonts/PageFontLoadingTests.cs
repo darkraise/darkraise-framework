@@ -307,6 +307,19 @@ public sealed class PageFontLoadingTests
     }
 
     [Fact]
+    public void A_font_that_the_page_has_no_memory_for_is_not_shown()
+    {
+        FakeNetwork network = new FakeNetwork()
+            .Give(Site + "a", "font/ttf", [.. Narrow, .. new byte[50_000]])
+            .Html(Site + "page.html", Page(Face("url(a)"), "<span id=s>a</span>"));
+        using NetworkPage page = network.Page(limits: new WebLimits { MemoryBudget = 100_000 });
+        page.Load(new WebNavigation { Address = Site + "page.html" });
+        page.Settle();
+        (PageIssueKind Kind, string Message) issue = Assert.Single(page.Issues);
+        Assert.StartsWith($"Font {Site}a not loaded: The page holds all the memory it may.", issue.Message);
+    }
+
+    [Fact]
     public void A_page_without_a_network_asks_for_none()
     {
         using var folder = new TempFolder();
