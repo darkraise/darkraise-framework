@@ -302,7 +302,7 @@ its own count has changed, where it counts anyway, and keeps its own limit as th
 | Layouts | boxes, text, lines and the display lists, also those that are kept to find the element at a point, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
 | Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and as much for all frames, but see 4 |
 | Fonts | the unpacked files, until no face has them; those in memory that wait to be unpacked | `FontMemoryBudget` (128 MiB) for the unpacked ones |
-| Files that arrive | what is in memory of each until its body has ended | `MaxResourceBytes` (256 MiB) a file, `MaxFontBytes` for a font, 24 files at once in a document |
+| Files that arrive | what is in memory of each until its body has ended, and for what is no image until the page's thread takes it | `MaxResourceBytes` (256 MiB) a file, `MaxFontBytes` for a font, 24 files at once in a document |
 | Style sheets | their text and addresses | 32 Mi characters a document; one that does not fit is left out |
 
 When it is full, they give way in this order, over all frames:
@@ -318,7 +318,9 @@ When it is full, they give way in this order, over all frames:
    The scripts, fonts and style sheets of all frames together have at most a quarter of the whole: past that the frame that
    grows has its scripts stopped, and its fonts and sheets are not taken, so that no frame takes what the window needs.
    A file that arrives for anything but an image takes the pixels too, and fails when it would not fit beside scripts, fonts and style
-   sheets though all else gave way; an image that is not on the disk fails when it needs more than what is left.
+   sheets though all else gave way. An image that is not on the disk fails when it needs more than what is left, or when those that
+   arrive in all frames would have more than a quarter of the whole. Images that still arrive in memory are ended, those of frames
+   first and then the largest, when scripts, layouts, fonts, style sheets or such a file need their room; they count nothing for these.
 4. Scripts are stopped when they, the fonts that are used and the style sheets need all of it on their own. Images never count against them.
 
 What was left out comes back by itself, with the next `Update`, which `NextWake` asks for: an image once there is a

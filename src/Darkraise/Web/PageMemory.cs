@@ -32,7 +32,7 @@ internal interface IPageMemoryHolder
 /// <summary>
 /// What a document of the window and its frames hold together, against <see cref="WebLimits.MemoryBudget"/>. Each kind tells by how
 /// much its own count has changed, where it counts. Pictures give way to everything else and layouts to scripts, fonts and
-/// style sheets. The counts of pictures and of files that arrive are told from any thread, all else happens on the owner thread.
+/// style sheets. What pictures hold and what arrives is told from any thread, all else happens on the owner thread.
 /// </summary>
 /// <param name="max">The most bytes.</param>
 /// <param name="clock">The time of the page's host.</param>
@@ -41,7 +41,7 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     // A page whose scripts leave no room still shows a part of itself.
     private const int LayoutShare = 16;
 
-    // What the scripts, fonts and style sheets of all frames may take. The window has room for as much as each of its own may hold,
+    // What the scripts, fonts and style sheets of all frames may take, and again their pictures that arrive. The window has room for as much as each of its own may hold,
     // whatever the pages of other sites in it do.
     private const int FramesShare = 4;
 
@@ -60,6 +60,10 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     private long _restOfFrames;
     private long _arriving;
     private long _arrivingOfFrames;
+    private long _arrivingPictures;
+    private long _arrivingPicturesOfFrames;
+    private readonly Lock _lock = new();
+    private readonly List<ArrivingFile> _picturesToEnd = [];
     private bool _hasReturned = true;
     private TimeSpan? _returnedAt;
     private int _timesGone;
@@ -70,7 +74,8 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
         Interlocked.Read(ref _pictures)
         + Interlocked.Read(ref _layouts)
         + Interlocked.Read(ref _rest)
-        + Interlocked.Read(ref _arriving);
+        + Interlocked.Read(ref _arriving)
+        + Interlocked.Read(ref _arrivingPictures);
 
     /// <summary>Gets what is left, below zero when more is held than may be.</summary>
     public long Left => Max - Held;
@@ -102,12 +107,30 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     public void ChangePictures(long by) => Interlocked.Add(ref _pictures, by);
 
     /// <summary>Files that arrive hold more or less. Any thread.</summary>
-    public void ChangeArriving(long by, bool isFrame)
+    public void ChangeArriving(long by, bool isFrame, bool isPicture)
     {
-        Interlocked.Add(ref _arriving, by);
+        Interlocked.Add(ref (isPicture ? ref _arrivingPictures : ref _arriving), by);
         if (isFrame)
-            Interlocked.Add(ref _arrivingOfFrames, by);
+            Interlocked.Add(ref (isPicture ? ref _arrivingPicturesOfFrames : ref _arrivingOfFrames), by);
     }
+
+    /// <summary>A picture arrives, which ends when what is no picture needs its memory. Any thread.</summary>
+    public void Join(ArrivingFile picture)
+    {
+        lock (_lock)
+            _picturesToEnd.Add(picture);
+    }
+
+    /// <summary>A picture arrives no more. Any thread.</summary>
+    public void Leave(ArrivingFile picture)
+    {
+        lock (_lock)
+            _picturesToEnd.Remove(picture);
+    }
+
+    /// <summary>Whether the pictures that arrive in memory may hold so much more: those of all frames have a share. Any thread.</summary>
+    public bool HasRoomForPicture(long bytes, bool isFrame) =>
+        !isFrame || Interlocked.Read(ref _arrivingPicturesOfFrames) + bytes <= Max / FramesShare;
 
     /// <summary>
     /// Whether so much more of a file that is no picture may arrive in memory, when all else gives way; that of frames only while
@@ -195,7 +218,12 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     {
         long most = isFrame ? LeftOfFrames : long.MaxValue;
         if (bytes <= most)
+        {
+            long spare = Spare;
+            if (bytes <= Left + spare + Interlocked.Read(ref _arrivingPictures))
+                EndPictures(bytes - spare);
             TryMakeRoom(bytes);
+        }
         return Math.Min(most, Left);
     }
 
@@ -215,6 +243,25 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
         for (MemoryStep step = MemoryStep.Files; step <= last; step++)
         for (int i = _holders.Count - 1; i >= 0 && Left < bytes; i--)
             _holders[i].LetGo(step, bytes);
+        if (last == MemoryStep.Drawn)
+            EndPictures(bytes);
+    }
+
+    // Those of frames first, then the largest.
+    private void EndPictures(long bytes)
+    {
+        lock (_lock)
+            while (
+                Left < bytes
+                && _picturesToEnd
+                    .Where(static picture => picture.IsLarge)
+                    .MaxBy(static picture => (picture.IsFrame, picture.Held))
+                    is { } next
+            )
+            {
+                _picturesToEnd.Remove(next);
+                next.End();
+            }
     }
 
     private void LayAgain(IPageMemoryHolder? except)

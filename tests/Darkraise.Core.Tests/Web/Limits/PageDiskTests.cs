@@ -1,10 +1,12 @@
 using System.Globalization;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Browser;
+using Darkraise.Tests.Layout;
 using Darkraise.Tests.Web.Fonts;
 using Darkraise.Tests.Web.Images;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
 using Microsoft.Win32.SafeHandles;
 
@@ -253,6 +255,219 @@ public sealed class PageDiskTests : IDisposable
         Assert.Equal(["Image https://site.test/p.png not loaded: The page holds all the memory it may."], Messages(page));
         Assert.Equal(0, page.View.Disk!.Held);
         Assert.InRange(page.View.Memory!.Held, 1, MiB);
+    }
+
+    // Pictures that stop after so many bytes, in the window or in its frame.
+    private void GiveHalting(int count, int length)
+    {
+        for (int i = 0; i < count; i++)
+            _network.Give(
+                $"https://site.test/{i}.png",
+                asked => new NetworkResponse(asked, 200, new HaltingStream(new byte[length])) { MediaType = "image/png" }
+            );
+        _network.Give("https://site.test/s.js", "text/javascript", "ran = 1;" + new string(' ', 10 * MiB));
+    }
+
+    private static string Images(int count) =>
+        string.Concat(Enumerable.Range(0, count).Select(i => $"<img src=https://site.test/{i}.png>"));
+
+    private static void RunUntil(NetworkPage page, Func<bool> isDone) =>
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    page.Host.RunUntilIdle();
+                    return isDone();
+                },
+                TimeSpan.FromSeconds(10)
+            )
+        );
+
+    private const string AddScript = "document.head.append(Object.assign(document.createElement('script'), { src: 's.js' }))";
+
+    [Fact]
+    public void Pictures_that_arrive_in_frames_share_a_quarter_of_the_memory()
+    {
+        GiveHalting(6, 3 * MiB);
+        _network.Html(FrameSites.Other, $"<!doctype html><script></script>{Images(6)}");
+        using NetworkPage page = Page(
+            $"<iframe src={FrameSites.Other}></iframe>",
+            new WebLimits { MemoryBudget = 32 * MiB, DiskBudget = 0 }
+        );
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Host.RunUntilIdle();
+        PageMemory memory = page.View.Memory!;
+        Assert.InRange(memory.Held, 3 * MiB, 9 * MiB);
+
+        page.Run(AddScript);
+        page.Rest();
+
+        Assert.Equal("1", page.Eval("ran"));
+        Assert.InRange(memory.Held, 3 * MiB, 20 * MiB);
+    }
+
+    [Fact]
+    public void A_picture_that_arrives_gives_way_to_a_script()
+    {
+        GiveHalting(1, 15 * MiB);
+        using NetworkPage page = Page(Images(1), new WebLimits { MemoryBudget = 24 * MiB, DiskBudget = 0 });
+        page.Load(new WebNavigation { Address = FrameSites.Top });
+        page.Host.RunUntilIdle();
+        PageMemory memory = page.View.Memory!;
+        Assert.InRange(memory.Held, 15 * MiB, 24 * MiB);
+
+        page.Run(AddScript);
+        RunUntil(page, () => Messages(page).Any());
+        page.Rest();
+
+        Assert.Equal(["Image https://site.test/0.png not loaded: The page holds all the memory it may."], Messages(page));
+        Assert.Equal("1", page.Eval("ran"));
+        Assert.InRange(memory.Held, 1, 13 * MiB);
+    }
+
+    [Fact]
+    public void A_picture_that_arrives_gives_way_to_a_font()
+    {
+        var memory = new PageMemory(10 * MiB, () => TimeSpan.Zero);
+        var disk = new PageDisk(_folder.Path, 0);
+        using var picture = new ArrivingFile(
+            Files(new WaitingHost(), memory, disk),
+            memory,
+            disk,
+            NetworkDestination.Image,
+            isFrame: false,
+            CancellationToken.None
+        );
+        var answer = new NetworkResponse(Picture, 200, new HaltingStream(new byte[6 * MiB]));
+        Task<(NetworkContent Content, DiskFile? File)> read = picture.ReadAsync(answer, 100 * MiB);
+        Assert.InRange(memory.Held, 6 * MiB, 10 * MiB);
+
+        Assert.InRange(memory.MakeRoomForFont(11 * MiB, isFrame: false), 0, 4 * MiB);
+        Assert.InRange(memory.Held, 6 * MiB, 10 * MiB);
+        Assert.Equal(10 * MiB, memory.MakeRoomForFont(9 * MiB, isFrame: false));
+
+        Assert.True(read.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal("The page holds all the memory it may.", read.Result.Content.Reason);
+        picture.Dispose();
+        Assert.Equal(0, memory.Held);
+    }
+
+    [Fact]
+    public async Task Pictures_make_room_once_the_file_that_arrives_counts()
+    {
+        var memory = new PageMemory(10 * MiB, () => TimeSpan.Zero);
+        var disk = new PageDisk(_folder.Path, 0);
+        memory.Join(new Pixels(memory, 8 * MiB));
+        using var script = new ArrivingFile(
+            Files(new WaitingHost { IsIdle = true }, memory, disk),
+            memory,
+            disk,
+            NetworkDestination.Script,
+            isFrame: false,
+            CancellationToken.None
+        );
+
+        await script.ReadAsync(new NetworkResponse(Picture, 200, new MemoryStream(new byte[3 * MiB])), 3 * MiB);
+
+        Assert.Equal(3 * MiB + 1, memory.Held);
+    }
+
+    [Fact]
+    public void Fonts_that_wait_for_a_busy_page_count_until_it_takes_them()
+    {
+        var host = new WaitingHost();
+        var memory = new PageMemory(100 * MiB, () => TimeSpan.Zero);
+        PageFiles files = Files(host, memory, new PageDisk(_folder.Path, 0));
+        files.Loaded();
+        long atDone = -1;
+        for (int i = 0; i < 20; i++)
+        {
+            _network.Give($"https://site.test/{i}", "font/ttf", new byte[900_000]);
+            files.Read(
+                new WebReference(WebReferenceKind.Web, $"https://site.test/{i}", null),
+                NetworkDestination.Font,
+                file => file.Content.Length,
+                length =>
+                {
+                    Assert.Equal(900_000, length);
+                    atDone = memory.Held;
+                }
+            );
+        }
+        Assert.InRange(memory.Held, 18_000_000, 100 * MiB);
+
+        host.RunPosts();
+
+        Assert.Equal((0, 0), (atDone, memory.Held));
+    }
+
+    private PageFiles Files(IWebHost host, PageMemory memory, PageDisk disk) =>
+        new(
+            new WebPageOptions { TextMeasurer = WebUnitLayout.Measurer(), Network = _network },
+            host,
+            PageIdentity.OfAnswer(WebAddress.Parse(FrameSites.Top, null)!, isLocalNetwork: false, referrer: null),
+            memory,
+            disk,
+            isFrame: false,
+            static (_, _) => { },
+            CancellationToken.None
+        );
+
+    // Works at once, and runs the posts at once too or when it is told to.
+    private sealed class WaitingHost : IWebHost
+    {
+        private readonly Queue<Action> _posts = new();
+
+        internal bool IsIdle { get; init; }
+
+        public TimeSpan Now => TimeSpan.Zero;
+
+        public void Post(Action callback)
+        {
+            if (IsIdle)
+                callback();
+            else
+                _posts.Enqueue(callback);
+        }
+
+        public void RunBackground(Action work) => work();
+
+        public bool SetClipboardText(string text) => false;
+
+        public void ShowAlert(string message) { }
+
+        internal void RunPosts()
+        {
+            while (_posts.TryDequeue(out Action? next))
+                next();
+        }
+    }
+
+    // Pictures that are drawn.
+    private sealed class Pixels : IPageMemoryHolder
+    {
+        private readonly PageMemory _memory;
+        private long _bytes;
+
+        internal Pixels(PageMemory memory, long bytes)
+        {
+            (_memory, _bytes) = (memory, bytes);
+            memory.ChangePictures(bytes);
+        }
+
+        public long Spare => 0;
+
+        public void LetGo(MemoryStep step, long bytes)
+        {
+            if (step != MemoryStep.Drawn)
+                return;
+            _memory.ChangePictures(-_bytes);
+            _bytes = 0;
+        }
+
+        public void LayAgain() { }
+
+        public bool LetGoOfFonts() => false;
     }
 
     private sealed class EndingStream(byte[] bytes, Action atEnd) : MemoryStream(bytes)

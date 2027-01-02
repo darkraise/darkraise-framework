@@ -16,6 +16,9 @@ internal sealed record PageFile
     /// <summary>Gets the file on the disk that holds it, of which whoever keeps this is a user; null for one in memory.</summary>
     public DiskFile? Disk { get; init; }
 
+    /// <summary>Gets what counts its bytes as arriving until the owner thread takes it; null for a picture and where nothing does.</summary>
+    public ArrivingFile? Arrived { get; init; }
+
     public long Length => Disk?.Length ?? Content.Length;
 
     /// <summary>Gets a sentence saying why it was not read; null when it was.</summary>

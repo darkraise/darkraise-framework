@@ -115,6 +115,7 @@ internal sealed class PageFiles(
                         Location = file.Location,
                         Failure = NetworkFailure.RefusedRedirect,
                         Reason = HeldRequests.Refusal,
+                        Arrived = file.Arrived,
                     };
         }
 
@@ -221,6 +222,8 @@ internal sealed class PageFiles(
             T made = Make(file => work(file.Whole(most)), read);
             host.Post(() =>
             {
+                // Before: whoever takes the file counts it from here on.
+                read.Arrived?.Dispose();
                 if (isCounted && _settled.Add(file.Location) && _isLoading)
                     counted(_named.Count, _settled.Count);
                 done(made);
@@ -425,17 +428,28 @@ internal sealed class PageFiles(
                 MayRedirectTo = request.Redirects is { } redirects ? redirects.MayGoTo : null,
             };
             using NetworkResponse response = await network.SendHeldAsync(asked, ended).ConfigureAwait(false);
-            using var arriving = new ArrivingFile(this, memory, disk, request.Destination, isFrame);
-            (NetworkContent content, DiskFile? held) = await arriving
-                .ReadAsync(response, MaxBytesOf(request.Destination), ended)
-                .ConfigureAwait(false);
-            file = PageFile.Of(response, content) with
+            var arriving = new ArrivingFile(this, memory, disk, request.Destination, isFrame, ended);
+            bool isHeld = false;
+            try
             {
-                Disk = held,
-                IsOpaque =
-                    request.Cors is null
-                    && (response.HasLeftOrigin || !page.IsOwn(request.Address) || !page.IsOwn(response.Address)),
-            };
+                (NetworkContent content, DiskFile? held) = await arriving
+                    .ReadAsync(response, MaxBytesOf(request.Destination))
+                    .ConfigureAwait(false);
+                isHeld = !request.IsImage && content.Reason is null;
+                file = PageFile.Of(response, content) with
+                {
+                    Disk = held,
+                    Arrived = isHeld ? arriving : null,
+                    IsOpaque =
+                        request.Cors is null
+                        && (response.HasLeftOrigin || !page.IsOwn(request.Address) || !page.IsOwn(response.Address)),
+                };
+            }
+            finally
+            {
+                if (!isHeld)
+                    arriving.Dispose();
+            }
         }
         // Whatever else a network throws: nobody waits for this task, and the page waits for the file.
         catch (Exception e)
@@ -517,7 +531,7 @@ internal sealed class PageFiles(
     /// <summary>Gets the bytes of the files kept.</summary>
     public long HeldBytes => Interlocked.Read(ref _heldBytes);
 
-    /// <summary>Lets go of kept files until the page has room, those whose pixels are to be read yet last.</summary>
+    /// <summary>Lets go of kept files until the page has room, those whose pixels are to be read yet last. Any thread.</summary>
     public void LetGo(long bytes)
     {
         lock (_lock)
@@ -534,15 +548,8 @@ internal sealed class PageFiles(
         }
     }
 
-    /// <summary>Makes room in memory for a file that arrives. Any thread.</summary>
-    /// <param name="bytes">How much it takes.</param>
-    /// <param name="isPicture">Whether it is a picture, to which no other picture gives way.</param>
-    internal void MakeRoom(long bytes, bool isPicture)
-    {
-        LetGo(bytes);
-        if (!isPicture && memory.Left < bytes)
-            host.Post(memory.MakeRoomForArrived);
-    }
+    /// <summary>Has the pictures give way to a file that arrives. Any thread.</summary>
+    internal void MakeRoomForArrived() => host.Post(memory.MakeRoomForArrived);
 
     /// <summary>Lets go of kept files on the disk until that has room, those whose pixels are to be read yet last. Any thread.</summary>
     internal void MakeRoomOnDisk(long bytes)
