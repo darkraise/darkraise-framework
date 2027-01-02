@@ -404,7 +404,7 @@ internal static class JxlModularDecoder
                     references.AsSpan(x * referenceCount, referenceCount).CopyTo(properties.AsSpan(NumNonrefProperties));
                 }
 
-                var leaf = flat.Lookup(properties, ref steps);
+                ref readonly FlatLeaf leaf = ref flat.Lookup(properties, ref steps);
                 long guess = leaf.Offset + PredictOne(leaf.Predictor, left, n, nn, nw, ne, ww, nee, wpPrediction);
                 int value = MakePixel(decoder.ReadHybridUintClustered(leaf.Cluster), leaf.Multiplier, guess);
                 p[row + x] = value;
@@ -510,7 +510,20 @@ internal static class JxlModularDecoder
     private static int MakePixel(uint value, int multiplier, long offset) =>
         unchecked((int)((JxlMaTree.UnpackSigned(value) * multiplier) + offset));
 
-    private readonly record struct FlatLeaf(int Cluster, JxlPredictor Predictor, int Offset, int Multiplier);
+    // Depth is the count of splits above the leaf.
+    private readonly record struct FlatLeaf(int Cluster, JxlPredictor Predictor, int Offset, int Multiplier, int Depth);
+
+    // libjxl's FlatDecisionNode: a split and the two below it, decided at once; its four outcomes start at Child. A leaf has
+    // the property -1 and its index in Child.
+    private readonly record struct PackedNode(
+        int Property,
+        int Split,
+        int Child,
+        int LeftProperty,
+        int LeftSplit,
+        int RightProperty,
+        int RightSplit
+    );
 
     // FilterTree: the tree with the channel and stream properties decided, leaves holding their cluster. Nodes are
     // (property, split value, left, right) or, with property -1, a leaf whose index is in Left.
@@ -518,6 +531,7 @@ internal static class JxlModularDecoder
     {
         private readonly List<(int Property, int Split, int Left, int Right)> _nodes = [];
         private readonly List<FlatLeaf> _leaves = [];
+        private PackedNode[] _packed = [];
 
         public int NumProperties { get; private set; }
 
@@ -537,8 +551,8 @@ internal static class JxlModularDecoder
             var nodes = tree.Nodes;
             var flat = new FlatTree();
             int numProperties = 0;
-            var pending = new Queue<(int Source, int Slot)>();
-            pending.Enqueue((0, flat.Add()));
+            var pending = new Queue<(int Source, int Slot, int Depth)>();
+            pending.Enqueue((0, flat.Add(), 0));
             while (pending.TryDequeue(out var item))
             {
                 int source = item.Source;
@@ -559,7 +573,8 @@ internal static class JxlModularDecoder
                             tree.Code.Cluster(resolved.LeftChild),
                             resolved.Predictor,
                             unchecked((int)resolved.PredictorOffset),
-                            (int)resolved.Multiplier
+                            (int)resolved.Multiplier,
+                            item.Depth
                         )
                     );
                     flat._nodes[item.Slot] = (-1, 0, flat._leaves.Count - 1, 0);
@@ -572,8 +587,8 @@ internal static class JxlModularDecoder
                 int left = flat.Add();
                 int right = flat.Add();
                 flat._nodes[item.Slot] = (resolved.Property, resolved.SplitValue, left, right);
-                pending.Enqueue((resolved.LeftChild, left));
-                pending.Enqueue((resolved.RightChild, right));
+                pending.Enqueue((resolved.LeftChild, left, item.Depth + 1));
+                pending.Enqueue((resolved.RightChild, right, item.Depth + 1));
             }
 
             flat.NumProperties =
@@ -585,6 +600,7 @@ internal static class JxlModularDecoder
                     ) + NumNonrefProperties
                     : NumNonrefProperties;
             flat.GradientOnly = flat.FitsGradientTable();
+            flat._packed = flat.Pack();
             return flat;
         }
 
@@ -624,22 +640,56 @@ internal static class JxlModularDecoder
             return true;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-        public FlatLeaf Lookup(int[] properties, ref long steps)
+        // Every second level of splits with the one below it. A leaf right below a split is both outcomes of a split on
+        // property 0, so there are at most two packed nodes for each node.
+        private PackedNode[] Pack()
         {
-            ReadOnlySpan<(int Property, int Split, int Left, int Right)> nodes = CollectionsMarshal.AsSpan(_nodes);
-            int at = 0;
-            while (true)
+            var packed = new List<PackedNode>(_nodes.Count);
+            var order = new List<int>(_nodes.Count) { 0 };
+            for (int i = 0; i < order.Count; i++)
             {
-                ref readonly (int Property, int Split, int Left, int Right) node = ref nodes[at];
-                if (node.Property < 0)
+                var (property, split, left, right) = _nodes[order[i]];
+                if (property < 0)
                 {
-                    return _leaves[node.Left];
+                    packed.Add(new PackedNode(-1, 0, left, 0, 0, 0, 0));
+                    continue;
                 }
 
-                steps++;
-                at = properties[node.Property] > node.Split ? node.Left : node.Right;
+                int child = order.Count;
+                (int leftProperty, int leftSplit) = Below(left);
+                (int rightProperty, int rightSplit) = Below(right);
+                packed.Add(new PackedNode(property, split, child, leftProperty, leftSplit, rightProperty, rightSplit));
             }
+
+            return [.. packed];
+
+            (int Property, int Split) Below(int node)
+            {
+                var (property, split, left, right) = _nodes[node];
+                order.Add(property < 0 ? node : left);
+                order.Add(property < 0 ? node : right);
+                return property < 0 ? (0, 0) : (property, split);
+            }
+        }
+
+        // The properties are NumProperties long, past the property of every split.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ref readonly FlatLeaf Lookup(int[] properties, ref long steps)
+        {
+            ref int values = ref MemoryMarshal.GetArrayDataReference(properties);
+            ref PackedNode nodes = ref MemoryMarshal.GetArrayDataReference(_packed);
+            ref readonly PackedNode node = ref nodes;
+            while (node.Property >= 0)
+            {
+                int left = Unsafe.Add(ref values, node.LeftProperty) > node.LeftSplit ? 0 : 1;
+                int right = Unsafe.Add(ref values, node.RightProperty) > node.RightSplit ? 2 : 3;
+                int next = Unsafe.Add(ref values, node.Property) > node.Split ? left : right;
+                node = ref Unsafe.Add(ref nodes, node.Child + next);
+            }
+
+            ref readonly FlatLeaf leaf = ref CollectionsMarshal.AsSpan(_leaves)[node.Child];
+            steps += leaf.Depth;
+            return ref leaf;
         }
 
         private int Add()
