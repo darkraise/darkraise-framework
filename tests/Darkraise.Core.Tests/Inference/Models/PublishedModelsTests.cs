@@ -94,8 +94,11 @@ public sealed class PublishedModelsTests
         Assert.Equal(ChatFinishReason.Stop, thought.FinishReason);
     }
 
-    [Fact]
-    public async Task A_small_model_calls_the_right_tool_of_two()
+    [Theory]
+    [InlineData("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf", 1)]
+    [InlineData("Qwen3.5-0.8B", 2)]
+    [InlineData("Qwen3.5-0.8B-merged-GGUF/Qwen3.5-0.8B-Q8_0.gguf", 2)]
+    public async Task A_small_model_calls_the_right_tool_of_two(string path, int mostWrong)
     {
         (string Question, string Tool, string Argument)[] asked =
         [
@@ -110,7 +113,7 @@ public sealed class PublishedModelsTests
             ("What are 300 pesos worth in euros?", "convert_money", "300"),
             ("Change 42 pounds into kroner, please.", "convert_money", "42"),
         ];
-        using LanguageModel model = LanguageModel.Load(PathOf("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf"));
+        using LanguageModel model = LanguageModel.Load(PathOf(path));
         using IChatClient client = model.AsChatClient();
         ChatOptions options = new()
         {
@@ -140,7 +143,7 @@ public sealed class PublishedModelsTests
                 || call.Name != tool
                 || !call.Arguments.Contains(argument, StringComparison.Ordinal)
             )
-                wrong.Add(question);
+                wrong.Add($"{question} [{string.Join(", ", calls.Select(made => made.Name + made.Arguments))}] {response.Text}");
             foreach (ToolCallPart made in calls)
             {
                 JsonElement schema = JsonElement.Parse(options.Tools.Single(t => t.Name == made.Name).InputSchema.ToJsonString());
@@ -148,7 +151,7 @@ public sealed class PublishedModelsTests
             }
         }
 
-        Assert.True(wrong.Count <= 1, $"{wrong.Count} of {asked.Length} are wrong: {string.Join(' ', wrong)}");
+        Assert.True(wrong.Count <= mostWrong, $"{wrong.Count} of {asked.Length} are wrong: {string.Join('\n', wrong)}");
     }
 
     [Fact]
@@ -235,7 +238,7 @@ public sealed class PublishedModelsTests
         string? folder = Environment.GetEnvironmentVariable("DARKRAISE_INFERENCE_MODELS");
         Assert.SkipWhen(string.IsNullOrEmpty(folder), "DARKRAISE_INFERENCE_MODELS names no folder of models");
         string path = Path.Combine(folder, name);
-        Assert.SkipUnless(File.Exists(path), $"{name} was not downloaded");
+        Assert.SkipUnless(Path.Exists(path), $"{name} was not downloaded");
         return path;
     }
 }

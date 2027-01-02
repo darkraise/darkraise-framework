@@ -18,6 +18,10 @@ public sealed class PublishedTokenizersTests
     // In the lines of the corpus this is the one whose signs the library reads as tokens although it is told not to.
     private const string Signs = "</s> <unk> <pad> <s>";
 
+    private const string Qwen35Line = "51844 26125 7921 11 160202 0 1049 579 220 17 15 17 21 1892 93546 20 220 5226 198";
+    private const string Qwen35Tokens = "6df693795341dba85b6e2fbdc3b37895bc340b63d6f2f417b9c315bf52b263d1";
+    private const string Qwen35Decoded = "ae9b94349abc3f8e23c272bfb9f70a687221f824f3e074c82d417d71a3559386";
+
     private const string GemmaLine =
         "116130 236764 58562 236888 1030 236789 236751 236743 236778 236771 236778 236825 2192 25533 236810 138 680 107";
     private const string GemmaTokens = "a8392886cc6b5aada89cd5eec169008f8f44fd4fa9018c89891f358f9105d123";
@@ -74,6 +78,9 @@ public sealed class PublishedTokenizersTests
         "4539a05464de4445eaf8edb786ed3e9ae6ca2782f8c58bed0f32d0fae539c504",
         "dc3add2a513dadfb9def63383ce63068bf98430205f0189561d21e3c736d8314"
     )]
+    [InlineData("Qwen3.5-0.8B", Qwen35Line, Qwen35Tokens, Qwen35Decoded)]
+    [InlineData("Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-Q4_K_M.gguf", Qwen35Line, Qwen35Tokens, Qwen35Decoded)]
+    [InlineData("Qwen3.5-0.8B-merged-GGUF/Qwen3.5-0.8B-Q8_0.gguf", Qwen35Line, Qwen35Tokens, Qwen35Decoded)]
     [InlineData("gemma-3-1b-it", GemmaLine, GemmaTokens, GemmaDecoded)]
     [InlineData("gemma-3-270m-it-GGUF/gemma-3-270m-it-Q8_0.gguf", GemmaLine, GemmaTokens, GemmaDecoded)]
     public void ATokenizer_GivesTheTokensOfTheReference(string model, string line, string tokens, string decoded)

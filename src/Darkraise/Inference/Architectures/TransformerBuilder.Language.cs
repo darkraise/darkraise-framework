@@ -190,7 +190,7 @@ internal sealed partial class TransformerBuilder
                 turns.Add(
                     (
                         spec.Frequencies,
-                        builder.Constant(Numbered("frequencies", turns.Count), language.HeadWidth / 2, spec.Frequencies.ToArray())
+                        builder.Constant(Numbered("frequencies", turns.Count), spec.Frequencies.Count, spec.Frequencies.ToArray())
                     )
                 );
         }
@@ -254,6 +254,12 @@ internal sealed partial class TransformerBuilder
                 language.AttentionScale,
                 own.Window == 0 ? null : origins
             );
+            if (language.HasGate)
+                seen = builder.Multiply(
+                    $"{layer}.attn_gated",
+                    seen,
+                    graph.Product($"{layer}.attn_q_gate", y, Activation.Sigmoid)
+                );
             return graph.Product($"{layer}.attn_output", seen);
         }
 
@@ -266,7 +272,14 @@ internal sealed partial class TransformerBuilder
             GraphValue made = graph.Product(name, x);
             if (language.HeadNorm == HeadNorm.BeforeRotation)
                 made = graph.Normalize(name + "_norm", made, language.HeadWidth);
-            made = builder.Rotate(name + "_turned", made, positions, frequencies, language.HeadWidth);
+            made = builder.Rotate(
+                name + "_turned",
+                made,
+                positions,
+                frequencies,
+                language.HeadWidth,
+                turnedWidth: 2 * frequencies.Columns
+            );
             return language.HeadNorm == HeadNorm.AfterRotation ? graph.Normalize(name + "_norm", made, language.HeadWidth) : made;
         }
     }
@@ -394,6 +407,8 @@ internal sealed partial class TransformerBuilder
                     yield return new WeightNeed($"{layer}.{name}.bias", WeightUse.Vector, 1, rows);
             }
 
+            if (language.HasGate)
+                yield return new WeightNeed($"{layer}.attn_q_gate.weight", WeightUse.Matrix, heads, width);
             if (language.HeadNorm != HeadNorm.None)
             {
                 yield return new WeightNeed($"{layer}.attn_q_norm.weight", WeightUse.Vector, 1, language.HeadWidth);

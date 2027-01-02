@@ -55,7 +55,9 @@ internal sealed partial class ModelConfig
             );
         foreach (string key in new[] { "attention.value_length", "rope.dimension_count" })
         {
-            if (Number(key) is { } columns && !columns.Equals(head))
+            // Qwen3.5 turns only a part of each head.
+            bool isOfPart = architecture == DecoderFamily.Qwen35 && key == "rope.dimension_count";
+            if (!isOfPart && Number(key) is { } columns && !columns.Equals(head))
                 throw new UnsupportedFormatException(
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -74,6 +76,8 @@ internal sealed partial class ModelConfig
             settings[Rotary + "factor"] = factor;
         if (architecture == DecoderFamily.Gemma3)
             ReadGemma3();
+        else if (architecture == DecoderFamily.Qwen35)
+            ReadQwen35();
 
         // The file says with the weights that it has which products add a bias and whether the token table is used twice.
         settings["attention_bias"] =
@@ -121,6 +125,52 @@ internal sealed partial class ModelConfig
                 && settings.GetValueOrDefault("num_attention_heads") is double count
             )
                 settings[DecoderFamily.ScaledWidth] = Math.Floor(columns / count);
+        }
+
+        void ReadQwen35()
+        {
+            foreach (
+                (string name, string key) in new[]
+                {
+                    (DecoderFamily.RecurrentKeyHeads, "ssm.group_count"),
+                    (DecoderFamily.RecurrentValueHeads, "ssm.time_step_rank"),
+                    (DecoderFamily.RecurrentKeyWidth, "ssm.state_size"),
+                    (DecoderFamily.RecurrentTaps, "ssm.conv_kernel"),
+                    (DecoderFamily.AttentionPeriod, DecoderFamily.AttentionPeriod),
+                }
+            )
+            {
+                if (Number(key) is { } value)
+                    settings[name] = value;
+            }
+
+            if (
+                Number("ssm.inner_size") is { } inner
+                && settings.GetValueOrDefault(DecoderFamily.RecurrentValueHeads) is double valueHeads
+            )
+                settings[DecoderFamily.RecurrentValueWidth] = inner / valueHeads;
+            if (Number("rope.dimension_count") is { } turned && head is double ofHead)
+                settings[DecoderFamily.TurnedPart] = turned / ofHead;
+
+            // Behind the layers are blocks that guess further tokens, which have an entry in the list too.
+            double blocks = Number("block_count") ?? 0,
+                extra = Number("nextn_predict_layers") ?? 0;
+            settings["num_hidden_layers"] = blocks - extra;
+            const string kinds = "attention.recurrent_layers";
+            if (!metadata.IsList($"{kind}.{kinds}"))
+                return;
+            bool[] areRecurrent = metadata.Flags($"{kind}.{kinds}", limits.MaxLayers, CancellationToken.None)!;
+            if (areRecurrent.Length != blocks || extra < 0)
+                throw new MalformedFileException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The GGUF model has {blocks} blocks, of which {extra} are behind its layers, and the kinds of {areRecurrent.Length}."
+                    )
+                );
+            settings[DecoderFamily.LayerTypes] = areRecurrent
+                .SkipLast((int)Math.Min(extra, areRecurrent.Length))
+                .Select(isRecurrent => isRecurrent ? DecoderFamily.RecurrentLayer : DecoderFamily.FullLayer)
+                .ToArray();
         }
 
         // Some settings can be a list with a number for each layer.

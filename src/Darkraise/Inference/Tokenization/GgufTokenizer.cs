@@ -85,6 +85,7 @@ internal static class GgufTokenizer
         {
             "gpt-2" => [WordPatterns.Gpt2],
             "qwen2" => [WordPatterns.Qwen2],
+            "qwen35" => [WordPatterns.Qwen35],
             "smollm" => [WordPatterns.Numbers(1), WordPatterns.Gpt2],
             "hunyuan-dense" => WordPatterns.Hunyuan,
             _ when isLlama3 => [WordPatterns.Llama3],
@@ -102,7 +103,7 @@ internal static class GgufTokenizer
         return new TokenizerParts
         {
             Special = vocabulary.Special,
-            Normalizers = pattern == "qwen2" ? [new CanonicalNormalizer(composes: true)] : [],
+            Normalizers = pattern is "qwen2" or "qwen35" ? [new CanonicalNormalizer(composes: true)] : [],
             Splitters = [.. patterns.Select(known => new PatternSplitter(known))],
             Model = new BytePairModel(
                 new BytePairVocabulary

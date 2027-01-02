@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Darkraise.Imaging;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
@@ -65,6 +66,8 @@ public sealed class GenerationRunnerTests
     [InlineData("mistral")]
     [InlineData("qwen2")]
     [InlineData("gemma3-wrapped")]
+    [InlineData("qwen3_5")]
+    [InlineData("qwen3_5-wrapped")]
     public async Task The_next_token_is_that_of_the_reference(string id)
     {
         int[] tokens = DecoderCorpus.Model(id).List("cases").First().Tokens();
@@ -471,6 +474,80 @@ public sealed class GenerationRunnerTests
     }
 
     [Fact]
+    public async Task The_penalty_for_presence_looks_at_the_answer_alone()
+    {
+        ScriptedBackend backend = new(
+            (text, logits) =>
+            {
+                if (text is [.., TinyLanguage.ReasoningStart])
+                    logits[TinyLanguage.Tokens("a")[0]] = 9;
+                else if (text.Length == 5 && text[3] == TinyLanguage.ReasoningStart)
+                    logits[TinyLanguage.ReasoningEnd] = 9;
+                else
+                    foreach ((string token, float logit) in new[] { ("a", 3), ("b", 2.4f), ("c", 2.2f), ("\"", 1) })
+                        logits[TinyLanguage.Tokens(token)[0]] = logit;
+            }
+        );
+        GenerationSettings settings = new()
+        {
+            OfFamily = new() { Temperature = 1, PresencePenalty = 1 },
+        };
+        using GenerationRunner runner = TinyLanguage.Runner(backend, settings: settings);
+        GenerationOptions penalized = new()
+        {
+            Temperature = 0,
+            PresencePenalty = 1,
+            MaxTokens = 6,
+        };
+
+        // Once for each token, however often it comes.
+        Assert.Equal("abcaaa", (await runner.AnswerAsync(Abc, penalized)).Result.Text);
+        // Two more tokens of the reasoning, which count.
+        GenerationPrompt thinking = new([.. Abc.Tokens, TinyLanguage.ReasoningStart]) { StartsInReasoning = true };
+        GenerationResult behind = (await runner.AnswerAsync(thinking, penalized)).Result;
+        Assert.Equal(("a", "bcaa"), (behind.Reasoning, behind.Text));
+        // What the family says belongs to its temperature.
+        Assert.Equal("aaaaaa", (await runner.AnswerAsync(Abc, penalized with { PresencePenalty = null })).Result.Text);
+        Assert.Equal(
+            "abcaaa",
+            (await runner.AnswerAsync(Abc, penalized with { Temperature = null, TopK = 1, PresencePenalty = null })).Result.Text
+        );
+
+        OutputConstraint constraint = OutputConstraint.FromJsonSchema(new() { ["enum"] = new JsonArray("aab", "abb", "abc") });
+        Assert.Equal(
+            "\"aab\"",
+            (await runner.AnswerAsync(Abc, penalized with { Constraint = constraint, MaxTokens = 9 })).Result.Text
+        );
+    }
+
+    [Fact]
+    public async Task Signs_that_the_model_has_no_row_for_change_nothing()
+    {
+        TextTokenizer tokenizer = WithSigns(isControl: true);
+        using GenerationRunner runner = TinyLanguage.Runner(TinyLanguage.Mixes(), tokenizer: tokenizer),
+            plain = TinyLanguage.Runner(TinyLanguage.Mixes());
+
+        Assert.Equal(98, tokenizer.VocabularySize);
+        Assert.Equal((await plain.AnswerAsync(Abc, Sampled)).Result, (await runner.AnswerAsync(Abc, Sampled)).Result);
+        OutputConstraint constraint = OutputConstraint.FromJsonSchema(new() { ["enum"] = new JsonArray("ab") });
+        Assert.Equal("\"ab\"", (await runner.AnswerAsync(Abc, new() { Constraint = constraint })).Result.Text);
+        Assert.Throws<ArgumentException>(() => runner.StreamAsync(new GenerationPrompt([3, 96]), new(), Cancellation));
+        // A text could become one of these.
+        Assert.Contains(
+            "98 tokens, but the model has 96 rows",
+            Assert
+                .Throws<MalformedFileException>(() => TinyLanguage.Runner(TinyLanguage.Mixes(), tokenizer: WithSigns(false)))
+                .Message
+        );
+
+        static TextTokenizer WithSigns(bool isControl) =>
+            TinyLanguage.CreateTokenizer(
+                LeadingSpaces.AreKept,
+                more: [new("<image>", 96, isControl), new("<sound>", 97, isControl)]
+            );
+    }
+
+    [Fact]
     public async Task Wrong_options_are_refused()
     {
         using GenerationRunner runner = TinyLanguage.Runner(TinyLanguage.Mixes());
@@ -486,6 +563,8 @@ public sealed class GenerationRunnerTests
                 new() { TopK = -1 },
                 new() { MinP = float.NaN },
                 new() { RepetitionPenalty = 0 },
+                new() { PresencePenalty = float.NaN },
+                new() { PresencePenalty = float.PositiveInfinity },
             }
         )
             Assert.Throws<ArgumentException>(() => runner.StreamAsync(Abc, options, Cancellation));

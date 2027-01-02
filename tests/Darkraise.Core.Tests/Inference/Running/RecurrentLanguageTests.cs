@@ -29,6 +29,9 @@ public sealed class RecurrentLanguageTests
         + AnswerMark
         + "{% endif %}";
 
+    // A network of the corpus.
+    private const string Real = "qwen3_5-wrapped";
+
     private const string AnswerMark = "assistant:<think>";
 
     private static readonly GenerationOptions Short = new() { MaxTokens = 12, Temperature = 0 };
@@ -144,20 +147,29 @@ public sealed class RecurrentLanguageTests
     }
 
     [Theory]
-    [InlineData("script", 512, 128)]
-    [InlineData("script", 8, 3)]
-    [InlineData("CPU", 512, 1)]
-    [InlineData("CPU", 9, 7)]
-    [InlineData("card", 512, 128)]
-    [InlineData("card", 9, 7)]
-    public async Task A_text_has_the_same_answer_alone_and_among_seven_others(string device, int stepRows, int promptRows)
+    [InlineData("script", RecurrentLanguage.Id, 512, 128)]
+    [InlineData("script", RecurrentLanguage.Id, 8, 3)]
+    [InlineData("CPU", RecurrentLanguage.Id, 512, 1)]
+    [InlineData("CPU", RecurrentLanguage.Id, 9, 7)]
+    [InlineData("CPU", Real, 512, 1)]
+    [InlineData("CPU", Real, 9, 7)]
+    [InlineData("CPU", "qwen3_5", 512, 128)]
+    [InlineData("card", RecurrentLanguage.Id, 512, 128)]
+    [InlineData("card", RecurrentLanguage.Id, 9, 7)]
+    [InlineData("card", Real, 9, 7)]
+    public async Task A_text_has_the_same_answer_alone_and_among_seven_others(
+        string device,
+        string id,
+        int stepRows,
+        int promptRows
+    )
     {
         GenerationPrompt[] prompts = [.. Enumerable.Range(0, 8).Select(i => Prompt(i, 3 + 11 * i, answerStart: 10 * i))];
         GenerationOptions[] options = [.. prompts.Select((_, i) => Short with { MaxTokens = 12 + i })];
         List<GenerationResult> alone = [];
         for (int i = 0; i < prompts.Length; i++)
         {
-            using GenerationRunner runner = Runner(Backend(device), 1);
+            using GenerationRunner runner = Runner(Backend(device), 1, id);
             alone.Add(
                 (await runner.AnswerAsync(prompts[i] with { AnswerStart = 0 }, options[i])).Result with
                 {
@@ -169,7 +181,7 @@ public sealed class RecurrentLanguageTests
         using GenerationRunner shared = TinyLanguage.Runner(
             Backend(device),
             new GenerationSizes(8, 128, stepRows, promptRows),
-            RecurrentLanguage.Id,
+            id,
             new()
         );
         // The second time each begins somewhere in the first.
@@ -186,10 +198,12 @@ public sealed class RecurrentLanguageTests
     }
 
     [Theory]
-    [InlineData("script")]
-    [InlineData("CPU")]
-    [InlineData("card")]
-    public async Task Beginnings_are_used_again_forked_and_cut_at_saved_places(string device)
+    [InlineData("script", RecurrentLanguage.Id)]
+    [InlineData("CPU", RecurrentLanguage.Id)]
+    [InlineData("CPU", Real)]
+    [InlineData("card", RecurrentLanguage.Id)]
+    [InlineData("card", Real)]
+    public async Task Beginnings_are_used_again_forked_and_cut_at_saved_places(string device, string id)
     {
         int[] text = Prompt(3, 60).Tokens;
         GenerationPrompt[] prompts =
@@ -204,11 +218,11 @@ public sealed class RecurrentLanguageTests
         List<GenerationResult> expected = [];
         foreach (GenerationPrompt prompt in prompts)
         {
-            using GenerationRunner fresh = Runner(Backend(device), 1);
+            using GenerationRunner fresh = Runner(Backend(device), 1, id);
             expected.Add((await fresh.AnswerAsync(prompt, Short)).Result);
         }
 
-        using GenerationRunner runner = Runner(Backend(device), 2);
+        using GenerationRunner runner = Runner(Backend(device), 2, id);
         List<int> cached = [];
         for (int i = 0; i < prompts.Length; i++)
         {
@@ -229,7 +243,7 @@ public sealed class RecurrentLanguageTests
             started.Set();
             go.Wait(Token);
         });
-        using GenerationRunner forking = Runner(watched, 2);
+        using GenerationRunner forking = Runner(watched, 2, id);
         Task<(GenerationResult Result, List<GenerationUpdate>)> running = forking.AnswerAsync(prompts[0], Short);
         started.Wait(Token);
         Task<(GenerationResult Result, List<GenerationUpdate>)> forked = forking.AnswerAsync(prompts[1], Short);
@@ -268,6 +282,41 @@ public sealed class RecurrentLanguageTests
             Assert.Equal(AnswerOf(prompts[i].Tokens), (results[i].Reasoning, results[i].Text));
         Assert.Equal((GenerationEnd.Failed, written), (results[1].End, results[1].AnswerTokens));
         Assert.Equal(0, (await runner.AnswerAsync(prompts[1], Short)).Result.CachedTokens);
+    }
+
+    [Theory]
+    [InlineData("CPU")]
+    [InlineData("card")]
+    public async Task A_step_that_fails_changes_no_later_answer_of_the_network(string device)
+    {
+        GenerationSizes sizes = new(2, 128, 512, 128);
+        GenerationPrompt prompt = Prompt(1, 50, answerStart: 40);
+        GenerationResult expected;
+        using (GenerationRunner fresh = Runner(Backend(device), 2, Real))
+            expected = (await fresh.AnswerAsync(prompt, Short)).Result;
+        foreach (bool isLost in new[] { false, true })
+        {
+            int steps = 0;
+            WatchedBackend failing = new(Backend(device), _ =>
+            {
+                if (++steps == 16)
+                    throw isLost
+                        ? new ComputeDeviceException("The card is lost.")
+                        : new NotFiniteNumberException("It is no number.");
+            });
+            using GenerationRunner runner = TinyLanguage.Runner(failing, sizes, Real, new(), () =>
+                TinyLanguage.Model(Backend(device), sizes, Real)
+            );
+            Assert.Equal(expected, (await runner.AnswerAsync(prompt, Short)).Result);
+
+            GenerationResult failed = (await runner.AnswerAsync(prompt, Short)).Result,
+                again = (await runner.AnswerAsync(prompt, Short)).Result,
+                used = (await runner.AnswerAsync(prompt, Short)).Result;
+
+            Assert.Equal((GenerationFailure.Model, 40), (failed.Failure, failed.CachedTokens));
+            Assert.Equal(expected, again with { CachedTokens = 0 });
+            Assert.Equal(expected with { CachedTokens = 40 }, used);
+        }
     }
 
     [Fact]
@@ -418,8 +467,8 @@ public sealed class RecurrentLanguageTests
             _ => new CpuBackend(threads: 3),
         };
 
-    private static GenerationRunner Runner(IComputeBackend backend, int sequences) =>
-        TinyLanguage.Runner(backend, new GenerationSizes(sequences, 128, 512, 128), RecurrentLanguage.Id, new());
+    private static GenerationRunner Runner(IComputeBackend backend, int sequences, string id = RecurrentLanguage.Id) =>
+        TinyLanguage.Runner(backend, new GenerationSizes(sequences, 128, 512, 128), id, new());
 
     private static LanguageModel Model(IComputeBackend backend, int sequences, string gap = "") =>
         new(

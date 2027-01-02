@@ -1598,6 +1598,7 @@ DECODER_SHAPE = {
     "max_position_embeddings": 128,
 }
 DECODER_LENGTHS = (40, 17, 1)
+SHORTER_LENGTHS = (24, 13, 1)
 LLAMA3_ROTARY = {
     "rope_type": "llama3",
     "rope_theta": 500.0,
@@ -1633,7 +1634,29 @@ GEMMA3_SETTINGS = {
         "sliding_attention": plain_rotary(10000.0),
     },
 }
-# The model with images around it, which the engine leaves out.
+# Three layers with a recurrent state and one with attention, whose heads are turned in part.
+QWEN35_SETTINGS = {
+    "hidden_size": 32,
+    "intermediate_size": 40,
+    "num_hidden_layers": 4,
+    "num_attention_heads": 3,
+    "num_key_value_heads": 1,
+    "linear_conv_kernel_dim": 4,
+    "linear_key_head_dim": 8,
+    "linear_value_head_dim": 8,
+    "linear_num_key_heads": 2,
+}
+# The models with images around them, which the engine leaves out.
+QWEN35_VISION = {
+    "depth": 1,
+    "hidden_size": 8,
+    "intermediate_size": 8,
+    "num_heads": 1,
+    "out_hidden_size": 32,
+    "num_position_embeddings": 4,
+    "patch_size": 2,
+    "temporal_patch_size": 1,
+}
 GEMMA3_VISION = {
     "model_type": "siglip_vision_model",
     "hidden_size": 8,
@@ -1662,6 +1685,29 @@ DECODER_MODELS = {
     # A GGUF file cannot say that the scale of the attention has nothing to do with the heads.
     "gemma3": ("Gemma3", {**GEMMA3_SETTINGS, "query_pre_attn_scalar": 20}, "bfloat16", True),
     "gemma3-wrapped": ("Gemma3", {**GEMMA3_SETTINGS, "query_pre_attn_scalar": 12}, "float16", False),
+    "qwen3_5": (
+        "Qwen3_5",
+        {
+            **QWEN35_SETTINGS,
+            "linear_num_value_heads": 2,
+            "rope_parameters": {**plain_rotary(1e4), "partial_rotary_factor": 0.5},
+            "tie_word_embeddings": True,
+        },
+        "bfloat16",
+        False,
+    ),
+    # Two heads of values for each of the keys.
+    "qwen3_5-wrapped": (
+        "Qwen3_5",
+        {
+            **QWEN35_SETTINGS,
+            "head_dim": 16,
+            "linear_num_value_heads": 4,
+            "rope_parameters": {**plain_rotary(1e4), "partial_rotary_factor": 0.25},
+        },
+        "float16",
+        False,
+    ),
 }
 FOLDERS_ALONE = {"gemma3"}
 
@@ -1670,7 +1716,7 @@ def decoder_config(kind, settings):
     import transformers
 
     settings = {**DECODER_SHAPE, "rms_norm_eps": 1e-5, **settings}
-    return getattr(transformers, kind + ("TextConfig" if kind == "Gemma3" else "Config"))(
+    return getattr(transformers, kind + ("TextConfig" if kind in ("Gemma3", "Qwen3_5") else "Config"))(
         **{name: value for name, value in settings.items() if name != "head_dim" or value is not None},
         bos_token_id=1,
         eos_token_id=2,
@@ -1689,13 +1735,22 @@ def scatter_decoder(model, kind, dtype):
 
     with torch.no_grad():
         for name, parameter in model.named_parameters():
-            if "norm" in name:
+            if kind == "Qwen3_5" and "norm" in name:
+                # All but those within the recurrent layers are stored less 1.
+                parameter.uniform_(*((0.6, 1.4) if "linear_attn" in name else (-0.4, 0.4)))
+            elif name.endswith("A_log"):
+                # What is kept fades within one token in some heads and within a hundred in others.
+                parameter.uniform_(-4.0, 0.0)
+            elif "norm" in name:
                 # Gemma adds 1 to them. Its last one makes up for the small output matrix.
                 is_last = name == "model.norm.weight"
                 parameter.uniform_(*((0.6, 1.4) if kind != "Gemma3" else (4.0, 6.0) if is_last else (-0.4, 0.4)))
             elif kind == "Gemma3" and "embed" in name:
                 # It is multiplied by 7 and is the output too, so with more every token would be followed by itself.
                 parameter.normal_(0.0, 0.1)
+            elif kind == "Qwen3_5" and name == "lm_head.weight":
+                # Few rows, so more of them need a likeliest token that stands out.
+                parameter.normal_(0.0, 0.75)
             else:
                 parameter.normal_(0.0, 0.5 if name.endswith("bias") or "embed" in name else 0.25)
             parameter.copy_(parameter.to(getattr(torch, dtype)))
@@ -1755,6 +1810,37 @@ def decoder_controls(model, kind, settings):
             for product, heads in ((attention.q_proj, config.num_attention_heads), (attention.k_proj, config.num_key_value_heads)):
                 for parameter in product.parameters():
                     parameter.copy_(gguf_pairs(parameter, heads))
+
+    def halves_as_blocks(other):
+        for layer in other.model.layers:
+            if hasattr(layer, "self_attn"):
+                weight = layer.self_attn.q_proj.weight
+                halves = weight.reshape(2, -1, other.config.head_dim, weight.shape[1]).swapaxes(0, 1)
+                weight.copy_(halves.reshape(weight.shape))
+
+    def recurrent(change):
+        def each(other):
+            for layer in other.model.layers:
+                if hasattr(layer, "linear_attn"):
+                    change(layer.linear_attn)
+
+        return each
+
+    def other_sharing(part):
+        rows = gguf_value_rows(part.in_proj_qkv.weight, model.config)
+        part.in_proj_qkv.weight.copy_(rows)
+
+    @contextlib.contextmanager
+    def without_lengths():
+        import importlib
+
+        module = importlib.import_module(type(model).__module__)
+        original = module.l2norm
+        module.l2norm = lambda x, **options: x
+        try:
+            yield
+        finally:
+            module.l2norm = original
 
     def other_activation(other):
         for layer in other.model.layers:
@@ -1822,9 +1908,34 @@ def decoder_controls(model, kind, settings):
             if "norm" in name:
                 parameter.sub_(1.0)
 
+    rotary = settings["rope_parameters"]
+    if kind == "Qwen3_5":
+        yield "the activation of the gate", changed(other_activation), contextlib.nullcontext()
+        for term, change in (
+            ("the order of the queries and the gate", halves_as_blocks),
+            ("the 1 that is added to the norms", norms_as_stored),
+            ("the norm without a 1", recurrent(lambda part: part.norm.weight.add_(1.0))),
+        ):
+            yield term, changed(change), contextlib.nullcontext()
+        yield "the part of a head that is turned", with_rotary({**rotary, "partial_rotary_factor": 1.0}), contextlib.nullcontext()
+        if settings["linear_num_value_heads"] == settings["linear_num_key_heads"]:
+            return
+        yield "the base of the rotary positions", with_rotary({**rotary, "rope_theta": 100.0}), contextlib.nullcontext()
+        for term, change in (
+            ("the sharing of the heads of keys", other_sharing),
+            ("the order of the convolution", lambda part: part.conv1d.weight.copy_(part.conv1d.weight.flip(-1))),
+            ("the activation behind the convolution", lambda part: setattr(part, "activation", "gelu")),
+            ("the activation of the gate behind the rule", lambda part: setattr(part.norm, "activation", "gelu")),
+            ("the share that is written", lambda part: part.in_proj_b.weight.zero_()),
+            ("the share that is kept", lambda part: part.in_proj_a.weight.zero_()),
+            ("the bias of what is kept", lambda part: part.dt_bias.zero_()),
+            ("the rates", lambda part: part.A_log.zero_()),
+        ):
+            yield term, changed(recurrent(change)), contextlib.nullcontext()
+        yield "the length of the queries and keys", copy.deepcopy(model), without_lengths()
+        return
     yield "the pairs of the rotary positions", changed(neighbours), contextlib.nullcontext()
     yield "the activation of the gate", changed(other_activation), contextlib.nullcontext()
-    rotary = settings["rope_parameters"]
     if kind == "Gemma3":
         full, local = rotary["full_attention"], rotary["sliding_attention"]
         scaled = {name: value for name, value in full.items() if name != "rope_theta"}
@@ -1858,17 +1969,119 @@ def gguf_pairs(rows, heads):
     return rows.reshape(heads, 2, rows.shape[0] // heads // 2, *rows.shape[1:]).swapaxes(1, 2).reshape(rows.shape)
 
 
-def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_notes=None):
+def gguf_value_heads(rows, config):
+    """Rows of the heads of values as the converter of llama.cpp lays them: the first of each head of keys, then the second."""
+    keys, values = config.linear_num_key_heads, config.linear_num_value_heads
+    return rows.reshape(keys, values // keys, -1, *rows.shape[1:]).swapaxes(0, 1).reshape(rows.shape)
+
+
+def gguf_value_rows(rows, config):
+    """The same for rows of queries, keys and values."""
+    import torch
+
+    first = 2 * config.linear_num_key_heads * config.linear_key_head_dim
+    return torch.cat([rows[:first], gguf_value_heads(rows[first:], config)])
+
+
+QWEN35_NAMES = {
+    "embed_tokens.weight": "token_embd.weight",
+    "norm.weight": "output_norm.weight",
+    "lm_head.weight": "output.weight",
+    "input_layernorm.weight": "attn_norm.weight",
+    "post_attention_layernorm.weight": "post_attention_norm.weight",
+    "self_attn.q_proj.weight": "attn_q.weight",
+    "self_attn.k_proj.weight": "attn_k.weight",
+    "self_attn.v_proj.weight": "attn_v.weight",
+    "self_attn.o_proj.weight": "attn_output.weight",
+    "self_attn.q_norm.weight": "attn_q_norm.weight",
+    "self_attn.k_norm.weight": "attn_k_norm.weight",
+    "mlp.gate_proj.weight": "ffn_gate.weight",
+    "mlp.up_proj.weight": "ffn_up.weight",
+    "mlp.down_proj.weight": "ffn_down.weight",
+    "linear_attn.in_proj_qkv.weight": "attn_qkv.weight",
+    "linear_attn.in_proj_z.weight": "attn_gate.weight",
+    "linear_attn.in_proj_b.weight": "ssm_beta.weight",
+    "linear_attn.in_proj_a.weight": "ssm_alpha.weight",
+    "linear_attn.conv1d.weight": "ssm_conv1d.weight",
+    "linear_attn.dt_bias": "ssm_dt.bias",
+    "linear_attn.A_log": "ssm_a",
+    "linear_attn.norm.weight": "ssm_norm.weight",
+    "linear_attn.out_proj.weight": "ssm_out.weight",
+}
+
+
+def qwen35_tensors(model, is_merged):
+    """The weights of a GGUF file. The newer form has two matrices in one and blocks behind the layers."""
+    import torch
+
+    config = model.config
+    tensors = {}
+    for name, parameter in model.named_parameters():
+        rows = parameter.detach()
+        name = name.removeprefix("model.")
+        block = ""
+        if name.startswith("layers."):
+            _, number, name = name.split(".", 2)
+            block = f"blk.{number}."
+        if name == "linear_attn.in_proj_qkv.weight":
+            rows = gguf_value_rows(rows, config)
+        elif name == "linear_attn.conv1d.weight":
+            rows = gguf_value_rows(rows.squeeze(1), config)
+        elif name == "linear_attn.out_proj.weight":
+            rows = gguf_value_heads(rows.T, config).T
+        elif name == "linear_attn.A_log":
+            rows = -torch.exp(gguf_value_heads(rows, config))
+        elif name.startswith("linear_attn.") and "norm" not in name:
+            rows = gguf_value_heads(rows, config)
+        elif name.endswith("norm.weight") and "linear_attn" not in name:
+            rows = rows + 1
+        tensors[block + QWEN35_NAMES[name]] = rows
+    if not is_merged:
+        return tensors
+    for name in list(tensors):
+        for first, second, both in (("attn_qkv", "attn_gate", "attn_qkv_gate"), ("ssm_beta", "ssm_alpha", "ssm_beta_alpha")):
+            if name.endswith(f".{first}.weight"):
+                block = name.split(f"{first}.")[0]
+                tensors[f"{block}{both}.weight"] = torch.cat([tensors.pop(name), tensors.pop(f"{block}{second}.weight")])
+    layers = config.num_hidden_layers
+    for name in [name for name in tensors if name.startswith(f"blk.{layers - 1}.")]:
+        tensors[name.replace(f"blk.{layers - 1}.", f"blk.{layers}.")] = tensors[name].flip(0)
+    tensors[f"blk.{layers}.nextn.eh_proj.weight"] = tensors["token_embd.weight"][: config.hidden_size].repeat(1, 2)
+    for name in ("enorm", "hnorm", "shared_head_norm"):
+        tensors[f"blk.{layers}.nextn.{name}.weight"] = tensors["output_norm.weight"]
+    return tensors
+
+
+def add_qwen35_settings(writer, config, is_merged):
+    extra = 1 if is_merged else 0
+    writer.add_ssm_conv_kernel(config.linear_conv_kernel_dim)
+    writer.add_ssm_state_size(config.linear_key_head_dim)
+    writer.add_ssm_group_count(config.linear_num_key_heads)
+    writer.add_ssm_time_step_rank(config.linear_num_value_heads)
+    writer.add_ssm_inner_size(config.linear_value_head_dim * config.linear_num_value_heads)
+    writer.add_full_attention_interval(4)
+    writer.add_rope_dimension_count(int(config.head_dim * config.rope_parameters["partial_rotary_factor"]))
+    if is_merged:
+        writer.add_nextn_predict_layers(extra)
+        kinds = [kind == "linear_attention" for kind in config.layer_types] + [False] * extra
+        writer.add_array("qwen35.attention.recurrent_layers", kinds)
+
+
+def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_notes=None, is_merged=False):
     """The file that llama.cpp's convert_hf_to_gguf.py makes of a model, without a tokenizer but for what is added here."""
     import gguf
     import numpy as np
     import torch
 
     config = model.config
-    architecture = architecture or {"Mistral": "llama", "HunYuanDenseV1": "hunyuan-dense"}.get(kind, kind.lower())
+    architecture = architecture or {
+        "Mistral": "llama",
+        "HunYuanDenseV1": "hunyuan-dense",
+        "Qwen3_5": "qwen35",
+    }.get(kind, kind.lower())
     dim = head_width(config)
     writer = gguf.GGUFWriter(path, architecture)
-    writer.add_block_count(config.num_hidden_layers)
+    writer.add_block_count(config.num_hidden_layers + (1 if is_merged else 0))
     writer.add_context_length(config.max_position_embeddings)
     writer.add_embedding_length(config.hidden_size)
     writer.add_feed_forward_length(config.intermediate_size)
@@ -1890,6 +2103,8 @@ def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_
             writer.add_rope_scaling_factor(rotary["factor"])
         # A model that sees both sides holds half of what its settings say.
         writer.add_sliding_window(config.to_dict()["sliding_window"])
+    if kind == "Qwen3_5":
+        add_qwen35_settings(writer, config, is_merged)
     writer.add_rope_freq_base(theta)
     if architecture == "llama":
         writer.add_vocab_size(config.vocab_size)
@@ -1898,16 +2113,9 @@ def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_
         plain = theta ** -(np.arange(0, dim, 2, dtype=np.float64) / dim)
         writer.add_tensor("rope_freqs.weight", (plain / model.model.rotary_emb.inv_freq.double().numpy()).astype(np.float32))
 
-    names = gguf.get_tensor_name_map(gguf.MODEL_ARCH[architecture.upper().replace("-", "_")], config.num_hidden_layers)
     half = {"float16": gguf.GGMLQuantizationType.F16, "bfloat16": gguf.GGMLQuantizationType.BF16}.get(dtype)
-    for name, parameter in model.named_parameters():
-        rows = parameter.detach()
-        stem, _, suffix = name.rpartition(".")
-        if architecture == "llama" and stem.endswith(("q_proj", "k_proj")):
-            rows = gguf_pairs(rows, config.num_attention_heads if stem.endswith("q_proj") else config.num_key_value_heads)
-        stored = f"{names.get_name(stem)}.{suffix}"
-        if kind == "Gemma3" and stem.endswith("norm"):
-            rows = rows + 1
+    tensors = qwen35_tensors(model, is_merged) if kind == "Qwen3_5" else gguf_tensors(model, kind, architecture)
+    for stored, rows in tensors.items():
         if rows.ndim == 2 and dtype == "float16":
             writer.add_tensor(stored, rows.numpy().astype(np.float16))
         elif rows.ndim == 2 and dtype == "bfloat16":
@@ -1921,6 +2129,23 @@ def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_
     writer.write_kv_data_to_file()
     writer.write_tensors_to_file()
     writer.close()
+
+
+def gguf_tensors(model, kind, architecture):
+    import gguf
+
+    config = model.config
+    names = gguf.get_tensor_name_map(gguf.MODEL_ARCH[architecture.upper().replace("-", "_")], config.num_hidden_layers)
+    tensors = {}
+    for name, parameter in model.named_parameters():
+        rows = parameter.detach()
+        stem, _, suffix = name.rpartition(".")
+        if architecture == "llama" and stem.endswith(("q_proj", "k_proj")):
+            rows = gguf_pairs(rows, config.num_attention_heads if stem.endswith("q_proj") else config.num_key_value_heads)
+        if kind == "Gemma3" and stem.endswith("norm"):
+            rows = rows + 1
+        tensors[f"{names.get_name(stem)}.{suffix}"] = rows
+    return tensors
 
 
 def write_older_config(path, rotary, keeps_layers=False):
@@ -1947,11 +2172,16 @@ def wrapped(model, kind):
     """The model with a part for images before it, whose weights nobody looks at here."""
     import transformers
 
+    vision, token = (GEMMA3_VISION, "image_token_index") if kind == "Gemma3" else (QWEN35_VISION, "image_token_id")
     config = getattr(transformers, kind + "Config")(
-        text_config=model.config.to_dict(), vision_config=GEMMA3_VISION, image_token_index=DECODER_SHAPE["vocab_size"] - 1
+        text_config=model.config.to_dict(),
+        vision_config=vision,
+        tie_word_embeddings=model.config.tie_word_embeddings,
+        **{token: DECODER_SHAPE["vocab_size"] - 1},
     )
     other = getattr(transformers, kind + "ForConditionalGeneration")(config)
     other.model.language_model.load_state_dict(model.model.state_dict())
+    other.lm_head.load_state_dict(model.lm_head.state_dict())
     return other
 
 
@@ -1976,9 +2206,11 @@ def write_decoder(folder, name, seed, floats):
         write_older_config(os.path.join(target, "config.json"), rotary)
     if name not in FOLDERS_ALONE:
         write_decoder_gguf(os.path.join(folder, name + ".gguf"), model, kind, rotary.get("full_attention", rotary), dtype)
+    if kind == "Qwen3_5":
+        write_decoder_gguf(os.path.join(folder, name + "-merged.gguf"), model, kind, rotary, dtype, is_merged=True)
 
     random = np.random.default_rng(seed)
-    sequences = [random.integers(0, DECODER_SHAPE["vocab_size"], length).tolist() for length in DECODER_LENGTHS]
+    sequences = [random.integers(0, DECODER_SHAPE["vocab_size"], length).tolist() for length in (SHORTER_LENGTHS if kind == "Qwen3_5" else DECODER_LENGTHS)]
     stored = transformers.AutoModelForCausalLM.from_pretrained(target, dtype=torch.float32, attn_implementation="eager")
     cases = []
     for ids in sequences:

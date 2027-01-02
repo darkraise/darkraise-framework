@@ -667,6 +667,48 @@ public sealed class ToolCallTests
         }
     }
 
+    [Theory]
+    [InlineData(nameof(ToolCallForm.TaggedJson), "«\n{\"name\": \"say\", \"arguments\": {\"t\": \"aaaa\"}}\n»\n")]
+    [InlineData(nameof(ToolCallForm.TaggedParameters), "«\n<function=say>\n<parameter=t>\naaaa\n</parameter>\n</function>\n»\n")]
+    [InlineData(nameof(ToolCallForm.BareJson), "{\"name\": \"say\", \"parameters\": {\"t\": \"aaaa\"}}")]
+    public async Task The_penalty_for_presence_rests_in_a_call(string form, string call)
+    {
+        ToolCallForm known = Enum.Parse<ToolCallForm>(form);
+        ToolGrammar grammar = ToolGrammar.Create(known, [new ToolSchema("say", JsonElement.Parse(Any), IsStrict: true)]);
+        bool canBeTwo = known != ToolCallForm.BareJson;
+
+        List<ToolCall> calls =
+        [
+            .. (await AnswerAsync(canBeTwo ? call + call : call)).Select(update => update.Call).OfType<ToolCall>(),
+        ];
+        List<GenerationUpdate> text = await AnswerAsync("aaaa$");
+
+        Assert.Equal(canBeTwo ? 2 : 1, calls.Count);
+        Assert.All(calls, made => Assert.Equal("aaaa", JsonElement.Parse(made.Arguments).GetProperty("t").GetString()));
+        Assert.DoesNotContain("aa", text[^1].Result!.Text);
+
+        async Task<List<GenerationUpdate>> AnswerAsync(string written)
+        {
+            int[] tokens = ToolLanguage.Tokens(written);
+            using GenerationRunner runner = Runner(
+                new ScriptedBackend((text, logits) => logits[text.Length <= tokens.Length ? tokens[text.Length - 1] : 2] = 1),
+                ToolLanguage.Tokenizer,
+                context: 1024
+            );
+            return (
+                await runner.AnswerAsync(
+                    new GenerationPrompt(ToolLanguage.Tokens("a")),
+                    new()
+                    {
+                        MaxTokens = tokens.Length + 1,
+                        PresencePenalty = 1.5f,
+                        Tools = new ToolRules(ToolUse.Free, grammar, IsSingle: false),
+                    }
+                )
+            ).Updates;
+        }
+    }
+
     [Fact]
     public async Task The_tokens_for_calls_are_ready_before_the_model_works()
     {

@@ -33,7 +33,7 @@ internal sealed class GenerationRunner : IDisposable
         TimeProvider clock
     )
     {
-        if (tokenizer.VocabularySize > model.Columns)
+        if (tokenizer.ExceedsRows(model.Columns))
             throw new MalformedFileException(
                 $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {model.Columns} rows for them."
             );
@@ -50,7 +50,7 @@ internal sealed class GenerationRunner : IDisposable
                 ends.Add(end);
         }
 
-        _vocabulary = new GenerationVocabulary(tokenizer, ends);
+        _vocabulary = new GenerationVocabulary(tokenizer, ends, model.Columns);
         _model = new ReloadingModel<LoadedGeneration>(
             new LoadedGeneration(model, new GenerationScheduler(model, _vocabulary)),
             token => LoadAgain(load, token),
@@ -236,7 +236,7 @@ internal sealed class GenerationRunner : IDisposable
 
     private SamplingSettings Check(GenerationPrompt prompt, GenerationOptions options)
     {
-        int size = _vocabulary.Tokenizer.VocabularySize;
+        int size = _vocabulary.Size;
         if (prompt.Tokens.Length == 0)
             throw new ArgumentException("The prompt is empty.", nameof(prompt));
         if (Array.FindIndex(prompt.Tokens, token => (uint)token >= (uint)size) is >= 0 and int wrong)
@@ -255,6 +255,7 @@ internal sealed class GenerationRunner : IDisposable
                 TopK = options.TopK,
                 MinP = options.MinP,
                 RepetitionPenalty = options.RepetitionPenalty,
+                PresencePenalty = options.PresencePenalty,
             }
         );
 

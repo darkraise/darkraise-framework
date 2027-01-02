@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
@@ -18,6 +19,7 @@ internal static partial class InferenceChecks
         );
         checks.Add(new("Inference/Architectures", "a GGUF language model gives the tokens of transformers", ReadOn));
         checks.Add(new("Inference/Architectures", "layers with a window give the tokens of transformers", ReadOnWithWindows));
+        checks.Add(new("Inference/Architectures", "recurrent layers give the tokens of transformers", ReadOnWithState));
         checks.Add(new("Inference/Running", "a translation has its markers, and is the same alone and in a batch", Translate));
         checks.Add(new("Inference/Running", "a language model gives the same answers alone, together and again", Answer));
     }
@@ -153,6 +155,16 @@ internal static partial class InferenceChecks
             9.0398588f
         );
 
+    // Three of four layers keep a state.
+    private static void ReadOnWithState(CheckContext context) =>
+        ReadOn(
+            context,
+            "qwen3_5-wrapped-merged.gguf",
+            [5, 55, 64, 50, 75, 83, 40, 70, 85, 45, 67, 78, 65, 52, 75, 41, 75, 0, 60, 65, 52, 75, 2, 67],
+            [17, 93, 91, 63, 58, 20, 42, 6, 36, 20, 42, 65, 59, 27, 20, 63, 20, 15, 42, 59, 3, 20, 8, 88],
+            7.0436606f
+        );
+
     private static void ReadOn(CheckContext context, string name, int[] tokens, int[] expected, float expectedLargest)
     {
         string path = WriteLanguageModel(context, ReadLanguageModel(name));
@@ -160,7 +172,7 @@ internal static partial class InferenceChecks
 
         int rows = tokens.Length;
         WeightSet weights = stored.Weights(WeightForm.AsStored, outputTokens: null);
-        LanguageGraph graph = stored.Graphs.Language(weights.Requests, rows, rows, rows, TensorType.F32);
+        LanguageGraph graph = stored.Graphs.Language(weights.Requests, rows, rows, rows, TensorType.F32, cells: 2);
         using CpuBackend backend = new(threads: 2);
         IComputePlan plan = backend.Compile(
             graph.Graph,
@@ -168,21 +180,14 @@ internal static partial class InferenceChecks
                 weight => weight.Request.Name,
                 weight => backend.LoadWeight(weight.Request, weight.Source)
             ),
-            stored.Graphs.LanguageStates(rows, TensorType.F32).ToDictionary(state => state.Name, backend.CreateState)
+            stored
+                .Graphs.LanguageStates(rows, TensorType.F32)
+                .Concat(stored.Graphs.TextStates(2))
+                .ToDictionary(state => state.Name, backend.CreateState)
         );
-        tokens.CopyTo(plan.Integers(graph.Ids));
-        for (int row = 0; row < rows; row++)
-        {
-            plan.Integers(graph.Positions)[row] = row;
-            plan.Integers(graph.Targets)[row] = row;
-            plan.Integers(graph.Ranges)[2 * row] = 0;
-            plan.Integers(graph.Ranges)[2 * row + 1] = row + 1;
-            plan.Integers(graph.Choice)[row] = row;
-        }
-
-        graph.FillWindows(plan, rows);
-        plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, rows)], CancellationToken.None);
-        float[] logits = plan.Read(graph.Logits).ToArray();
+        // The second part goes on from what the first one left.
+        int half = rows / 2;
+        float[] logits = [.. Read(0, half, cell: 0), .. Read(half, rows - half, cell: 1)];
         int columns = stored.Spec.TokenRows;
         int[] next =
         [
@@ -193,6 +198,30 @@ internal static partial class InferenceChecks
             next.SequenceEqual(expected) && Math.Abs(largest - expectedLargest) < 1e-3f,
             $"the next tokens are {string.Join(' ', next)}, the last with the logit {largest}"
         );
+
+        float[] Read(int start, int count, int cell)
+        {
+            tokens.AsSpan(start, count).CopyTo(plan.Integers(graph.Ids));
+            for (int row = 0; row < count; row++)
+            {
+                plan.Integers(graph.Positions)[row] = start + row;
+                plan.Integers(graph.Targets)[row] = start + row;
+                plan.Integers(graph.Ranges)[2 * row] = 0;
+                plan.Integers(graph.Ranges)[2 * row + 1] = start + row + 1;
+                plan.Integers(graph.Choice)[row] = row;
+            }
+
+            graph.FillWindows(plan, count);
+            List<AxisCount> counts = [new(graph.Rows, count), new(graph.Chosen, count)];
+            if (graph.Runs is { } runs)
+            {
+                new[] { 0, count, cell - 1, cell }.CopyTo(plan.Integers(runs.Places));
+                counts.Add(new AxisCount(runs.Texts, 1));
+            }
+
+            plan.Run(CollectionsMarshal.AsSpan(counts), CancellationToken.None);
+            return plan.Read(graph.Logits).ToArray();
+        }
     }
 
     private static void Answer(CheckContext context)

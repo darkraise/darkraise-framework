@@ -12,6 +12,9 @@ internal static class WordPatterns
     private const string Words =
         @"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}@| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
 
+    private const string WordsWithMarks =
+        @"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
+
     private const string HunyuanWords =
         "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+"
         + @"|[^\r\n\p{L}\p{P}\p{S}]?[\p{L}\p{M}]+| ?[\p{P}\p{S}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
@@ -22,10 +25,13 @@ internal static class WordPatterns
     internal static WordPattern Gpt2 { get; } = MatchGpt2;
 
     /// <summary>The pattern of Qwen 2 and 3: every digit is a word.</summary>
-    internal static WordPattern Qwen2 { get; } = text => MatchWords(text, 1);
+    internal static WordPattern Qwen2 { get; } = text => MatchWords(text, 1, CharacterKinds.Letter);
+
+    /// <summary>The pattern of Qwen 3.5: that of Qwen 2, and the marks of a letter belong to its word.</summary>
+    internal static WordPattern Qwen35 { get; } = text => MatchWords(text, 1, CharacterKinds.Letter | CharacterKinds.Mark);
 
     /// <summary>The pattern of Llama 3: up to three digits are a word.</summary>
-    internal static WordPattern Llama3 { get; } = text => MatchWords(text, 3);
+    internal static WordPattern Llama3 { get; } = text => MatchWords(text, 3, CharacterKinds.Letter);
 
     /// <summary>The three patterns of HunYuan, one after the other.</summary>
     internal static IReadOnlyList<WordPattern> Hunyuan { get; } = [Numbers(3), MatchIdeographs, MatchHunyuan];
@@ -40,6 +46,7 @@ internal static class WordPatterns
         {
             var text when text == Words.Replace("@", "") => Qwen2,
             var text when text == Words.Replace("@", "{1,3}") => Llama3,
+            WordsWithMarks => Qwen35,
             @"\p{N}{1,3}" => Hunyuan[0],
             Ideographs => Hunyuan[1],
             HunyuanWords => Hunyuan[2],
@@ -65,21 +72,20 @@ internal static class WordPatterns
             );
     }
 
-    private static int MatchWords(ReadOnlySpan<PlacedCharacter> text, int digits)
+    private static int MatchWords(ReadOnlySpan<PlacedCharacter> text, int digits, CharacterKinds letters)
     {
         int length = MatchContraction(text, ignoresCase: true);
         if (length > 0)
             return length;
         int first = text[0].CodePoint;
         CharacterKinds kind = CharacterKind.Of(first);
-        if (kind == CharacterKinds.Letter)
-            return Run(text, 1, CharacterKinds.Letter);
+        if ((kind & letters) != 0)
+            return Run(text, 1, letters);
         if (kind == CharacterKinds.Number)
             return MatchNumbers(text, digits);
-        if (!CharacterKind.IsNewline(first) && Is(text, 1, CharacterKinds.Letter))
-            return Run(text, 2, CharacterKinds.Letter);
-        const CharacterKinds signs = ~(CharacterKinds.Letter | CharacterKinds.Number | CharacterKinds.Space);
-        length = MatchSigns(text, signs);
+        if (!CharacterKind.IsNewline(first) && Is(text, 1, letters))
+            return Run(text, 2, letters);
+        length = MatchSigns(text, ~(letters | CharacterKinds.Number | CharacterKinds.Space));
         return length > 0 ? length : MatchSpaces(text, endsAtNewline: true);
     }
 

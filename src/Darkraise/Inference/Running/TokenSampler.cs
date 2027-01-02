@@ -36,6 +36,21 @@ internal sealed class TokenSampler(SamplingSettings settings, int? seed)
         }
     }
 
+    /// <summary>Takes the penalty for presence from each token that an answer has.</summary>
+    /// <param name="logits">The logits of the next token.</param>
+    /// <param name="answer">The tokens of the answer, each once.</param>
+    internal void PenalizePresence(Span<float> logits, HashSet<int> answer)
+    {
+        if (settings.PresencePenalty == 0)
+            return;
+        foreach (int token in answer)
+        {
+            ref float logit = ref logits[token];
+            if (float.IsFinite(logit))
+                logit = Math.Clamp(logit - settings.PresencePenalty, float.MinValue, float.MaxValue);
+        }
+    }
+
     /// <summary>
     /// Draws a token: of the logits over the temperature the largest <c>top-k</c>, of these the likeliest that have the share
     /// <c>top-p</c> together, and of these the ones that are at least <c>min-p</c> as likely as the first.

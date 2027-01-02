@@ -296,6 +296,7 @@ public sealed class TokenizerReaderTests
             {
                 ("gpt-2", " 12'S", new[] { 32, 271, 39, 83 }),
                 ("qwen2", "12'S", [49, 50, 39, 83]),
+                ("qwen35", "1e\u0301", [49, 195, 169]),
                 ("smollm", "12'S", [49, 50, 39, 83]),
                 ("hunyuan-dense", "12и\u0306", [271, 256, 204, 134]),
                 ("llama-bpe", "12hello", [271, 261]),

@@ -18,6 +18,8 @@ internal sealed record SamplingSettings
 
     internal float RepetitionPenalty { get; init; } = 1;
 
+    internal float PresencePenalty { get; init; }
+
     /// <summary>The first setting that cannot be, for a message; null when all are right.</summary>
     internal string? FindMistake() =>
         !(float.IsFinite(Temperature) && Temperature >= 0) ? Mistake("temperature", Temperature, "a number from 0 up")
@@ -26,6 +28,7 @@ internal sealed record SamplingSettings
         : MinP is not (>= 0 and <= 1) ? Mistake("min-p", MinP, "a number from 0 to 1")
         : !(float.IsFinite(RepetitionPenalty) && RepetitionPenalty > 0)
             ? Mistake("repetition penalty", RepetitionPenalty, "a number above 0")
+        : !float.IsFinite(PresencePenalty) ? Mistake("presence penalty", PresencePenalty, "a number")
         : null;
 
     private static string Mistake(string name, float value, string wanted) =>
@@ -44,6 +47,8 @@ internal sealed record SamplingChoice
     internal float? MinP { get; init; }
 
     internal float? RepetitionPenalty { get; init; }
+
+    internal float? PresencePenalty { get; init; }
 }
 
 /// <summary>What the files of a language model say about the making of an answer.</summary>
@@ -84,6 +89,10 @@ internal sealed record GenerationSettings
                 ?? Sampling.RepetitionPenalty
                 ?? family?.RepetitionPenalty
                 ?? plain.RepetitionPenalty,
+            PresencePenalty = caller.PresencePenalty
+                ?? Sampling.PresencePenalty
+                ?? family?.PresencePenalty
+                ?? plain.PresencePenalty,
         };
     }
 
@@ -93,13 +102,14 @@ internal sealed record GenerationSettings
     internal static GenerationSettings Read(ModelFolder folder, string architecture)
     {
         GenerationSettings settings = folder.Weights is GgufContainer gguf ? FromGguf(gguf.Metadata) : FromFiles(folder);
-        if (architecture == DecoderFamily.Gemma3)
-            settings = settings with
-            {
-                OfFamily = DecoderFamily.Gemma3Sampling,
-                // Many files name only the end of a text.
-                EndTexts = [.. settings.EndTexts, DecoderFamily.Gemma3End],
-            };
+        (SamplingChoice? OfFamily, IReadOnlyList<string> Ends) known = architecture switch
+        {
+            DecoderFamily.Gemma3 => (DecoderFamily.Gemma3Sampling, [DecoderFamily.Gemma3End]),
+            DecoderFamily.Qwen35 => (DecoderFamily.Qwen35Sampling, DecoderFamily.Qwen35Ends),
+            _ => (null, []),
+        };
+        // Many files name only the end of a text, or only that of a turn.
+        settings = settings with { OfFamily = known.OfFamily, EndTexts = [.. settings.EndTexts, .. known.Ends] };
         return settings.SamplingFor(new SamplingChoice()).FindMistake() is { } mistake
             ? throw new MalformedFileException($"The settings of the model for its answers are wrong. {mistake}")
             : settings;

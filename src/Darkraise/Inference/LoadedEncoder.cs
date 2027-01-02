@@ -68,13 +68,7 @@ internal sealed class LoadedEncoder : IDisposable
         read?.Invoke(stored);
         TextTokenizer tokenizer = TextTokenizer.Open(stored.Folder, options.Limits, cancellationToken);
         int rows = stored.Spec.TokenRows;
-        // A file can list signs for pictures that its network does not have. No text becomes one of them.
-        if (
-            Enumerable
-                .Range(0, tokenizer.VocabularySize)
-                .Skip(rows)
-                .Any(token => !tokenizer.IsControl(token) || tokenizer.Before.Contains(token) || tokenizer.After.Contains(token))
-        )
+        if (tokenizer.ExceedsRows(rows))
             throw new MalformedFileException(
                 $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {rows} rows for them."
             );

@@ -8,6 +8,9 @@ public sealed class WordPatternsTests
 {
     private const string Endings = @"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|";
     private const string Rest = @"| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
+    private const string WithMarks =
+        @"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
+
     private const string Gpt2 = @"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+";
 
     private const string Hunyuan =
@@ -35,6 +38,7 @@ public sealed class WordPatternsTests
     [InlineData(Gpt2, null)]
     [InlineData(Endings + @"\p{N}" + Rest, Endings + @"\p{N}" + Rest)]
     [InlineData(Endings + @"\p{N}{1,3}" + Rest, Endings + @"\p{N}{1,3}" + Rest)]
+    [InlineData(WithMarks, WithMarks)]
     [InlineData(Hunyuan, Hunyuan)]
     [InlineData(@"\p{N}{1,3}", @"\p{N}{1,3}")]
     [InlineData(@"\p{N}", @"\p{N}")]

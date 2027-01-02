@@ -19,12 +19,18 @@ internal static class DecoderCorpus
     private static readonly JsonDocument Expected = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Family, "expected.json")));
     private static readonly byte[] Floats = File.ReadAllBytes(Path.Combine(Family, "expected.f32"));
 
+    // The second form of a GGUF file holds the same model.
+    private const string OtherForm = "-merged";
+
     internal static string PathOf(string id, bool isGguf) => Path.Combine(Family, isGguf ? id + ".gguf" : id);
 
     internal static StoredModel Open(string path) =>
         StoredModel.Open(path, InferenceLimits.Default, TestContext.Current.CancellationToken);
 
-    internal static JsonElement Model(string id) => Expected.RootElement.List("models").Single(model => model.Text("id") == id);
+    internal static JsonElement Model(string id) =>
+        Expected
+            .RootElement.List("models")
+            .Single(model => model.Text("id") == id.Replace(OtherForm, "", StringComparison.Ordinal));
 
     internal static (float[] Numbers, int Columns) Matrix(JsonElement place)
     {
@@ -52,6 +58,9 @@ internal sealed class DecoderRunner : IDisposable
     private readonly LanguageGraph _graph;
     private readonly IComputePlan _plan;
     private readonly GraphValue[] _hidden;
+
+    // Recurrent layers have two cells for each slot, and read the one that the last piece wrote.
+    private readonly int[] _cells = [.. Enumerable.Repeat(-1, Slots)];
 
     /// <param name="path">The file or the folder of the model.</param>
     /// <param name="form">How its weights are loaded.</param>
@@ -83,7 +92,7 @@ internal sealed class DecoderRunner : IDisposable
             request => request.Key,
             request => byName[request.Value.Name]
         );
-        _graph = stored.Graphs.Language(requests, Capacity, Capacity, Slots * SlotRows, cacheType);
+        _graph = stored.Graphs.Language(requests, Capacity, Capacity, Slots * SlotRows, cacheType, 2 * Slots);
         string[] names =
         [
             "dec.token_embd",
@@ -95,7 +104,10 @@ internal sealed class DecoderRunner : IDisposable
         _plan = _backend.Compile(
             new ComputeGraph(graph.Axes, graph.Values, graph.Nodes, [.. graph.Outputs, .. _hidden]),
             sources.ToDictionary(weight => weight.Request.Name, weight => _backend.LoadWeight(weight.Request, weight.Source)),
-            stored.Graphs.LanguageStates(Slots * SlotRows, cacheType).ToDictionary(state => state.Name, _backend.CreateState)
+            stored
+                .Graphs.LanguageStates(Slots * SlotRows, cacheType)
+                .Concat(stored.Graphs.TextStates(2 * Slots))
+                .ToDictionary(state => state.Name, _backend.CreateState)
         );
     }
 
@@ -104,6 +116,23 @@ internal sealed class DecoderRunner : IDisposable
     internal (float[][] Hidden, float[] Logits)[] Run(params DecoderPiece[] pieces)
     {
         int row = 0;
+        List<AxisCount> counts = [];
+        if (_graph.Runs is { } runs)
+        {
+            int start = 0;
+            Span<int> places = _plan.Integers(runs.Places);
+            foreach ((int i, DecoderPiece piece) in pieces.Index())
+            {
+                int read = piece.Start == 0 ? -1 : _cells[piece.Slot],
+                    write = _cells[piece.Slot] == 2 * piece.Slot ? 2 * piece.Slot + 1 : 2 * piece.Slot;
+                new[] { start, piece.Tokens.Length, read, write }.CopyTo(places[(4 * i)..]);
+                _cells[piece.Slot] = write;
+                start += piece.Tokens.Length;
+            }
+
+            counts.Add(new AxisCount(runs.Texts, pieces.Length));
+        }
+
         foreach (DecoderPiece piece in pieces)
         {
             for (int i = 0; i < piece.Tokens.Length; i++, row++)
@@ -120,7 +149,10 @@ internal sealed class DecoderRunner : IDisposable
         }
 
         _graph.FillWindows(_plan, row);
-        _plan.Run([new AxisCount(_graph.Rows, row), new AxisCount(_graph.Chosen, row)], TestContext.Current.CancellationToken);
+        _plan.Run(
+            [new AxisCount(_graph.Rows, row), new AxisCount(_graph.Chosen, row), .. counts],
+            TestContext.Current.CancellationToken
+        );
         row = 0;
         var results = new (float[][], float[])[pieces.Length];
         for (int i = 0; i < pieces.Length; i++)

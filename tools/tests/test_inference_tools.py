@@ -247,18 +247,21 @@ class GoldenTests(unittest.TestCase):
         family = self.families["decoders"]
         paths = {entry["path"] for entry in family["files"]}
         models = {model["id"]: model for model in load(family["expected"])["models"]}
-        self.assertEqual({"llama", "llama3", "mistral", "qwen2", "qwen3", "hunyuan", "gemma3", "gemma3-wrapped"}, set(models))
+        terms = {"qwen2": 4, "qwen3": 5, "hunyuan": 5, "gemma3": 11, "gemma3-wrapped": 11, "qwen3_5": 5, "qwen3_5-wrapped": 15}
+        self.assertEqual({"llama", "llama3", "mistral"} | set(terms), set(models))
         for name, model in models.items():
-            is_gemma = name.startswith("gemma3")
-            for file in ("/config.json", "/model.safetensors", *([] if name == "gemma3" else [".gguf"])):
+            is_recurrent = name.startswith("qwen3_5")
+            files = [] if name == "gemma3" else [".gguf", "-merged.gguf"] if is_recurrent else [".gguf"]
+            for file in ("/config.json", "/model.safetensors", *files):
                 self.assertIn(f"cases/decoders/{name}{file}", paths)
-            terms = {control["term"] for control in model["controls"]}
-            self.assertEqual(11 if is_gemma else {"qwen2": 4, "qwen3": 5, "hunyuan": 5}.get(name, 3), len(terms))
-            self.assertIn("the pairs of the rotary positions", terms)
-            self.assertEqual([40, 17, 1], [len(case["tokens"]) for case in model["cases"]])
+            found = {control["term"] for control in model["controls"]}
+            self.assertEqual(terms.get(name, 3), len(found))
+            self.assertIn("the order of the queries and the gate" if is_recurrent else "the pairs of the rotary positions", found)
+            self.assertEqual([24, 13, 1] if is_recurrent else [40, 17, 1], [len(case["tokens"]) for case in model["cases"]])
+            width, rows = (32, 6) if is_recurrent else (48, 9 if name.startswith("gemma3") else 5)
             for case in model["cases"]:
                 shapes = [(place["rows"], place["columns"]) for place in [*case["hidden"], case["logits"]]]
-                self.assertEqual([(len(case["tokens"]), 48)] * (9 if is_gemma else 5) + [(len(case["tokens"]), 96)], shapes)
+                self.assertEqual([(len(case["tokens"]), width)] * rows + [(len(case["tokens"]), 96)], shapes)
 
     def test_other_package_versions_are_refused(self):
         with mock.patch.dict(golden.PACKAGES, {"marian": {"ctranslate2": "0.0.0"}}):

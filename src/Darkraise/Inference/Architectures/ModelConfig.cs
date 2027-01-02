@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging;
@@ -58,7 +59,7 @@ internal sealed partial class ModelConfig
     private const string FileName = "config.json";
 
     // The models with images, whose part for texts has settings of its own.
-    private static readonly HashSet<string> WithTextPart = ["gemma3"];
+    private static readonly HashSet<string> WithTextPart = ["gemma3", "qwen3_5"];
 
     // The settings of CTranslate2 that change nothing for one encoder and one decoder.
     private static readonly HashSet<string> Ignored =
@@ -110,11 +111,14 @@ internal sealed partial class ModelConfig
         // Some translators say that their output is not tied and have no matrix for it, because it was the same.
         if (architecture == MarianFamily.Name && !folder.Weights.Weights.ContainsKey(OutputMatrix + ".weight"))
             file[TiesOutput] = true;
-        if (architecture == DecoderFamily.Gemma3)
+        IReadOnlyDictionary<string, object>? defaults = architecture switch
         {
-            foreach ((string name, object value) in DecoderFamily.Gemma3Defaults)
-                file.TryAdd(name, value);
-        }
+            DecoderFamily.Gemma3 => DecoderFamily.Gemma3Defaults,
+            DecoderFamily.Qwen35 => DecoderFamily.Qwen35Defaults,
+            _ => null,
+        };
+        foreach ((string name, object value) in defaults ?? ReadOnlyDictionary<string, object>.Empty)
+            file.TryAdd(name, value);
 
         return new ModelConfig(architecture, WeightNaming.Transformers, file, limits);
     }

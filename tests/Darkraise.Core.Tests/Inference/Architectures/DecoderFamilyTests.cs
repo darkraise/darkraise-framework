@@ -39,6 +39,12 @@ public sealed class DecoderFamilyTests : IDisposable
             { "gemma3", false },
             { "gemma3-wrapped", false },
             { "gemma3-wrapped", true },
+            { "qwen3_5", false },
+            { "qwen3_5", true },
+            { "qwen3_5-merged", true },
+            { "qwen3_5-wrapped", false },
+            { "qwen3_5-wrapped", true },
+            { "qwen3_5-wrapped-merged", true },
         };
 
     [Theory]
@@ -74,18 +80,26 @@ public sealed class DecoderFamilyTests : IDisposable
     [InlineData("llama3")]
     [InlineData("qwen3")]
     [InlineData("gemma3-wrapped")]
+    [InlineData("qwen3_5-wrapped")]
     public void Pieces_of_a_sequence_give_what_all_of_it_gives(string id)
     {
         JsonElement[] cases = [.. DecoderCorpus.Model(id).List("cases")];
         int[] longer = cases[0].Tokens(),
             shorter = cases[1].Tokens();
+        int half = longer.Length / 2;
         using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf: true));
 
-        List<float> ofLonger = [.. model.Run(new DecoderPiece(0, 0, longer[..20]))[0].Logits],
+        List<float> ofLonger = [.. model.Run(new DecoderPiece(0, 0, longer[..half]))[0].Logits],
             ofShorter = [];
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < Math.Max(half, shorter.Length); i++)
         {
-            DecoderPiece next = new(0, 20 + i, [longer[20 + i]]);
+            if (i >= half)
+            {
+                ofShorter.AddRange(model.Run(new DecoderPiece(2, i, [shorter[i]]))[0].Logits);
+                continue;
+            }
+
+            DecoderPiece next = new(0, half + i, [longer[half + i]]);
             if (i < shorter.Length)
             {
                 (float[][] Hidden, float[] Logits)[] both = model.Run(new DecoderPiece(2, i, [shorter[i]]), next);
@@ -267,7 +281,7 @@ public sealed class DecoderFamilyTests : IDisposable
             { "no architecture", "does not say what its model is", items => items.RemoveAt(0) },
             {
                 "another family",
-                "is a 'gemma2'. Supported in this form are 'gemma-embedding', 'gemma3', 'hunyuan-dense', 'llama', 'qwen2' and 'qwen3'.",
+                "is a 'gemma2'. Supported in this form are 'gemma-embedding', 'gemma3', 'hunyuan-dense', 'llama', 'qwen2', 'qwen3' and 'qwen35'.",
                 items => items[0] = GgufFile.Item("general.architecture", "gemma2")
             },
             { "experts", "mixture of experts", items => items.Add(GgufFile.Item("llama.expert_count", 8)) },
@@ -334,15 +348,25 @@ public sealed class DecoderFamilyTests : IDisposable
     }
 
     [Fact]
-    public void Rows_that_lie_in_pairs_are_put_back()
+    public void Rows_in_another_order_are_put_back()
     {
         NameMap names = new(
             new Dictionary<string, string[]> { ["dec.blk.N.attn_q.weight"] = ["q"], ["dec.blk.N.attn_v.weight"] = ["v"] },
-            new Dictionary<string, int> { ["dec.blk.N.attn_q.weight"] = 2 }
+            new Dictionary<string, RowChoice> { ["dec.blk.N.attn_q.weight"] = RowChoice.Paired(12, heads: 2) }
         );
 
-        Assert.Equal([0, 2, 4, 1, 3, 5, 6, 8, 10, 7, 9, 11], names.OrderOf("dec.blk.11.attn_q.weight", 12)!);
-        Assert.Null(names.OrderOf("dec.blk.11.attn_v.weight", 12));
+        RowChoice paired = names.RowsOf("dec.blk.11.attn_q.weight")!;
+        Assert.Equal(12, paired.Stored);
+        Assert.Equal([0, 2, 4, 1, 3, 5, 6, 8, 10, 7, 9, 11], paired.Rows);
+        Assert.Null(names.RowsOf("dec.blk.11.attn_v.weight"));
+
+        RowChoice first = RowChoice.HalfOfHeads(heads: 2, ofHead: 3, isSecond: false),
+            second = RowChoice.HalfOfHeads(heads: 2, ofHead: 3, isSecond: true),
+            part = RowChoice.Part(stored: 7, first: 4, count: 3);
+        Assert.Equal((12, 12, 7), (first.Stored, second.Stored, part.Stored));
+        Assert.Equal([0, 1, 2, 6, 7, 8], first.Rows);
+        Assert.Equal([3, 4, 5, 9, 10, 11], second.Rows);
+        Assert.Equal([4, 5, 6], part.Rows);
     }
 
     // Two heads of four columns.

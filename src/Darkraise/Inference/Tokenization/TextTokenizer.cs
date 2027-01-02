@@ -245,6 +245,17 @@ public sealed class TextTokenizer
     /// <summary>Whether a token steers the model and is no part of an answer's text.</summary>
     internal bool IsControl(int token) => _control.Contains(token);
 
+    /// <summary>
+    /// Whether a text can become a token for which a model has no row. A file can list signs for pictures that its network does not
+    /// have; they are no such tokens.
+    /// </summary>
+    /// <param name="rows">The rows of the model.</param>
+    internal bool ExceedsRows(int rows) =>
+        Enumerable
+            .Range(0, VocabularySize)
+            .Skip(rows)
+            .Any(token => !IsControl(token) || Before.Contains(token) || After.Contains(token));
+
     private void EncodeRun(string text, int start, int end, List<TextToken> tokens, CancellationToken cancellationToken)
     {
         if (start == end)

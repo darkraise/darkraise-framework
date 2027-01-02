@@ -36,15 +36,17 @@ public sealed class VulkanDecoderTests
         }
     }
 
-    [Fact]
-    public void Pieces_of_a_sequence_give_what_all_of_it_gives()
+    [Theory]
+    [InlineData("qwen3")]
+    [InlineData("qwen3_5-wrapped")]
+    public void Pieces_of_a_sequence_give_what_all_of_it_gives(string id)
     {
-        JsonElement entry = DecoderCorpus.Model("qwen3").List("cases").First();
+        JsonElement entry = DecoderCorpus.Model(id).List("cases").First();
         int[] tokens = entry.Tokens();
-        using DecoderRunner model = new(DecoderCorpus.PathOf("qwen3", isGguf: true), backend: new VulkanBackend(RealCard.Open()));
+        using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf: true), backend: new VulkanBackend(RealCard.Open()));
 
-        List<float> logits = [.. model.Run(new DecoderPiece(1, 0, tokens[..20]))[0].Logits];
-        for (int i = 20; i < tokens.Length; i++)
+        List<float> logits = [.. model.Run(new DecoderPiece(1, 0, tokens[..15]))[0].Logits];
+        for (int i = 15; i < tokens.Length; i++)
             logits.AddRange(model.Run(new DecoderPiece(0, i, [tokens[i]]), new DecoderPiece(1, i, [tokens[i]]))[1].Logits);
 
         RequireNear([.. logits], entry.GetProperty("logits"));

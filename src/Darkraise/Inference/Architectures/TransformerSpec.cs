@@ -81,6 +81,9 @@ internal sealed record LanguageSpec(
     /// <summary>Whether what the attention and the feed-forward part give is normalized before it is added.</summary>
     internal bool NormsAfterParts { get; init; }
 
+    /// <summary>Whether what the attention finds is multiplied with a gate that the token opens.</summary>
+    internal bool HasGate { get; init; }
+
     /// <summary>Whether a token sees what follows it too. Such a model cannot continue a text.</summary>
     internal bool SeesBothSides { get; init; }
 
@@ -117,7 +120,8 @@ internal enum LayerKind
 
 /// <summary>What a layer of a language model has for itself.</summary>
 /// <param name="Frequencies">
-/// How far each pair of columns of a head is turned from one position to the next; empty for a recurrent layer.
+/// How far each pair of columns of a head is turned from one position to the next; empty for a recurrent layer. Columns behind the
+/// last pair are not turned.
 /// </param>
 /// <param name="Window">The most tokens that one sees, its own included; 0 for the whole text.</param>
 internal sealed record LayerSpec(IReadOnlyList<float> Frequencies, int Window)

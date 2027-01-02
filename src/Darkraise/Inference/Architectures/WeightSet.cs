@@ -17,7 +17,7 @@ internal enum WeightUse
     /// <summary>A table of positions, which is computed when the file has none.</summary>
     Positions,
 
-    /// <summary>A small table of rows that were learned. It stays F32.</summary>
+    /// <summary>A small table of rows that were learned. It stays F32, and the file can have it with a dimension of 1 within.</summary>
     Table,
 }
 
@@ -85,7 +85,7 @@ internal sealed class WeightSet
         Dictionary<string, WeightRequest> known = new(StringComparer.Ordinal);
         foreach (WeightNeed need in needs)
         {
-            IReadOnlyList<int>? chosen = need.Name is Output or OutputBias ? outputTokens : names.OrderOf(need.Name, need.Rows);
+            IReadOnlyList<int>? chosen = need.Name is Output or OutputBias ? outputTokens : names.RowsOf(need.Name)?.Rows;
             WeightEntry[] parts = FindParts(container, names, need);
             string places = string.Join(
                 ' ',
@@ -125,7 +125,8 @@ internal sealed class WeightSet
         long rows = 0;
         for (int i = 0; i < parts.Length; i++)
         {
-            IReadOnlyList<int> shape = parts[i].Shape;
+            IReadOnlyList<int> shape =
+                parts[i].Shape is [int first, 1, int last] && need.Use == WeightUse.Table ? [first, last] : parts[i].Shape;
             bool isFlat = need.Use == WeightUse.Vector && (shape.Count == 1 || shape is [1, _]);
             if ((need.Use != WeightUse.Vector && shape.Count != 2) || (need.Use == WeightUse.Vector && !isFlat))
                 throw WrongShape(stored[i], shape, need);
@@ -147,7 +148,7 @@ internal sealed class WeightSet
         {
             WeightUse.Vector => rows == need.Columns,
             WeightUse.Positions or WeightUse.Table => rows >= need.Rows,
-            _ => rows == need.Rows,
+            _ => rows == (names.RowsOf(need.Name)?.Stored ?? need.Rows),
         };
         if (!fits)
             throw WrongShape(stored[0], parts[0].Shape, need);
@@ -178,11 +179,8 @@ internal sealed class WeightSet
         if (need.Use == WeightUse.Vector)
         {
             float[] numbers = ReadVector(container, need, parts);
-            if (names.IsLessOne(need.Name))
-            {
-                for (int i = 0; i < numbers.Length; i++)
-                    numbers[i]++;
-            }
+            if (names.NumbersOf(need.Name) is { } convert)
+                numbers = Array.ConvertAll(numbers, number => convert(number));
 
             if (chosen is not null)
                 numbers = [.. chosen.Select(token => numbers[token])];

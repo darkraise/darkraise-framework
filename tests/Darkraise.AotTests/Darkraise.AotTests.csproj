@@ -94,6 +94,10 @@
       Include="../assets/verification/conformance/inference/cases/decoders/gemma3-wrapped.gguf"
       LogicalName="decoders.%(Filename)%(Extension)"
     />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/decoders/qwen3_5-wrapped-merged.gguf"
+      LogicalName="decoders.%(Filename)%(Extension)"
+    />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />

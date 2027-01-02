@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Inference;
 using Darkraise.Inference.Architectures;
 using Darkraise.Inference.Compute;
@@ -193,7 +194,7 @@ internal static class TinyLanguage
 
     internal static TextTokenizer Tokenizer { get; } = CreateTokenizer(LeadingSpaces.AreKept);
 
-    internal static TextTokenizer CreateTokenizer(LeadingSpaces spaces, bool endsReasoning = true) =>
+    internal static TextTokenizer CreateTokenizer(LeadingSpaces spaces, bool endsReasoning = true, params SpecialToken[] more) =>
         new(
             new TokenizerParts
             {
@@ -203,6 +204,7 @@ internal static class TinyLanguage
                     new SpecialToken("</s>", End, IsControl: true),
                     new SpecialToken("<think>", ReasoningStart, IsControl: false),
                     .. endsReasoning ? [new SpecialToken("</think>", ReasoningEnd, IsControl: false)] : (SpecialToken[])[],
+                    .. more,
                 ],
                 Model = new CharacterModel(),
                 LeadingSpaces = spaces,
@@ -217,6 +219,7 @@ internal static class TinyLanguage
                     [0xA9],
                     "<think>"u8.ToArray(),
                     "</think>"u8.ToArray(),
+                    .. more.Select(token => Encoding.UTF8.GetBytes(token.Text)),
                 ],
             }
         );

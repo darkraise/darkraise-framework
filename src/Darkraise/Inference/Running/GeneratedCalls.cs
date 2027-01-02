@@ -59,6 +59,10 @@ internal sealed class GeneratedCalls(ToolRules rules, GenerationVocabulary vocab
     /// <summary>Whether a call has begun and is not complete.</summary>
     internal bool IsOpen => _place == Place.Call;
 
+    /// <summary>Whether a grammar holds the answer here, or what it has so far can still become a call.</summary>
+    internal bool IsHolding =>
+        _place is Place.Due or Place.Call or Place.Behind || (_place == Place.Opening && tokens.Count > _start);
+
     /// <summary>Whether the model can still think first.</summary>
     internal bool CanReason =>
         _place switch

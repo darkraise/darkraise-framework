@@ -116,6 +116,42 @@ public sealed class GenerationSettingsTests : IDisposable
         );
     }
 
+    [Fact]
+    public void Qwen35_has_a_penalty_and_two_ends_whatever_its_files_say()
+    {
+        SamplingSettings ofPublisher = new()
+        {
+            Temperature = 1,
+            TopK = 20,
+            TopP = 0.95f,
+            PresencePenalty = 1.5f,
+        };
+
+        foreach (
+            GenerationSettings settings in new[]
+            {
+                ReadFolder(null, """{"eos_token_id":248044}""", null, DecoderFamily.Qwen35),
+                ReadGguf(DecoderFamily.Qwen35, GgufFile.Item("tokenizer.ggml.eos_token_id", 248046)),
+            }
+        )
+        {
+            Assert.Equal(["<|im_end|>", "<|endoftext|>"], settings.EndTexts);
+            Assert.Equal(ofPublisher, Usual(settings));
+            Assert.Equal(new SamplingSettings(), settings.SamplingFor(new SamplingChoice { Temperature = 0 }));
+            Assert.Equal(
+                ofPublisher with
+                {
+                    PresencePenalty = 0,
+                },
+                settings.SamplingFor(new SamplingChoice { PresencePenalty = 0 })
+            );
+            Assert.Equal(
+                new SamplingSettings { Temperature = 0.7f, PresencePenalty = 2 },
+                settings.SamplingFor(new SamplingChoice { Temperature = 0.7f, PresencePenalty = 2 })
+            );
+        }
+    }
+
     [Theory]
     [InlineData("""{"do_sample":true,"temperature":-1}""", "The temperature is -1 and has to be a number from 0 up.")]
     [InlineData("""{"top_p":1.5}""", "The top-p is 1.5")]

@@ -27,6 +27,12 @@ public sealed record GenerationOptions
     /// <summary>Makes the tokens of the last 256 less likely when it is above 1, which changes nothing.</summary>
     public float? RepetitionPenalty { get; init; }
 
+    /// <summary>
+    /// Is taken from the logit of every token that the answer already has; 0 changes nothing. It does not act where a schema or a
+    /// call of a tool holds the answer. Null is 0 when <see cref="Temperature"/> is given, else what the model's publisher advises.
+    /// </summary>
+    public float? PresencePenalty { get; init; }
+
     /// <summary>The same seed gives the same answer on the same processor, whatever else runs.</summary>
     public int? Seed { get; init; }
 

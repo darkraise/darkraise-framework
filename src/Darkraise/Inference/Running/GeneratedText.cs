@@ -11,6 +11,9 @@ internal sealed class GeneratedText
     private readonly TokenSampler _sampler;
     private readonly AnswerWriter _writer;
     private readonly List<int> _tokens;
+
+    // The tokens of the answer and its reasoning, each once.
+    private readonly HashSet<int> _written = [];
     private readonly int _cachedTokens;
     private readonly GeneratedCalls? _calls;
     private GrammarMatcher? _matcher;
@@ -80,7 +83,7 @@ internal sealed class GeneratedText
     /// <param name="cancellationToken">Ends the work.</param>
     internal void Choose(Span<float> logits, CancellationToken cancellationToken)
     {
-        logits = logits[.._vocabulary.Tokenizer.VocabularySize];
+        logits = logits[.._vocabulary.Size];
         foreach (int token in _vocabulary.Unwritten)
             logits[token] = float.NegativeInfinity;
         _calls?.Ban(logits);
@@ -92,6 +95,9 @@ internal sealed class GeneratedText
         }
 
         _sampler.Penalize(logits, CollectionsMarshal.AsSpan(_tokens));
+        // It would push a text with a form away from its own signs and names.
+        if (_writer.IsReasoning || (_matcher is null && _calls is not { IsHolding: true }))
+            _sampler.PenalizePresence(logits, _written);
         _next = _sampler.Draw(logits);
         if (_next < 0)
             _failure = "The model failed: what it gives for the next token are no numbers.";
@@ -115,6 +121,7 @@ internal sealed class GeneratedText
 
         bool beginsReasoning = BeginsReasoning(_next);
         _tokens.Add(_next);
+        _written.Add(_next);
         if (_calls is not null && !beginsReasoning && _calls.Take(_next, out ToolCall? call))
         {
             _writer.EndBeforeCall();

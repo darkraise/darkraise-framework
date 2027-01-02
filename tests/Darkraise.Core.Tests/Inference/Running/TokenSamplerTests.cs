@@ -163,6 +163,32 @@ public sealed class TokenSamplerTests
     }
 
     [Theory]
+    [InlineData(1.5f, new[] { 1, 0.5f, -3.5f, 4, 5 })]
+    [InlineData(-1, new float[] { 1, 3, -1, 4, 5 })]
+    [InlineData(0, new[] { 1, 2, -2f, 4, 5 })]
+    public void The_penalty_for_presence_is_taken_from_each_token_once(float penalty, float[] expected)
+    {
+        float[] logits = [1, 2, -2, 4, 5];
+
+        new TokenSampler(new SamplingSettings { PresencePenalty = penalty }, null).PenalizePresence(logits, [1, 2]);
+
+        Assert.Equal(expected, logits);
+    }
+
+    [Theory]
+    [InlineData(float.MaxValue)]
+    [InlineData(-float.MaxValue)]
+    public void The_largest_penalty_makes_no_number_infinite(float penalty)
+    {
+        float[] logits = [float.MinValue, float.MaxValue, float.NegativeInfinity, 4];
+
+        new TokenSampler(new SamplingSettings { PresencePenalty = penalty }, null).PenalizePresence(logits, [0, 1, 2]);
+
+        Assert.True(float.IsFinite(logits[0]) && float.IsFinite(logits[1]));
+        Assert.Equal((float.NegativeInfinity, 4), (logits[2], logits[3]));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     public void A_penalty_near_nothing_still_leaves_a_token_to_draw(float temperature)

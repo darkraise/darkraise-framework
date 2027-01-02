@@ -15,13 +15,13 @@
       "files": [
         {
           "path": "cases/decoders/expected.f32",
-          "bytes": 1403904,
-          "sha256": "0089fb7abee0c475cb9a9be83ed37435bfa6bad17bb87339997c4173a3a1c3b9"
+          "bytes": 1675776,
+          "sha256": "374fcbbcd1f30b239d58e2106cf31f7d3dcbd92c9fc47cb7d694904bf1b0800a"
         },
         {
           "path": "cases/decoders/expected.json",
-          "bytes": 15408,
-          "sha256": "9b4f9fe700e40e2d549d8c3b7e66e0c2bd033aab9e2e0f5353d4b3f2c6ed4d4e"
+          "bytes": 20041,
+          "sha256": "2be9905192f43524f987bd57312fe59e8ef07f4c3531d561be3a0fbc8320fd6d"
         },
         {
           "path": "cases/decoders/gemma3-wrapped.gguf",
@@ -137,6 +137,46 @@
           "path": "cases/decoders/qwen3/model.safetensors",
           "bytes": 124200,
           "sha256": "e1bb90afc4e795d2af6e5ddc73e22860bdbc6868f4536bb73ee1b2c818a744ec"
+        },
+        {
+          "path": "cases/decoders/qwen3_5-merged.gguf",
+          "bytes": 89792,
+          "sha256": "1ca7539479b789fab99b53f7fda2cf1b77f41485be938b6c871ef38f49a8af36"
+        },
+        {
+          "path": "cases/decoders/qwen3_5-wrapped-merged.gguf",
+          "bytes": 112000,
+          "sha256": "9f4e7bcf47031779fee6067b049f227bdd0bb43ed1524ba5571db754eced06bc"
+        },
+        {
+          "path": "cases/decoders/qwen3_5-wrapped.gguf",
+          "bytes": 87520,
+          "sha256": "dd31f03a08929fd4a29d01a59f942e49dda35118ce5aa6ee7a551952941c8dbf"
+        },
+        {
+          "path": "cases/decoders/qwen3_5-wrapped/config.json",
+          "bytes": 1734,
+          "sha256": "116b5bdaaa706ae3b034246008f6eeaa2216367587abe0ef6063df4b670dd816"
+        },
+        {
+          "path": "cases/decoders/qwen3_5-wrapped/model.safetensors",
+          "bytes": 96632,
+          "sha256": "bae8481d4856e9a137223737d953a4bf21c0c878388ad6c32612a854c5de5353"
+        },
+        {
+          "path": "cases/decoders/qwen3_5.gguf",
+          "bytes": 68160,
+          "sha256": "f36056bcb021f83b29da2cf736b49b188bc3ea325d474c512d4b076b6d9786fd"
+        },
+        {
+          "path": "cases/decoders/qwen3_5/config.json",
+          "bytes": 980,
+          "sha256": "be5e7c3ea7bfe145314284617cd5f05e68cdb7b954b32baf27585f1b7ccb4d46"
+        },
+        {
+          "path": "cases/decoders/qwen3_5/model.safetensors",
+          "bytes": 68912,
+          "sha256": "8d9e0ec7a8fdc96532ae96a0ffc0e9296c7dcd6e5d439877092af08223db8766"
         }
       ]
     },

@@ -7,7 +7,8 @@ namespace Darkraise.Inference.Architectures;
 /// <summary>
 /// The language models of the form of Llama: a decoder alone, root mean square norms before its layers, rotary positions and a
 /// gate in the feed-forward part. Llama, Mistral, Qwen2, Qwen3 and the dense HunYuan models differ in how they make the queries
-/// and keys. Gemma 3 also normalizes what each part gives, and most of its layers see the last tokens alone.
+/// and keys. Gemma 3 also normalizes what each part gives, and most of its layers see the last tokens alone. Most layers of
+/// Qwen3.5 have no attention but a state that each token changes.
 /// </summary>
 internal static class DecoderFamily
 {
@@ -18,11 +19,26 @@ internal static class DecoderFamily
     internal const string HunYuan = "hunyuan_v1_dense";
 
     internal const string Gemma3 = "gemma3_text";
+    internal const string Qwen35 = "qwen3_5_text";
 
-    /// <summary>The setting with the kind of each layer, and the two kinds.</summary>
+    /// <summary>The setting with the kind of each layer, and the kinds.</summary>
     internal const string LayerTypes = "layer_types";
     internal const string FullLayer = "full_attention";
     internal const string WindowedLayer = "sliding_attention";
+    internal const string RecurrentLayer = "linear_attention";
+
+    /// <summary>The setting that gives every layer of this number attention, where the kinds are not listed.</summary>
+    internal const string AttentionPeriod = "full_attention_interval";
+
+    /// <summary>The sizes of recurrent layers.</summary>
+    internal const string RecurrentKeyHeads = "linear_num_key_heads";
+    internal const string RecurrentValueHeads = "linear_num_value_heads";
+    internal const string RecurrentKeyWidth = "linear_key_head_dim";
+    internal const string RecurrentValueWidth = "linear_value_head_dim";
+    internal const string RecurrentTaps = "linear_conv_kernel_dim";
+
+    /// <summary>The setting with the part of a head that rotary positions turn.</summary>
+    internal const string TurnedPart = "partial_rotary_factor";
 
     /// <summary>The setting with the tokens that a layer with a window sees.</summary>
     internal const string Window = "sliding_window";
@@ -40,7 +56,20 @@ internal static class DecoderFamily
     internal const string BothSides = "use_bidirectional_attention";
 
     private const string NetworkSuffix = "ForCausalLM";
-    private const string NetworkWithImages = "Gemma3ForConditionalGeneration";
+
+    // The networks with images, of which only the part for texts is used.
+    private static readonly Dictionary<string, string> NetworksWithImages = new(StringComparer.Ordinal)
+    {
+        [Gemma3] = "Gemma3ForConditionalGeneration",
+        [Qwen35] = "Qwen3_5ForConditionalGeneration",
+    };
+
+    // The widest head of a recurrent layer, and the most rows that its convolution looks at.
+    private const int MaxRecurrentWidth = 256;
+    private const int MaxTaps = 16;
+
+    // The most numbers that a recurrent layer keeps of a text.
+    private const int MaxStateNumbers = 1 << 24;
 
     // Where the weights of a model of transformers lie. The second and the third are those of models with images, and the last
     // one is that of a network without an output.
@@ -59,6 +88,39 @@ internal static class DecoderFamily
             Temperature = 1,
             TopK = 64,
             TopP = 0.95f,
+        };
+
+    /// <summary>The texts that end a turn and a text of Qwen3.5.</summary>
+    internal static IReadOnlyList<string> Qwen35Ends { get; } = ["<|im_end|>", "<|endoftext|>"];
+
+    /// <summary>How the publisher of Qwen3.5 advises to choose tokens when the model thinks.</summary>
+    internal static SamplingChoice Qwen35Sampling { get; } =
+        new()
+        {
+            Temperature = 1,
+            TopK = 20,
+            TopP = 0.95f,
+            PresencePenalty = 1.5f,
+        };
+
+    /// <summary>What transformers takes for a setting that a file of Qwen3.5 leaves out.</summary>
+    internal static IReadOnlyDictionary<string, object> Qwen35Defaults { get; } =
+        new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["vocab_size"] = 248_320.0,
+            ["hidden_size"] = 4096.0,
+            ["intermediate_size"] = 12_288.0,
+            ["num_hidden_layers"] = 32.0,
+            ["num_attention_heads"] = 16.0,
+            ["num_key_value_heads"] = 4.0,
+            ["head_dim"] = 256.0,
+            ["max_position_embeddings"] = 32_768.0,
+            [TurnedPart] = 0.25,
+            [RecurrentTaps] = 4.0,
+            [RecurrentKeyWidth] = 128.0,
+            [RecurrentValueWidth] = 128.0,
+            [RecurrentKeyHeads] = 16.0,
+            [RecurrentValueHeads] = 32.0,
         };
 
     /// <summary>What transformers takes for a setting that a file of Gemma 3 leaves out. Google's own leave out most.</summary>
@@ -88,6 +150,7 @@ internal static class DecoderFamily
             ["llama"] = Llama,
             ["qwen2"] = Qwen2,
             ["qwen3"] = Qwen3,
+            ["qwen35"] = Qwen35,
         };
 
     /// <summary>The families whose models can make vectors.</summary>
@@ -103,7 +166,7 @@ internal static class DecoderFamily
         {
             if (
                 !network.EndsWith(NetworkSuffix, StringComparison.Ordinal)
-                && (config.Architecture != Gemma3 || network != NetworkWithImages)
+                && network != NetworksWithImages.GetValueOrDefault(config.Architecture)
                 && (vectors is null || !NetworksOfVectors.Contains(network))
             )
                 throw new UnsupportedFormatException(
@@ -113,7 +176,8 @@ internal static class DecoderFamily
 
         Refuse(config.Flag("attention_bias", false), "biases in its attention");
         Refuse(config.Flag("mlp_bias", false), "biases behind its attention");
-        bool isGemma = config.Architecture == Gemma3;
+        bool isGemma = config.Architecture == Gemma3,
+            isQwen35 = config.Architecture == Qwen35;
         Refuse(
             !config.Flag("is_causal", true) || (!isGemma && config.Flag(BothSides, false)),
             "attention to what follows a token"
@@ -147,6 +211,10 @@ internal static class DecoderFamily
                 )
             );
         int layers = config.Layers("num_hidden_layers");
+        LayerSpec[] list =
+            isGemma ? ReadGemma3Layers(config, layers, headWidth)
+            : isQwen35 ? ReadQwen35Layers(config, layers, headWidth)
+            : ReadEqualLayers(config, layers, headWidth);
         return new TransformerSpec
         {
             Architecture = config.Architecture,
@@ -158,16 +226,18 @@ internal static class DecoderFamily
                 headWidth,
                 config.Architecture switch
                 {
-                    Qwen3 or Gemma3 => HeadNorm.BeforeRotation,
+                    Qwen3 or Gemma3 or Qwen35 => HeadNorm.BeforeRotation,
                     HunYuan => HeadNorm.AfterRotation,
                     _ => HeadNorm.None,
                 },
                 HasBiases: config.Architecture == Qwen2,
                 1 / MathF.Sqrt(isGemma ? config.Positive(ScaledWidth, headWidth) : headWidth),
-                isGemma ? ReadGemma3Layers(config, layers, headWidth) : ReadEqualLayers(config, layers, headWidth)
+                list
             )
             {
                 NormsAfterParts = isGemma,
+                HasGate = isQwen35,
+                Recurrent = Array.Exists(list, layer => layer.Kind == LayerKind.Recurrent) ? ReadRecurrent(config, limits) : null,
                 SeesBothSides = isGemma && config.Flag(BothSides, false),
             },
             Activation =
@@ -190,12 +260,13 @@ internal static class DecoderFamily
     {
         bool isGguf = config.Naming == WeightNaming.Gguf,
             isGemma = config.Architecture == Gemma3,
+            isQwen35 = config.Architecture == Qwen35,
             isTied = config.Flag(ModelConfig.TiesOutput, false);
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal);
         const string layer = "dec.blk.N.";
         string root =
                 (
-                    isGemma || spec.Head is not null
+                    isGemma || isQwen35 || spec.Head is not null
                         ? Roots.FirstOrDefault(name => weights.ContainsKey(name + "embed_tokens.weight"))
                         : null
                 ) ?? Roots[0],
@@ -210,7 +281,8 @@ internal static class DecoderFamily
                 : root == Roots[1] ? "language_model." + ModelConfig.OutputMatrix
                 : ModelConfig.OutputMatrix
         );
-        bool normsFirst = spec.Language!.HeadNorm == HeadNorm.BeforeRotation;
+        LanguageSpec language = spec.Language!;
+        bool normsFirst = language.HeadNorm == HeadNorm.BeforeRotation;
         foreach (
             (string name, string transformers) in new[]
             {
@@ -221,13 +293,25 @@ internal static class DecoderFamily
                 ("attn_output", "self_attn.o_proj"),
                 ("attn_q_norm", normsFirst ? "self_attn.q_norm" : "self_attn.query_layernorm"),
                 ("attn_k_norm", normsFirst ? "self_attn.k_norm" : "self_attn.key_layernorm"),
-                ("ffn_norm", isGemma ? "pre_feedforward_layernorm" : "post_attention_layernorm"),
                 ("ffn_gate", "mlp.gate_proj"),
                 ("ffn_up", "mlp.up_proj"),
                 ("ffn_down", "mlp.down_proj"),
             }
         )
             Add(layer + name, stored + (isGguf ? name : transformers));
+        Add(
+            layer + "ffn_norm",
+            stored
+                + (
+                    !isGguf
+                        ? isGemma
+                            ? "pre_feedforward_layernorm"
+                            : "post_attention_layernorm"
+                        : isQwen35
+                            ? "post_attention_norm"
+                            : "ffn_norm"
+                )
+        );
         if (isGemma)
         {
             Add(layer + "attn_post_norm", stored + (isGguf ? "post_attention_norm" : "post_attention_layernorm"));
@@ -236,16 +320,98 @@ internal static class DecoderFamily
 
         // llama.cpp turns neighbouring columns of Llama and those half a head apart of all others, so its converter puts the
         // rows that make the two columns of a pair beside each other.
-        Dictionary<string, int> paired = new(StringComparer.Ordinal);
+        Dictionary<string, RowChoice> rows = new(StringComparer.Ordinal);
+        int heads = spec.Decoder!.Heads,
+            shared = language.KeyValueHeads;
         if (isGguf && config.Architecture == Llama)
         {
-            paired.Add(layer + "attn_q.weight", spec.Decoder!.Heads);
-            paired.Add(layer + "attn_k.weight", spec.Language!.KeyValueHeads);
+            rows.Add(layer + "attn_q.weight", RowChoice.Paired(heads * language.HeadWidth, heads));
+            rows.Add(layer + "attn_k.weight", RowChoice.Paired(shared * language.HeadWidth, shared));
         }
 
-        HashSet<string>? lessOne =
-            isGemma && !isGguf ? [.. lines.Keys.Where(name => name.EndsWith("_norm.weight", StringComparison.Ordinal))] : null;
-        return new NameMap(lines, paired, lessOne);
+        // The gate of the attention is the second half of each head of the queries.
+        if (language.HasGate)
+        {
+            lines.Add(layer + "attn_q_gate.weight", lines[layer + "attn_q.weight"]);
+            rows.Add(layer + "attn_q.weight", RowChoice.HalfOfHeads(heads, language.HeadWidth, isSecond: false));
+            rows.Add(layer + "attn_q_gate.weight", RowChoice.HalfOfHeads(heads, language.HeadWidth, isSecond: true));
+        }
+
+        Dictionary<string, Func<float, float>> numbers = new(StringComparer.Ordinal);
+        if ((isGemma || isQwen35) && !isGguf)
+        {
+            foreach (string name in lines.Keys.Where(name => name.EndsWith("_norm.weight", StringComparison.Ordinal)))
+                numbers.Add(name, number => number + 1);
+        }
+
+        if (language.Recurrent is { } recurrent)
+            AddRecurrent(recurrent);
+        return new NameMap(lines, rows, numbers);
+
+        void AddRecurrent(RecurrentSpec recurrent)
+        {
+            const string part = "linear_attn.";
+            foreach (
+                (string name, string gguf, string transformers) in new[]
+                {
+                    ("ssm_conv.weight", "ssm_conv1d.weight", "conv1d.weight"),
+                    ("ssm_alpha.bias", "ssm_dt.bias", "dt_bias"),
+                    ("ssm_rates", "ssm_a", "A_log"),
+                    ("ssm_norm.weight", "ssm_norm.weight", "norm.weight"),
+                    ("ssm_out.weight", "ssm_out.weight", "out_proj.weight"),
+                }
+            )
+                lines.Add(layer + name, [stored + (isGguf ? gguf : part + transformers)]);
+            if (!isGguf)
+                numbers.Add(layer + "ssm_rates", number => -MathF.Exp(number));
+            AddPair(
+                "attn_qkv",
+                "attn_gate",
+                "attn_qkv_gate",
+                "in_proj_qkv",
+                "in_proj_z",
+                recurrent.Channels,
+                recurrent.ValueColumns
+            );
+            AddPair(
+                "ssm_beta",
+                "ssm_alpha",
+                "ssm_beta_alpha",
+                "in_proj_b",
+                "in_proj_a",
+                recurrent.ValueHeads,
+                recurrent.ValueHeads
+            );
+
+            // Newer GGUF files have two matrices of the same input in one, one behind the other.
+            void AddPair(
+                string first,
+                string second,
+                string merged,
+                string ofFirst,
+                string ofSecond,
+                int firstRows,
+                int secondRows
+            )
+            {
+                if (isGguf && weights.Keys.Any(name => name.EndsWith($".{merged}.weight", StringComparison.Ordinal)))
+                {
+                    int all = firstRows + secondRows;
+                    foreach (
+                        (string name, int start, int count) in new[] { (first, 0, firstRows), (second, firstRows, secondRows) }
+                    )
+                    {
+                        lines.Add($"{layer}{name}.weight", [$"{stored}{merged}.weight"]);
+                        rows.Add($"{layer}{name}.weight", RowChoice.Part(all, start, count));
+                    }
+
+                    return;
+                }
+
+                foreach ((string name, string transformers) in new[] { (first, ofFirst), (second, ofSecond) })
+                    lines.Add($"{layer}{name}.weight", [$"{stored}{(isGguf ? name : part + transformers)}.weight"]);
+            }
+        }
 
         void Add(string name, string from)
         {
@@ -284,6 +450,99 @@ internal static class DecoderFamily
         return [.. Enumerable.Repeat(layer, layers)];
     }
 
+    private static LayerSpec[] ReadQwen35Layers(ModelConfig config, int layers, int headWidth)
+    {
+        Refuse(config.Has(ModelConfig.RotaryOfLayers), "rotary positions that differ from layer to layer");
+        // The part is a quotient, which a number of 32 bits rounds.
+        double turned = Math.Round(
+            headWidth * (double)config.Number(ModelConfig.Rotary + TurnedPart, config.Number(TurnedPart, 1)),
+            3
+        );
+        if (turned is not (>= 2 and <= ushort.MaxValue) || turned > headWidth || turned % 2 != 0)
+            throw new UnsupportedFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The model turns {turned} of the {headWidth} columns of its heads, which are no pairs of them."
+                )
+            );
+        double theta = config.Number(ModelConfig.Rotary + "rope_theta", config.Number("rope_theta", 10_000));
+        LayerSpec attention = new(ReadFrequencies(config, (int)turned, theta, ModelConfig.Rotary), 0),
+            recurrent = new([], 0) { Kind = LayerKind.Recurrent };
+        int period = config.Has(AttentionPeriod) ? config.Count(AttentionPeriod, int.MaxValue) : 4;
+        LayerSpec[] list = ReadKinds(config, layers, FullLayer, attention, RecurrentLayer, recurrent)
+            ?? [.. Enumerable.Range(1, layers).Select(layer => layer % period == 0 ? attention : recurrent)];
+        Refuse(!list.Contains(attention), "no layer with attention");
+        return list;
+    }
+
+    private static RecurrentSpec ReadRecurrent(ModelConfig config, InferenceLimits limits)
+    {
+        int keys = config.Columns(RecurrentKeyHeads),
+            values = config.Columns(RecurrentValueHeads),
+            width = config.Count(RecurrentKeyWidth, MaxRecurrentWidth),
+            taps = config.Count(RecurrentTaps, MaxTaps);
+        Refuse(taps == 1, "recurrent layers that look at one token alone");
+        Refuse(
+            config.Columns(RecurrentValueWidth) != width,
+            "recurrent layers whose keys and values have heads of different widths"
+        );
+        if (width % 4 != 0 || values % keys != 0)
+            throw new UnsupportedFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The model has recurrent layers with {keys} heads of keys and {values} of values, of {width} columns each, which is not supported."
+                )
+            );
+        long channels = (2L * keys + values) * width,
+            state = Math.Max((long)values * width * width, (taps - 1) * channels);
+        if (channels > limits.MaxWidth || state > MaxStateNumbers)
+            throw new InferenceLimitExceededException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The model has recurrent layers of {channels} columns that keep {state} numbers of a text. {limits.MaxWidth} columns and {MaxStateNumbers} numbers are allowed."
+                )
+            );
+        return new RecurrentSpec(
+            keys,
+            values,
+            width,
+            taps,
+            // The converter of llama.cpp puts the value heads into another order.
+            config.Naming == WeightNaming.Gguf
+                ? Compute.HeadSharing.Alternating
+                : Compute.HeadSharing.Neighbours
+        );
+    }
+
+    // The layers by their listed kinds; null when they are not listed.
+    private static LayerSpec[]? ReadKinds(
+        ModelConfig config,
+        int layers,
+        string firstKind,
+        LayerSpec first,
+        string secondKind,
+        LayerSpec second
+    )
+    {
+        if (!config.Has(LayerTypes))
+            return null;
+        IReadOnlyList<string> types = config.Texts(LayerTypes);
+        if (types.Count != layers)
+            throw new MalformedFileException(
+                string.Create(CultureInfo.InvariantCulture, $"The model has {layers} layers and the kinds of {types.Count}.")
+            );
+        return
+        [
+            .. types.Select(type =>
+                type == firstKind ? first
+                : type == secondKind ? second
+                : throw new UnsupportedFormatException(
+                    $"The model has a layer of the kind {FileCursor.Quote(type)}, which is not supported."
+                )
+            ),
+        ];
+    }
+
     // The older settings have a base for each kind of layer and a scaling that is for the full ones alone.
     private static LayerSpec[] ReadGemma3Layers(ModelConfig config, int layers, int headWidth)
     {
@@ -315,37 +574,17 @@ internal static class DecoderFamily
                     ),
                     window
                 );
-        if (!config.Has(LayerTypes))
-        {
-            int period = config.Has(WindowPattern) ? config.Count(WindowPattern, int.MaxValue) : 6;
-            return [.. Enumerable.Range(1, layers).Select(layer => layer % period == 0 ? full : windowed)];
-        }
-
-        IReadOnlyList<string> types = config.Texts(LayerTypes);
-        if (types.Count != layers)
-            throw new MalformedFileException(
-                string.Create(CultureInfo.InvariantCulture, $"The model has {layers} layers and the kinds of {types.Count}.")
-            );
-        return
-        [
-            .. types.Select(type =>
-                type switch
-                {
-                    FullLayer => full,
-                    WindowedLayer => windowed,
-                    _ => throw new UnsupportedFormatException(
-                        $"The model has a layer of the kind {FileCursor.Quote(type)}, which is not supported."
-                    ),
-                }
-            ),
-        ];
+        int period = config.Has(WindowPattern) ? config.Count(WindowPattern, int.MaxValue) : 6;
+        return ReadKinds(config, layers, FullLayer, full, WindowedLayer, windowed)
+            ?? [.. Enumerable.Range(1, layers).Select(layer => layer % period == 0 ? full : windowed)];
     }
 
-    // How far each pair of columns of a head is turned from one position to the next. The settings begin with the prefix.
-    private static float[] ReadFrequencies(ModelConfig config, int headWidth, double theta, string prefix)
+    // How far each pair of columns is turned from one position to the next, of those of a head that are turned. The settings begin
+    // with the prefix.
+    private static float[] ReadFrequencies(ModelConfig config, int turnedWidth, double theta, string prefix)
     {
         Refuse(
-            config.Number(prefix + "partial_rotary_factor", config.Number("partial_rotary_factor", 1)) != 1,
+            config.Architecture != Qwen35 && config.Number(prefix + TurnedPart, config.Number(TurnedPart, 1)) != 1,
             "heads that are turned in part"
         );
         string type =
@@ -359,7 +598,7 @@ internal static class DecoderFamily
         bool isLlama3 = type == "llama3";
         double factor = 1;
         if (type == "dynamic" && config.Architecture == HunYuan && config.Has(ModelConfig.Rotary + "alpha"))
-            theta *= Math.Pow(config.Number(ModelConfig.Rotary + "alpha", 1), headWidth / (headWidth - 2.0));
+            theta *= Math.Pow(config.Number(ModelConfig.Rotary + "alpha", 1), turnedWidth / (turnedWidth - 2.0));
         else if (type == "linear" && config.Architecture == Gemma3)
             factor = config.Has(prefix + "factor")
                 ? config.Positive(prefix + "factor", 1)
@@ -370,17 +609,17 @@ internal static class DecoderFamily
             );
 
         IReadOnlyList<float>? divisors = config.RotaryDivisors;
-        if (divisors is not null && divisors.Count != headWidth / 2)
+        if (divisors is not null && divisors.Count != turnedWidth / 2)
             throw new MalformedFileException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The model has {divisors.Count} divisors for the rotary positions of heads with {headWidth} columns."
+                    $"The model has {divisors.Count} divisors for the rotary positions of {turnedWidth} columns."
                 )
             );
-        float[] frequencies = new float[headWidth / 2];
+        float[] frequencies = new float[turnedWidth / 2];
         for (int i = 0; i < frequencies.Length; i++)
         {
-            double frequency = Math.Pow(theta, -2.0 * i / headWidth) / factor;
+            double frequency = Math.Pow(theta, -2.0 * i / turnedWidth) / factor;
             if (isLlama3)
                 frequency = Stretch(config, frequency);
             if (divisors is not null)

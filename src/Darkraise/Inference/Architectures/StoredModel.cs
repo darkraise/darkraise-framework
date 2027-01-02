@@ -25,6 +25,7 @@ internal sealed class StoredModel : IDisposable
         [DecoderFamily.Mistral] = Decoders,
         [DecoderFamily.Qwen2] = Decoders,
         [DecoderFamily.Qwen3] = Decoders,
+        [DecoderFamily.Qwen35] = Decoders,
         [EncoderFamily.Bert] = Encoders,
         [EncoderFamily.Roberta] = Encoders,
         [EncoderFamily.XlmRoberta] = Encoders,

@@ -63,7 +63,7 @@ internal sealed class StoredRows(IWeightContainer container, WeightEntry[] parts
         foreach (WeightEntry part in parts)
         {
             // A vector is one row.
-            int rows = part.Shape.Count == 2 ? part.Shape[0] : 1;
+            int rows = part.Shape.Count > 1 ? part.Shape[0] : 1;
             if (row - start < rows)
             {
                 int place = row - start;
