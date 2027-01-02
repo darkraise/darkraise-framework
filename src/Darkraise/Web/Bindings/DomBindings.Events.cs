@@ -13,7 +13,7 @@ internal sealed partial class DomBindings
     private readonly Queue<QueuedEvent> _events = new();
 
     // The code of the javascript: links that scripts followed, each a task.
-    private readonly Queue<(string Code, HtmlElement? Link)> _linkTasks = new();
+    private readonly Queue<(string Address, HtmlElement? Link)> _linkTasks = new();
     private bool _reportingError;
 
     // The event whose listener runs, which window.event gives; undefined between events.
@@ -362,12 +362,12 @@ internal sealed partial class DomBindings
             );
     }
 
-    internal void QueueLink(string code, HtmlElement? link)
+    internal void QueueLink(string address, HtmlElement? link)
     {
         if (Engine.StoppedBy is not null)
             return;
-        Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(code.Length));
-        _linkTasks.Enqueue((code, link));
+        Heap.Allocate(Heap.ObjectBytes + Heap.StringBytes(address.Length));
+        _linkTasks.Enqueue((address, link));
     }
 
     // A details element opened or closed: one toggle event tells of all the changes made before it is dispatched.
@@ -843,9 +843,9 @@ internal sealed partial class DomBindings
             if (target is not null)
                 TraceTree(tracer, target);
         }
-        foreach ((string code, HtmlElement? link) in _linkTasks)
+        foreach ((string address, HtmlElement? link) in _linkTasks)
         {
-            tracer.Add(Heap.ObjectBytes + Heap.StringBytes(code.Length));
+            tracer.Add(Heap.ObjectBytes + Heap.StringBytes(address.Length));
             if (link is not null)
                 TraceTree(tracer, link);
         }

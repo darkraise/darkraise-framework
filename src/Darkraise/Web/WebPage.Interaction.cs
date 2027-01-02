@@ -1818,14 +1818,14 @@ public sealed partial class WebPage
 
     // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
     // a link that clicks itself leaves the page time to paint and to hear its input.
-    private void RunLink(Load page, string code, HtmlElement? link)
+    private void RunLink(Load page, string address, HtmlElement? link)
     {
         if (page.Scripting is not { } scripting)
             return;
         if (IsBusy)
-            scripting.Dom.QueueLink(code, link);
+            scripting.Dom.QueueLink(address, link);
         else
-            scripting.RunLink(code, link);
+            scripting.RunLink(address, link);
     }
 
     /// <summary>

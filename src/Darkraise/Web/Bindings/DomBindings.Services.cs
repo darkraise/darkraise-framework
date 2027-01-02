@@ -255,7 +255,7 @@ internal sealed partial class DomBindings
         name.StartsWith("--", StringComparison.Ordinal) ? name : name.ToLowerInvariant();
 
     private DomStyle StyleOf(DomNode wrapper) =>
-        wrapper.Style ??= new DomStyle(_stylePrototype, this, new AttributeHome((HtmlElement)wrapper.Node));
+        wrapper.Style ??= new DomStyle(_stylePrototype, this, new AttributeHome((HtmlElement)wrapper.Node, Page.Identity.Guard));
 
     private static DomStyleObject StyleThis(JsValue self) =>
         self.ObjectOrNull as DomStyleObject ?? throw JsException.Type("Illegal invocation");

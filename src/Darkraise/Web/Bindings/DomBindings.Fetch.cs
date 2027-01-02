@@ -69,7 +69,7 @@ internal sealed partial class DomBindings
     }
 
     /// <summary>What the network is to do for a script's request.</summary>
-    private NetworkRequest NetworkRequestOf(DomRequest request, ReadOnlyMemory<byte>? body) =>
+    private NetworkRequest NetworkRequestOf(DomRequest request, ReadOnlyMemory<byte>? body, LoadGate? gate) =>
         new()
         {
             Address = request.Address.ToString(),
@@ -104,6 +104,7 @@ internal sealed partial class DomBindings
                 "manual" => NetworkRedirect.Manual,
                 _ => NetworkRedirect.Follow,
             },
+            MayRedirectTo = gate?.MayRedirectTo,
             CacheMode = request.Cache switch
             {
                 "no-store" => NetworkCacheMode.NoStore,
@@ -130,6 +131,9 @@ internal sealed partial class DomBindings
             _ => NetworkReferrerPolicy.StrictOriginWhenCrossOrigin,
         };
 
+    /// <summary>Gets what the page's policies hold an address to that a script asks now.</summary>
+    internal LoadGate? ConnectGate => Page.Identity.Guard?.GateNow(PolicyDirective.Connect);
+
     private bool SendBeacon(string text, JsValue data)
     {
         const string Doing = "Failed to execute 'sendBeacon' on 'Navigator': ";
@@ -152,9 +156,16 @@ internal sealed partial class DomBindings
         };
         if (type is not null)
             request.Headers.Add("Content-Type", type);
+        LoadGate? gate = ConnectGate;
+        if (gate?.RefusalOf(address) is { } refusal)
+        {
+            // As a server that is not there: the script is not told.
+            Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(address, refusal));
+            return true;
+        }
         ScriptRequests requests = Page.Requests!;
         return requests.MayOutlive(bytes.Length)
-            && requests.Send(_ => NetworkRequestOf(request, bytes), new Beacon(), outlivesPage: true) is not null;
+            && requests.Send(_ => NetworkRequestOf(request, bytes, gate), new Beacon(), outlivesPage: true) is not null;
     }
 
     /// <summary>
@@ -285,6 +296,12 @@ internal sealed partial class DomBindings
             if (_isSettled)
                 return;
             WebAddress address = request.Address;
+            LoadGate? gate = dom.ConnectGate;
+            if (gate?.RefusalOf(address) is { } refusal)
+            {
+                Refuse(address, refusal, dom.FetchFailed());
+                return;
+            }
             if (!IsAskedOfNetwork(address))
             {
                 if (
@@ -306,7 +323,7 @@ internal sealed partial class DomBindings
                 );
                 return;
             }
-            _exchange = requests.Send(_ => dom.NetworkRequestOf(request, body), this, outlivesPage: request.KeepsAlive);
+            _exchange = requests.Send(_ => dom.NetworkRequestOf(request, body, gate), this, outlivesPage: request.KeepsAlive);
             if (_exchange is null)
                 Reject(dom.FetchFailed());
         }

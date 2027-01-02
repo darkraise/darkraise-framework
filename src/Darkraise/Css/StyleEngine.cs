@@ -312,6 +312,9 @@ public sealed partial class StyleEngine : IDisposable
     // Answers whether the file of a link that preloads another kind of file can be read, null while it is not known.
     internal Func<HtmlElement, string, string?, string, bool?>? IsReadable { get; init; }
 
+    // Says which style elements and attributes count; null where all do.
+    internal IStyleRules? StyleRules { get; init; }
+
     // Told of each link that asks for a module before anything needs it, with its address, whenever the rules are built.
     internal Action<HtmlElement, string>? ModuleNamed { get; init; }
 
@@ -1429,6 +1432,8 @@ public sealed partial class StyleEngine : IDisposable
     {
         if (element.GetAttributeValue("style") is not { Length: > 0 } text)
             return null;
+        if (StyleRules is { IsActive: true } rules && !rules.Allows(element, text, isAttribute: true))
+            return null;
         HtmlSourcePosition at = element.SourcePosition;
         string key = "s:" + Context.Read(text);
         var location = new CssIssueLocation(null, at.Line, at.Column);
@@ -1769,6 +1774,8 @@ public sealed partial class StyleEngine : IDisposable
             };
         // One past the budget is left out, its text not even gathered.
         string text = budget.IsSpent ? "" : string.Concat(ChildTexts(element));
+        if (!budget.IsSpent && !Counts(element, text))
+            return null;
         ParsedSheet? sheet;
         if (HasShadowTrees && TreeOf(element) is not null)
         {
@@ -1791,7 +1798,11 @@ public sealed partial class StyleEngine : IDisposable
         );
     }
 
-    private static IEnumerable<string> ChildTexts(HtmlElement element)
+    private bool Counts(HtmlElement style, string? text = null) =>
+        StyleRules is not { IsActive: true } rules
+        || rules.Allows(style, text ?? string.Concat(ChildTexts(style)), isAttribute: false);
+
+    internal static IEnumerable<string> ChildTexts(HtmlElement element)
     {
         for (HtmlNode? child = element.FirstChild; child is not null; child = child.NextSibling)
             if (child is HtmlTextNode text)

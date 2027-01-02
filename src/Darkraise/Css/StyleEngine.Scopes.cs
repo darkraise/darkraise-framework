@@ -298,7 +298,7 @@ public sealed partial class StyleEngine
         IsConnected(element)
         && (
             element.LocalName == "style"
-                ? element.GetAttributeValue("type") is not { Length: > 0 } type || IsCss(type)
+                ? (element.GetAttributeValue("type") is not { Length: > 0 } type || IsCss(type)) && Counts(element)
                 : _links.TryGetValue(element, out LinkState? link) && link is { Preloads: false, Sheet: not null }
         );
 

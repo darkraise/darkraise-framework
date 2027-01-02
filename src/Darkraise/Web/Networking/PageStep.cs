@@ -161,7 +161,7 @@ internal sealed record PageStep
             return Refused("The address is too long.");
         if (Text.AsSpan().ContainsAnyExcept(Visible))
             return Refused("The address is not a valid one.");
-        if (Request.Destination != NetworkDestination.Document && IsOfSecurePage(Request) && !IsTrustworthy)
+        if (Request.Destination != NetworkDestination.Document && IsSecurePage(Request.Initiator) && !IsTrustworthy)
             return new(
                 NetworkFailure.RefusedInsecure,
                 $"A secure page asked for a part of itself over an insecure connection, from {PageFault.Named(Host)}."
@@ -181,8 +181,8 @@ internal sealed record PageStep
         return null;
     }
 
-    public static bool IsOfSecurePage(NetworkRequest request) =>
-        request.Initiator is { } page && (page.IsSecurePage || page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https");
+    public static bool IsSecurePage(NetworkInitiator? initiator) =>
+        initiator is { } page && (page.IsSecurePage || page.Origin.Scheme == "https" || page.TopLevel.Scheme == "https");
 
     private static PageNetworkException Refused(string sentence) => new(NetworkFailure.RefusedAddress, sentence);
 

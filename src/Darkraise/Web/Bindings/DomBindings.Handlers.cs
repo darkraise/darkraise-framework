@@ -190,11 +190,15 @@ internal sealed partial class DomBindings
             return;
         string type = name[2..];
         EventListeners? listeners = HandlerTarget(Wrap(element), type, create: true).Listeners;
-        listeners!.SetHandler(type, null, element.GetAttributeValue(name), element);
+        string? text = element.GetAttributeValue(name);
+        Page.Identity.Guard?.TakeHandler(element, name, text);
+        listeners!.SetHandler(type, null, text, element);
     }
 
     private JsFunction? Compile(string source, string type, HtmlElement element, bool isWindow)
     {
+        if (Page.Identity.Guard?.AllowsHandler(element, "on" + type, source) == false)
+            return null;
         // What parsing and compiling the text makes, about, and the time they take.
         Heap.Allocate(64L * source.Length);
         Heap.Step(source.Length / 16);

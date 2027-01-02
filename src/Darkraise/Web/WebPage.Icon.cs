@@ -28,6 +28,12 @@ public sealed partial class WebPage
         CheckAccess();
         if (_current is not { } page || IconOf(page) is not { IsLoadable: true } icon)
             return Task.FromResult<ReadOnlyMemory<byte>?>(null);
+        if (page.Identity.Guard is { } guard && guard.GateOf(PolicyDirective.Image).RefusalOf(icon) is { } refusal)
+        {
+            (PageIssueKind kind, string message) = ReportClassification.Unloaded("icon", icon.Location, icon, refusal);
+            guard.Tell(kind, message);
+            return Task.FromResult<ReadOnlyMemory<byte>?>(null);
+        }
         var done = new TaskCompletionSource<ReadOnlyMemory<byte>?>();
         page.Files.Read(
             icon,

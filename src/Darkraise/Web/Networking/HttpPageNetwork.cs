@@ -159,6 +159,11 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                         NetworkFailure.RefusedCrossOrigin,
                         $"{PageFault.Named(step.Host)} sends the request on to an address with a user name."
                     );
+                if (request.MayRedirectTo?.Invoke(next.Address.ToString()) == false)
+                    throw new PageNetworkException(
+                        NetworkFailure.RefusedRedirect,
+                        $"{PageFault.Named(step.Host)} sends the request on to an address that the page does not allow."
+                    );
                 step = next;
             }
         }
@@ -180,10 +185,19 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         && !LocalNetwork.IsTrustworthy(address)
         && (
             _strictHosts.Contains(host)
-            || request.Destination == NetworkDestination.Image
-                && PageStep.IsOfSecurePage(request)
-                && !PublicSuffixes.IsNumber(host)
+            || request.Destination == NetworkDestination.Image && IsImageSecured(request.Initiator, host)
         )
+            ? address.With("protocol", "https") ?? address
+            : address;
+
+    private static bool IsImageSecured(NetworkInitiator? page, string host) =>
+        PageStep.IsSecurePage(page) && !PublicSuffixes.IsNumber(host);
+
+    /// <summary>Gets the address that the image of a page is asked for at.</summary>
+    internal static WebAddress ImageAddressOf(NetworkInitiator page, WebAddress address) =>
+        address is { Scheme: "http", Hostname: { Length: > 0 } host }
+        && !LocalNetwork.IsTrustworthy(address)
+        && IsImageSecured(page, host)
             ? address.With("protocol", "https") ?? address
             : address;
 

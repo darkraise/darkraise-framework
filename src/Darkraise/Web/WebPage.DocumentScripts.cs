@@ -26,6 +26,9 @@ public sealed partial class WebPage
         if (!load.IsEarly || text.Length < LongScript || text.Length > _options.Limits.Scripts.MaxSourceLength)
             return;
         script.IsCompiling = true;
+        // What is checked when it runs is what was read here.
+        if (script.File is null)
+            script.Given = text;
         ScriptOrigin origin = OriginOf(load, script);
         ScriptLimits limits = _options.Limits.Scripts;
         Compile(
@@ -268,7 +271,10 @@ public sealed partial class WebPage
             if (written.Count == 0 || !IsShown)
                 return;
             foreach (HtmlElement element in written)
+            {
+                _load.Identity.Guard?.Written(element);
                 ScanScript(_load, element, script.Element.SourcePosition, runs: true, script.Order);
+            }
             PageScript[] added = [.. _load.Scripts];
             TakeScripts();
             foreach (PageScript next in added.Where(next => next is { File: not null, IsRead: false }))

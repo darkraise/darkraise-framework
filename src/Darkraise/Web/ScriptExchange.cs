@@ -316,7 +316,7 @@ internal sealed class ScriptExchange
         CancellationToken end = _end.Token;
         try
         {
-            using NetworkResponse response = await network.SendAsync(Request, end).ConfigureAwait(false);
+            using NetworkResponse response = await network.SendHeldAsync(Request, end).ConfigureAwait(false);
             if (response.Failure != NetworkFailure.None)
             {
                 Came(() => Fail(response.Failure, response.Reason!));

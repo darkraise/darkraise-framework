@@ -259,8 +259,8 @@ A host's own entries are on `ScriptEngine` (internal, `ScriptEngine.Modules.cs`)
 - `Runtime/Modules`: `ModuleLoader` keeps the entries, `ModuleGraphLoad` gets a graph (LoadRequestedModules), `ModuleResolver` finds
   what a name stands for and links, `ModuleEvaluation` runs modules in the standard's order, `ModuleNamespace` is the
   object of `import * as`.
-- An engine keeps at most 10,000 modules. A module counts to the heap with its text, and what a limit ended while it ran is a
-  `RangeError` for each later import.
+- An engine asks for at most 10,000 modules. A module counts to the heap with its text, and what a limit ended while it ran is a
+  `RangeError` for each later import. One whose text the host had not (`Fail`) is not kept, and is asked for again when it is named again.
 
 ## Code from text
 

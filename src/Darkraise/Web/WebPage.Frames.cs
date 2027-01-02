@@ -234,13 +234,30 @@ public sealed partial class WebPage
             Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, markup, asked));
         else if (WebReference.ObjectOf(source) is { } blob)
         {
-            if (page.Scripting?.Dom.ObjectAt(blob) is { IsLoaded: true } file)
+            if (
+                page
+                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
+                    .RefusalOf(new WebReference(WebReferenceKind.Object, blob, null)) is
+                { } refusal
+            )
+                Refuse(frame, refusal);
+            else if (page.Scripting?.Dom.ObjectAt(blob) is { IsLoaded: true } file)
                 Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, source, file, isOwn: true, asked));
             else
                 Refuse(frame, "Its address was never made by this page, or it was given up.");
         }
         else if (source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
+            if (
+                page
+                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
+                    .RefusalOf(new WebReference(WebReferenceKind.Data, source, null)) is
+                { } refusal
+            )
+            {
+                Refuse(frame, refusal);
+                return;
+            }
             ResourceLoadResult file = DataUri.Decode(source.Split('#')[0], _options.Limits.MaxResourceBytes);
             if (file.IsLoaded)
                 Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, source, file, isOwn: false, asked));
@@ -516,11 +533,19 @@ public sealed partial class WebPage
         if (!MediaTypes.IsMarkup(type) && !MediaTypes.IsText(type))
             return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, $"A frame does not show {type} from there."));
         IdentityPlace place = PlaceOf(AllowsOf(navigation));
-        return LoadGiven(
-            navigation,
-            isOwn ? PageIdentity.OfInherited(around, address, place) : PageIdentity.OfData(address, around, place),
-            options => WebDocumentReader.Parse(read, MediaTypes.IsMarkup(type) ? DocumentKind.Markup : DocumentKind.Text, options)
-        );
+        PageIdentity identity = isOwn
+            ? PageIdentity.OfInherited(around, address, place)
+            : PageIdentity.OfData(address, around, place);
+        return LoadGiven(navigation, identity, Parse);
+
+        HtmlDocument Parse(Text.Html.Parsing.HtmlParserOptions options)
+        {
+            if (MediaTypes.IsMarkup(type))
+                return WebDocumentReader.Parse(read, DocumentKind.Markup, options);
+            HtmlDocument document = WebDocumentReader.Parse(read, DocumentKind.Text, options);
+            identity.Guard?.TakeOwnStyles(document);
+            return document;
+        }
     }
 
     private Task<WebLoadResult> LoadGiven(

@@ -100,19 +100,25 @@ public sealed partial class WebPage
             RefuseToLeave(page, sent.Action, Sandboxed);
             return;
         }
+        LoadGate? gate = identity.Guard?.GateNow(PolicyDirective.FormAction);
+        if (WebAddress.Parse(sent.Href, from.Base) is { } action && gate?.RefusalOf(action) is { } refusal)
+        {
+            RefuseToLeave(page, sent.Action, refusal.TrimEnd('.'));
+            return;
+        }
         if (WebReference.ScriptOf(sent.Href) is not null || WebReference.ObjectOf(sent.Href) is not null)
             Navigate(sent.Href, new LinkTerms(null, sent.NewWindow, null, null) { Window = sent.Window });
         else if (StaysOn(page, sent))
             MoveToFragment(page, sent.Location[(sent.Location.IndexOf('#') + 1)..], isReplacing: false);
         else if (!source.ByScript)
-            Leave(WayTo(page, sent, NavigationMode.Push), isUsers: true);
+            Leave(WayTo(page, sent, NavigationMode.Push, gate), isUsers: true);
         else if (!HasActivation && (sent.NewWindow || NeedsUser(sent.Kind)))
             RefuseToLeave(page, sent.Action);
         else
-            LeaveLater(page, WayTo(page, sent, ModeOf(page, NavigationMode.Push)));
+            LeaveLater(page, WayTo(page, sent, ModeOf(page, NavigationMode.Push), gate));
     }
 
-    private static WebNavigationEventArgs WayTo(Load page, FormSubmission sent, NavigationMode mode) =>
+    private static WebNavigationEventArgs WayTo(Load page, FormSubmission sent, NavigationMode mode, LoadGate? gate) =>
         new(sent.Href, sent.Location, sent.NewWindow)
         {
             Navigation = sent.Navigation is { } to
@@ -120,6 +126,7 @@ public sealed partial class WebPage
                 {
                     Initiator = page.Identity.Initiator,
                     Referrer = page.Identity.ReferrerTo(to.Address, sent.Referrer),
+                    MayRedirectTo = gate?.MayRedirectTo,
                     ReplacesEntry = !sent.NewWindow && ReplacesEntry(page, to, mode),
                 }
                 : null,

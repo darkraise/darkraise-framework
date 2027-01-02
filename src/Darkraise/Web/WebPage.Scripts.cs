@@ -65,7 +65,7 @@ public sealed partial class WebPage
         public WebReference? File { get; } = file;
 
         // What to run where that is not the text of the element.
-        public string? Given { get; init; }
+        public string? Given { get; set; }
 
         public string Inline => Given ?? Element.InnerText;
 
@@ -238,7 +238,8 @@ public sealed partial class WebPage
                 done(read.File);
             },
             ReferrerPolicies.OfElement(script.Element),
-            cors: cors
+            cors: cors,
+            gate: load.Identity.Guard?.ScriptGateOf(script.Element)
         );
     }
 
@@ -405,6 +406,9 @@ public sealed partial class WebPage
         public NetworkCredentials Credentials { get; init; } = NetworkCredentials.SameOrigin;
 
         public ReferrerPolicy? Policy { get; init; }
+
+        // What its element says to the page's policies, for what it imports too.
+        public LoadTerms Terms { get; init; }
     }
 
     private static ScriptOrigin OriginOf(Load load, PageScript script)
@@ -428,6 +432,7 @@ public sealed partial class WebPage
                 Asker = isMuted || file.Kind != WebReferenceKind.Web ? null : address,
                 Credentials = CredentialsOf(script.Element),
                 Policy = ReferrerPolicies.OfElement(script.Element),
+                Terms = load.Identity.Guard?.TermsOf(script.Element) ?? default,
             };
         }
         HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
@@ -628,6 +633,12 @@ public sealed partial class WebPage
         public void Run(PageScript script)
         {
             Reach(script.Order);
+            if (!MayRun(script))
+            {
+                script.Text = null;
+                (_load.CodeAhead, script.Code) = (_load.CodeAhead - (script.Code?.Bytes ?? 0), null);
+                return;
+            }
             if (script.Code is { } code)
             {
                 script.Code = null;
@@ -640,8 +651,24 @@ public sealed partial class WebPage
                 Run(text, WebPage.OriginOf(_load, script), script.Element);
         }
 
-        public void RunLink(string code, HtmlElement? link)
+        // A policy that a script put into the page counts for the files that were read before it too.
+        private bool MayRun(PageScript script)
         {
+            if (_load.Identity.Guard is not { IsActive: true } guard)
+                return true;
+            if (script.File is not { } file)
+                return guard.AllowsScript(script.Element, script.Inline);
+            if (script.Text is null || guard.ScriptGateOf(script.Element).RefusalOf(file) is not { } refusal)
+                return true;
+            NotLoaded(script.Element.GetAttributeValue("src") ?? "", file, refusal);
+            return false;
+        }
+
+        public void RunLink(string address, HtmlElement? link)
+        {
+            if (_load.Identity.Guard?.AllowsAddress(address, link) == false)
+                return;
+            string code = WebReference.CodeOf(address);
             ScriptOrigin origin = link is null
                 ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true)
                 : (ScriptOrigin)OriginOf(link);
@@ -740,6 +767,7 @@ public sealed partial class WebPage
             string type = (element.GetAttributeValue("type") ?? "").Trim();
             if (!ReportClassification.ScriptTypes.Contains(type))
                 return;
+            _load.Identity.Guard?.Written(element);
             bool isClassic = !(
                 type.Equals("importmap", StringComparison.OrdinalIgnoreCase)
                 || type.Equals("module", StringComparison.OrdinalIgnoreCase)
@@ -862,7 +890,10 @@ public sealed partial class WebPage
             Run(script);
             foreach (HtmlElement element in Dom.EndWriting())
                 if (ReportClassification.ScriptTypes.Contains((element.GetAttributeValue("type") ?? "").Trim()))
+                {
+                    _load.Identity.Guard?.Written(element);
                     RunInserted(element);
+                }
         }
 
         // A script's element hears once its file has run, or could not be read.
@@ -1284,12 +1315,14 @@ public sealed partial class WebPage
         // The policies of the markup count for the scripts after them.
         private void Reach(int order) => _load.Identity.CodePolicy?.Reach(_phase == Phase.Classic ? order : int.MaxValue);
 
+        public void ReachHere() => Reach(_running ?? ReachedOrder);
+
         private JsException? RefuseCode(bool isTrusted) =>
             CodeRefusal(isTrusted) is { } refusal ? JsException.Eval(refusal) : null;
 
         public string? CodeRefusal(bool isTrusted)
         {
-            Reach(_running ?? ReachedOrder);
+            ReachHere();
             CodePolicy? policy = _load.Identity.CodePolicy;
             if ((isTrusted ? policy?.TrustedRefusal : policy?.Refusal) is not { } refusal)
                 return null;
@@ -1307,14 +1340,14 @@ public sealed partial class WebPage
             {
                 if (_load.Identity.CodePolicy is not { } policy)
                     return false;
-                Reach(_running ?? ReachedOrder);
+                ReachHere();
                 return policy.RequiresTrustedTypes;
             }
         }
 
         public PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken)
         {
-            Reach(_running ?? ReachedOrder);
+            ReachHere();
             return _load.Identity.CodePolicy is { } policy ? policy.RefusalOfName(name, isTaken)
                 : isTaken && name == "default" ? Bindings.PolicyNameRefusal.Taken
                 : Bindings.PolicyNameRefusal.None;

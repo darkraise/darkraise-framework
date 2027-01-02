@@ -47,6 +47,9 @@ public sealed record WebNavigation
     /// </summary>
     internal HistoryEntry? EntryElsewhere { get; init; }
 
+    /// <summary>Gets what the page that sent a form there says of each redirect; null when it may lead anywhere.</summary>
+    internal Func<string, bool>? MayRedirectTo { get; init; }
+
     /// <summary>Gets whether a click or a key press of the user led there, and not a script or a refresh alone.</summary>
     public bool IsUsers { get; internal init; }
 

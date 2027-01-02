@@ -19,12 +19,22 @@ public sealed class WebPageTextCodeTests
 
     private readonly FakeNetwork _network = new();
 
+    // What lets the scripts of these pages run, which stand in their markup.
+    private const string Runs = "; script-src-elem 'unsafe-inline'";
+
     private NetworkPage Open(string html, params (string Name, string Value)[] headers) =>
-        _network.Give(FrameSites.Top, "text/html", "<!doctype html>" + html, headers: headers).Open(FrameSites.Top);
+        _network
+            .Give(
+                FrameSites.Top,
+                "text/html",
+                "<!doctype html>" + html,
+                headers: [.. headers.Select(header => (header.Name, header.Value.Replace(",", Runs + ",") + Runs))]
+            )
+            .Open(FrameSites.Top);
 
     [Theory]
     [InlineData("img-src 'self'", null)]
-    [InlineData("script-src-elem 'self'", null)]
+    [InlineData("script-src-attr 'self'", null)]
     [InlineData("script-src 'unsafe-eval'", null)]
     [InlineData("SCRIPT-SRC 'Unsafe-Eval'", null)]
     [InlineData("default-src 'none'; script-src 'self' 'unsafe-eval'", null)]
@@ -383,10 +393,19 @@ public sealed class WebPageTextCodeTests
     }
 
     [Theory]
-    [InlineData("<head><meta http-equiv=content-security-policy content=\"script-src 'self'\">", false)]
-    [InlineData("<head><meta http-equiv=Content-Security-Policy-Report-Only content=\"script-src 'self'\">", true)]
-    [InlineData("<head><meta name=Content-Security-Policy content=\"script-src 'self'\">", true)]
-    [InlineData("<head></head><body><div><meta http-equiv=Content-Security-Policy content=\"script-src 'self'\"></div>", true)]
+    [InlineData(
+        "<head><meta http-equiv=content-security-policy content=\"script-src 'self'; script-src-elem 'unsafe-inline'\">",
+        false
+    )]
+    [InlineData(
+        "<head><meta http-equiv=Content-Security-Policy-Report-Only content=\"script-src 'self'; script-src-elem 'unsafe-inline'\">",
+        true
+    )]
+    [InlineData("<head><meta name=Content-Security-Policy content=\"script-src 'self'; script-src-elem 'unsafe-inline'\">", true)]
+    [InlineData(
+        "<head></head><body><div><meta http-equiv=Content-Security-Policy content=\"script-src 'self'; script-src-elem 'unsafe-inline'\"></div>",
+        true
+    )]
     public void A_meta_element_of_the_head_says_it_too(string html, bool isAllowed)
     {
         using NetworkPage page = Open($"{html}<script>{Report}</script>");
@@ -398,7 +417,7 @@ public sealed class WebPageTextCodeTests
     public void A_meta_element_counts_for_what_comes_after_it()
     {
         using NetworkPage page = Open(
-            $"<head><script>{Report}</script><meta http-equiv=Content-Security-Policy content=\"script-src 'none'\"><script>{Report}</script>"
+            $"<head><script>{Report}</script><meta http-equiv=Content-Security-Policy content=\"script-src 'none'; script-src-elem 'unsafe-inline'\"><script>{Report}</script>"
         );
 
         Assert.Equal(["2 3", ByPolicy + "script-src 'none'\"."], page.Log);
@@ -410,7 +429,7 @@ public sealed class WebPageTextCodeTests
         using NetworkPage page = Open($"<head><script></script>");
         page.Run(Report);
         page.Run(
-            "var m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = \"script-src 'self'\"; document.body.append(m)"
+            "var m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = \"script-src 'self'; script-src-elem 'unsafe-inline'\"; document.body.append(m)"
         );
         page.Run(Report);
         page.Run("document.head.append(m); m.remove()");
@@ -453,7 +472,7 @@ public sealed class WebPageTextCodeTests
         Assert.Equal([ByPolicy + "script-src 'none'\"."], page.Log);
 
         using NetworkPage marked = Open(
-            $"<head><meta http-equiv=Content-Security-Policy content=\"script-src 'none'\"></head><body>{frame}"
+            $"<head><meta http-equiv=Content-Security-Policy content=\"script-src 'none'; script-src-elem 'unsafe-inline'\"></head><body>{frame}"
         );
         marked.Rest();
         Assert.Equal([ByPolicy + "script-src 'none'\"."], marked.Log);

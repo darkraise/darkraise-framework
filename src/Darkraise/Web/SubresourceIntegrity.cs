@@ -27,20 +27,31 @@ internal static class SubresourceIntegrity
         return expected.Contains(Convert.ToBase64String(hash), StringComparer.Ordinal);
     }
 
+    /// <summary>Gets the hashes named that are known here, each with its algorithm, in base64.</summary>
+    public static IEnumerable<(string Algorithm, string Hash)> HashesOf(string metadata)
+    {
+        foreach (string word in metadata.Split([' ', '\t', '\r', '\n', '\f'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            int dash = word.IndexOf('-');
+            string algorithm = dash < 0 ? "" : word[..dash].ToLowerInvariant();
+            if (Algorithms.Contains(algorithm))
+                yield return (algorithm, word[(dash + 1)..].Split('?')[0].Replace('-', '+').Replace('_', '/'));
+        }
+    }
+
     private static (int Algorithm, List<string> Hashes) Strongest(string metadata)
     {
         int strongest = -1;
         var expected = new List<string>();
-        foreach (string word in metadata.Split([' ', '\t', '\r', '\n', '\f'], StringSplitOptions.RemoveEmptyEntries))
+        foreach ((string name, string hash) in HashesOf(metadata))
         {
-            int dash = word.IndexOf('-');
-            int algorithm = dash < 0 ? -1 : Array.IndexOf(Algorithms, word[..dash].ToLowerInvariant());
-            if (algorithm < 0 || algorithm < strongest)
+            int algorithm = Array.IndexOf(Algorithms, name);
+            if (algorithm < strongest)
                 continue;
             if (algorithm > strongest)
                 expected.Clear();
             strongest = algorithm;
-            expected.Add(word[(dash + 1)..].Split('?')[0].Replace('-', '+').Replace('_', '/'));
+            expected.Add(hash);
         }
         return (strongest, expected);
     }
