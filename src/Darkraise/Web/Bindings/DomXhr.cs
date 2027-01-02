@@ -196,15 +196,13 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         _sentAt = dom.Page.Now;
         _sentBody = body;
         HeldLoad held = dom.HoldConnection(address);
-        string? refusal = held.Refusal;
-        if (refusal is null && DomBindings.IsAskedOfNetwork(address))
+        if (held.Refusal is not null || DomBindings.IsAskedOfNetwork(address))
         {
             SendNow(held);
             return;
         }
-        string? reason = refusal ?? "too many requests wait.";
-        NetworkResponse? own =
-            refusal is null && dom.HasRoomForTask ? dom.OwnAnswer(address, _method, _headers!, out _ownBytes, out reason) : null;
+        string? reason = "too many requests wait.";
+        NetworkResponse? own = dom.HasRoomForTask ? dom.OwnAnswer(address, _method, _headers!, out _ownBytes, out reason) : null;
         if (own is null)
             dom.Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(address, reason));
         dom.QueueTask(
@@ -222,6 +220,13 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
     private void SendNow(HeldLoad held)
     {
         int run = _run;
+        if (held.Refusal is { } refusal)
+        {
+            _exchange = null;
+            dom.Page.Report(PageIssueKind.Network, ScriptRequests.Refusal(held.Address, refusal));
+            dom.QueueTask(() => FailIn(run, "error"), this);
+            return;
+        }
         _exchange = dom.Page.Requests!.Send(
             exchange => RequestOf(held, _sentBody, exchange),
             this,

@@ -284,16 +284,25 @@ public sealed partial class WebPage
     // The frames of the markup behind a script that gave the page a policy, which a browser would not have met yet.
     private void HoldFrames(Load page, IReadOnlyList<HtmlElement> behind, int since)
     {
+        if (page.Identity.Guard?.GateOf(PolicyDirective.Frame) is not { } gate || !gate.HasNewer(since))
+            return;
         foreach (HtmlElement element in behind)
+        {
             if (
-                IsFrame(element)
-                && page.FrameOf(element) is { IsDue: false, IsWaiting: false } frame
-                && !element.HasAttribute("srcdoc")
-                && page.Identity.DestinationOf(WebAddress.Unbroken(element.GetAttributeValue("src") ?? ""))
-                    is { Kind: PageDestinationKind.Web } to
-                && RefusalOfFrame(page, new WebReference(WebReferenceKind.Web, to.Address, null), since) is { } refusal
+                !IsFrame(element)
+                || page.FrameOf(element) is not { IsDue: false, IsWaiting: false } frame
+                || element.HasAttribute("srcdoc")
+                || page.Identity.DestinationOf(WebAddress.Unbroken(element.GetAttributeValue("src") ?? ""))
+                    is not { Kind: PageDestinationKind.Web } to
             )
+                continue;
+            var file = new WebReference(WebReferenceKind.Web, to.Address, null);
+            if (RefusalOfFrame(page, file, since) is { } refusal)
                 Refuse(frame, refusal);
+            // Its redirects, those that it has behind it too, were not held to the new policy.
+            else if (gate.RefusalOf(file) is null)
+                Open(page, frame);
+        }
     }
 
     private static string? RefusalOfFrame(Load page, WebReference file, int since = 0) =>

@@ -76,6 +76,22 @@ public sealed class XhrTests
     }
 
     [Fact]
+    public void A_policy_that_came_meanwhile_holds_the_request_with_the_password()
+    {
+        FakeNetwork network = SignedIn();
+        string log = LogOf(
+            "const x = new XMLHttpRequest(); x.open('POST', 'api', true, 'ann', 'pä'); x.onload = () => console.log('load');"
+                + "x.onerror = () => console.log('error', x.status); x.send('body');"
+                + "const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';"
+                + "m.content = \"connect-src 'none'\"; document.head.append(m);",
+            network
+        );
+
+        Assert.Equal("error 0", log);
+        Assert.Single(network.Requests, static request => request.Method == "POST");
+    }
+
+    [Fact]
     public void The_events_come_in_the_order_of_the_standard() =>
         Assert.Equal(
             "1|loadstart 0/0|sent|2|3|progress 10/0|4|load 10/0|loadend 10/0",

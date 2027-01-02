@@ -35,6 +35,6 @@ public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, st
     /// </summary>
     public bool IsSelfClosing { get; } = isSelfClosing;
 
-    /// <summary>Gets whether an attribute was given more than once, of which the first counts.</summary>
+    /// <summary>Gets whether an attribute was dropped: one given before, or one past the limit.</summary>
     internal bool HasDuplicateAttribute { get; init; }
 }

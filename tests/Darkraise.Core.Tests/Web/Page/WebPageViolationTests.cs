@@ -478,6 +478,17 @@ public sealed class WebPageViolationTests
     }
 
     [Theory]
+    [InlineData(1022, 1)]
+    [InlineData(1023, 0)]
+    public void A_tag_with_more_attributes_than_are_read_has_no_nonce(int others, int runs)
+    {
+        string names = string.Join(' ', Enumerable.Range(0, others).Select(static i => $"a{i}"));
+        using NetworkPage page = Open($"<script nonce=n {names} last>console.log(1)</script>", Policy("script-src 'nonce-n'"));
+
+        Assert.Equal(runs, page.Log.Count);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void A_form_that_is_sent_again_is_held_to_the_policy_it_was_sent_under(bool isReloaded)
@@ -543,6 +554,28 @@ public sealed class WebPageViolationTests
 
         Assert.Null(Assert.Single(page.View.FramePages).Dom);
         Assert.Single(page.Issues, issue => issue.Message.Contains("(frame-src)", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("frame-src https://other.test", 2, false)]
+    [InlineData("img-src 'none'", 1, true)]
+    public void A_frame_behind_a_script_has_its_redirects_held_to_the_policy_that_the_script_gives(
+        string policy,
+        int asked,
+        bool mayLeave
+    )
+    {
+        _network.Html("https://other.test/f", "<!doctype html><p>a");
+        using NetworkPage page = Open(
+            "<head></head><body><script>m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';"
+                + $"m.content = \"{policy}\"; document.head.append(m)</script><iframe src=https://other.test/f></iframe>"
+        );
+        page.Rest();
+
+        NetworkRequest[] sent = [.. _network.Requests.Where(static request => request.Address == "https://other.test/f")];
+        Assert.Equal(asked, sent.Length);
+        Assert.Equal(mayLeave, sent[^1].MayRedirectTo?.Invoke("https://cdn.test/x") ?? true);
+        Assert.NotNull(Assert.Single(page.View.FramePages).Document);
     }
 
     [Theory]

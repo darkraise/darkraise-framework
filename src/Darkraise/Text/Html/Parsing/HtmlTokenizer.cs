@@ -1426,6 +1426,8 @@ internal sealed class HtmlTokenizer
         if (_attributes.Count >= _options.MaxAttributesPerElement)
         {
             LimitsHit |= HtmlParseLimits.Attributes;
+            // What is dropped unread may have been a duplicate.
+            _hasDuplicateAttribute = true;
             _attrNameBuffer.Clear();
             _attrValueBuffer.Clear();
             return;

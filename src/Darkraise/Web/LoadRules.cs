@@ -302,6 +302,9 @@ internal sealed class LoadGate : IEquatable<LoadGate>
     /// <summary>Gets what a network asks before it follows a redirect; null when it may follow any.</summary>
     public Func<string, bool>? MayRedirectTo { get; }
 
+    /// <summary>Gets whether one of the policies from a number on decides, and not by reports alone.</summary>
+    public bool HasNewer(int since) => _lists.Exists(held => held.Policy.Id >= since && !held.Policy.IsReport);
+
     /// <summary>Gets the address to ask for in place of one.</summary>
     public WebAddress Upgraded(WebAddress address) => Upgrades ? InsecureRequests.Upgraded(address) : address;
 
