@@ -1,6 +1,6 @@
 # Image codec speed: WebP first, then the other formats
 
-**Approved:** by the owner on 2027-01-02. It starts once `feat/imaging-speed` is in `master`.
+**Approved:** by the owner on 2027-01-02, and started the same day.
 **Why:** an application of the owner uses WebP, and found it much slower than libwebp.
 **Branch:** `feat/webp-speed` in `../darkraise-framework-imaging`; a branch of its own for each later part.
 
@@ -62,3 +62,21 @@ Limits in CI for the first picture and the warm time of each format, as ratios t
 ## Log
 
 - 2027-01-02: measured and written.
+- 2027-01-02: Part 1, warm speed. Same bytes and pixels on 1,210 encodes and decodes at three vector widths. Times libwebp's, on a shared
+  host:
+
+  | Group | Lossy encoding | Lossless encoding | Lossy decoding | Lossless decoding |
+  |---|---|---|---|---|
+  | Drawings 48 | 1.4 | 1.3 | 1.0 | 1.5 |
+  | Drawings 128 | 1.5 | 1.3 | 0.9 | 1.3 |
+  | Drawings 512 | 1.5 | 1.4 | 0.9 | 1.2 |
+  | Photographs 256 | 1.5 | 1.8 | 1.5 | 1.1 |
+  | Photographs, small | 1.5 | 1.4 | 1.6 | 1.2 |
+  | Photographs, 2 MP | 1.5 | 1.3 | 1.2 | 1.0 |
+  | Screenshots | 1.4 | 1.3 | 1.5 | 1.2 |
+
+- 2027-01-02: Part 1, first picture of a process: small photograph, lossy decoding 87 to 46 ms and encoding 291 to 152. The loops over
+  pixels are compiled fully at once (`AggressiveOptimization`), where they ran unoptimised for seconds. An application that publishes with
+  `PublishReadyToRun` gets 26 and 63, and the package needs no change for it.
+- 2027-01-02: The benchmark of the groups moves to Part 3, with the limits: the rows of CI run a program compiled ahead, which has no first
+  picture to show.
