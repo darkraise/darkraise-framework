@@ -38,6 +38,10 @@ Use no site with a password that matters to you: this is a first try.
 - [ ] Drop an HTML file on the window; open one with Ctrl+O.
 - [ ] `https://expired.badssl.com/` is refused, with no way around it. Your router's address asks or says why not.
 
+- [ ] `https://revoked.badssl.com/` is refused as revoked at the second try at the latest: the first may come before
+      the list is there. With "Check for revoked certificates" off in the settings, and after a restart, it loads.
+- [ ] Open `https://github.com`, close the browser, start it again and type `http://github.com`: it goes to https.
+
 ## 4. Ten sites
 
 For each: does it show, scroll smoothly, react to clicks within a moment, and does the rest of the window keep working?

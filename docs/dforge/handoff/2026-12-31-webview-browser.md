@@ -54,6 +54,14 @@ On `ff1c67704b` all Windows suites and the page pictures (53245582618) are green
 attempt: twice a row `remote.rekey-*` of `RemoteRowsRunTests` counted 2 key exchanges where 3 were due. This branch does not touch
 them, and they failed on `feat/imaging-vertical` on 2027-01-01 too. The test is for the Remote worktree to mend.
 
+Asked for by the owner on 2027-01-02 after that, and built:
+
+- A page's images and fonts past 1 MiB go to temporary files while they arrive (`WebPageOptions.TemporaryFolder`,
+  `WebLimits.DiskBudget`, 1 GiB); scripts, sheets and documents stay in memory. What is still arriving counts in the memory limit.
+- The rest of Content-Security-Policy: events, report-only policies, reports to a server, `upgrade-insecure-requests`, hidden nonces.
+- Hosts with `Strict-Transport-Security` are kept in the profile, encrypted. Revoked certificates are refused by the lists of their
+  authorities, with a switch in the settings; a list that cannot be had refuses nothing. Cookie prefixes follow their draft.
+
 Not checked: a NativeAOT build of the browser itself, tests in `Category=Timing`, fuzz campaigns of an hour.
 
 Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
