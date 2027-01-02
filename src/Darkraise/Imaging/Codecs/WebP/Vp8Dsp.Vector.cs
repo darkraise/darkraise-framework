@@ -17,6 +17,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // column of a vertical edge is filtered on its own; the rows of a horizontal edge are turned into columns first.
 internal static partial class Vp8Dsp
 {
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void TransformV128(ReadOnlySpan<short> input, Span<byte> buffer, int dst)
     {
         (Vector128<int> in0, Vector128<int> in1) = Vector128.Widen(Vector128.Create(input[..8]));
@@ -179,6 +180,7 @@ internal static partial class Vp8Dsp
     internal static void FilterLoop24V128(Span<byte> p, int at, int stride, int size, int thresh, int ithresh, int hevThresh) =>
         FilterColumns(p, at, stride, size, thresh, ithresh, hevThresh, six: false);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void FilterColumns(
         Span<byte> p,
         int at,
@@ -214,6 +216,7 @@ internal static partial class Vp8Dsp
     }
 
     // The same over a horizontal edge: 16 rows, or 8 that come twice, turned so that a vector holds a column of them.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterRowsV128(
         Span<byte> p,
         int at,
@@ -291,6 +294,7 @@ internal static partial class Vp8Dsp
     // NeedsFilter2_C, then Hev's lanes DoFilter2_C and the others DoFilter6_C (six) or DoFilter4_C, a byte for each pixel
     // along the edge: dec_sse2.c's arithmetic, on samples less 128 that saturate where the C code clips. Gives false when
     // no pixel needs it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static bool FilterEdge(ref EdgeRows rows, int thresh, int ithresh, int hevThresh, bool six)
     {
         Vector128<byte> p1 = rows[2],

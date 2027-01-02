@@ -594,6 +594,7 @@ internal static class Vp8LDecoder
         // lazily, and always before a lookup, so the cache a lookup sees is the same. At level 0 every completed batch of
         // RowsPerBatch rows goes through ProcessRows; a stream that stops at its end (EndRule.Stop) emits no more, as
         // libwebp's incremental decoder suspends there.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private void DecodeImageData(
             Span<uint> data,
             int width,

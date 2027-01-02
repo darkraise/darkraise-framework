@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.WebP;
@@ -63,6 +64,7 @@ internal static class WebPAlphaDecoder
 
     // Writes rows [0, rows) of alphaPlane into the alpha bytes of rgba (Rgba8 rows of stride bytes), as EmitAlphaRGB
     // writes the alpha of each row the RGB rows emitted.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Merge(ReadOnlySpan<byte> alphaPlane, int width, int rows, Span<byte> rgba, int stride)
     {
         for (int y = 0; y < rows; y++)
@@ -173,6 +175,7 @@ internal static class WebPAlphaDecoder
     }
 
     // HorizontalUnfilter_C: each byte from its left neighbour, the first from the byte above (0 on the first row).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void HorizontalUnfilter(ReadOnlySpan<byte> prev, ReadOnlySpan<byte> input, Span<byte> output)
     {
         byte pred = prev.IsEmpty ? (byte)0 : prev[0];
@@ -184,6 +187,7 @@ internal static class WebPAlphaDecoder
     }
 
     // VerticalUnfilter_C: each byte from the byte above; the first row as HorizontalUnfilter_C.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void VerticalUnfilter(ReadOnlySpan<byte> prev, ReadOnlySpan<byte> input, Span<byte> output)
     {
         if (prev.IsEmpty)
@@ -197,6 +201,7 @@ internal static class WebPAlphaDecoder
 
     // GradientUnfilter_C: each byte from left + top - top-left clipped to 0-255; the first row as HorizontalUnfilter_C,
     // and the first byte of a row predicted from the byte above (left and top-left start as that byte).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void GradientUnfilter(ReadOnlySpan<byte> prev, ReadOnlySpan<byte> input, Span<byte> output)
     {
         if (prev.IsEmpty)

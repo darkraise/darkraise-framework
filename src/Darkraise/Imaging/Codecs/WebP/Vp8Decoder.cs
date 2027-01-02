@@ -594,6 +594,7 @@ internal sealed class Vp8Decoder
     }
 
     // ParseIntraMode (tree_dec.c), with the hard-coded trees (the generic tree reads the same bits).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ParseIntraMode(ref Vp8BitReader br, int x)
     {
         ref Vp8Macroblock block = ref Macroblocks[x];
@@ -676,6 +677,7 @@ internal sealed class Vp8Decoder
 
     // ParseResiduals: the macroblock's 25 blocks (Y2 first for a 16x16 macroblock, then 16 Y, 4 U, 4 V) with their
     // non-zero contexts; returns true when no coefficient is non-zero.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool ParseResiduals(ref Vp8BitReader br, ref Vp8Macroblock block, int x, Span<short> dst)
     {
         Vp8QuantMatrix q = Header.Quantizers[block.Segment];
@@ -781,6 +783,7 @@ internal sealed class Vp8Decoder
 
     // GetCoeffsFast (section 13.2): returns the position of the last non-zero coefficient plus one. Each value is
     // dequantised by dc (position 0) or ac and stored, truncated to 16 bits as libwebp's int16_t store does.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int GetCoeffs(ref Vp8BitReader br, int type, int ctx, int dc, int ac, int n, scoped Span<short> output)
     {
         const int TypeSize = Vp8Tables.NumBands * Vp8Tables.NumContexts * Vp8Tables.NumProbabilities;

@@ -14,6 +14,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // The inverse transforms in 128-bit lanes, each equal to its scalar twin.
 internal static partial class Vp8LTransforms
 {
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PredictRunV128(int mode, uint[] input, int at, uint[] output, int o, int width, int count)
     {
         int end = o + count;
@@ -69,6 +70,7 @@ internal static partial class Vp8LTransforms
     }
 
     // Mode 1, where each pixel is the sum of all before it: four at a time.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void SumV128(ReadOnlySpan<uint> input, uint[] output, int o)
     {
         ref uint from = ref MemoryMarshal.GetReference(input);
@@ -177,6 +179,7 @@ internal static partial class Vp8LTransforms
     }
 
     // The modes that read the pixel before, one pixel at a time with a 16-bit lane for each component.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void FromLeftV128<TPredictor>(ReadOnlySpan<uint> input, uint[] output, int o, int width)
         where TPredictor : struct, IPredictor
     {
@@ -230,6 +233,7 @@ internal static partial class Vp8LTransforms
         return sums.ToScalar() + sums.GetElement(1) <= 0 ? top : left;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void AddGreenToBlueAndRedV128(uint[] input, int inOffset, int pixels, uint[] output, int outOffset)
     {
         int i = 0;
@@ -242,6 +246,7 @@ internal static partial class Vp8LTransforms
         AddGreenToBlueAndRedScalar(input, inOffset + i, pixels - i, output, outOffset + i);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void ColorRunV128(uint code, uint[] input, int at, uint[] output, int o, int count)
     {
         Vector128<short> greenToRed = Vector128.Create((sbyte)code & 0xffff).AsInt16(),

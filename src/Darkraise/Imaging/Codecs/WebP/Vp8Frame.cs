@@ -165,6 +165,7 @@ internal sealed class Vp8Frame
         : mbX == 0 ? (mbY == 0 ? 6 : 5)
         : (mbY == 0 ? 4 : 0);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReconstructRow(int mbY, Vp8Decoder decoder)
     {
         Span<byte> yuv = _yuv;

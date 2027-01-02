@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 internal readonly record struct Vp8Histogram(int MaxValue, int LastNonZero);
@@ -105,15 +107,21 @@ internal static partial class Vp8EncDsp
         for (int j = startBlock; j < endBlock; ++j)
         {
             FTransform(reference[DspScan[j]..], pred[DspScan[j]..], output);
-            for (int k = 0; k < 16; ++k)
-            {
-                int sign = output[k] >> 31;
-                int v = ((output[k] ^ sign) - sign) >> 3;
-                int clippedValue = v > MaxCoeffThresh ? MaxCoeffThresh : v;
-                ++distribution[clippedValue];
-            }
+            if (Vp8Dsp.Vectors)
+                ClippedLevelsV128(output);
+            else
+                ClippedLevelsScalar(output);
+            foreach (short level in output)
+                ++distribution[level];
         }
         return SetHistogramData(distribution);
+    }
+
+    // The magnitude of each coefficient in eighths, MaxCoeffThresh at most.
+    internal static void ClippedLevelsScalar(Span<short> levels)
+    {
+        for (int k = 0; k < levels.Length; ++k)
+            levels[k] = (short)Math.Min(Math.Abs((int)levels[k]) >> 3, MaxCoeffThresh);
     }
 
     private static int Mul1(int a) => ((a * 20091) >> 16) + a;
@@ -315,12 +323,19 @@ internal static partial class Vp8EncDsp
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void TrueMotion(Span<byte> dst, byte[]? left, int leftOff, byte[]? top, int topOff, int size)
     {
         if (left != null)
         {
             if (top != null)
             {
+                if (Vp8Dsp.Vectors)
+                {
+                    TrueMotionV128(dst, left.AsSpan(leftOff - 1, size + 1), top.AsSpan(topOff, size));
+                    return;
+                }
+
                 int clip = 255 - left[leftOff - 1];
                 for (int y = 0; y < size; ++y)
                 {

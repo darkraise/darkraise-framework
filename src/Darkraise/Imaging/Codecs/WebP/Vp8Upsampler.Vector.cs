@@ -17,6 +17,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // values. The first pixel, the pairs left over and the last pixel of an even row run the scalar code.
 internal static partial class Vp8Upsampler
 {
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void UpsampleLinePairV128(
         ReadOnlySpan<byte> topY,
         ReadOnlySpan<byte> bottomY,

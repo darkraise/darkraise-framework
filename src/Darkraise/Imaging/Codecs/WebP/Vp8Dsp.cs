@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.WebP;
@@ -237,6 +238,7 @@ internal static partial class Vp8Dsp
             buffer.Slice(dst + j * Bps, size).Fill(value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void TrueMotion(Span<byte> buffer, int dst, int size)
     {
         int top = dst - Bps;
@@ -255,6 +257,7 @@ internal static partial class Vp8Dsp
 
     // VP8PredLuma4: B_DC_PRED, B_TM_PRED, B_VE_PRED, B_HE_PRED, B_RD_PRED, B_VR_PRED, B_LD_PRED, B_VL_PRED,
     // B_HD_PRED, B_HU_PRED (modes 0-9).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PredLuma4(int mode, Span<byte> b, int dst)
     {
         int t = dst - Bps;
