@@ -279,10 +279,7 @@ internal static partial class GridLayout
         // (D6: 256 levels in 512 KiB in Debug).
         internal float Run()
         {
-            Prepare(new(width), definiteHeight is null ? Indefinite(maxHeight, minHeight) : new(definiteHeight));
-            _axes[Columns].Gap = GapOf(Columns, width);
-            _axes[Rows].Gap = GapOf(Rows, definiteHeight);
-            SizeColumns();
+            Begin();
             MeasureAll();
             float content = SizeRows();
             bool follow = FollowRows();
@@ -299,6 +296,15 @@ internal static partial class GridLayout
             ReleaseTracks();
             KeepTracks();
             return content;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void Begin()
+        {
+            Prepare(new(width), definiteHeight is null ? Indefinite(maxHeight, minHeight) : new(definiteHeight));
+            _axes[Columns].Gap = GapOf(Columns, width);
+            _axes[Rows].Gap = GapOf(Rows, definiteHeight);
+            SizeColumns();
         }
 
         private void MeasureAll()
@@ -408,6 +414,16 @@ internal static partial class GridLayout
 
         internal (float Min, float Max) IntrinsicWidths()
         {
+            BeginIntrinsic();
+            float min = IntrinsicWidth(Mode.MinContent);
+            float max = IntrinsicWidth(Mode.MaxContent);
+            ReleaseTracks();
+            return (min, max);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void BeginIntrinsic()
+        {
             BoxEdges padding = _style.PaddingEdges(null);
             BoxEdges border = _style.BorderWidths();
             float bp = padding.Horizontal + border.Horizontal;
@@ -415,12 +431,7 @@ internal static partial class GridLayout
             float? maxWidth = ContentSize(_style.LengthOrNull(BoxStyles.MaxWidth, null), borderBox, bp);
             float? minWidth = ContentSize(_style.LengthOrNull(BoxStyles.MinWidth, null), borderBox, bp);
             Prepare(Indefinite(maxWidth ?? float.PositiveInfinity, minWidth ?? 0), default);
-            Axis columns = _axes[Columns];
-            columns.Gap = GapOf(Columns, null);
-            float min = IntrinsicWidth(Mode.MinContent);
-            float max = IntrinsicWidth(Mode.MaxContent);
-            ReleaseTracks();
-            return (min, max);
+            _axes[Columns].Gap = GapOf(Columns, null);
         }
 
         // Laying items out for their widths multiplies what is done in them with each grid, so only the outer ones do it.
@@ -1063,16 +1074,23 @@ internal static partial class GridLayout
             {
                 if (item.IsSubgrid[Columns])
                     continue;
-                LayoutBox child = item.Box;
                 GiveHeight(item, 0, item.RowsHeight);
-                (item.MinContent[Columns], item.MaxContent[Columns]) = BlockLayout.Intrinsic(child, context);
-                if (child.IsAnonymous)
-                    continue;
-                float bp = TableLayout.BorderOf(child).Horizontal + TableLayout.PaddingOf(child, null).Horizontal;
-                item.Edges[Columns] = bp + (child.Style.Margin(1, null) ?? 0) + (child.Style.Margin(3, null) ?? 0);
-                item.OwnMinimum[Columns] = OwnMinimum(child, BoxStyles.MinWidth, bp);
+                BlockLayout.Intrinsic(item.Box, context);
+                ContributeColumns(item);
             }
             GatherSizing(Columns);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ContributeColumns(Item item)
+        {
+            LayoutBox child = item.Box;
+            (item.MinContent[Columns], item.MaxContent[Columns]) = child.Intrinsic;
+            if (child.IsAnonymous)
+                return;
+            float bp = TableLayout.BorderOf(child).Horizontal + TableLayout.PaddingOf(child, null).Horizontal;
+            item.Edges[Columns] = bp + (child.Style.Margin(1, null) ?? 0) + (child.Style.Margin(3, null) ?? 0);
+            item.OwnMinimum[Columns] = OwnMinimum(child, BoxStyles.MinWidth, bp);
         }
 
         // The height an item has in an area `areaHeight` high, for the widths that are asked of it.
@@ -1153,14 +1171,24 @@ internal static partial class GridLayout
         {
             if (item.IsSubgrid[Rows])
                 return;
-            LayoutBox child = item.Box;
-            float area = AreaSize(_axes[Columns], item, Columns);
-            float contentWidth = InlineSize(item, area, null);
-            item.LaidOutColumns = GivenTo(item, Columns, area);
-            ItemLayout.Sizes sizes = new(area, null, contentWidth) { Columns = item.LaidOutColumns };
-            if (ItemLayout.Run(child, sizes, context, measure: true, canSkip: true))
+            if (ItemLayout.Run(item.Box, MeasuredSizes(item), context, measure: true, canSkip: true))
                 item.LaidOut = true;
-            item.LaidOutWidth = contentWidth;
+            Contribute(item);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private ItemLayout.Sizes MeasuredSizes(Item item)
+        {
+            float area = AreaSize(_axes[Columns], item, Columns);
+            item.LaidOutWidth = InlineSize(item, area, null);
+            item.LaidOutColumns = GivenTo(item, Columns, area);
+            return new(area, null, item.LaidOutWidth) { Columns = item.LaidOutColumns };
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Contribute(Item item)
+        {
+            LayoutBox child = item.Box;
             item.MinContent[Rows] = item.MaxContent[Rows] = child.Height + child.Margin.Vertical;
             if (child.IsAnonymous)
                 return;
@@ -1827,35 +1855,61 @@ internal static partial class GridLayout
         private void FinalLayout(Item item)
         {
             LayoutBox child = item.Box;
-            Axis columns = _axes[Columns];
-            Axis rows = _axes[Rows];
-            float areaWidth = AreaSize(columns, item, Columns);
-            float areaHeight = AreaSize(rows, item, Rows);
-            float contentWidth = InlineSize(item, areaWidth, areaHeight);
-            float? stretched = StretchedHeight(item, areaWidth, areaHeight);
+            ItemLayout.Sizes sizes = FinalSizes(item);
+            if (
+                (IsLaidOutAt(item, in sizes) || !ItemLayout.Run(child, sizes, context, measure: false, canSkip: true))
+                && sizes.ContentHeight is not null
+            )
+                child.DefiniteHeight = child.LessLegend(sizes.ContentHeight);
+            Seat(item);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private ItemLayout.Sizes FinalSizes(Item item)
+        {
+            float areaWidth = AreaSize(_axes[Columns], item, Columns);
+            float areaHeight = AreaSize(_axes[Rows], item, Rows);
             (SubgridTracks? ownColumns, SubgridTracks? ownRows) =
                 item.IsSubgrid[Columns] || item.IsSubgrid[Rows]
                     ? (GivenTo(item, Columns, areaWidth), GivenTo(item, Rows, areaWidth))
                     : default;
-            bool same =
-                item.LaidOut
-                && ownRows is null
-                && Equals(ownColumns, item.LaidOutColumns)
-                && item.LaidOutWidth == contentWidth
+            return new(
+                areaWidth,
+                areaHeight,
+                InlineSize(item, areaWidth, areaHeight),
+                StretchedHeight(item, areaWidth, areaHeight)
+            )
+            {
+                Columns = ownColumns,
+                Rows = ownRows,
+            };
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool IsLaidOutAt(Item item, in ItemLayout.Sizes sizes)
+        {
+            LayoutBox child = item.Box;
+            return item.LaidOut
+                && sizes.Rows is null
+                && Equals(sizes.Columns, item.LaidOutColumns)
+                && item.LaidOutWidth == sizes.ContentWidth
                 && (
-                    child.LessLegend(stretched) is not { } content
+                    child.LessLegend(sizes.ContentHeight) is not { } content
                     || child.Height == content + child.Border.Vertical + child.Padding.Vertical
                 )
                 && !DependsOnHeight(child)
                 && (!child.HoldsFollowingWidth || IsDeep)
                 && ItemLayout.IsAsMeasured(child, context);
-            var sizes = new ItemLayout.Sizes(areaWidth, areaHeight, contentWidth, stretched)
-            {
-                Columns = ownColumns,
-                Rows = ownRows,
-            };
-            if ((same || !ItemLayout.Run(child, sizes, context, measure: false, canSkip: true)) && stretched is not null)
-                child.DefiniteHeight = child.LessLegend(stretched);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void Seat(Item item)
+        {
+            LayoutBox child = item.Box;
+            Axis columns = _axes[Columns];
+            Axis rows = _axes[Rows];
+            float areaWidth = AreaSize(columns, item, Columns);
+            float areaHeight = AreaSize(rows, item, Rows);
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
             float? left = anonymous ? 0 : style.Margin(3, areaWidth);

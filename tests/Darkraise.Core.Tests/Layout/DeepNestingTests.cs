@@ -9,7 +9,8 @@ namespace Darkraise.Tests.Layout;
 [Trait("Category", "Webview")]
 public sealed class DeepNestingTests
 {
-    private const int StackSize = 512 * 1024;
+    // The same frames are larger on Windows, so the other systems keep some of the 512 KiB free for them.
+    private static readonly int StackSize = (OperatingSystem.IsWindows() ? 512 : 432) * 1024;
 
     // The elements of one level of each shape, cycled from the body down.
     public static TheoryData<string> Shapes =>

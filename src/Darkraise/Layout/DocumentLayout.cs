@@ -808,13 +808,54 @@ internal sealed class DocumentLayout
         in Scrollport port
     )
     {
-        var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
-        if (_passesOver && box.IsPlaced && box.IsSettled && (box.PaintX, box.PaintY) == (rect.X, rect.Y))
+        bool isFixedAround = _isFixedIn;
+        if (!PaintAt(box, originX, originY, ref shiftX, ref shiftY, cb, in port, out LayoutRect rect))
             return;
         bool isSticky = box.Position == "sticky";
-        bool isFixedAround = _isFixedIn && !isSticky;
+        isFixedAround &= !isSticky;
+        if (box.Marker is { } marker)
+            Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
+        if (_resetsScrolling)
+            (box.ScrollX, box.ScrollY) = (0, 0);
+        if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
+            _scrollers[element] = box;
+        // Scrolling the text of a text area walks no boxes.
+        _isFixedIn &= (box.ScrollX, box.ScrollY) == (0, 0) && box.Replaced != ReplacedKind.TextArea;
+        Scrollport inner = port;
+        LayoutRect content = ChildLimit(box, rect, cb);
+        if (box.IsScrollContainer)
+            EnterScroller(box, rect, ref shiftX, ref shiftY, out inner, out content);
+        KeepShift(box, shiftX, shiftY, in inner);
+        float x = originX + box.X;
+        float y = originY + box.Y;
+        if (box.ChildrenInline)
+            CollectInline(box.Children, x, y, shiftX, shiftY, content, in inner);
+        else
+            foreach (LayoutBox child in box.Children)
+                CollectChild(child, x, y, shiftX, shiftY, content, in inner);
+        box.IsPlaced = _isFixedIn && !isSticky;
+        _isFixedIn &= isFixedAround;
+    }
+
+    // Collect's steps before the boxes in a box, out of its frame, which each level of a deep tree holds: first where the
+    // box stands, false where it is passed over.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool PaintAt(
+        LayoutBox box,
+        float originX,
+        float originY,
+        ref float shiftX,
+        ref float shiftY,
+        LayoutRect cb,
+        in Scrollport port,
+        out LayoutRect rect
+    )
+    {
+        rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
+        if (_passesOver && box.IsPlaced && box.IsSettled && (box.PaintX, box.PaintY) == (rect.X, rect.Y))
+            return false;
         _isFixedIn = true;
-        if (isSticky)
+        if (box.Position == "sticky")
         {
             (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
             rect = rect.Offset(box.StickyX, box.StickyY);
@@ -830,47 +871,43 @@ internal sealed class DocumentLayout
                 (column.PaintX, column.PaintY) = (rect.X + column.X, rect.Y + column.Y);
                 Meet(column, new LayoutRect(column.PaintX, column.PaintY, column.Width, column.Height), isPrincipal: false);
             }
-        if (box.Marker is { } marker)
-            Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
-        if (_resetsScrolling)
-            (box.ScrollX, box.ScrollY) = (0, 0);
-        if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
-            _scrollers[element] = box;
-        // Scrolling the text of a text area walks no boxes.
-        _isFixedIn &= (box.ScrollX, box.ScrollY) == (0, 0) && box.Replaced != ReplacedKind.TextArea;
-        Scrollport inner = port;
-        LayoutRect content = ChildLimit(box, rect, cb);
-        if (box.IsScrollContainer)
-        {
-            shiftX += box.ScrollX;
-            shiftY += box.ScrollY;
-            float left = rect.X + box.Border.Left;
-            float top = rect.Y + box.Border.Top;
-            BoxEdges padding = box.Padding;
-            inner = new Scrollport(
-                box,
-                new LayoutRect(left + padding.Left, top + padding.Top, box.ContentWidth, box.ContentHeight),
-                new LayoutRect(
-                    left - box.ScrollX + padding.Left,
-                    top - box.ScrollY + padding.Top,
-                    Math.Max(0, box.ScrollWidth - padding.Horizontal),
-                    Math.Max(0, box.ScrollHeight - padding.Vertical)
-                )
-            );
-            // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
-            content = inner.Area;
-        }
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void EnterScroller(
+        LayoutBox box,
+        LayoutRect rect,
+        ref float shiftX,
+        ref float shiftY,
+        out Scrollport inner,
+        out LayoutRect content
+    )
+    {
+        shiftX += box.ScrollX;
+        shiftY += box.ScrollY;
+        float left = rect.X + box.Border.Left;
+        float top = rect.Y + box.Border.Top;
+        BoxEdges padding = box.Padding;
+        inner = new Scrollport(
+            box,
+            new LayoutRect(left + padding.Left, top + padding.Top, box.ContentWidth, box.ContentHeight),
+            new LayoutRect(
+                left - box.ScrollX + padding.Left,
+                top - box.ScrollY + padding.Top,
+                Math.Max(0, box.ScrollWidth - padding.Horizontal),
+                Math.Max(0, box.ScrollHeight - padding.Vertical)
+            )
+        );
+        // A sticky child of the scroll container itself is held inside its whole scrollable area (Chrome).
+        content = inner.Area;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void KeepShift(LayoutBox box, float shiftX, float shiftY, in Scrollport port)
+    {
         if (Positioning.HoldsAbsolute(box))
-            _shifts[box] = (shiftX, shiftY, inner);
-        float x = originX + box.X;
-        float y = originY + box.Y;
-        if (box.ChildrenInline)
-            CollectInline(box.Children, x, y, shiftX, shiftY, content, in inner);
-        else
-            foreach (LayoutBox child in box.Children)
-                CollectChild(child, x, y, shiftX, shiftY, content, in inner);
-        box.IsPlaced = _isFixedIn && !isSticky;
-        _isFixedIn &= isFixedAround;
+            _shifts[box] = (shiftX, shiftY, port);
     }
 
     // The content box a box's sticky children are held in; a sticky cell is held inside its table's grid, which its
@@ -945,15 +982,23 @@ internal sealed class DocumentLayout
                     around = Join(around, InlineBox(box, x, y, shiftX, shiftY, cb, in port, isAsked));
                     break;
                 case BoxKind.Text:
-                    (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
-                    foreach (LayoutRect fragment in box.Fragments ?? [])
-                        around = Join(around, fragment.Offset(box.PaintX, box.PaintY));
+                    around = Join(around, TextBounds(box, x - shiftX, y - shiftY));
                     break;
                 default:
                     CollectChild(box, x, y, shiftX, shiftY, cb, in port);
                     break;
             }
         }
+        return around;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static LayoutRect? TextBounds(LayoutBox text, float x, float y)
+    {
+        (text.PaintX, text.PaintY) = (x, y);
+        LayoutRect? around = null;
+        foreach (LayoutRect fragment in text.Fragments ?? [])
+            around = Join(around, fragment.Offset(x, y));
         return around;
     }
 
@@ -973,6 +1018,24 @@ internal sealed class DocumentLayout
         bool isAsked
     )
     {
+        LayoutRect? own = PlaceInline(box, x, y, ref shiftX, ref shiftY, cb, in port);
+        bool hasOwnBox = HasOwnBox(box);
+        LayoutRect? inner = CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port, isAsked: !hasOwnBox);
+        return InlineBounds(box, own, inner, cb.Width, hasOwnBox, isAsked);
+    }
+
+    // InlineBox's steps before and after the boxes in the box, out of its frame as Collect's are.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private LayoutRect? PlaceInline(
+        LayoutBox box,
+        float x,
+        float y,
+        ref float shiftX,
+        ref float shiftY,
+        LayoutRect cb,
+        in Scrollport port
+    )
+    {
         LayoutRect? own = null;
         foreach (LayoutRect fragment in box.Fragments ?? [])
             own = Join(own, fragment);
@@ -985,11 +1048,20 @@ internal sealed class DocumentLayout
             shiftY -= box.StickyY;
         }
         (box.PaintX, box.PaintY) = (x - shiftX, y - shiftY);
-        own = own?.Offset(x - shiftX, y - shiftY);
-        if (Positioning.HoldsAbsolute(box))
-            _shifts[box] = (shiftX, shiftY, port);
-        bool hasOwnBox = HasOwnBox(box);
-        LayoutRect? inner = CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port, isAsked: !hasOwnBox);
+        KeepShift(box, shiftX, shiftY, in port);
+        return own?.Offset(x - shiftX, y - shiftY);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private LayoutRect? InlineBounds(
+        LayoutBox box,
+        LayoutRect? own,
+        LayoutRect? inner,
+        float cbWidth,
+        bool hasOwnBox,
+        bool isAsked
+    )
+    {
         if (own is not { } rect)
             return null;
         if (!hasOwnBox && !box.Children.Exists(child => child.Kind == BoxKind.Block && !child.IsOutOfFlow && !child.IsFloat))
@@ -999,11 +1071,11 @@ internal sealed class DocumentLayout
         if (!hasOwnBox || !isAsked)
             return rect;
         // As in Chrome a box with margins counts with them, and then without its padding and borders above and below.
-        (float before, float after) = (box.Style.Margin(3, cb.Width) ?? 0, box.Style.Margin(1, cb.Width) ?? 0);
+        (float before, float after) = (box.Style.Margin(3, cbWidth) ?? 0, box.Style.Margin(1, cbWidth) ?? 0);
         if (before == 0 && after == 0 && box.Style.Margin(0, 1) is 0 or null && box.Style.Margin(2, 1) is 0 or null)
             return rect;
         BoxEdges border = box.Style.BorderWidths();
-        BoxEdges padding = box.Style.PaddingEdges(cb.Width);
+        BoxEdges padding = box.Style.PaddingEdges(cbWidth);
         return new LayoutRect(
             rect.X - before,
             rect.Y + border.Top + padding.Top,

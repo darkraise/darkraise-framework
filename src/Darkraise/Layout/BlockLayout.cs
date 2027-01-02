@@ -156,7 +156,8 @@ internal static class BlockLayout
         box.DropSlices(context);
         context.BoxLayouts++;
         context.Step(StepsPerLayout);
-        Sizing sizing = Size(
+        FloatSpace? around = context.Floats;
+        FloatSpace.Level? level = Begin(
             box,
             cbWidth,
             cbHeight,
@@ -166,16 +167,11 @@ internal static class BlockLayout
             contentWidth,
             contentHeight,
             heightUse,
-            room
+            room,
+            out Sizing sizing,
+            out MarginSet top,
+            out MarginSet pending
         );
-        if (box.Legend is { } legend)
-            PlaceLegend(box, legend, ref sizing, context);
-        if (box.HasColumns)
-            ColumnLayout.Limit(box, sizing.SpecifiedHeight, sizing.MaxHeight);
-        FloatSpace? around = context.Floats;
-        FloatSpace.Level? level = around is null && !box.HoldsFloats ? null : FloatLayout.Enter(box, cbWidth, sizing, context);
-        MarginSet top = MarginSet.Above(box).AtStartOf(box);
-        MarginSet pending = default;
         float content;
         bool through;
         if (box.ChildrenInline)
@@ -231,13 +227,7 @@ internal static class BlockLayout
                 out pending,
                 context
             );
-        if (level is { IsRoot: true })
-            FloatLayout.EndRoot(level, ref content, ref pending);
-        if (sizing.FilledHeight > 0)
-            Fill(ref sizing, box, top, pending, level);
-        margins = Finish(box, in sizing, content, through, top, pending, context);
-        if (level is { IsRoot: false })
-            level.Space.Close(level, margins);
+        End(box, ref sizing, content, through, in top, pending, level, context, out margins);
         context.Floats = around;
         if (context.Keeps)
             KeptLayout.Keep(
@@ -254,6 +244,55 @@ internal static class BlockLayout
                 in margins
             );
         return margins;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static FloatSpace.Level? Begin(
+        LayoutBox box,
+        float cbWidth,
+        float? cbHeight,
+        LayoutContext context,
+        bool shrinkToFit,
+        bool formattingRoot,
+        float? contentWidth,
+        float? contentHeight,
+        HeightUse heightUse,
+        float? room,
+        out Sizing sizing,
+        out MarginSet top,
+        out MarginSet pending
+    )
+    {
+        sizing = Size(box, cbWidth, cbHeight, context, shrinkToFit, formattingRoot, contentWidth, contentHeight, heightUse, room);
+        top = MarginSet.Above(box).AtStartOf(box);
+        pending = default;
+        if (box.Legend is { } legend)
+            PlaceLegend(box, legend, ref sizing, context);
+        if (box.HasColumns)
+            ColumnLayout.Limit(box, sizing.SpecifiedHeight, sizing.MaxHeight);
+        return context.Floats is null && !box.HoldsFloats ? null : FloatLayout.Enter(box, cbWidth, in sizing, context);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void End(
+        LayoutBox box,
+        ref Sizing sizing,
+        float content,
+        bool through,
+        in MarginSet top,
+        MarginSet pending,
+        FloatSpace.Level? level,
+        LayoutContext context,
+        out CollapsedMargins margins
+    )
+    {
+        if (level is { IsRoot: true })
+            FloatLayout.EndRoot(level, ref content, ref pending);
+        if (sizing.FilledHeight > 0)
+            Fill(ref sizing, box, top, pending, level);
+        margins = Finish(box, in sizing, content, through, top, pending, context);
+        if (level is { IsRoot: false })
+            level.Space.Close(level, margins);
     }
 
     // text-box-trim (CSS Inline 3 §5.1): the box starts and ends at an edge of the letters in its first and last line instead of
@@ -1087,39 +1126,57 @@ internal static class BlockLayout
         if (box.IntrinsicPass >= context.Since)
             return box.Intrinsic;
         context.Step(StepsPerLayout);
+        OwnWidths own = OwnWidthsOf(box, context);
+        (float min, float max) = Unclamped(box, in own, context);
+        Keep(box, min, max, in own, context);
+        return box.Intrinsic;
+    }
+
+    // What a box's style says of its contributions; apart from the recursion, as Sizing is.
+    private readonly record struct OwnWidths(float? Fixed, (float Min, float Max)? Keyword, float Bp, float Edges);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static OwnWidths OwnWidthsOf(LayoutBox box, LayoutContext context)
+    {
         ComputedStyle style = box.Style;
-        bool anonymous = box.IsAnonymous;
         float edges = box.CollapsedBorder?.Horizontal ?? 0;
         float? fixedWidth = null;
         (float, float)? keywordWidths = null;
-        bool borderBox = false;
         float bp = 0;
-        if (!anonymous)
+        if (!box.IsAnonymous)
         {
             BoxEdges border = TableLayout.BorderOf(box);
             BoxEdges padding = TableLayout.PaddingOf(box, null);
             bp = border.Horizontal + padding.Horizontal;
             bool noMargins = box.Part is TablePart.Cell or TablePart.Row or TablePart.RowGroup;
             edges = bp + (noMargins ? 0 : (style.Margin(3, null) ?? 0) + (style.Margin(1, null) ?? 0));
-            borderBox = style.IsBorderBox();
-            fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), borderBox, bp);
+            fixedWidth = Adjust(style.LengthOrNull(BoxStyles.Width, null), style.IsBorderBox(), bp);
             keywordWidths = KeywordWidths(box, BoxStyles.Width, context);
         }
         if (ListMarkers.HasMargins(box))
             edges = ListMarkers.InsideSymbolMargins(box).Horizontal;
-        (float min, float max) =
-            box.Replaced != ReplacedKind.None ? ReplacedIntrinsic(box, context)
-            // A table is never narrower than its min-content width.
-            : fixedWidth is { } tw && box.Part == TablePart.Table ? Same(Math.Max(tw, ContentIntrinsic(box, context).Min))
-            : fixedWidth is { } fw ? (fw, fw)
-            : !anonymous && box.Part is TablePart.None or TablePart.Table && style.Ratio() is not null
-                ? RatioIntrinsic(box, keywordWidths, bp, context)
-            : keywordWidths ?? ContentIntrinsic(box, context);
-        if (!anonymous)
-            (min, max) = ClampIntrinsic(box, min, max, bp, context);
-        box.Intrinsic = (min + edges, max + edges);
+        return new(fixedWidth, keywordWidths, bp, edges);
+    }
+
+    private static (float Min, float Max) Unclamped(LayoutBox box, in OwnWidths own, LayoutContext context)
+    {
+        if (box.Replaced != ReplacedKind.None)
+            return ReplacedIntrinsic(box, context);
+        // A table is never narrower than its min-content width.
+        if (own.Fixed is { } width)
+            return Same(box.Part == TablePart.Table ? Math.Max(width, ContentIntrinsic(box, context).Min) : width);
+        if (!box.IsAnonymous && box.Part is TablePart.None or TablePart.Table && box.Style.Ratio() is not null)
+            return RatioIntrinsic(box, own.Keyword, own.Bp, context);
+        return own.Keyword ?? ContentIntrinsic(box, context);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Keep(LayoutBox box, float min, float max, in OwnWidths own, LayoutContext context)
+    {
+        if (!box.IsAnonymous)
+            (min, max) = ClampIntrinsic(box, min, max, own.Bp, context);
+        box.Intrinsic = (min + own.Edges, max + own.Edges);
         box.IntrinsicPass = context.Pass;
-        return box.Intrinsic;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

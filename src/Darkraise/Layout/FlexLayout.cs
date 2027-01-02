@@ -734,16 +734,22 @@ internal static class FlexLayout
         {
             LayoutBox child = item.Box;
             if (_row)
-            {
                 ItemLayout.Run(child, new(width, definiteHeight, item.Target), context, measure: true, canSkip: false);
-                // An item stretched to a height that its content could make larger is no part of that content.
-                item.Cross =
-                    holdsContent && !_wrap && item.Stretch && definiteHeight is { } height
-                        ? CrossLimit(item, height - item.CrossStart!.Value - item.CrossEnd!.Value - item.CrossBp) + item.CrossBp
-                        : child.Height;
-            }
-            else
+            TakeCross(item);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void TakeCross(Item item)
+        {
+            LayoutBox child = item.Box;
+            // An item stretched to a height that its content could make larger is no part of that content.
+            if (!_row)
                 item.Cross = CrossContent(item, null, item.Target) + item.CrossBp;
+            else if (holdsContent && !_wrap && item.Stretch && definiteHeight is { } height)
+                item.Cross =
+                    CrossLimit(item, height - item.CrossStart!.Value - item.CrossEnd!.Value - item.CrossBp) + item.CrossBp;
+            else
+                item.Cross = child.Height;
             // The baselines of a column's items are their left edges.
             if (Baseline(item))
                 item.Ascent = (item.CrossStart ?? 0) + (_row ? BlockLayout.FirstBaseline(child, context) ?? child.Height : 0);
@@ -842,15 +848,24 @@ internal static class FlexLayout
         // was at them and no content's height depends on its height.
         private void FinalLayout(Item item)
         {
+            if (FinalSizes(item) is not { } sizes)
+                return;
+            bool isLaidOut = ItemLayout.Run(item.Box, sizes, context, measure: false, canSkip: _row);
+            if (!_row)
+                item.Cross = item.Box.Width;
+            else if (item.Stretch)
+                TakeStretched(item, isLaidOut, sizes.ContentHeight);
+        }
+
+        // Null where the item is laid out so already.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private ItemLayout.Sizes? FinalSizes(Item item)
+        {
             LayoutBox child = item.Box;
             if (_row)
             {
                 if (!item.Stretch)
-                {
-                    if (child.IsStale)
-                        ItemLayout.Run(child, new(width, definiteHeight, item.Target), context, measure: false, canSkip: true);
-                    return;
-                }
+                    return child.IsStale ? new(width, definiteHeight, item.Target) : null;
                 float crossContent = CrossLimit(
                     item,
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
@@ -860,12 +875,10 @@ internal static class FlexLayout
                     && !child.HoldsFollowingWidth
                     && !BlockLayout.HoldsPercentHeight(child)
                     && ItemLayout.IsAsMeasured(child, context);
-                var sizes = new ItemLayout.Sizes(width, definiteHeight, item.Target, crossContent);
-                if (!same && ItemLayout.Run(child, sizes, context, measure: false, canSkip: true))
-                    item.Cross = child.Height;
-                else
-                    child.DefiniteHeight = child.LessLegend(crossContent);
-                return;
+                if (!same)
+                    return new(width, definiteHeight, item.Target, crossContent);
+                TakeStretched(item, isLaidOut: false, crossContent);
+                return null;
             }
             // An item that does not stretch fits its line, which may be wider than the container.
             float contentWidth =
@@ -882,16 +895,26 @@ internal static class FlexLayout
                 && !(definite && (child.HoldsFollowingWidth || BlockLayout.HoldsPercentHeight(child)))
                 && ItemLayout.IsAsMeasured(child, context);
             if (!laidOut)
-                ItemLayout.Run(
-                    child,
-                    new(width, definiteHeight, contentWidth, item.Target, definite ? HeightUse.Definite : HeightUse.Indefinite),
-                    context,
-                    measure: false,
-                    canSkip: false
+                return new(
+                    width,
+                    definiteHeight,
+                    contentWidth,
+                    item.Target,
+                    definite ? HeightUse.Definite : HeightUse.Indefinite
                 );
-            else if (definite)
+            if (definite)
                 child.DefiniteHeight = child.LessLegend(item.Target);
             item.Cross = child.Width;
+            return null;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TakeStretched(Item item, bool isLaidOut, float? content)
+        {
+            if (isLaidOut)
+                item.Cross = item.Box.Height;
+            else
+                item.Box.DefiniteHeight = item.Box.LessLegend(content);
         }
 
         // Main-axis alignment (auto margins, then justify-content) and cross-axis alignment within the line.

@@ -415,16 +415,7 @@ internal sealed class BoxTreeBuilder(
         bool isSearched = letter is not null && !IsOutOfFlow(style) && !IsFloat(style, into);
         if (last is not null && !isSearched && TakeOver(last, element, style, into, decorations, depth))
             return;
-        var mark = new Mark(
-            _budget.ContentTaken,
-            _spanArea,
-            (_reports, Generated.Quotes, _top.Count),
-            Generated.Activity,
-            Generated.Now(),
-            _counters[^1].State,
-            _countedIn
-        );
-        _countedIn = int.MaxValue;
+        Mark mark = StartMark();
         ReportBackgrounds(style);
         ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
         if (name == "object" && replaced == ReplacedKind.Image && isBroken?.Invoke(element) == true)
@@ -433,22 +424,7 @@ internal sealed class BoxTreeBuilder(
         if (replaced is ReplacedKind.CheckBox or ReplacedKind.Radio && style.Keyword(BoxStyles.Appearance) == "none")
             replaced = ReplacedKind.None;
         string? label = ReplacedLayout.ButtonLabel(element);
-        bool button = name == "button" || label is not null;
-        // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
-        BoxKind kind =
-            name == "legend"
-                ? BoxKind.Block
-                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
-        var box = new LayoutBox(kind, style, element)
-        {
-            // A button's content is laid out in a box of its own, so a table display gives it no grid.
-            Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
-            Replaced = replaced,
-            IsButton = button,
-            IsOutOfFlow = IsOutOfFlow(style),
-            IsFloat = IsFloat(style, into),
-            IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
-        };
+        LayoutBox box = NewBox(element, style, display, into, replaced, label is not null);
         box.IsInItem = _around.OfItem(box, into);
         into.Children.Add(box);
         into.HoldsFloats |= box.IsFloat;
@@ -474,10 +450,68 @@ internal sealed class BoxTreeBuilder(
         Dictionary<HtmlElement, LayoutBox>? beside = _last;
         (_around, _last) = (around.Inside(box), last is null ? null : LayoutReuse.InsideOf(last, _budget));
         _letter = LetterIn(box, element);
-        AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
+        AddChildren(element, style, box, Propagate(decorations, style, box.Kind), depth);
         EndLetter(letter, box);
         (_around, _last, _letter) = (around, beside, letter);
         into.HoldsFloats |= box.HoldsFloats;
+        Complete(element, box);
+        if (isSearched)
+            _countedIn = Math.Min(_countedIn, mark.CountedIn);
+        else
+            Note(box, in mark, decorations, depth);
+    }
+
+    // AddBox's steps around the recursion, out of its frame, which each level of a deep tree holds.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Mark StartMark()
+    {
+        var mark = new Mark(
+            _budget.ContentTaken,
+            _spanArea,
+            (_reports, Generated.Quotes, _top.Count),
+            Generated.Activity,
+            Generated.Now(),
+            _counters[^1].State,
+            _countedIn
+        );
+        _countedIn = int.MaxValue;
+        return mark;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private LayoutBox NewBox(
+        HtmlElement element,
+        ComputedStyle style,
+        string display,
+        LayoutBox into,
+        ReplacedKind replaced,
+        bool isLabelled
+    )
+    {
+        string name = element.LocalName;
+        bool button = name == "button" || isLabelled;
+        // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
+        BoxKind kind =
+            name == "legend"
+                ? BoxKind.Block
+                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
+        return new LayoutBox(kind, style, element)
+        {
+            // A button's content is laid out in a box of its own, so a table display gives it no grid.
+            Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
+            Replaced = replaced,
+            IsButton = button,
+            IsOutOfFlow = IsOutOfFlow(style),
+            IsFloat = IsFloat(style, into),
+            IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
+        };
+    }
+
+    // Gives a box its legend, its table parts and what hides its content, once what is in it is there.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Complete(HtmlElement element, LayoutBox box)
+    {
+        string name = element.LocalName;
         if (
             name == "fieldset"
             && box.Part == TablePart.None
@@ -493,7 +527,7 @@ internal sealed class BoxTreeBuilder(
             // A table puts what it hides into a cell with the rest.
             if (isClosed && box.Part == TablePart.Table)
                 Fix(HideContent(element, box));
-            if (kind != BoxKind.Inline)
+            if (box.Kind != BoxKind.Inline)
                 Fix(box);
             else
                 WrapTableParts(box);
@@ -502,10 +536,6 @@ internal sealed class BoxTreeBuilder(
             else if (box.Children.Count > 0 && Containment.HidesContent(box))
                 HideContent(null, box);
         }
-        if (isSearched)
-            _countedIn = Math.Min(_countedIn, mark.CountedIn);
-        else
-            Note(box, in mark, decorations, depth);
     }
 
     // Where the building of a box began: what it took, reported and counted since then tells what it depends on.

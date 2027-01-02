@@ -430,38 +430,68 @@ internal static partial class InlineLayout
         {
             for (int i = 0; i < content.Items.Count; i++)
             {
-                InlineItem item = content.Items[i];
-                switch (item.Kind)
+                LayoutBox? box = BoxToLayOut(i, out InlineItemKind kind);
+                if (box is null)
+                    continue;
+                if (kind == InlineItemKind.Atomic)
+                    BlockLayout.LayoutAtomic(box, width, height, context);
+                else
                 {
-                    case InlineItemKind.Open:
-                        item.Box.Fragments = [];
-                        _startEdge[i] = StartEdge(item.Style, width);
-                        _hasClones |= item.Style.ClonesDecorations();
-                        break;
-                    case InlineItemKind.Close:
-                        _endEdge[i] = EndEdge(item.Style, width);
-                        break;
-                    case InlineItemKind.Text:
-                    case InlineItemKind.ForcedBreak:
-                        item.Box.Fragments = [];
-                        break;
-                    case InlineItemKind.Atomic:
-                        BlockLayout.LayoutAtomic(item.Box, width, height, context);
-                        _advance[item.Start] = item.Box.Width + item.Box.Margin.Horizontal;
-                        break;
-                    case InlineItemKind.Float:
-                        BlockLayout.Layout(item.Box, width, height, context, shrinkToFit: true);
-                        break;
-                    case InlineItemKind.BlockInInline when Level is not null:
-                        _blockMargins ??= [];
-                        _advance[item.Start] = width;
-                        break;
-                    case InlineItemKind.BlockInInline:
-                        (_blockMargins ??= [])[i] = BlockLayout.Layout(item.Box, width, height, context);
-                        _advance[item.Start] = width;
-                        break;
+                    CollapsedMargins margins = BlockLayout.Layout(
+                        box,
+                        width,
+                        height,
+                        context,
+                        shrinkToFit: kind == InlineItemKind.Float
+                    );
+                    if (kind == InlineItemKind.BlockInInline)
+                        (_blockMargins ??= [])[i] = margins;
                 }
+                Advance(i);
             }
+        }
+
+        // The box of an item that is laid out here; what the others need is done.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private LayoutBox? BoxToLayOut(int index, out InlineItemKind kind)
+        {
+            InlineItem item = content.Items[index];
+            kind = item.Kind;
+            switch (kind)
+            {
+                case InlineItemKind.Open:
+                    item.Box.Fragments = [];
+                    _startEdge[index] = StartEdge(item.Style, width);
+                    _hasClones |= item.Style.ClonesDecorations();
+                    return null;
+                case InlineItemKind.Close:
+                    _endEdge[index] = EndEdge(item.Style, width);
+                    return null;
+                case InlineItemKind.Text:
+                case InlineItemKind.ForcedBreak:
+                    item.Box.Fragments = [];
+                    return null;
+                case InlineItemKind.BlockInInline when Level is not null:
+                    _blockMargins ??= [];
+                    _advance[item.Start] = width;
+                    return null;
+                case InlineItemKind.Atomic:
+                case InlineItemKind.Float:
+                case InlineItemKind.BlockInInline:
+                    return item.Box;
+                default:
+                    return null;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void Advance(int index)
+        {
+            InlineItem item = content.Items[index];
+            if (item.Kind == InlineItemKind.Atomic)
+                _advance[item.Start] = item.Box.Width + item.Box.Margin.Horizontal;
+            else if (item.Kind == InlineItemKind.BlockInInline)
+                _advance[item.Start] = width;
         }
 
         // The border and padding that box-decoration-break: clone gives an inline box on every line; none for another box.
