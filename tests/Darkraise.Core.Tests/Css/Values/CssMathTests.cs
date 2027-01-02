@@ -117,7 +117,7 @@ public sealed class CssMathTests
     {
         var context = new CssLengthContext(20, 16, 10, 10, 800, 600) { LineHeight = 30 };
         double width = Math.Max(0, Numeric(css)!.Resolve(context, 800));
-        Assert.Equal(expected, Math.Floor(width * 64 + 0.001) / 64 + "px");
+        Assert.Equal(expected, FormattableString.Invariant($"{Math.Floor(width * 64 + 0.001) / 64}px"));
     }
 
     [Theory]

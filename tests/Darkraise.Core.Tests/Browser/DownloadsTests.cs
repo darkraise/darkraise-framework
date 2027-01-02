@@ -293,6 +293,7 @@ public sealed class DownloadsTests : IDisposable
         Beat(4);
         Assert.Equal(before, changes);
         downloads.Cancel(item);
+        Assert.True(SpinWait.SpinUntil(() => !File.Exists(item.Path + ".part"), 30_000));
     }
 
     [Fact]
