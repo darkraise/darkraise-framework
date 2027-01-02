@@ -433,7 +433,7 @@ internal sealed partial class TransformerBuilder
             yield return new WeightNeed($"{layer}.ssm_alpha.bias", WeightUse.Vector, 1, recurrent.ValueHeads);
             yield return new WeightNeed($"{layer}.ssm_rates", WeightUse.Vector, 1, recurrent.ValueHeads);
             yield return new WeightNeed($"{layer}.ssm_norm.weight", WeightUse.Vector, 1, recurrent.HeadWidth);
-            yield return new WeightNeed($"{layer}.ssm_conv.weight", WeightUse.Table, recurrent.Channels, recurrent.Taps);
+            yield return new WeightNeed($"{layer}.ssm_conv.weight", WeightUse.Convolution, recurrent.Channels, recurrent.Taps);
         }
     }
 

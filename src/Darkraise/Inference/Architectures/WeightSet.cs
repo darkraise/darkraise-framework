@@ -19,6 +19,9 @@ internal enum WeightUse
 
     /// <summary>A small table of rows that were learned. It stays F32, and the file can have it with a dimension of 1 within.</summary>
     Table,
+
+    /// <summary>The same with a row for each channel, of which a file has no more and no fewer.</summary>
+    Convolution,
 }
 
 /// <summary>A weight that a network has.</summary>
@@ -126,7 +129,9 @@ internal sealed class WeightSet
         for (int i = 0; i < parts.Length; i++)
         {
             IReadOnlyList<int> shape =
-                parts[i].Shape is [int first, 1, int last] && need.Use == WeightUse.Table ? [first, last] : parts[i].Shape;
+                parts[i].Shape is [int first, 1, int last] && need.Use is WeightUse.Table or WeightUse.Convolution
+                    ? [first, last]
+                    : parts[i].Shape;
             bool isFlat = need.Use == WeightUse.Vector && (shape.Count == 1 || shape is [1, _]);
             if ((need.Use != WeightUse.Vector && shape.Count != 2) || (need.Use == WeightUse.Vector && !isFlat))
                 throw WrongShape(stored[i], shape, need);
@@ -192,7 +197,7 @@ internal sealed class WeightSet
         if (chosen is not null)
             source = new ChosenRows(source, chosen, checked((int)type.RowBytes(need.Columns)));
         if (
-            need.Use is WeightUse.Positions or WeightUse.Table
+            need.Use is WeightUse.Positions or WeightUse.Table or WeightUse.Convolution
                 ? type != TensorType.F32
                 : form == WeightForm.Floats && type == TensorType.I8Row
         )

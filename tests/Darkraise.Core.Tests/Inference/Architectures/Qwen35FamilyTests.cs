@@ -103,6 +103,36 @@ public sealed class Qwen35FamilyTests : IDisposable
     }
 
     [Theory]
+    [Fact]
+    public void A_convolution_has_a_row_for_each_channel()
+    {
+        string source = DecoderCorpus.PathOf("qwen3_5", isGguf: false);
+        File.Copy(Path.Combine(source, "config.json"), Path.Combine(_folder, "config.json"));
+        byte[] content = File.ReadAllBytes(Path.Combine(source, "model.safetensors"));
+        int length = BitConverter.ToInt32(content);
+        JsonObject header = JsonNode.Parse(content.AsSpan(8, length))!.AsObject();
+        string name = header
+            .First(entry => entry.Key.EndsWith("layers.0.linear_attn.conv1d.weight", StringComparison.Ordinal))
+            .Key;
+        JsonObject weight = header[name]!.AsObject();
+        int rows = (int)weight["shape"]![0]!,
+            start = (int)weight["data_offsets"]![0]!,
+            bytes = (int)weight["data_offsets"]![1]! - start;
+        header["unused"] = weight.DeepClone();
+        weight["shape"]![0] = 2 * rows;
+        weight["data_offsets"] = new JsonArray(content.Length - 8 - length, content.Length - 8 - length + 2 * bytes);
+        File.WriteAllBytes(
+            Path.Combine(_folder, "model.safetensors"),
+            SafetensorsFile.Raw(header.ToJsonString(), [.. content[(8 + length)..], .. new byte[2 * bytes]])
+        );
+        using StoredModel model = DecoderCorpus.Open(_folder);
+
+        Assert.Contains(
+            $"The weight '{name}' of the model is [{2 * rows}, 1, 4]",
+            Assert.Throws<MalformedFileException>(() => model.Weights(WeightForm.AsStored, outputTokens: null)).Message
+        );
+    }
+
     [InlineData("""{"linear_key_head_dim":6,"linear_value_head_dim":6}""", "of 6 columns each")]
     [InlineData(
         """{"linear_key_head_dim":256,"linear_value_head_dim":256,"linear_num_key_heads":1,"linear_num_value_heads":250}""",
