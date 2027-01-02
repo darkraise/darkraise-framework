@@ -7,7 +7,7 @@ In each round `llama-bench` ran directly before `darklm bench`, both repeated ea
 - `llama-bench` reads random tokens, `darklm` English prose that goes through its tokenizer. The length of its prompt stands in the table.
 - Writing is 64 tokens, the likeliest each time, behind a prompt of 7 or 8 tokens. Its time runs from the first token to the last.
 - The numbers of Gemma 3 1B, Qwen3.5 2B, bge-m3 and the prompt of 2,064 are from 5efc89f9cb, before the change of attention below, which touches only the card. All others are from the code with it.
-- On the card llama.cpp reads prompts without cooperative matrices and integer products, as in [milestone C](milestone-c.md), and writes with all that the card can do.
+- On the card llama.cpp reads prompts without cooperative matrices and integer products, as in [milestone C](../2026-12-31-2200-ai-modules/milestone-c.md), and writes with all that the card can do.
 
 ## Gates
 
