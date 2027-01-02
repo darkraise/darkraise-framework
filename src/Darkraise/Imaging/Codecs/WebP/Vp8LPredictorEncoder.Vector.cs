@@ -16,6 +16,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 internal static partial class Vp8LPredictorEncoder
 {
     // Writes the residuals of the first pixels, a multiple of four, and gives their number.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int PredictorSubV128(int mode, ReadOnlySpan<uint> s, int inPos, int upperPos, int numPixels, Span<uint> output)
     {
         int count = numPixels & ~3;
@@ -105,6 +106,7 @@ internal static partial class Vp8LPredictorEncoder
         Vector128.Min(Vector128.Max(values, Vector128<short>.Zero), Vector128.Create((short)255)).AsUInt16();
 
     // Counts the first pixels, a multiple of eight, and gives their number.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int CountTransformedV128(ReadOnlySpan<uint> pixels, Multipliers m, bool red, Span<uint> histo)
     {
         int count = pixels.Length & ~7;

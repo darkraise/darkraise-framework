@@ -165,6 +165,7 @@ internal static partial class Vp8EncDsp
     private static Vector128<short> Clipped(Vector128<short> samples) =>
         Vector128.Min(Vector128.Max(samples, Vector128<short>.Zero), Vector128.Create((short)255));
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FTransform2V128(ReadOnlySpan<byte> src, ReadOnlySpan<byte> reference, Span<short> output)
     {
         ref byte from = ref MemoryMarshal.GetReference(src[..(3 * Bps + 8)]);
@@ -177,6 +178,7 @@ internal static partial class Vp8EncDsp
         Store(r0, r1, r2, r3, ref MemoryMarshal.GetReference(output[..32]));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void ITransform2V128(ReadOnlySpan<byte> reference, ReadOnlySpan<short> input, Span<byte> dst)
     {
         ref byte other = ref MemoryMarshal.GetReference(reference[..(3 * Bps + 8)]);
@@ -225,7 +227,7 @@ internal static partial class Vp8EncDsp
     }
 
     // Transforms, quantizes and rebuilds a block from two predictions, one 4x4 block beside the other in rebuilt.
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void TryPair(
         ReadOnlySpan<byte> src,
         ReadOnlySpan<byte> referenceA,

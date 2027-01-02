@@ -142,6 +142,7 @@ internal static class Vp8LEntropy
         return (uint)(Log2ReciprocalFixedDouble * WebPMath.Log(v) + .5);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static ulong CombinedShannonEntropy(ReadOnlySpan<uint> x, ReadOnlySpan<uint> y)
     {
         ref uint xs = ref MemoryMarshal.GetReference(x[..256]),
@@ -283,6 +284,7 @@ internal static class Vp8LEntropy
         iPrev = i;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void GetEntropyUnrefined(ReadOnlySpan<uint> x, int length, out Vp8LBitEntropy bitEntropy, out Vp8LStreaks stats)
     {
         int i;

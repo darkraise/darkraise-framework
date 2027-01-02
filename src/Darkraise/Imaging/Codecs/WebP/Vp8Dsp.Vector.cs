@@ -17,7 +17,6 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // column of a vertical edge is filtered on its own; the rows of a horizontal edge are turned into columns first.
 internal static partial class Vp8Dsp
 {
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void TransformV128(ReadOnlySpan<short> input, Span<byte> buffer, int dst)
     {
         (Vector128<int> in0, Vector128<int> in1) = Vector128.Widen(Vector128.Create(input[..8]));

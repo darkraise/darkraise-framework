@@ -6,6 +6,8 @@
 
 using System.Numerics;
 
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // VP8ModeScore. YAcLevels is [16][16] and UvLevels [8][16], flattened; Derr is [u/v][block 1..3].
@@ -1390,6 +1392,7 @@ internal static class Vp8EncQuant
     }
 
     // VP8GetResidualCost (GetResidualCost_C).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static int GetResidualCost(int ctx0, ref Vp8Residual res)
     {
         int n = res.First;

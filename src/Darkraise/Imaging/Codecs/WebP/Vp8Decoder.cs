@@ -594,7 +594,6 @@ internal sealed class Vp8Decoder
     }
 
     // ParseIntraMode (tree_dec.c), with the hard-coded trees (the generic tree reads the same bits).
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ParseIntraMode(ref Vp8BitReader br, int x)
     {
         ref Vp8Macroblock block = ref Macroblocks[x];
@@ -677,7 +676,6 @@ internal sealed class Vp8Decoder
 
     // ParseResiduals: the macroblock's 25 blocks (Y2 first for a 16x16 macroblock, then 16 Y, 4 U, 4 V) with their
     // non-zero contexts; returns true when no coefficient is non-zero.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool ParseResiduals(ref Vp8BitReader br, ref Vp8Macroblock block, int x, Span<short> dst)
     {
         Vp8QuantMatrix q = Header.Quantizers[block.Segment];

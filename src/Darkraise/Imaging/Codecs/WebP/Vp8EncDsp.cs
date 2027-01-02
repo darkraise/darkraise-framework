@@ -4,8 +4,6 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using System.Runtime.CompilerServices;
-
 namespace Darkraise.Imaging.Codecs.WebP;
 
 internal readonly record struct Vp8Histogram(int MaxValue, int LastNonZero);
@@ -336,7 +334,6 @@ internal static partial class Vp8EncDsp
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void TrueMotion(Span<byte> dst, byte[]? left, int leftOff, byte[]? top, int topOff, int size)
     {
         if (left != null)

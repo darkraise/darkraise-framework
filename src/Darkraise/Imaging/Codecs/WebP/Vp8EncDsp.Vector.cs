@@ -165,6 +165,7 @@ internal static partial class Vp8EncDsp
         return (a0 + a1, a3 + a2, a3 - a2, a0 - a1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int QuantizeBlockV128(Span<short> input, Span<short> output, Vp8Matrix mtx)
     {
         ref short coefficients = ref MemoryMarshal.GetReference(input[..16]);

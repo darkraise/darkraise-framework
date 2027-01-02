@@ -196,6 +196,7 @@ internal sealed class Vp8LHashChain
     }
 
     // VP8LHashChainFill: the best match at every pixel.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Fill(
         int quality,
         ReadOnlySpan<uint> argb,
