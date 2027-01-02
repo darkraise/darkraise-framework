@@ -8,6 +8,7 @@ internal static class ToolLanguage
 {
     internal const int CallStart = 92;
 
+    private const int Rows = 96;
     private const int FirstCharacter = 3;
     private const string Characters = "\nabcdefghijklmnopqrstuvwxyz0123456789 \"{}:,_-.<>/|\\`?[]()='ABCDEFGHILMNOPRSTUVWY";
 
@@ -29,32 +30,39 @@ internal static class ToolLanguage
     /// <summary>The texts of the tokens that are no text when the model writes them.</summary>
     internal static IEnumerable<string> Marks => Specials.Select(special => special.Text);
 
-    internal static TextTokenizer Create(bool hasMarks)
+    /// <param name="hasMarks">Whether the marks of a call are tokens.</param>
+    /// <param name="areBehindRows">Whether their numbers are behind the rows of the tiny models.</param>
+    internal static TextTokenizer Create(bool hasMarks, bool areBehindRows = false)
     {
-        byte[]?[] texts = new byte[96][];
+        byte[]?[] texts = new byte[areBehindRows ? Rows + 2 : Rows][];
         for (int i = 0; i < Characters.Length; i++)
             texts[FirstCharacter + i] = Encoding.UTF8.GetBytes(Characters[i..(i + 1)]);
         for (int i = 0; i < Pieces.Length; i++)
             texts[FirstCharacter + Characters.Length + i] = Encoding.UTF8.GetBytes(Pieces[i]);
-        foreach ((string text, _, int token, _) in Specials)
+        SpecialToken[] specials =
+        [
+            .. Specials.Select(special =>
+                IsMark(special.Text) && areBehindRows
+                    ? new SpecialToken(special.Text, special.Token - CallStart + Rows, IsControl: true)
+                    : new SpecialToken(special.Text, special.Token, special.IsControl)
+            ),
+        ];
+        foreach (SpecialToken special in specials)
         {
-            Assert.Null(texts[token]);
-            texts[token] = Encoding.UTF8.GetBytes(text);
+            Assert.Null(texts[special.Token]);
+            texts[special.Token] = Encoding.UTF8.GetBytes(special.Text);
         }
 
         return new TextTokenizer(
             new TokenizerParts
             {
-                Special =
-                [
-                    .. Specials
-                        .Where(special => hasMarks || !special.Text.Contains("tool_call", StringComparison.Ordinal))
-                        .Select(special => new SpecialToken(special.Text, special.Token, special.IsControl)),
-                ],
+                Special = [.. specials.Where(special => hasMarks || !IsMark(special.Text))],
                 Model = new CharacterModel(),
                 Texts = texts,
             }
         );
+
+        static bool IsMark(string text) => text.Contains("tool_call", StringComparison.Ordinal);
     }
 
     /// <summary>

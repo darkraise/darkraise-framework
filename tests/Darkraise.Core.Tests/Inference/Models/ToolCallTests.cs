@@ -422,6 +422,7 @@ public sealed class ToolCallTests
     [InlineData("a strict text with a length for tags", LlmErrorKind.Unsupported)]
     [InlineData("too many tools for tags", LlmErrorKind.Unsupported)]
     [InlineData("no marks", LlmErrorKind.Unsupported)]
+    [InlineData("marks for which the model has no row", LlmErrorKind.Unsupported)]
     [InlineData("a strict schema", LlmErrorKind.Unsupported)]
     [InlineData("a schema that is too deep", LlmErrorKind.Unsupported)]
     [InlineData("a schema with half a pair of surrogates", LlmErrorKind.Unsupported)]
@@ -483,8 +484,12 @@ public sealed class ToolCallTests
             ];
         Script script = new("a$")
         {
-            HasMarks =
-                !what.EndsWith("no marks", StringComparison.Ordinal) && !what.EndsWith("without marks", StringComparison.Ordinal),
+            Tokenizer = what switch
+            {
+                "no marks" or "parameters in tags without marks" => ToolLanguage.Create(hasMarks: false),
+                "marks for which the model has no row" => ToolLanguage.Create(hasMarks: true, areBehindRows: true),
+                _ => ToolLanguage.Tokenizer,
+            },
         };
 
         (ChatResponse response, _) = await script.AskAsync(template, options, messages);
@@ -820,9 +825,9 @@ public sealed class ToolCallTests
     private static GenerationRunner Runner(IComputeBackend backend, TextTokenizer tokenizer, int context) =>
         TinyLanguage.Runner(backend, new GenerationSizes(4, context, 512, 128), tokenizer: tokenizer);
 
-    private static LanguageModel Model(IComputeBackend backend, string template, int context, bool hasMarks = true)
+    private static LanguageModel Model(IComputeBackend backend, string template, int context, TextTokenizer? tokenizer = null)
     {
-        TextTokenizer tokenizer = hasMarks ? ToolLanguage.Tokenizer : ToolLanguage.Create(hasMarks: false);
+        tokenizer ??= ToolLanguage.Tokenizer;
         return new LanguageModel(Runner(backend, tokenizer, context), tokenizer, Writer(template), hasOwnTemplate: true);
     }
 
@@ -846,7 +851,7 @@ public sealed class ToolCallTests
         private int _start;
         private int _length;
 
-        internal bool HasMarks { get; init; } = true;
+        internal TextTokenizer Tokenizer { get; init; } = ToolLanguage.Tokenizer;
 
         /// <summary>What the model read before its last answer.</summary>
         internal string Prompt { get; private set; } = "";
@@ -871,7 +876,7 @@ public sealed class ToolCallTests
                 ),
                 template,
                 context: 8192,
-                HasMarks
+                Tokenizer
             );
 
         internal async Task<(ChatResponse Response, List<ChatUpdate> Updates)> AskAsync(

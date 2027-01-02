@@ -32,16 +32,11 @@ public sealed class LanguageModel : IDisposable
     {
         _runner = runner;
         _conversations = conversations;
-        _marksReasoning = tokenizer.SpecialTokens.ContainsKey("</think>");
+        _marksReasoning = runner.MarksReasoning;
         Tokenizer = tokenizer;
-        if (
-            conversations?.ToolForm is { } form
-            && (!ToolGrammar.HasMarksIn(form) || HasToken(ToolGrammar.Start) && HasToken(ToolGrammar.End))
-        )
+        if (conversations?.ToolForm is { } form && (!ToolGrammar.HasMarksIn(form) || runner.MarksCalls))
             ToolForm = form;
         Info = runner.Info with { HasChatTemplate = hasOwnTemplate };
-
-        bool HasToken(string text) => tokenizer.SpecialTokens.ContainsKey(text);
     }
 
     /// <summary>What the files of the model say.</summary>
@@ -60,8 +55,8 @@ public sealed class LanguageModel : IDisposable
     internal bool HasThinkingSwitch => _conversations?.HasThinkingSwitch ?? false;
 
     /// <summary>
-    /// How the model writes calls of tools. Null when its template has a form that is not supported, or its vocabulary lacks a mark
-    /// of the form; a model without a template refuses every conversation anyway.
+    /// How the model writes calls of tools. Null when its template has a form that is not supported, or the model has no token
+    /// for a mark of the form; a model without a template refuses every conversation anyway.
     /// </summary>
     internal ToolCallForm? ToolForm { get; }
 

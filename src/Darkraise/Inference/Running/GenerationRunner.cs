@@ -67,6 +67,12 @@ internal sealed class GenerationRunner : IDisposable
     /// <summary>Whether the model's own temperature is above 0.</summary>
     internal bool SamplesByDefault => _settings.SamplingFor(new SamplingChoice()).Temperature > 0;
 
+    /// <summary>Whether the model can write the mark behind its reasoning.</summary>
+    internal bool MarksReasoning => _vocabulary.ReasoningEnd >= 0;
+
+    /// <summary>Whether the model can write the marks around a call of a tool.</summary>
+    internal bool MarksCalls => _vocabulary.CallStart >= 0;
+
     /// <summary>The most tokens of a prompt and its answer together.</summary>
     internal int ContextLength { get; }
 
