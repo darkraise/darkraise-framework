@@ -58,6 +58,9 @@ internal sealed class BrowserSession : IDisposable
     /// <summary>Gets the time by which a click counts (<see cref="ClickGuard"/>).</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>Gets where pages put their large files while they use them; null for the system's temporary folder.</summary>
+    public string? PageFolder { get; init; }
+
     /// <summary>Makes a web view; a test makes one without Direct2D.</summary>
     public Func<WebView> MakeView { get; init; } = () => new WebView();
 

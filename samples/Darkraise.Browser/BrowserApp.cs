@@ -73,7 +73,10 @@ internal sealed class BrowserApp : DarkraiseApplication
             }
         );
         _network.ImportCookies(_profile.Cookies.Read());
-        _session = new BrowserSession(_profile, _network, _host);
+        string pages = PageFolder.Of(UserFolders.Profile);
+        if (!_profile.IsShared)
+            _ = Task.Run(() => PageFolder.Empty(pages));
+        _session = new BrowserSession(_profile, _network, _host) { PageFolder = pages };
         _session.Start();
         var view = new BrowserView(_session, TimeProvider.System);
         _screen.Root.Add(view);
