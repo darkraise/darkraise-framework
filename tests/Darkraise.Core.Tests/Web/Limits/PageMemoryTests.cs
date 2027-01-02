@@ -421,6 +421,30 @@ public sealed class PageMemoryTests
         Assert.Equal("50", page.Eval("held.length"));
     }
 
+    // None of them is closed before the window's scripts are measured.
+    [Fact]
+    public void Many_frames_that_are_stopped_at_once_take_nothing_from_the_window()
+    {
+        _network.Html(FrameSites.Own, "<!doctype html><script></script>");
+        using NetworkPage page = Open(
+            string.Concat(Enumerable.Repeat("<iframe src=frame.html></iframe>", 6)),
+            20 * MiB,
+            scripts: Scripts
+        );
+        long before = page.View.Memory!.Held;
+
+        ScriptEngine[] frames = [.. page.View.FramePages.Select(frame => frame.Dom!.Engine)];
+        foreach (ScriptEngine frame in frames)
+            frame.Evaluate("held = 'x'.repeat(3000000) + 1;" + Measure);
+        page.View.Dom!.Engine.Evaluate(Hold(9) + Measure);
+
+        Assert.All(frames, frame => Assert.NotNull(frame.StoppedBy));
+        Assert.Null(page.View.Dom!.Engine.StoppedBy);
+        page.Run("held = null;" + Measure);
+        page.Rest();
+        Assert.InRange(page.View.Memory!.Held, 0, before + 2 * MiB);
+    }
+
     [Fact]
     public void A_style_sheet_that_does_not_fit_is_left_out()
     {

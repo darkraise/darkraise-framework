@@ -190,6 +190,10 @@ internal sealed class Heap(Agent agent)
         }
         // It holds all of it until its page is closed, which gives its part back (LeaveShare).
         IsFull = true;
+        // Its page is closed with the next update when it is a frame's. The scripts that are measured until then are not stopped
+        // for what goes with it.
+        if (agent.Limits.Share is not null)
+            Tell(0);
         throw new ScriptStoppedException(
             ScriptErrorKind.Limit,
             !fits ? $"The scripts of the frames hold more than {Megabytes(agent.Limits.Share!.Max)} together"
