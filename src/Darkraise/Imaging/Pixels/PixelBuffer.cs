@@ -65,7 +65,10 @@ public sealed class PixelBuffer : IDisposable
     /// <param name="height">The height in pixels.</param>
     /// <param name="format">The pixel format.</param>
     /// <exception cref="LimitExceededException">A plane would exceed <see cref="Array.MaxLength"/> bytes.</exception>
-    public static PixelBuffer Allocate(int width, int height, PixelFormat format)
+    public static PixelBuffer Allocate(int width, int height, PixelFormat format) => Create(width, height, format, cleared: true);
+
+    // Not cleared, it holds whatever used its memory last: only for a caller that writes every byte.
+    internal static PixelBuffer Create(int width, int height, PixelFormat format, bool cleared)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -90,7 +93,8 @@ public sealed class PixelBuffer : IDisposable
         {
             byte[] array = CodecBuffers.Rent((int)bytes[plane]);
             // A pooled array holds whatever image used it last, and a decode may leave rows unwritten.
-            Array.Clear(array, 0, (int)bytes[plane]);
+            if (cleared)
+                Array.Clear(array, 0, (int)bytes[plane]);
             rented[plane] = array;
             planes[plane] = array.AsMemory(0, (int)bytes[plane]);
             strides[plane] = format.MinStride(plane, width);

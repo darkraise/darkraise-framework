@@ -19,15 +19,21 @@ public sealed class BufferSink : IPixelSink, IDisposable
     /// <inheritdoc />
     /// <exception cref="LimitExceededException">A plane of the extent would exceed <see cref="Array.MaxLength"/> bytes.</exception>
     /// <exception cref="InvalidOperationException">The sink has already begun an image.</exception>
-    public void Begin(ImageHeader header)
+    public void Begin(ImageHeader header) => Begin(header, cleared: true);
+
+    // Begins an image of one plane and gives its memory, rows without a gap. The decoder writes every byte there in place
+    // of calling WriteRows.
+    internal Span<byte> BeginDirect(ImageHeader header) => Begin(header, cleared: false).GetPlane(0).Span;
+
+    private PixelBuffer Begin(ImageHeader header, bool cleared)
     {
         ArgumentNullException.ThrowIfNull(header);
         if (_buffer is not null || _taken)
             throw new InvalidOperationException("The sink has already begun an image.");
-        var buffer = PixelBuffer.Allocate(header.Extent.Width, header.Extent.Height, header.Format);
+        var buffer = PixelBuffer.Create(header.Extent.Width, header.Extent.Height, header.Format, cleared);
         buffer.Orientation = header.Orientation;
         buffer.IccProfile = header.IccProfile;
-        _buffer = buffer;
+        return _buffer = buffer;
     }
 
     /// <inheritdoc />
