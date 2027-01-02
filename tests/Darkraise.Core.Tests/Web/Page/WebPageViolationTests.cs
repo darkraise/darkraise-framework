@@ -525,4 +525,18 @@ public sealed class WebPageViolationTests
         Assert.Null(Assert.Single(page.View.FramePages).Dom);
         Assert.Single(page.Issues, issue => issue.Message.Contains("(frame-src)", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("http://b.test/i", "0")]
+    [InlineData("https://b.test/i", "2")]
+    public void An_answer_that_came_over_http_is_not_taken_where_https_was_to_be_asked(string from, string width)
+    {
+        _network.Give("https://a.test/i", _ => FakeNetwork.Answer(from, "image/png", WebImageStoreTests.Png(2, 2)));
+        using NetworkPage page = Open(
+            "<body><script></script><img src=https://a.test/i>",
+            Policy("upgrade-insecure-requests; img-src https:")
+        );
+
+        Assert.Equal(width, page.Eval("document.images[0].naturalWidth"));
+    }
 }

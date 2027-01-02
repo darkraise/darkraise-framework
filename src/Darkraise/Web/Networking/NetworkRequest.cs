@@ -180,7 +180,8 @@ public sealed class NetworkRequest
 
     /// <summary>
     /// Gets what is asked, on any thread, with the address of each redirect before it is followed: false ends the request with
-    /// <see cref="NetworkFailure.RefusedRedirect"/>. Null where the page follows any.
+    /// <see cref="NetworkFailure.RefusedRedirect"/>. Null where the page follows any. A page that has
+    /// <c>upgrade-insecure-requests</c> takes no answer from an address over http that it would have asked for over https.
     /// </summary>
     public Func<string, bool>? MayRedirectTo { get; init; }
 

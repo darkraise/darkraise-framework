@@ -326,6 +326,7 @@ gets a report, and no page hears of that.
 What the page names over `http:` is asked for over `https:`, but not on this computer: its files and frames, what its scripts ask, where its forms go, and
 where its links and scripts lead to on its own host and port; redirects too. `PageIdentity.Resolve` changes the address of a file, `LoadGate.Upgraded` that of anything
 else and `NetworkRequest.Upgraded` that of a redirect. The policies are asked about the new address, those that only report about the old one.
+An answer that a host's own network brought from an address that was to be upgraded is not taken.
 Every page in a frame has the same, whatever its origin. In a policy that only reports it does not count.
 
 ## Memory
