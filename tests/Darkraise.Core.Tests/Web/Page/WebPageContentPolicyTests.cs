@@ -268,6 +268,31 @@ public sealed class WebPageContentPolicyTests
     }
 
     [Theory]
+    [InlineData("<link rel=modulepreload href=/dep>")]
+    [InlineData("<script type=module src=/dep></script>")]
+    public void A_module_refused_to_one_element_is_there_for_another(string refused)
+    {
+        _network.Give("https://site.test/main", "text/javascript", "import '/dep'; console.log('main')");
+        _network.Give("https://site.test/dep", "text/javascript", "console.log('dep')");
+        using NetworkPage page = Open("script-src 'nonce-n1'", refused + "<script type=module nonce=n1 src=/main></script>");
+
+        Assert.Equal(["dep", "main"], page.Log);
+    }
+
+    [Fact]
+    public void A_module_that_is_there_runs_only_for_an_element_that_may_have_it()
+    {
+        _network.Give(Cdn + "a", "text/javascript", "console.log('ran')");
+        using NetworkPage page = Open(
+            "script-src 'nonce-n1' 'strict-dynamic'",
+            "<link rel=modulepreload href=https://cdn.test/a><script type=module src=https://cdn.test/a></script>"
+        );
+
+        Assert.Empty(page.Log);
+        Assert.Single(page.Issues, issue => issue.Message.Contains(Refused("script-src-elem"), StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("style-src 'unsafe-inline'", "rgb(255, 0, 0) 7px 9px")]
     [InlineData("style-src 'self'", "rgb(0, 0, 0) 0px 9px")]
     [InlineData("style-src 'self'; style-src-attr 'unsafe-inline'", "rgb(0, 0, 0) 7px 9px")]

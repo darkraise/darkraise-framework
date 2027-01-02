@@ -43,5 +43,5 @@ internal sealed class ModuleRequest
     public void Complete(ScriptCode code) => ModuleLoader.Complete(_entry, () => _loader.Engine.TakeModule(code, _entry));
 
     // Why there is no text, for the report: a script learns the address alone.
-    public void Fail(string message) => ModuleLoader.Fail(_entry, message);
+    public void Fail(string message) => _loader.Fail(_entry, message);
 }

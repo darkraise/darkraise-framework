@@ -20,6 +20,9 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
     private readonly Dictionary<ModuleEntry, ModuleGraphLoad> _loads = [];
     private int _visits;
 
+    // Those that were not read too, which are asked for again when they are named again.
+    private int _asked;
+
     public ScriptEngine Engine => engine;
 
     public ModuleAddress Resolve(string specifier, ModuleReferrer referrer) => host.Resolve(specifier, referrer);
@@ -30,12 +33,13 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
         if (_entries.TryGetValue((address, type), out ModuleEntry? entry))
             return entry;
         entry = new ModuleEntry(address, type);
-        if (_entries.Count >= MaxModules)
+        if (_asked >= MaxModules)
         {
             entry.Failure = FetchFailure(entry, $"More than {MaxModules} modules are not loaded");
             return entry;
         }
         Heap.Allocate(EntryBytes + Heap.StringBytes(address.Length));
+        _asked++;
         _entries.Add((address, type), entry);
         host.Fetch(new ModuleRequest(this, entry, referrer, tag));
         return entry;
@@ -80,10 +84,12 @@ internal sealed class ModuleLoader(ScriptEngine engine, Realm realm, IModuleHost
         Settle(entry);
     }
 
-    public static void Fail(ModuleEntry entry, string message)
+    // HTML §8.1.4.2: a file that was not read leaves the map, since who names it next may be allowed what this one was not.
+    public void Fail(ModuleEntry entry, string message)
     {
         if (entry.IsSettled)
             return;
+        _entries.Remove((entry.Address, entry.Type));
         entry.Failure = FetchFailure(entry, message);
         Settle(entry);
     }

@@ -151,7 +151,7 @@ public sealed partial class WebPage
         {
             var state = new ModuleState();
             bool isAsked = false;
-            _modules.Add((request.Address, request.Type), state);
+            _modules[(request.Address, request.Type)] = state;
             var element = request.Tag as HtmlElement;
             var origin = request.Referrer.Origin as ScriptOrigin;
             NetworkCredentials credentials = element is null
@@ -160,15 +160,22 @@ public sealed partial class WebPage
             ReferrerPolicy? policy = element is null ? origin?.Policy : ReferrerPolicies.OfElement(element);
             string? integrity = element?.GetAttributeValue("integrity") ?? _importMaps.IntegrityOf(request.Address);
             bool isJson = request.Type == ModuleType.Json;
-            WebReference file = Identity.Resolve(request.Address);
+            WebReference file = ModuleFileOf(request.Address);
             LoadTerms terms = element is null ? origin?.Terms ?? default : Identity.Guard?.TermsOf(element) ?? default;
             LoadGate? gate =
                 element is not null ? GateOf(_load, element, request.Address, request.Type)
                 : isJson ? Identity.Guard?.GateNow(PolicyDirective.Connect)
                 : Identity.Guard?.ModuleGateOf(terms with { Integrity = integrity });
 
-            if (WebReference.ObjectOf(request.Address) is { } address)
+            // Told before anyone else can name the module, and wait for this answer with leave of its own.
+            if (gate?.RefusalOf(file) is { } refusal)
             {
+                Refuse(refusal, NetworkFailure.None);
+                return;
+            }
+            if (file.Kind == WebReferenceKind.Object)
+            {
+                string address = file.Location;
                 PageFile given = Dom.ObjectAt(address) is { } bytes
                     ? PageFile.Of(address, bytes)
                     : new PageFile
@@ -176,9 +183,6 @@ public sealed partial class WebPage
                         Location = address,
                         Reason = "The object URL was never made by this page, or it was revoked.",
                     };
-                file = new WebReference(WebReferenceKind.Object, address, null);
-                if (gate?.RefusalOf(file) is { } refusal)
-                    given = new PageFile { Location = address, Reason = refusal };
                 Take(Read(given));
                 return;
             }
@@ -296,6 +300,11 @@ public sealed partial class WebPage
                 });
         }
 
+        private WebReference ModuleFileOf(string address) =>
+            WebReference.ObjectOf(address) is { } made
+                ? new WebReference(WebReferenceKind.Object, made, null)
+                : Identity.Resolve(address);
+
         private ScriptLimits Limits => _page._options.Limits.Scripts;
 
         // A module is UTF-8, whatever its server or the page say.
@@ -348,9 +357,7 @@ public sealed partial class WebPage
             if (element.GetAttributeValue("src") is { } src)
             {
                 script.IsModuleFile = true;
-                if (Identity.AddressOf(src) is { } address)
-                    Engine.LoadModule(address, element, Loaded);
-                else
+                if (Identity.AddressOf(src) is not { } address)
                 {
                     var none = new WebReference(
                         WebReferenceKind.Refused,
@@ -359,11 +366,17 @@ public sealed partial class WebPage
                             : Identity.IsWeb ? "The address is not valid."
                             : ReportClassification.ModuleOfFile
                     );
-                    (PageIssueKind kind, string message) = ReportClassification.Unloaded("module", src, none, null);
-                    Report(element, kind, message);
-                    var error = new ScriptError(ScriptErrorKind.Exception, "TypeError", message, 1, 1);
-                    Loaded(null, new ModuleFailure(error, null, IsFetch: true));
+                    NotLoaded(src, none, null);
                 }
+                // Also of a module that is there already, which something else may have been allowed to load.
+                else if (
+                    Identity.Guard is { IsActive: true } guard
+                    && ModuleFileOf(address) is var file
+                    && guard.ScriptGateOf(element).RefusalOf(file) is { } refusal
+                )
+                    NotLoaded(address, file, refusal);
+                else
+                    Engine.LoadModule(address, element, Loaded);
                 return;
             }
             string text = script.Inline;
@@ -392,6 +405,15 @@ public sealed partial class WebPage
                             Engine.LoadModuleText(code, Loaded);
                     }
                 );
+
+            void NotLoaded(string reference, WebReference file, string? reason)
+            {
+                (PageIssueKind kind, string message) = ReportClassification.Unloaded("module", reference, file, reason);
+                message = RuntimeIssues.Cut(message);
+                Report(element, kind, message);
+                var error = new ScriptError(ScriptErrorKind.Exception, "TypeError", message, 1, 1);
+                Loaded(null, new ModuleFailure(error, null, IsFetch: true));
+            }
 
             void Loaded(ScriptModule? module, ModuleFailure? failure)
             {
