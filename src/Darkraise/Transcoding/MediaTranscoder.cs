@@ -13,7 +13,7 @@ namespace Darkraise.Transcoding;
 /// </summary>
 /// <remarks>
 /// Of several videos the first that is a default one is taken, or else the first. Files are read while others are written, so that a
-/// long video needs no more memory than a short one; an encoder of 1080p holds about 250 MB. A file that begins at another time than 0,
+/// long video needs no more memory than a short one; an encoder of 1080p holds about 500 MB. A file that begins at another time than 0,
 /// as pieces of something longer do, begins at 0 afterwards. Neither HDR nor pixels that are not square are changed. The progress is told
 /// by the threads that work, which wait for it.
 /// </remarks>
