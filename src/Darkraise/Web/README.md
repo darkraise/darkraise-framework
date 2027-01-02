@@ -317,7 +317,7 @@ gets a report, and no page hears of that.
 
 | Limit | |
 |---|---|
-| Told to a page | 4,096, and 4 Mi characters |
+| Told to a page | 4,096, and 4 Mi characters; of where pages in its frames go by themselves 64 more |
 | Reports of a page | 100 different ones, each to at most 8 addresses and of at most 64 KiB |
 | Reports of a window on their way (`PolicyReports`) | 8 at once for at most 30 seconds, 256 or 1 MiB that wait; the rest are left out |
 

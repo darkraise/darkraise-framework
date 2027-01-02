@@ -1,6 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Tests.Web.Images;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Tests.Web.Page;
@@ -570,6 +573,28 @@ public sealed class WebPageViolationTests
         Assert.Equal(["https://site.test/r"], Reports.Select(report => report.Address));
     }
 
+    [Fact]
+    public void A_policy_that_a_script_adds_tells_nothing_of_the_others_again()
+    {
+        using NetworkPage page = Open(
+            "<head></head><body>"
+                + Listens
+                + "<script>for (const p of [\"object-src 'none'\", \"img-src 'none'\"]) { m = document.createElement('meta');"
+                + "m.httpEquiv = 'Content-Security-Policy'; m.content = p; document.head.append(m) }</script>"
+                + $"<iframe src={FrameSites.Other}></iframe><img src=https://cdn.test/a>",
+            Watch("frame-src 'self'; img-src 'self'")
+        );
+
+        Assert.Equal(
+            [
+                "#document frame-src https://other.test/frame.html  report",
+                "#document img-src https://cdn.test/a  enforce",
+                "#document img-src https://cdn.test/a  report",
+            ],
+            page.Log.Order(StringComparer.Ordinal)
+        );
+    }
+
     [Theory]
     [InlineData("http://b.test/i", "0")]
     [InlineData("https://b.test/i", "2")]
@@ -582,5 +607,51 @@ public sealed class WebPageViolationTests
         );
 
         Assert.Equal(width, page.Eval("document.images[0].naturalWidth"));
+    }
+
+    [Fact]
+    public void Where_frames_go_by_themselves_leaves_the_room_of_the_page_alone()
+    {
+        List<PolicyViolation> told = [];
+        ContentGuard guard = GuardOf("frame-src 'none'; connect-src 'none'", told);
+        WebAddress address = WebAddress.Parse("https://cdn.test/a", null)!;
+        LoadGate frames = guard.GateOf(PolicyDirective.Frame);
+        for (int i = 0; i < 5000; i++)
+            Assert.NotNull(guard.Hold(frames, address, "https").Refusal);
+        Assert.Equal(64, told.Count);
+
+        guard.Hold(guard.GateOf(PolicyDirective.Connect), address);
+
+        Assert.Equal("https://cdn.test/a", told[^1].Blocked);
+    }
+
+    [Fact]
+    public void The_texts_of_an_element_are_not_kept()
+    {
+        List<PolicyViolation> told = [];
+        ContentGuard guard = GuardOf("style-src 'none'", told);
+        HtmlElement element = new("p");
+        WeakReference[] texts = [.. Enumerable.Range(0, 20).Select(i => Give(guard, element, i))];
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.Equal(20, told.Count);
+        Assert.InRange(texts.Count(text => text.IsAlive), 0, 2);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Give(ContentGuard guard, HtmlElement element, int i)
+    {
+        string text = i + new string('x', 100_000);
+        Assert.False(guard.Allows(element, text, isAttribute: true));
+        return new WeakReference(text);
+    }
+
+    private static ContentGuard GuardOf(string policy, List<PolicyViolation> told)
+    {
+        var policies = new CodePolicy(WebAddress.Parse(FrameSites.Top, null)!);
+        policies.Add([new NetworkHeader("Content-Security-Policy", policy)]);
+        return new ContentGuard(policies) { Violated = told.Add };
     }
 }

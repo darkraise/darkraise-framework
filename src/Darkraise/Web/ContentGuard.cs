@@ -49,8 +49,13 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     private const int MostViolationText = 4 * 1024 * 1024;
     private const int SampleLength = 40;
 
-    private readonly ConditionalWeakTable<HtmlElement, HashSet<(string What, string Text, int Policy)>> _violatedBy = [];
+    // Of those that pages in frames cause by going where they want, which leave the page's own room alone.
+    private const int MostOfFrames = 64;
+
+    // The text by its length and hash: it may be long, and a script can give an element one after the other.
+    private readonly ConditionalWeakTable<HtmlElement, HashSet<(string What, int Length, int Hash, int Policy)>> _violatedBy = [];
     private int _violations;
+    private int _violationsOfFrames;
     private int _violationText;
 
     private sealed record Decision(string Text, bool IsAllowed);
@@ -129,15 +134,16 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     /// <summary>Holds a request of the page to a gate, and its redirects, and tells of what goes against a policy.</summary>
     /// <param name="gate">What it is held to.</param>
     /// <param name="address">The address as the page named it.</param>
-    /// <param name="shown">What the page is told of it, where that is less than the address.</param>
+    /// <param name="shown">What the page is told of it, where a page in a frame of it goes there by itself.</param>
     public HeldLoad Hold(LoadGate? gate, WebAddress address, string? shown = null)
     {
         if (gate is null || ReferenceEquals(gate, LoadGate.Open))
             return new HeldLoad(address, null, null, null);
         string blocked = shown ?? address.ToString();
-        string? refusal = TellRefusal(gate, address, null, blocked);
+        bool isOfFrame = shown is not null;
+        string? refusal = TellRefusal(gate, address, null, blocked, isOfFrame: isOfFrame);
         string directive = gate.DirectiveName;
-        var way = new HeldWay(gate, policy => Post(() => Violate(policy, directive, blocked)));
+        var way = new HeldWay(gate, policy => Post(() => Violate(policy, directive, blocked, isOfFrame: isOfFrame)));
         return new HeldLoad(gate.Upgraded(address), refusal, way.MayGoTo, gate.Upgrades ? gate.Upgraded : null);
     }
 
@@ -145,22 +151,34 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     /// <param name="gate">What it is held to.</param>
     /// <param name="file">The file.</param>
     /// <param name="asked">The address that the network asks for, where it changes it; null for the same.</param>
-    public string? TellRefusal(LoadGate gate, WebReference file, WebAddress? asked = null)
+    /// <param name="since">The number of policies that the file was held to before, which count no more.</param>
+    public string? TellRefusal(LoadGate gate, WebReference file, WebAddress? asked = null, int since = 0)
     {
         if (ReferenceEquals(gate, LoadGate.Open))
             return null;
         WebAddress? address = LoadGate.AddressOf(file);
         WebAddress? named = file.Named is { } name ? WebAddress.Parse(name, null) : null;
-        return address is null ? null : TellRefusal(gate, named ?? address, asked ?? address, (named ?? address).ToString());
+        return address is null
+            ? null
+            : TellRefusal(gate, named ?? address, asked ?? address, (named ?? address).ToString(), since);
     }
 
-    private string? TellRefusal(LoadGate gate, WebAddress address, WebAddress? asked, string blocked)
+    private string? TellRefusal(
+        LoadGate gate,
+        WebAddress address,
+        WebAddress? asked,
+        string blocked,
+        int since = 0,
+        bool isOfFrame = false
+    )
     {
         bool isRefused = false;
         foreach (LoadPolicy violated in gate.ViolatedBy(address, asked) ?? [])
         {
+            if (violated.Id < since)
+                continue;
             isRefused |= !violated.IsReport;
-            Violate(violated, gate.DirectiveName, blocked);
+            Violate(violated, gate.DirectiveName, blocked, isOfFrame: isOfFrame);
         }
         return isRefused ? gate.Refusal : null;
     }
@@ -196,12 +214,30 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
 
     private static string SampleOf(string text) => text.Length <= SampleLength ? text : text[..SampleLength];
 
-    private void Violate(LoadPolicy violated, string directive, string blocked, HtmlElement? element = null, string sample = "")
+    private void Violate(
+        LoadPolicy violated,
+        string directive,
+        string blocked,
+        HtmlElement? element = null,
+        string sample = "",
+        bool isOfFrame = false
+    )
     {
-        if (_violations == MostViolations || _violationText > MostViolationText || Violated is not { } tell)
+        if (Violated is not { } tell)
             return;
-        _violations++;
-        _violationText += blocked.Length + sample.Length;
+        if (isOfFrame)
+        {
+            if (_violationsOfFrames == MostOfFrames)
+                return;
+            _violationsOfFrames++;
+        }
+        else
+        {
+            if (_violations == MostViolations || _violationText > MostViolationText)
+                return;
+            _violations++;
+            _violationText += blocked.Length + sample.Length;
+        }
         tell(new PolicyViolation(violated, directive, blocked, element, sample));
     }
 
@@ -214,10 +250,15 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
             return true;
         PolicyDirective directive = LoadRules.DirectiveOf(kind);
         bool isAllowed = true;
+        int hash = isAgain ? text.GetHashCode(StringComparison.Ordinal) : 0;
         foreach (LoadPolicy policy in violated)
         {
             isAllowed &= policy.IsReport;
-            if (!isAgain || _violations < MostViolations && _violatedBy.GetOrCreateValue(element!).Add((what, text, policy.Id)))
+            if (
+                !isAgain
+                || _violations < MostViolations
+                    && _violatedBy.GetOrCreateValue(element!).Add((what, text.Length, hash, policy.Id))
+            )
                 Violate(
                     policy,
                     LoadPolicy.NameOf(directive),
@@ -423,17 +464,18 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     }
 
     /// <summary>A script puts a policy into a document, whose elements stay as they are.</summary>
-    /// <returns>The elements that stand behind the script, which are held to it.</returns>
-    public IReadOnlyList<HtmlElement> Take(HtmlElement meta, HtmlDocument document)
+    /// <returns>The elements that stand behind the script, which are held to it, and the number of policies before it.</returns>
+    public (IReadOnlyList<HtmlElement> Behind, int Since) Take(HtmlElement meta, HtmlDocument document)
     {
+        int since = policy.Count;
         if (!CodePolicy.IsPolicy(meta))
-            return [];
+            return ([], since);
         ReachHere();
         List<HtmlElement> behind = policy.IsFull ? [] : KeepAll(document);
         policy.Add(meta);
         foreach (HtmlElement element in behind)
             Look(element);
-        return behind;
+        return (behind, since);
     }
 
     private List<HtmlElement> KeepAll(HtmlDocument document)

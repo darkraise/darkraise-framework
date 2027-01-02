@@ -287,7 +287,9 @@ public sealed class WebImageStore
     /// Holds the images of the markup behind a script to the policy that the script gave the page: a browser would not have met them
     /// yet. One that is named before the script too is there already.
     /// </summary>
-    internal void Hold(IReadOnlyList<HtmlElement> behind)
+    /// <param name="behind">The elements behind the script.</param>
+    /// <param name="since">The number of policies that the page had before.</param>
+    internal void Hold(IReadOnlyList<HtmlElement> behind, int since)
     {
         if (_closed || _page.Guard is not { IsActive: true } guard)
             return;
@@ -305,7 +307,7 @@ public sealed class WebImageStore
             if (gate.Equals(entry.Gate))
                 continue;
             entry.Gate = gate;
-            if (guard.TellRefusal(gate, entry.File) is not { } refusal)
+            if (guard.TellRefusal(gate, entry.File, since: since) is not { } refusal)
                 continue;
             if (entry.Status == Status.Reading)
             {

@@ -384,10 +384,10 @@ public sealed partial class WebPage
     {
         if (page.Identity.IsWeb && ReferrerPolicies.OfMeta(meta) is { } policy)
             page.Identity.ReferrerPolicy = policy;
-        if (page.Identity.Guard?.Take(meta, page.Document) is { Count: > 0 } behind)
+        if (page.Identity.Guard?.Take(meta, page.Document) is ({ Count: > 0 } behind, var since))
         {
-            page.Images.Hold(behind);
-            HoldFrames(page, behind);
+            page.Images.Hold(behind, since);
+            HoldFrames(page, behind, since);
         }
         if (HasNetwork && _refresh is null && RefreshIn(meta) is { } text)
             StartRefresh(text);

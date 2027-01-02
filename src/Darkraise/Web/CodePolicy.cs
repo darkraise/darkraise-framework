@@ -109,6 +109,9 @@ internal sealed class CodePolicy(WebAddress self)
     /// <summary>Gets how far the document is read, by the place among its scripts.</summary>
     public int Reached { get; private set; } = OfServer;
 
+    /// <summary>Gets how many there are; one that is taken later has no lower <see cref="LoadPolicy.Id"/>.</summary>
+    public int Count => _policies.Count;
+
     /// <summary>Gets what holds at a place of the document: the policies before it. Null when none limits anything.</summary>
     public LoadRules? RulesAt(int order)
     {

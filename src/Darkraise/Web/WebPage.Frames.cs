@@ -278,7 +278,7 @@ public sealed partial class WebPage
     }
 
     // The frames of the markup behind a script that gave the page a policy, which a browser would not have met yet.
-    private void HoldFrames(Load page, IReadOnlyList<HtmlElement> behind)
+    private void HoldFrames(Load page, IReadOnlyList<HtmlElement> behind, int since)
     {
         foreach (HtmlElement element in behind)
             if (
@@ -287,13 +287,13 @@ public sealed partial class WebPage
                 && !element.HasAttribute("srcdoc")
                 && page.Identity.DestinationOf(WebAddress.Unbroken(element.GetAttributeValue("src") ?? ""))
                     is { Kind: PageDestinationKind.Web } to
-                && RefusalOfFrame(page, new WebReference(WebReferenceKind.Web, to.Address, null)) is { } refusal
+                && RefusalOfFrame(page, new WebReference(WebReferenceKind.Web, to.Address, null), since) is { } refusal
             )
                 Refuse(frame, refusal);
     }
 
-    private static string? RefusalOfFrame(Load page, WebReference file) =>
-        page.Identity.Guard is { } guard ? guard.TellRefusal(guard.GateOf(PolicyDirective.Frame), file) : null;
+    private static string? RefusalOfFrame(Load page, WebReference file, int since = 0) =>
+        page.Identity.Guard is { } guard ? guard.TellRefusal(guard.GateOf(PolicyDirective.Frame), file, since: since) : null;
 
     private bool IsLazy(Load page, HtmlElement element) =>
         RunsScriptsOf(page)
