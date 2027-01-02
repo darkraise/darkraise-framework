@@ -46,6 +46,7 @@ public static class JpegDecodeTarget
             [
                 "src/Darkraise/Imaging/Codecs/Jpeg",
                 "src/Darkraise/Imaging/Codecs/Dct",
+                "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
                 "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimitsExtensions.cs",
