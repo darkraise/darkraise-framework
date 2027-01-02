@@ -34,4 +34,7 @@ public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, st
     /// (<c>&lt;tag /&gt;</c>), which means something only in SVG and MathML.
     /// </summary>
     public bool IsSelfClosing { get; } = isSelfClosing;
+
+    /// <summary>Gets whether an attribute was given more than once, of which the first counts.</summary>
+    internal bool HasDuplicateAttribute { get; init; }
 }

@@ -2962,6 +2962,7 @@ internal sealed class HtmlTreeBuilder
 
         // A start tag's token records the column after its '<', which is on the same line.
         element.SourcePosition = new HtmlSourcePosition(tag.Line, tag.Column - 1);
+        element.HasDuplicateAttribute = tag.HasDuplicateAttribute;
         foreach (var (attrName, attrValue) in tag.Attributes)
         {
             element.SetAttribute(attrName, attrValue);
