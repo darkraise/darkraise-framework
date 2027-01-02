@@ -1,8 +1,8 @@
 namespace Darkraise.Games.DontStarve.Formats;
 
 using Darkraise.Games.DontStarve.Anim;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 public enum KtexAlpha
 {
@@ -68,7 +68,7 @@ public sealed class KtexFile
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is outside <see cref="Mips"/>.</exception>
     /// <exception cref="DstFormatException">The level is refused as malformed.</exception>
-    /// <exception cref="ImageLimitExceededException">The level is over a default limit.</exception>
+    /// <exception cref="LimitExceededException">The level is over a default limit.</exception>
     public byte[] Decode(int level, KtexAlpha alpha) => Decode(level, alpha, DecodeLimits.Default, CancellationToken.None);
 
     /// <summary>
@@ -88,7 +88,7 @@ public sealed class KtexFile
     /// The pixel format does not decode, a dimension is negative, no array holds the level, or the level holds fewer than
     /// half of the bytes it needs.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">The level is over one of <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The level is over one of <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public byte[] Decode(int level, KtexAlpha alpha, DecodeLimits limits, CancellationToken cancellationToken = default)
     {

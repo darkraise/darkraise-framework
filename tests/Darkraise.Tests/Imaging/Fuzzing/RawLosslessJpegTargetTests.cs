@@ -3,6 +3,7 @@ using System.Reflection;
 using Darkraise.Imaging.Formats.Raw.Compression;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Darkraise.Tests.Imaging.Codecs.Raw;
 using Darkraise.Tests.Imaging.Codecs.Raw.Compression;
 using Xunit;
@@ -134,7 +135,7 @@ public sealed class RawLosslessJpegTargetTests(ITestOutputHelper output)
     {
         Assert.True(LosslessJpeg.Expected!(new MalformedFileException("damaged")));
         Assert.True(LosslessJpeg.Expected!(new UnsupportedFormatException("five components")));
-        Assert.True(LosslessJpeg.Expected!(new ImageLimitExceededException("too large")));
+        Assert.True(LosslessJpeg.Expected!(new LimitExceededException("too large")));
         Assert.False(LosslessJpeg.Expected!(new ArgumentOutOfRangeException()));
         Assert.False(LosslessJpeg.Expected!(new InvalidOperationException()));
     }

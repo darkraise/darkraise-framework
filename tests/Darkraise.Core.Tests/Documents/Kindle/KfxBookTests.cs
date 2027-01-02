@@ -103,9 +103,9 @@ public sealed class KfxBookTests
     [Fact]
     public void Limits_hold_for_the_text_and_for_files()
     {
-        Assert.Throws<ImageLimitExceededException>(() => Open("new.kfx", new KindleOptions(MaxTextBytes: 1000)));
+        Assert.Throws<LimitExceededException>(() => Open("new.kfx", new KindleOptions(MaxTextBytes: 1000)));
         using KindleBook book = Open("new.kfx", new KindleOptions(MaxResourceBytes: 1000));
-        Assert.Throws<ImageLimitExceededException>(() => book.ReadResource("fonts/font0002.ttf"));
+        Assert.Throws<LimitExceededException>(() => book.ReadResource("fonts/font0002.ttf"));
     }
 
     [Fact]

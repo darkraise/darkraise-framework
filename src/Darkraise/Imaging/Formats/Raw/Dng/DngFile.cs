@@ -147,7 +147,7 @@ internal sealed class DngFile
         }
     }
 
-    private static ImageLimitExceededException TooMany(ulong count) =>
+    private static LimitExceededException TooMany(ulong count) =>
         new($"The DNG has {count} directories; the limit is {MaxDirectories}.");
 
     private static uint? VersionOf(DngDirectory first, ushort tag)

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts.Cff;
 
 namespace Darkraise.Text.Fonts.Subsetting;
@@ -66,7 +67,7 @@ internal sealed class Type2Inliner
     {
         if (depth > _work.Limits.MaxSubroutineDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The glyph nests subroutines more than {_work.Limits.MaxSubroutineDepth} levels deep."
             );
         }

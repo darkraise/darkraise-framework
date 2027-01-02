@@ -45,7 +45,7 @@ public sealed class PdfDocument : IDisposable
     public bool IsRepaired => _file.IsRepaired;
 
     /// <summary>The pages, which are looked up at the first use.</summary>
-    /// <exception cref="ImageLimitExceededException">There are more pages or objects than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There are more pages or objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page tree is too deep.</exception>
     public IReadOnlyList<PdfPage> Pages => _pages.Get(ReadPages, PdfFile.Stopping);
 
@@ -106,7 +106,7 @@ public sealed class PdfDocument : IDisposable
     /// Finds the bookmarks, mostly the table of contents; none when the document has none. They are kept for the next call.
     /// </summary>
     /// <param name="cancellationToken">Stops the search.</param>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
     public IReadOnlyList<PdfOutlineItem> GetOutline(CancellationToken cancellationToken = default)
     {
@@ -116,7 +116,7 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>Lists the files the document carries with it, in its own order. They are kept for the next call.</summary>
     /// <param name="cancellationToken">Stops the search.</param>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
     public IReadOnlyList<PdfAttachment> GetAttachments(CancellationToken cancellationToken = default)
     {
@@ -127,7 +127,7 @@ public sealed class PdfDocument : IDisposable
     /// <summary>Reads the document's form. It is kept for the next call.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <returns>The form; null when the document has none.</returns>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The fields lie too deep in each other.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public PdfForm? GetForm(CancellationToken cancellationToken = default)
@@ -138,7 +138,7 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>Lists the signatures of the document, and its time stamps, in the order of its form.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There are more objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The fields lie too deep in each other.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public IReadOnlyList<PdfSignature> GetSignatures(CancellationToken cancellationToken = default) =>
@@ -188,7 +188,7 @@ public sealed class PdfDocument : IDisposable
         if (node.GetArray("Kids") is not { } kids)
         {
             if (pages.Count == _file.Limits.MaxPages)
-                throw new ImageLimitExceededException($"The PDF file has more than {_file.Limits.MaxPages} pages.");
+                throw new LimitExceededException($"The PDF file has more than {_file.Limits.MaxPages} pages.");
             pages.Add(new PdfPage(pages.Count, node, number, attributes, this));
             return;
         }

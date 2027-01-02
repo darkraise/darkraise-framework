@@ -285,11 +285,12 @@ public sealed class PdfPageWriter : IDisposable
         const string Shown = "0 Tr",
             Hidden = "3 Tr",
             Clipping = "7 Tr";
-        var writer = new TextWriter(_writer.GetFont(run.Font.Instance), run, text, size, Digits);
+        FontWriter own = _writer.GetFont(run.Font.Instance, run.Direction == ShapingDirection.TopToBottom);
+        var writer = new TextWriter(own, run, text, size, Digits);
         PointD end = writer.Write(origin);
         if (size == 0 || run.Glyphs.IsEmpty)
             return end;
-        string font = _level.Resources.Add("Font", _writer.GetFont(run.Font.Instance).Reference);
+        string font = _level.Resources.Add("Font", own.Reference);
         if (paint is null)
             Write(Hidden);
         else

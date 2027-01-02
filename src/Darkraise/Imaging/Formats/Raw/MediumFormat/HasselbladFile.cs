@@ -67,7 +67,7 @@ internal sealed class HasselbladFile
     /// <summary>Reads the directories and checks the picture's size against the limits.</summary>
     /// <exception cref="UnsupportedFormatException">The samples are stored in another way.</exception>
     /// <exception cref="MalformedFileException">The file is damaged or has too few bytes for its samples.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public static HasselbladFile Read(IByteSource source, RawDecodeContext context)
     {
         VendorTiff tiff = VendorTiff.Open(source, 0, context);

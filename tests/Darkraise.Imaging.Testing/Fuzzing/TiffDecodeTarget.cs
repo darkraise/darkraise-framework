@@ -43,6 +43,7 @@ public static class TiffDecodeTarget
         "src/Darkraise/Imaging/Codecs/Tiff",
         "src/Darkraise/Imaging/Codecs/Jpeg",
         "src/Darkraise/Imaging/Codecs/Dct",
+        "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
         "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
         "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
         "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
@@ -90,6 +91,7 @@ public static class TiffDecodeTarget
         "src/Darkraise/IO/Containers/TiffReader.cs",
         "src/Darkraise/IO/Containers/TiffReader.Values.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
@@ -113,7 +115,7 @@ public static class TiffDecodeTarget
             "tiff-decode.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: identify, pages and region.</summary>

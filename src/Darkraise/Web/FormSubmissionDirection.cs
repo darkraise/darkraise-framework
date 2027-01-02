@@ -1,7 +1,7 @@
-using System.Text;
+using Darkraise.Css.Cascade;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
-using Darkraise.Text.Unicode;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Web;
 
@@ -15,71 +15,22 @@ internal sealed class FormSubmissionDirection
 
     internal bool IsRightToLeft(HtmlElement control, string value)
     {
-        switch (DirectionOf(control))
+        DirectionState state = ElementDirection.StateOf(control);
+        // What the control holds now may be other than its markup says.
+        if (state == DirectionState.Auto)
+            return ElementDirection.FirstStrong(value, DomBindings.Meter) == true;
+        HtmlElement? decides = control;
+        for (; state == DirectionState.None; state = ElementDirection.StateOf(decides))
         {
-            case "ltr":
+            Heap.Step();
+            decides = decides.ParentElement;
+            if (decides is null)
                 return false;
-            case "rtl":
-                return true;
-            case "auto":
-                return StartsRightToLeft(value) == true;
         }
-        for (HtmlElement? e = control.ParentElement; e is not null; e = e.ParentElement)
-        {
-            Heap.Step();
-            string? direction = DirectionOf(e);
-            if (direction == "auto" || direction is null && e.LocalName == "bdi")
-            {
-                if (!_byText.TryGetValue(e, out bool known))
-                    _byText[e] = known = ReadsRightToLeft(e);
-                return known;
-            }
-            if (direction is not null)
-                return direction == "rtl";
-        }
-        return false;
-    }
-
-    // Null for an attribute that is missing or says nothing known.
-    private static string? DirectionOf(HtmlElement element) =>
-        element.GetAttributeValue("dir")?.ToLowerInvariant() is ("ltr" or "rtl" or "auto") and var direction ? direction : null;
-
-    // By the first letter with a direction in the element, but for the parts that have a direction of their own.
-    private static bool ReadsRightToLeft(HtmlElement element)
-    {
-        HtmlNode? node = element.FirstChild;
-        while (node is not null)
-        {
-            Heap.Step();
-            if (node is HtmlTextNode text && StartsRightToLeft(text.Text) is { } found)
-                return found;
-            bool isApart =
-                node is HtmlElement { LocalName: "bdi" or "script" or "style" or "textarea" }
-                || node is HtmlElement inner && DirectionOf(inner) is not null;
-            if (!isApart && node.FirstChild is { } child)
-            {
-                node = child;
-                continue;
-            }
-            while (node is not null && node.NextSibling is null)
-                node = ReferenceEquals(node.ParentNode, element) ? null : node.ParentNode;
-            node = node?.NextSibling;
-        }
-        return false;
-    }
-
-    // Null for a text without a letter that has a direction.
-    private static bool? StartsRightToLeft(string text)
-    {
-        Heap.StepText(text.Length);
-        foreach (Rune rune in text.EnumerateRunes())
-            switch (UnicodeProperties.GetBidiClass(rune.Value))
-            {
-                case BidiClass.L:
-                    return false;
-                case BidiClass.R or BidiClass.AL:
-                    return true;
-            }
-        return null;
+        if (state != DirectionState.Auto)
+            return state == DirectionState.RightToLeft;
+        if (!_byText.TryGetValue(decides, out bool isRightToLeft))
+            _byText[decides] = isRightToLeft = ElementDirection.IsRightToLeft(decides, DomBindings.Meter);
+        return isRightToLeft;
     }
 }

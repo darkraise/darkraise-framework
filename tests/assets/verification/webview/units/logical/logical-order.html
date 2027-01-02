@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Logical and physical declarations of one side</title>
+<style>
+  body { margin: 0; font-size: 16px; }
+  section { position: relative; width: 400px; margin-bottom: 2px; }
+  /* The child shows the edges of the content box. */
+  .c { margin: 0; background: #ccd; }
+  .c > i { display: block; height: 4px; background: #99a; }
+  .c { --one: 11px; --two: 11px 23px; }
+  @layer low, high;
+  @layer low { .one { margin-inline-start: 10px; margin-left: 11px; margin-right: 12px; } .four { margin-left: 40px !important; } }
+  @layer high { .one { margin-inline-start: revert-layer; } .two { margin-left: 5px; margin-right: 6px; margin-inline-start: 9px; } }
+  .two { margin-inline-end: revert-layer; }
+  dd.three { margin-left: 7px; margin-right: 8px; margin-inline-start: revert; }
+  .four { margin-inline-start: 30px; }
+  .turned { direction: rtl; margin-inline-start: 11px; }
+  [dir="ltr"].turned { margin-inline-end: 3px; }
+</style>
+</head>
+<body>
+<section>Text</section>
+<section><div class="c" dir="ltr" style="margin-inline-start: 11px; margin-left: 5px; margin-right: 7px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-inline-start: 11px; margin-left: 5px; margin-right: 7px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-left: 5px; margin-right: 7px; margin-inline-start: 11px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-left: 5px; margin-right: 7px; margin-inline-start: 11px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-inline-start: 11px !important; margin-left: 5px; margin-right: 7px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-inline-start: 11px !important; margin-left: 5px; margin-right: 7px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-left: 5px !important; margin-right: 7px !important; margin-inline: 11px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-left: 5px !important; margin-right: 7px !important; margin-inline: 11px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin: 4px; margin-inline-start: var(--one)"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin: 4px; margin-inline-start: var(--one)"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-inline: var(--two); margin-left: 4px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: var(--two); margin-left: 4px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-left: 5px; margin-inline-start: var(--none)"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-left: 5px; margin-inline-start: var(--none)"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-inline-start: var(--none); margin-left: 5px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-inline-start: var(--none); margin-left: 5px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="padding: 5px; padding-inline-end: initial"><i></i></div></section>
+<section><div class="c" dir="rtl" style="padding: 5px; padding-inline-end: initial"><i></i></div></section>
+<section><div class="c" dir="ltr" style="padding-inline: 11px 23px; padding: unset; padding-right: 3px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="padding-inline: 11px 23px; padding: unset; padding-right: 3px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="inline-size: 50px; width: 90px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="inline-size: 50px; width: 90px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="width: 90px; inline-size: 50px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="width: 90px; inline-size: 50px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="border-inline-start: 7px solid; border-left: 3px solid"><i></i></div></section>
+<section><div class="c" dir="rtl" style="border-inline-start: 7px solid; border-left: 3px solid"><i></i></div></section>
+<section><div class="c" dir="ltr" style="border-left: 3px solid; border-inline-start: 7px solid"><i></i></div></section>
+<section><div class="c" dir="rtl" style="border-left: 3px solid; border-inline-start: 7px solid"><i></i></div></section>
+<section><div class="c" dir="ltr" style="direction: rtl; margin-inline-start: 11px"><i></i></div></section>
+<section><div class="c" dir="rtl" style="direction: rtl; margin-inline-start: 11px"><i></i></div></section>
+<section><div class="c" dir="ltr" style="margin-inline-start: 11px; direction: ltr"><i></i></div></section>
+<section><div class="c" dir="rtl" style="margin-inline-start: 11px; direction: ltr"><i></i></div></section>
+<section><div class="one" dir="ltr"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="one" dir="rtl"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="two" dir="ltr"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="two" dir="rtl"><i style="display: block; height: 4px"></i></div></section>
+<section><dd class="three" dir="ltr"><i style="display: block; height: 4px"></i></dd></section>
+<section><dd class="three" dir="rtl"><i style="display: block; height: 4px"></i></dd></section>
+<section><div class="four" dir="ltr"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="four" dir="rtl"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="c turned" dir="ltr"><i style="display: block; height: 4px"></i></div></section>
+<section><div class="c turned" dir="rtl"><i style="display: block; height: 4px"></i></div></section>
+</body>
+</html>

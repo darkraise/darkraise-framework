@@ -96,7 +96,7 @@ internal static class CanonLosslessDecoder
     /// <param name="samples">The most samples the stream may have.</param>
     /// <param name="frame">The frame the samples go to.</param>
     /// <param name="context">The decode.</param>
-    /// <exception cref="ImageLimitExceededException">MaxDecompressedBytes does not hold them.</exception>
+    /// <exception cref="LimitExceededException">MaxDecompressedBytes does not hold them.</exception>
     public static LosslessJpegReader Open(
         IByteSource source,
         long offset,

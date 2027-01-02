@@ -18,6 +18,7 @@ public sealed class ContainerTargetTests
         "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
         "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
@@ -44,6 +45,7 @@ public sealed class ContainerTargetTests
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
             }
         )

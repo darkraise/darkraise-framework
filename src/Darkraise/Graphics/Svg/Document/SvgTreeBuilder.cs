@@ -6,6 +6,7 @@
 
 using Darkraise.Graphics.Svg.Syntax;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Svg.Document;
 
@@ -66,7 +67,7 @@ internal sealed class SvgTreeBuilder
     {
         SvgWork.CheckStack();
         if (depth > MaxDepth)
-            throw new ImageLimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
+            throw new LimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
         if (NameOf(source) is not { } name || name == "style")
             return;
         SvgNode node = AddElement(source, parent, name == "a" ? "g" : name, isCopy);
@@ -118,7 +119,7 @@ internal sealed class SvgTreeBuilder
     {
         SvgWork.CheckStack();
         if (depth > MaxDepth)
-            throw new ImageLimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
+            throw new LimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
         foreach (SvgXmlElement child in source.Children)
         {
             if (child.IsText)

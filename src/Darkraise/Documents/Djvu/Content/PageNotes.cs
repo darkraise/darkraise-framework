@@ -1,5 +1,5 @@
 using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Content;
 
@@ -19,7 +19,7 @@ internal static class PageNotes
                 part.Name == "ANTz" ? BzzDecoder.Decode(part.Read(), left, cancellationToken: cancellationToken) : part.Read();
             left -= data.Length;
             if (left < 0)
-                throw new ImageLimitExceededException("The notes on a page of the DjVu file are too long.");
+                throw new LimitExceededException("The notes on a page of the DjVu file are too long.");
             foreach (Expression note in Expression.Read(data, ref expressions))
                 yield return note;
         }

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Subsetting;
 
@@ -33,7 +33,7 @@ internal sealed class SubsetWriter
     {
         int start = Length;
         if (count > MaxBytes - start)
-            throw new ImageLimitExceededException($"The font subset takes more than {MaxBytes} bytes.");
+            throw new LimitExceededException($"The font subset takes more than {MaxBytes} bytes.");
         CollectionsMarshal.SetCount(_bytes, start + count);
         return CollectionsMarshal.AsSpan(_bytes)[start..];
     }

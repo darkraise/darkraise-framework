@@ -22,10 +22,13 @@ internal sealed class PageRules
 
     // The last value of each property for each kind of page in each layer; which layer goes first is known once all are read.
     private readonly Dictionary<
-        (PageKind Pages, PageProperty Property, CascadeLayer Layer, bool IsImportant),
+        (PageKind Pages, PageProperty Property, StyleFlow Flow, CascadeLayer Layer, bool IsImportant),
         PageValue
     > _settings = [];
-    private readonly Dictionary<(bool IsFirst, bool IsLeft, double Width, double Height), PageBox> _boxes = [];
+    private readonly Dictionary<(bool IsFirst, bool IsLeft, StyleFlow Flow, double Width, double Height), PageBox> _boxes = [];
+
+    /// <summary>Whether a rule sets a margin by the direction of the root.</summary>
+    internal bool UsesFlow { get; private set; }
 
     // In the order in which they give way to each other.
     private enum PageKind : byte
@@ -73,27 +76,33 @@ internal sealed class PageRules
                 continue;
             foreach ((CssProperty property, CssValue value) in CssDeclarationParser.Parse(name, declaration.Value).Values)
             {
-                int side = Array.IndexOf(MarginNames, property.Name);
-                if (side >= 0)
-                    Set(
-                        (PageProperty)side,
-                        value is not CssNumeric length ? default
-                            : length.HasPercent ? new PageValue(length.Resolve(Lengths, 100) / 100, IsPercent: true)
-                            : new PageValue(length.Resolve(Lengths, 0))
-                    );
+                PageValue margin =
+                    value is not CssNumeric length ? default
+                    : length.HasPercent ? new PageValue(length.Resolve(Lengths, 100) / 100, IsPercent: true)
+                    : new PageValue(length.Resolve(Lengths, 0));
+                foreach (StyleFlow flow in StyleFlow.All)
+                    if (Array.IndexOf(MarginNames, property.In(flow).Name) is >= 0 and var side)
+                        SetIn(flow, (PageProperty)side, margin);
+                UsesFlow |= property.IsLogical;
             }
 
-            void Set(PageProperty property, PageValue value) =>
-                _settings[(pages, property, layer, declaration.Important)] = value;
+            void Set(PageProperty property, PageValue value)
+            {
+                foreach (StyleFlow flow in StyleFlow.All)
+                    SetIn(flow, property, value);
+            }
+
+            void SetIn(StyleFlow flow, PageProperty property, PageValue value) =>
+                _settings[(pages, property, flow, layer, declaration.Important)] = value;
         }
 
         return true;
     }
 
     /// <summary>The box of a page: the rules for its kind go before those for all pages, the first page's before a side's.</summary>
-    internal PageBox BoxOf(bool isFirst, bool isLeft, (double Width, double Height) size)
+    internal PageBox BoxOf(bool isFirst, bool isLeft, StyleFlow flow, (double Width, double Height) size)
     {
-        if (_boxes.TryGetValue((isFirst, isLeft, size.Width, size.Height), out PageBox known))
+        if (_boxes.TryGetValue((isFirst, isLeft, flow, size.Width, size.Height), out PageBox known))
             return known;
         PageValue sheet = ValueOf(PageProperty.Size);
         (double Width, double Height) used = sheet.Size ?? size;
@@ -104,12 +113,13 @@ internal sealed class PageRules
             if (ValueOf((PageProperty)side) is { Margin: { } margin, IsPercent: var isPercent })
                 margins[side] = isPercent ? margin * (side % 2 == 0 ? used.Height : used.Width) : margin;
         var box = new PageBox(sheet.Size is null && sheet.IsLandscape is null ? null : used, sheet.IsLandscape, margins);
-        return _boxes[(isFirst, isLeft, size.Width, size.Height)] = box;
+        return _boxes[(isFirst, isLeft, flow, size.Width, size.Height)] = box;
 
         PageValue ValueOf(PageProperty property) =>
             _settings
                 .Where(setting =>
                     setting.Key.Property == property
+                    && setting.Key.Flow == flow
                     && setting.Key.Pages switch
                     {
                         PageKind.First => isFirst,

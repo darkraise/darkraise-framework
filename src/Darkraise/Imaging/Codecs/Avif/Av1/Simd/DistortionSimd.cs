@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Pixels;
 
@@ -200,6 +201,7 @@ internal static class DistortionSimd
         return sad + Vector128.Sum(acc);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static uint SadV256(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height)
     {
         if (width < 16)
@@ -562,5 +564,84 @@ internal static class DistortionSimd
             (b1 - b3).CopyTo(coeff[(idx + 3 * quarter)..]);
         }
         CombineScalar(coeff, quarter, shift, idx);
+    }
+
+    // aom_subtract_block over two planes of one stride: source - prediction, row by row.
+    internal static void Residual(
+        ReadOnlySpan<ushort> source,
+        ReadOnlySpan<ushort> prediction,
+        int stride,
+        int width,
+        int height,
+        Span<short> residual
+    )
+    {
+        bool vectors = Av1Simd.Width != SimdWidth.Scalar;
+        for (int y = 0; y < height; y++)
+        {
+            ReadOnlySpan<ushort> a = source.Slice(y * stride, width);
+            ReadOnlySpan<ushort> b = prediction.Slice(y * stride, width);
+            Span<short> row = residual.Slice(y * width, width);
+            int x = vectors ? ResidualV128(a, b, row) : 0;
+            for (; x < width; x++)
+                row[x] = (short)(a[x] - b[x]);
+        }
+    }
+
+    private static int ResidualV128(ReadOnlySpan<ushort> a, ReadOnlySpan<ushort> b, Span<short> row)
+    {
+        int x = 0;
+        for (; x + 8 <= row.Length; x += 8)
+            (Vector128.Create(a.Slice(x, 8)) - Vector128.Create(b.Slice(x, 8))).AsInt16().CopyTo(row.Slice(x, 8));
+        return x;
+    }
+
+    // aom_hadamard_8x8: the butterflies down the columns, then down those of the transpose, in wrapping 16 bits.
+    [SkipLocalsInit]
+    internal static void Hadamard8x8V128(ReadOnlySpan<short> diff, int stride, Span<int> coeff)
+    {
+        Span<Vector128<short>> rows = stackalloc Vector128<short>[8];
+        for (int i = 0; i < 8; i++)
+            rows[i] = Vector128.Create(diff.Slice(i * stride, 8));
+        HadamardColumns(rows);
+        Turn8x8(rows);
+        HadamardColumns(rows);
+        for (int i = 0; i < 8; i++)
+        {
+            (Vector128<int> low, Vector128<int> high) = Vector128.Widen(rows[i]);
+            low.CopyTo(coeff.Slice(i * 8, 4));
+            high.CopyTo(coeff.Slice((i * 8) + 4, 4));
+        }
+    }
+
+    private static void HadamardColumns(Span<Vector128<short>> s)
+    {
+        s = s[..8];
+        (Vector128<short> b0, Vector128<short> b1) = (s[0] + s[1], s[0] - s[1]);
+        (Vector128<short> b2, Vector128<short> b3) = (s[2] + s[3], s[2] - s[3]);
+        (Vector128<short> b4, Vector128<short> b5) = (s[4] + s[5], s[4] - s[5]);
+        (Vector128<short> b6, Vector128<short> b7) = (s[6] + s[7], s[6] - s[7]);
+        (Vector128<short> c0, Vector128<short> c2) = (b0 + b2, b0 - b2);
+        (Vector128<short> c1, Vector128<short> c3) = (b1 + b3, b1 - b3);
+        (Vector128<short> c4, Vector128<short> c6) = (b4 + b6, b4 - b6);
+        (Vector128<short> c5, Vector128<short> c7) = (b5 + b7, b5 - b7);
+        (s[0], s[2]) = (c0 + c4, c0 - c4);
+        (s[7], s[6]) = (c1 + c5, c1 - c5);
+        (s[3], s[1]) = (c2 + c6, c2 - c6);
+        (s[4], s[5]) = (c3 + c7, c3 - c7);
+    }
+
+    private static void Turn8x8(Span<Vector128<short>> s)
+    {
+        s = s[..8];
+        // Three rounds of zipping each row with the one four below it.
+        for (int round = 0; round < 3; round++)
+        {
+            (Vector128<short> a0, Vector128<short> a1) = (SimdOps.ZipLower(s[0], s[4]), SimdOps.ZipUpper(s[0], s[4]));
+            (Vector128<short> a2, Vector128<short> a3) = (SimdOps.ZipLower(s[1], s[5]), SimdOps.ZipUpper(s[1], s[5]));
+            (Vector128<short> a4, Vector128<short> a5) = (SimdOps.ZipLower(s[2], s[6]), SimdOps.ZipUpper(s[2], s[6]));
+            (Vector128<short> a6, Vector128<short> a7) = (SimdOps.ZipLower(s[3], s[7]), SimdOps.ZipUpper(s[3], s[7]));
+            (s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]) = (a0, a1, a2, a3, a4, a5, a6, a7);
+        }
     }
 }

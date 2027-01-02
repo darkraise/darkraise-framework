@@ -13,8 +13,6 @@ using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Imaging.Vector;
 using Xunit;
-using GradientPlacement = Darkraise.Imaging.Ops.Paint.GradientPlacement;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Tests.Documents;
 

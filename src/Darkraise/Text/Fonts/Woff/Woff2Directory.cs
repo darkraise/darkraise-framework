@@ -83,7 +83,7 @@ internal sealed record Woff2Directory(
         }
         else if (count > (long)limits.MaxFaces * limits.MaxTables)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The font collection has {count} tables; the limit is {limits.MaxFaces} faces of {limits.MaxTables}."
             );
         }
@@ -180,7 +180,7 @@ internal sealed record Woff2Directory(
 
         if (count > limits.MaxFaces)
         {
-            throw new ImageLimitExceededException($"The font collection holds {count} faces; the limit is {limits.MaxFaces}.");
+            throw new LimitExceededException($"The font collection holds {count} faces; the limit is {limits.MaxFaces}.");
         }
 
         var faces = new Woff2Face[count];
@@ -218,7 +218,7 @@ internal sealed record Woff2Directory(
     {
         if (count > limits.MaxTables)
         {
-            throw new ImageLimitExceededException($"The WOFF2 font has {count} tables; the limit is {limits.MaxTables}.");
+            throw new LimitExceededException($"The WOFF2 font has {count} tables; the limit is {limits.MaxTables}.");
         }
     }
 

@@ -226,12 +226,12 @@ public sealed partial class AnimatedServeTests
         };
         var request = new ServeRequest { Outputs = [output] };
 
-        ImageLimitExceededException error;
+        LimitExceededException error;
         int framesStarted = 0;
         using (ServingEncoderTable.OverrideForTest(format, new EncoderCost(12, 0.01)))
         using (ServingTestSeams.Observe(rows: (index, y, _) => framesStarted += index == 0 && y == 0 ? 1 : 0))
         {
-            error = Assert.Throws<ImageLimitExceededException>(() =>
+            error = Assert.Throws<LimitExceededException>(() =>
                 ImageServer.Serve(ByteSource.FromMemory(file), request, Codecs, Ct)
             );
         }
@@ -313,7 +313,7 @@ public sealed partial class AnimatedServeTests
         // (c) A 300-frame animated WebP of full frames is refused.
         byte[] big = Animation("webp", 1024, 576, [.. Enumerable.Repeat(TimeSpan.FromMilliseconds(40), 300)], 0, solid: true);
         var refused = new ServeRequest { Outputs = [Output("webp", 1024, Stream.Null) with { Animate = true }] };
-        Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(ByteSource.FromMemory(big), refused, Codecs, Ct));
+        Assert.Throws<LimitExceededException>(() => ImageServer.Serve(ByteSource.FromMemory(big), refused, Codecs, Ct));
     }
 
     // The smallest decompressed-bytes limit a decode of every frame of a generated full-canvas animation accepts.

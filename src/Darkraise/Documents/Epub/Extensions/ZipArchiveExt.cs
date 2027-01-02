@@ -10,7 +10,7 @@ using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
-public static class ZipArchiveExt
+internal static class ZipArchiveExt
 {
     public static void CreateEntry(this ZipArchive archive, string file, string content)
     {

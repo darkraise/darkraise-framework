@@ -21,6 +21,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
     private readonly PageFontFace _face;
     private readonly PageFonts _owner;
     private readonly FontFeature[] _features;
+    private readonly Dictionary<ShapingFont, ShapedFont> _fonts;
     private readonly FontLineMetrics _metrics;
     private readonly float _measured;
 
@@ -28,6 +29,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
         : base(size)
     {
         (_owner, _face, _font) = (owner, face, font);
+        _fonts = new Dictionary<ShapingFont, ShapedFont> { [font.Shaping] = font };
         _features =
         [
             .. FontTraits
@@ -61,7 +63,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
         || codePoint == 0x2011 && _font.Shaping.HasGlyph(0x2010);
 
     /// <summary>Gives the offsets of a text's units and its width; false when the font cannot set it.</summary>
-    internal bool TryMeasure(ReadOnlySpan<char> text, Span<float> carets)
+    internal bool TryMeasure(ReadOnlySpan<char> text, TextRunContext? context, Span<float> carets)
     {
         carets.Clear();
         float left = 0;
@@ -72,7 +74,8 @@ internal sealed partial class ShapedPageFont : PageTextFont
                 int end = PartEnd(text, start);
                 ReadOnlySpan<char> part = text[start..end];
                 Span<float> offsets = carets[start..(end + 1)];
-                ShapedText.Measure(Shape(part.ToString()), _measured, part, offsets);
+                TextRunContext? around = TextRunContext.OfPart(context, text, start, end - start);
+                ShapedText.Measure(Shape(part.ToString(), around), _measured, part, offsets);
                 foreach (ref float offset in offsets)
                     offset += left;
                 left = offsets[^1];
@@ -87,7 +90,7 @@ internal sealed partial class ShapedPageFont : PageTextFont
         }
     }
 
-    public override IReadOnlyList<PageGlyph> Place(string text, IReadOnlyList<float> advances)
+    public override IReadOnlyList<PageGlyph> Place(string text, TextRunContext? context, IReadOnlyList<float> advances)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(advances);
@@ -96,27 +99,46 @@ internal sealed partial class ShapedPageFont : PageTextFont
         var glyphs = new List<PageGlyph>(text.Length);
         float[] all = [.. advances];
         float left = 0;
+        var parts = new List<(int Start, int End)>();
+        for (int start = 0; start < text.Length; start = parts[^1].End)
+            parts.Add((start, PartEnd(text, start)));
+        if (context is { IsRightToLeft: true })
+            parts.Reverse();
+        double across = context is { IsUpright: true } ? _metrics.Middle : 0;
         try
         {
-            for (int start = 0; start < text.Length; )
+            foreach ((int start, int end) in parts)
             {
-                int end = PartEnd(text, start);
                 var part = new ArraySegment<float>(all, start, end - start);
-                foreach (PlacedRun run in ShapedText.Place(Shape(text[start..end]), Size, part))
+                TextRunContext? around = TextRunContext.OfPart(context, text, start, end - start);
+                foreach (PlacedRun run in ShapedText.Place(Shape(text[start..end], around), Size, part, across))
                 {
                     double scale = run.Size / run.Font.UnitsPerEm,
                         x = left + run.X;
+                    bool isDown = run.Run.Direction == ShapingDirection.TopToBottom;
                     foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
                     {
                         glyphs.Add(
-                            new PageGlyph(glyph.GlyphId, (float)(x + glyph.XOffset * scale), (float)(-glyph.YOffset * scale))
+                            isDown
+                                ? new PageGlyph(
+                                    glyph.GlyphId,
+                                    (float)(x - glyph.YOffset * scale),
+                                    (float)(run.Across - glyph.XOffset * scale)
+                                )
+                                {
+                                    IsUpright = true,
+                                }
+                                : new PageGlyph(
+                                    glyph.GlyphId,
+                                    (float)(x + glyph.XOffset * scale),
+                                    (float)(-glyph.YOffset * scale)
+                                )
                         );
-                        x += glyph.XAdvance * scale;
+                        x += (isDown ? -glyph.YAdvance : glyph.XAdvance) * scale;
                     }
                 }
                 foreach (float advance in part)
                     left += advance;
-                start = end;
             }
         }
         catch (FileFormatException e)
@@ -136,15 +158,12 @@ internal sealed partial class ShapedPageFont : PageTextFont
 
     private GraphicsPath? OutlineOf(ushort glyph) => _owner.OutlineOf(_face, _font, glyph);
 
-    private IEnumerable<(GlyphRun Run, ShapedFont Font)> Shape(string text)
+    private IEnumerable<(GlyphRun Run, ShapedFont Font)> Shape(string text, TextRunContext? context)
     {
         _owner.Step(StepsPerUnit * text.Length);
         string shown = ShapedText.WithoutControls(text);
-        return TextBlock
-            .Create(shown, [new TextStyleRun(0, shown.Length, _font.Fallback, Size, _features, null)], BidiDirection.LeftToRight)
-            .BreakLines(float.MaxValue, LineOverflow.Overflow)
-            .SelectMany(line => line.Runs)
-            .Select(run => (run.Run, _font));
+        TextStyleRun[] styles = [new(0, shown.Length, _font.Fallback, Size, _features, null)];
+        return ShapedText.Shape(shown, styles, _fonts, context, Size, null, CancellationToken.None);
     }
 
     // The end of a word where there is one.

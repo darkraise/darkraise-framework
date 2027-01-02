@@ -60,6 +60,7 @@ internal static class ForwardTransform
     // av1_fwd_txfm2d_<size>_c: the residual is row by row at the stride, the coefficients column by column at the coded
     // size (a side of 64 keeps its first 32). The forward stage ranges are only range checks, so the depth changes
     // nothing.
+    [SkipLocalsInit]
     internal static void Apply(
         ReadOnlySpan<short> residual,
         int stride,
@@ -98,7 +99,7 @@ internal static class ForwardTransform
         }
 
         var rows = new Pass(rowType, w, h, cosBitRow, 0, shift[2], false, false);
-        switch (LaneWidth(h))
+        switch (LaneWidth(Math.Min(w, h)))
         {
             case SimdWidth.V256:
                 Rows<Vector256Lane>(buffer, output, rows, halfRectangle);
@@ -138,6 +139,8 @@ internal static class ForwardTransform
             _ => SimdWidth.Scalar,
         };
 
+    [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Columns<T>(ReadOnlySpan<short> residual, int stride, Span<int> buffer, in Pass pass)
         where T : unmanaged, ITransformLane<T>
     {
@@ -145,28 +148,27 @@ internal static class ForwardTransform
         int w = pass.Lines;
         Span<T> tempIn = stackalloc T[64];
         Span<T> tempOut = stackalloc T[64];
-        Span<int> lanes = stackalloc int[T.Count];
         for (int c = 0; c < w; c += T.Count)
         {
             for (int r = 0; r < h; r++)
             {
                 int from = (pass.UpDown ? h - r - 1 : r) * stride + c;
-                for (int i = 0; i < lanes.Length; i++)
-                    lanes[i] = residual[from + i];
-                tempIn[r] = T.Load(lanes);
+                tempIn[r] = T.Load(residual.Slice(from, T.Count));
             }
             TransformLanes.RoundShiftArray(tempIn[..h], -pass.ShiftIn);
             Kernel(pass.Type, h, tempIn[..h], tempOut[..h], pass.CosBit);
             TransformLanes.RoundShiftArray(tempOut[..h], -pass.ShiftOut);
             for (int r = 0; r < h; r++)
             {
-                T.Store(tempOut[r], lanes);
-                for (int i = 0; i < lanes.Length; i++)
-                    buffer[r * w + (pass.LeftRight ? w - (c + i) - 1 : c + i)] = lanes[i];
+                if (pass.LeftRight)
+                    T.Store(T.Reverse(tempOut[r]), buffer.Slice(r * w + w - c - T.Count, T.Count));
+                else
+                    T.Store(tempOut[r], buffer.Slice(r * w + c, T.Count));
             }
         }
     }
 
+    [SkipLocalsInit]
     private static void Rows<T>(ReadOnlySpan<int> buffer, Span<int> output, in Pass pass, bool halfRectangle)
         where T : unmanaged, ITransformLane<T>
     {
@@ -174,14 +176,14 @@ internal static class ForwardTransform
         int h = pass.Lines;
         Span<T> tempIn = stackalloc T[64];
         Span<T> tempOut = stackalloc T[64];
-        Span<int> lanes = stackalloc int[T.Count];
         for (int r = 0; r < h; r += T.Count)
         {
-            for (int c = 0; c < w; c++)
+            for (int c = 0; c < w; c += T.Count)
             {
-                for (int i = 0; i < lanes.Length; i++)
-                    lanes[i] = buffer[(r + i) * w + c];
-                tempIn[c] = T.Load(lanes);
+                Span<T> block = tempIn.Slice(c, T.Count);
+                for (int i = 0; i < T.Count; i++)
+                    block[i] = T.Load(buffer.Slice((r + i) * w + c, T.Count));
+                T.Turn(block);
             }
             Kernel(pass.Type, w, tempIn[..w], tempOut[..w], pass.CosBit);
             TransformLanes.RoundShiftArray(tempOut[..w], -pass.ShiftOut);
@@ -238,6 +240,7 @@ internal static class ForwardTransform
     }
 
     // fwd_txfm_type_to_func over av1_txfm_type_ls: a flipped ADST is the ADST on flipped data.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Kernel<T>(TxType1D type, int size, Span<T> input, Span<T> output, int cosBit)
         where T : unmanaged, ITransformLane<T>
     {

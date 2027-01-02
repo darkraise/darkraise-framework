@@ -1,6 +1,7 @@
 using System.Globalization;
 using Darkraise.Documents.Office.Packaging;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Office.Spreadsheet;
 
@@ -157,7 +158,7 @@ internal sealed class SheetReader(WorkbookContext context, string path)
         if (!shared.TryGetValue(group, out var first) || first.Formula.Length > 8192)
             return null;
         if ((_shifted += first.Formula.Length) > MaxShifted)
-            throw new ImageLimitExceededException($"The formulas of row {address.Row} are too long.");
+            throw new LimitExceededException($"The formulas of row {address.Row} are too long.");
         return FormulaShift.Shift(first.Formula, address.Row - first.Address.Row, address.Column - first.Address.Column);
     }
 

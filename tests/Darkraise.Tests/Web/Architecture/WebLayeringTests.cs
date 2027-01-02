@@ -6,9 +6,8 @@ namespace Darkraise.Tests.Web.Architecture;
 
 // D1: Darkraise.Web references only the BCL, the renderer's modules (Css, Layout, Scripting), Darkraise.Text.Html, the
 // image modules it decodes with (Codecs with its Pixels, Primitives and exceptions, Color, Resampling, Svg) and
-// Darkraise.IO, of Darkraise.Text.Fonts the sink through which the layout's measurer gives a text's outlines, and of
-// Darkraise.Text.Unicode the direction of a character, by which a form sends dirname. The canvas and its paint are what
-// the font module draws colour glyphs with.
+// Darkraise.IO, and of Darkraise.Text.Fonts the sink through which the layout's measurer gives a text's outlines. The
+// canvas and its paint are what the font module draws colour glyphs with.
 public sealed class WebLayeringTests
 {
     private const string Web = "Darkraise.Web";
@@ -44,12 +43,13 @@ public sealed class WebLayeringTests
         "Darkraise.Graphics.Paint",
         "Darkraise.Graphics.PathVerb",
         "Darkraise.Graphics.SolidPaint",
-        "Darkraise.Text.Unicode.BidiClass",
         "Darkraise.Text.Unicode.BidiDirection",
         "Darkraise.Text.Unicode.GraphemeEnumerator",
         "Darkraise.Text.Unicode.Graphemes",
+        "Darkraise.Text.Unicode.ScriptRun",
+        "Darkraise.Text.Unicode.ScriptRunEnumerator",
+        "Darkraise.Text.Unicode.ScriptRuns",
         "Darkraise.Text.Unicode.TextRange",
-        "Darkraise.Text.Unicode.UnicodeProperties",
         "Darkraise.Text.Unicode.UnicodeScript",
         "Darkraise.Text.Unicode.Utf16",
     ];

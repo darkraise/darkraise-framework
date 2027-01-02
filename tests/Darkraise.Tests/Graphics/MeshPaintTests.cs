@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Numerics;
 using Darkraise.Graphics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -68,7 +68,7 @@ public sealed class MeshPaintTests
         // Each covers all 4096 pixels, and takes 16 for each of the 64 rows.
         new Canvas(pixels, default, new GraphicsLimits { MaxMeshPixels = 512_000 }).FillClip(paint);
         var canvas = new Canvas(pixels, default, new GraphicsLimits { MaxMeshPixels = 511_999 });
-        Assert.Throws<ImageLimitExceededException>(() => canvas.FillClip(paint));
+        Assert.Throws<LimitExceededException>(() => canvas.FillClip(paint));
 
         // What is outside the clip costs nothing.
         canvas.Clip(GraphicsPath.Rectangle(new RectD(0, 0, 32, 64)));
@@ -220,14 +220,12 @@ public sealed class MeshPaintTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MeshPaint([new(new(double.NaN, 0), Red)], [0, 0, 0]));
         Assert.Throws<ArgumentException>(() => MeshPaint.FromLattice([vertex, vertex, vertex], 2));
         Assert.Throws<ArgumentException>(() => new MeshPatch([new(0, 0)], [Red, Red, Red, Red]));
-        Assert.Throws<ImageLimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 21) + 1)]));
+        Assert.Throws<LimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 21) + 1)]));
         var huge = new MeshPatch(
             [.. Enumerable.Range(0, 12).Select(i => new PointD(i * 1e6, i % 3 * 1e6))],
             [Red, Red, Red, Red]
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Fill(new MeshPaint(Enumerable.Repeat(huge, 600)), Matrix3x2D.Identity, 1)
-        );
+        Assert.Throws<LimitExceededException>(() => Fill(new MeshPaint(Enumerable.Repeat(huge, 600)), Matrix3x2D.Identity, 1));
     }
 
     private static double Cross(PointD a, PointD b, PointD c) => ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));

@@ -99,10 +99,10 @@ their ids, named by case id (`ico-decode`: the first five, each behind the selec
 ## The colour target
 
 `icc-profile` takes the whole input as an ICC profile, with no selector byte, and parses it with
-`ColorProfile.Parse` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
+`ColorProfile.Read` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
 and from sRGB as a target at every rendering intent it supports and converts 64 fixed pixels at 16 bits, and the
 first supported intent at 8 bits too. A parse or link may refuse with `MalformedFileException`,
-`UnsupportedFormatException` or `ImageLimitExceededException`; any other exception is a finding. Its store has the
+`UnsupportedFormatException` or `LimitExceededException`; any other exception is a finding. Its store has the
 layout above: an empty `repros/` and ledger, a dictionary of the header, tag and tag-type signatures,
 `seeds/fuzz-worst.icc`, the corpus profile under 1 MiB whose run is slowest (the remarks of `IccProfileTarget.cs`
 record the measurement), and until the first campaign a starting `corpus/` of the first 16 profiles of at most 4,096

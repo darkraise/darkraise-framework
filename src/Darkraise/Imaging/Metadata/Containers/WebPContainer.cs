@@ -228,7 +228,7 @@ internal sealed class WebPContainer : IMetadataContainer
         long size = 4 + pieces.Sum(p => p.Length);
         if (size > uint.MaxValue)
         {
-            throw new ImageLimitExceededException($"The rewritten WebP would take {size} bytes, more than a RIFF size holds.");
+            throw new LimitExceededException($"The rewritten WebP would take {size} bytes, more than a RIFF size holds.");
         }
 
         Span<byte> riff = stackalloc byte[12];

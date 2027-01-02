@@ -8,11 +8,52 @@ columns and rows, are in units of 1/64 device pixel.
 
 ## Text
 
+Each box knows its flow, and that of the container it is in (`LayoutBox.Flow`, `OuterFlow`): the root has that of the body,
+unless the body has no box or one of them is a container. They are worked out (`BoxFlows`) only once a style runs from right to
+left. X counts from the left all the same: each layout works from the start of its lines and turns a place round where it sets
+X. The container's flow says which margin gives way, where floats of `inline-start`, static positions, columns, tracks and items
+begin, and which of two insets wins; a box's own flow says so for what it holds and for `self-start` and `self-end`. `left` and
+`right` stay what they are.
+
+`InlineLevels.AreNeeded` decides whether a paragraph gets embedding levels (UAX #9). Without them a line is placed as it is read.
+With them each run of one level is measured apart, lines are still broken in the order of the text, and `InlineBidi.cs` puts the
+pieces of each line in order as it is placed: an inline box whose pieces end up apart has a fragment for each group of them.
+
+A vertical box lays its content out in a frame of its own by the same code: the lines run along x and follow each other down,
+with the sides of the styles exchanged to match (`ComputedStyle.In`, `FrameTop`). `LayoutBox.Style` and a box's own numbers are in
+the frame of the container, and what it holds is in its own; where the two differ, `FlowCrossing` lays the box out. Then
+`VerticalFlow` turns the finished tree to where it is on the page and gives every box the style of its element again, before the
+positioned boxes, whose insets are of the page, are laid out. So everything after layout sees places on the page, and a line says
+`IsVertical`. Flex boxes, grids, tables and form fields stay horizontal in vertical text and are reported, as is all of it
+where `ITextMeasurer.ShapesVertically` is false; a cell, a caption or an item can be vertical. Its lines are as long as the
+height it gets, which a cell has from its row: it is laid out again at that height, and `vertical-align` moves its content
+across. Of two insets that cannot both hold the one wins at whose side the lines or the blocks of the containing block begin,
+and percentages of an out-of-flow box's margins and paddings are of the length of those lines. More than eight changes of the writing mode inside each
+other are laid out as if there were eight.
+
+`InlineOrientations` says which letters of a vertical container stand upright: by `text-orientation`, and with `mixed` by UAX #50,
+where quotation marks are upright as in Chrome, and so are brackets whose font has no form for vertical text. Such text always has
+levels, all 0 where nothing runs from right to left, so that `InlineBidi.cs` cuts a line into fragments of one level and one
+orientation. Upright runs are measured with `TextRunContext.Upright`, which gives vertical forms and the distances from letter to
+letter down the page; an upright run that would go up the page is a fragment for each letter. The baseline of a line goes through
+the middle of its letters (`FontInfo.Central`), with `text-orientation: sideways` at their foot, and pictures and boxes of another
+writing mode stand on it with their middle. With a normal `line-height`, a text of another orientation than the line's counts by its own
+baseline too, as in Chrome, and makes the line wider.
+
+Vertical text is painted in groups that turn by 90 degrees (`TurnedText`, a `PushTransformItem` for each text box), in which a run,
+its shadows, decorations and highlights are those of a horizontal line. A letter that stands upright is turned back by who draws
+the run, whose `TextRunItem.Context` says so; boxes, borders and bullets are painted where they are on the page. `mixed` and
+`upright` text has its underline at the left of the letters, in Japanese and Korean at their right, where the nearest `lang`
+decides, and an overline then on the other side. How thick such a line is goes by the size of the letters beside it, and not by
+that of the element that draws it, as on a horizontal one.
+
 The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at the level a shaper exports:
 
 - `ITextMeasurer` resolves a `FontQuery` (families, size, weight, slant) to a `FontHandle`, gives its
   `FontLineMetrics`, and measures a run of text in one font as caret offsets. Layout measures each run of text in one
-  style once and breaks lines on the offsets.
+  style once and breaks lines on the offsets. Its overloads with a `TextRunContext` set a run as in its paragraph: from right
+  to left, and with the letters beside it that Arabic and the like join. By default they are the ones without, so a measurer
+  that knows nothing of it keeps working. `RunPlaces` turns the places in such a run into x and back.
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
   layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker, and
   ends no line inside a character of several units (a letter with its marks, a surrogate pair, an emoji sequence).
@@ -27,7 +68,7 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
   `ResolveInstalled` are what it asks of the host's measurer to go through a family list and for `local()`.
 
 ```csharp
-var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
+var measurer = new FontFileTextMeasurer(FontFile.Read(fontBytes).Faces[0]);
 FontHandle font = measurer.ResolveFont(new FontQuery(["sans-serif"], 16));
 float[] offsets = new float[6];
 measurer.MeasureRun(font, "ab cd", offsets, out FontLineMetrics metrics);
@@ -80,6 +121,18 @@ or grid container or a table. The innermost block with a rule has it. It is an i
 text box knows where in the node it starts (`LayoutBox.NodeStart`), and a change of the text before or behind it builds the
 boxes of the block again. Unlike Chrome it is not looked for in a legend that stands behind other text, and `initial-letter` is
 not known.
+
+## Justified ideographs and ruby
+
+`text-align: justify` spreads a line at its spaces and on both sides of its ideographs and kana, as Chrome does; Hangul keeps its
+places. `Ideographs` finds the rooms, which full-width punctuation shares.
+
+`display: ruby` and `ruby-text` put an annotation over its base, or under it by `ruby-position`, and on the right or the left of a
+vertical line. `RubyPair` is a base with its annotation: where the annotation is wider, the base is spread (`ruby-align`), and the
+annotation lies over the text beside it by up to half its own font size, but not over larger letters, another ruby, or the edges
+of the line. `InlineRuby` places them: a base may break, and each line then takes of what is left of the annotation
+as much as it has of what is left of the base, but at least up to the first place to break. A line grows
+for its annotations only by what the line before it leaves free.
 
 ## Floats
 
@@ -286,7 +339,7 @@ other at most, and the columns are sized again for the rows in the outer eight, 
 A grid item whose `grid-template-columns` or `-rows` is `subgrid` has the tracks it spans for its own (`SubgridTracks`), with the
 names of their lines beside its own ones and the gap, unless it sets another. What stands in it sizes the tracks of the grid
 around it as that grid's items do, more by the subgrid's edges at its ends; the subgrid is always stretched and has no implicit
-tracks. With layout, paint or size containment, or outside a grid, `subgrid` is as `none`. Items of a subgrid share no baseline
+tracks. With layout, paint or size containment, in another writing mode than the grid around it, or outside a grid, `subgrid` is as `none`. Items of a subgrid share no baseline
 with those outside it, which Chrome aligns.
 
 `align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
@@ -346,7 +399,8 @@ run of the content has its share. Then every box takes its place in its
 column. One that goes on in the next is the rectangle around its parts, as `getBoundingClientRect()` has it, and is painted part by part
 (`LayoutBox.Slices`); `getClientRects()` gives that rectangle alone. The parts count for `LayoutLimits.MaxLineBytes`; past it a box
 stays whole. `break-before`, `-after` and `-inside`, `orphans`, `widows` (where the box has lines for both, as in Chrome),
-`column-fill`, `column-gap` and `column-rule` count. Not there: a box that spans the columns from inside another one, the parts of a
+`column-fill`, `column-gap` and `column-rule` count. The columns of a box from right to left follow each other from its right.
+Not there: columns in vertical text, which stays in one and is reported; a box that spans the columns from inside another one, the parts of a
 table with collapsed borders, and what is absolutely positioned against a box in several columns has the rectangle around them.
 
 ## Quirks mode
@@ -366,6 +420,12 @@ that a page's end would cut move down with all after them, and boxes that go on 
 only, so no text is broken into lines again. It honours `break-before`, `break-after`, `orphans` and `widows`; a table's head is
 not repeated.
 
+The pages of a vertical document lie beside each other, those of `vertical-rl` towards the left, and differ in width. `PageAxis` is the
+one place that turns a place on the way from page to page into a rectangle and back. To be parted, the boxes are turned into the frame they were
+laid out in and back again. No break is in a box whose lines run across those of the document, as a table in vertical text, and
+an absolute box that is put far to the left or to the right (`left: -9999px`) is put out of sight above the pages instead, because it
+would make pages there.
+
 ## Compared with Chrome
 
 `tools/webview/layout_fuzz.mjs` makes random documents (nested blocks, inline content, positions, flex and grid
@@ -382,6 +442,16 @@ document in twenty:
   rounding with `text-top` and `text-bottom`.
 - The narrowest width of an inline box with a trailing edge whose last word is short, inside an element with
   `unicode-bidi: isolate`, such as a `div` made `inline`.
+- Ligatures across the border of an inline box.
+- A `div`, a `p` or another block made `inline` is not put in order by itself among text of both directions. Chrome's own sheet
+  gives such elements `unicode-bidi: isolate`; here the style sheet of the page, or a `dir`, has to.
+- Among the pages of the kind `direction`, in about one in a hundred that does not differ from left to right too: where a line
+  ends at a width that is that of its words to 1/64 px for each part of one level; the place of an out-of-flow block in the
+  middle of a line that wraps; a float wider than its container in front of a block inside an inline.
+- A wrapped line of a text area is ordered as if its paragraph held nothing else: a sign or a number at its edge can stand on the
+  other side.
+- `letter-spacing` in Mongolian and Phags-pa, whose letters join: Chrome adds none there. In Arabic, Syriac, N'Ko, Mandaic and
+  Hanifi Rohingya there is none here either, but for the spaces.
 - A percentage margin on an inline box around a block in a width that fits its content.
 - In tables: the `border-spacing` of one without cells, how a cell that spans columns shares its size among those without one, and the height of a row group.
 - Where the line in front of a block inside an inline ends when a text without wrapping is too long for it, or a `br` ends one
@@ -390,6 +460,45 @@ document in twenty:
 - A fixed child of a positioned grid, which Chrome 150 places from the padding edge and Chrome 159 as here.
 - A table of collapsed borders whose last columns have none: Chrome takes the first border of the next row for the last one of
   a row, and is right once any cell of the last column has a border. That is not copied.
+- From right to left, a table with collapsed borders that is a scroll container too has its rows beside its border; Chrome moves
+  them to the right by the width of its left border.
+- A container from right to left shows its right end, and what it holds past its left edge cannot be scrolled to. In
+  Chrome `scrollLeft` goes below 0 for that. The same holds for the left of a `vertical-rl` container, and for the top of a
+  vertical one whose lines run from the bottom up: its `scrollWidth` or `scrollHeight` counts nothing there.
+- Two punctuation marks side by side, in lines of either mode, keep their full room, which Chrome trims where the font allows it
+  (`text-spacing-trim`).
+- A justified line that is cut back to an earlier place behind or in front of a ruby base ends flush here. Chrome forgets there
+  what the annotations of the line lie over their neighbours, and the line ends short.
+- An annotation on several lines has the background and the border of its `rt` on the first of them alone, and one inside more
+  than eight others stands in its line (`LayoutLimits.MaxAnnotationDepth`).
+- White space between a base and its `rt` is gone before lines are broken; in Chrome it still takes room there, and a pair that
+  would fit without it goes to the next line. A `<br>` in a base ends the line, which Chrome does in some bases only. The last
+  four characters of a long base may be parted here, where Chrome lets them run out of a narrow box.
+- `line-break` is not read: a small kana and a prolonged sound mark may start a line, as by Chrome's `auto`, when the host breaks
+  lines with `UnicodeLineBreaker`. For text in Chinese, Chrome lets a line start with a few other marks too.
+- A box sized by its content around a list item with an inside symbol marker lacks the room behind the symbol, in either mode.
+- An SVG picture with a ratio and no size that is given vertical lines of its own in horizontal text is as wide as the room; in
+  Chrome it is as high as it. In vertical text both are.
+- Vertical boxes in rare places: percentage margins and paddings of one that is absolutely positioned inside vertical text (Chrome
+  takes them from the size of the containing block along the box's own lines), and of one across the lines of a parent that is sized
+  by its content; vertical items in a grid whose rows share a given height, or with a ratio; a horizontal box of a given height in
+  vertical text that has vertical text in it; list items with `text-orientation: sideways` in `vertical-lr`; and positioned
+  boxes without insets in an inline block of `vertical-lr`, which Chrome places as if that stood at the other side of its line.
+- Vertical text in two ways on purpose: upright letters of a font that stands in for missing ones have their middle on the
+  baseline of the line, as the others have, where Chrome moves them aside by what the ascents and descents of the two fonts
+  differ; and a `text-shadow` falls the same way from all letters, where Chrome turns that of turned ones with them. With
+  `text-orientation: upright`, `ch` is the width of a zero, where Chrome takes its room down the line.
+
+`tools/webview/layout_fuzz.mjs --kinds block,inline,writing-mode` makes random vertical documents; add `float`, `position`, `list`,
+`flex`, `grid` or `table`. Of 300 with blocks, text and floats one to five differ from Chrome, with the other kinds up to eighteen.
+
+`tools/webview/book_compare.mjs` does the same with the sections of a book in real fonts: the boxes of its blocks, their line counts
+and its links. In two Arabic and two Hebrew books nothing differs, and in two English ones one paragraph of 2,228 blocks has a line
+more. In a vertical Japanese novel of 10,482 blocks with its ruby, 9,918 lie at a font size of 18px as in Chrome or are only moved; without ruby all but 56
+do, and its emphasis marks are left out on both sides. Both sides need a font that has the book's
+letters: here a line with `line-height: normal` is as high as the font of its element asks for, and in Chrome a higher font that
+stands in for missing letters makes it higher, whichever way the text runs.
+Lines end as UAX #14 has it behind a slash and inside `C++`, where Chrome has no break.
 
 ## Layouts after a change
 
@@ -409,6 +518,7 @@ more of them).
   boxes that are gone. The walk that places the boxes passes over a settled one that stands where it stood, unless something in it
   is scrolled or sticky, and a settled box remembers what it overflows by.
 - Positioning leaves such a box alone too.
+- A page with vertical text, or with a style that runs from right to left, is laid out as a whole each time and keeps nothing.
 - The whole document is laid out again after a layout that was cut short or reached a limit, for another viewport, top layer or
   `lang`, for a page that turned to quirks mode, and where the boxes turn out not to fit after all.
 
@@ -456,6 +566,9 @@ background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` know
 `MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
 spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
 which are places in its value; where `text-transform` made several characters of one, the run's offsets lead back to it.
+A line of a field that holds text from right to left is a run for each part of one direction (`FieldRuns`, up to 64, and one
+run for all of a line with more), and a field from right to left begins at its right: its `text-indent`, a select's text, a file
+input's button, and the value of a range, a progress bar and a meter. A closed `details` element's triangle points left there.
 A text field, drop-down select or button whose border, background and `appearance` the page's rules leave alone gets
 Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
 A `box-shadow` ends that for a text field and a drop-down select, not for a button.
@@ -527,7 +640,7 @@ to it. `Font` is then the host's font that stands in, for a painter that cannot 
 items, each of one font and with its own place; text that still waits for its font (`font-display`) has none.
 
 ```csharp
-foreach (PageGlyph glyph in run.PageFont.Place(run.Text, run.Advances))
+foreach (PageGlyph glyph in run.PageFont.Place(run.Text, run.Context, run.Advances))
 {
     // Kept by (run.PageFont.Outlines, glyph.Glyph); of an em of 1, y down, filled by the nonzero rule.
     run.PageFont.WriteGlyph(glyph.Glyph, sink);

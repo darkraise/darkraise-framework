@@ -131,7 +131,7 @@ internal sealed class TileDecoder
     {
         budget.Charge(samples * sizeof(int));
         if (samples > MaxPlaneSamples)
-            throw new ImageLimitExceededException($"The JPEG 2000 image needs {samples} samples of a component at once.");
+            throw new LimitExceededException($"The JPEG 2000 image needs {samples} samples of a component at once.");
         return new int[(int)samples];
     }
 
@@ -235,7 +235,7 @@ internal sealed class TileDecoder
             bytes += part.Length;
         _budget.Charge(bytes);
         if (bytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"A tile of the JPEG 2000 codestream takes {bytes} bytes.");
+            throw new LimitExceededException($"A tile of the JPEG 2000 codestream takes {bytes} bytes.");
         byte[] data = GC.AllocateUninitializedArray<byte>((int)bytes);
         length = 0;
         foreach (TilePart part in parts)

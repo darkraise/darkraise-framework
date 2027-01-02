@@ -99,6 +99,7 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/IO/ByteSource.cs",
                 "src/Darkraise/IO/IByteSource.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/PolygonMeshReadTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",

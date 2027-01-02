@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 
 namespace Darkraise.Text.Shaping;
@@ -64,7 +64,7 @@ internal sealed class ShapingBudget
     {
         if (count > Glyphs)
         {
-            throw new ImageLimitExceededException("Shaping made more glyphs than ShapingLimits.MaxGlyphFactor allows.");
+            throw new LimitExceededException("Shaping made more glyphs than ShapingLimits.MaxGlyphFactor allows.");
         }
 
         Glyphs -= count;
@@ -74,7 +74,7 @@ internal sealed class ShapingBudget
     {
         if (count > Operations)
         {
-            throw new ImageLimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
+            throw new LimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
         }
 
         Operations -= count;

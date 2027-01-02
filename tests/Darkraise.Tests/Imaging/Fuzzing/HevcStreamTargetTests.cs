@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Imaging.Tests.Codecs.Heic.Hevc;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Fuzzing;
@@ -19,7 +20,7 @@ public sealed class HevcStreamTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget HevcStream =>

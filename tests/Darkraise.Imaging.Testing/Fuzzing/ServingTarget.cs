@@ -75,6 +75,7 @@ public static class ServingTarget
                 "src/Darkraise/Imaging/Metadata",
                 "src/Darkraise/IO",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ServingTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/AvifDecodeTarget.cs",

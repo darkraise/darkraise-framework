@@ -2,9 +2,11 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Tests.Imaging.Codecs.Jpeg;
 
@@ -40,7 +42,7 @@ public sealed class JpegDecodeTests
         try
         {
             var tooLong = new DecodeRequest { Limits = new DecodeLimits { MaxInputBytes = 100 } };
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 codec.Decode(ByteSource.FromMemory(new byte[101]), tooLong, new MemoryPixelSink(), CancellationToken.None)
             );
             Assert.True(largest < 101, $"{largest} bytes were allocated before the input check");
@@ -49,7 +51,7 @@ public sealed class JpegDecodeTests
             byte[] file = Baseline(64, 64, 3);
             var tooBig = new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 12_287 } };
             var sink = new MemoryPixelSink();
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 codec.Decode(ByteSource.FromMemory(file), tooBig, sink, CancellationToken.None)
             );
             Assert.Null(sink.Header);
@@ -72,7 +74,7 @@ public sealed class JpegDecodeTests
     [Theory]
     [InlineData(3, "Rgb8")]
     [InlineData(1, "Gray8")]
-    public void Format_choosing_sink_offered_native_only(int components, string native)
+    public void Format_choosing_sink_is_offered_what_the_conversion_writes(int components, string native)
     {
         var sink = new ChoosingSink();
 
@@ -84,10 +86,62 @@ public sealed class JpegDecodeTests
         );
 
         PixelFormat expected = native == "Rgb8" ? PixelFormat.Rgb8 : PixelFormat.Gray8;
-        Assert.Equal([expected], sink.Offered);
+        PixelFormat[] offered = components == 3 ? [expected, PixelFormat.Rgba8, PixelFormat.Bgra8] : [expected];
+        Assert.Equal(offered, sink.Offered);
         Assert.Equal(expected, sink.Header?.Format);
         Assert.Equal(expected, info.PixelFormat);
         Assert.Equal(8, sink.Rows);
+    }
+
+    [Theory]
+    [InlineData(ChromaSubsampling.Y420, 1)]
+    [InlineData(ChromaSubsampling.Y420, 2)]
+    [InlineData(ChromaSubsampling.Y422, 1)]
+    [InlineData(ChromaSubsampling.Y444, 1)]
+    public void A_buffer_gets_the_pixels_that_a_sink_gets(ChromaSubsampling subsampling, int scale)
+    {
+        using PixelBuffer picture = PixelBuffer.Allocate(61, 43, PixelFormat.Rgb8);
+        var random = new Random(5);
+        for (int y = 0; y < 43; y++)
+        {
+            Span<byte> row = picture.GetRow(0, y);
+            for (int x = 0; x < row.Length; x++)
+                row[x] = (byte)((x * 4) + (y * (x % 3)) + random.Next(40));
+        }
+        byte[] file = JpegEncoder
+            .Build(new EncodeFrame(picture), null, new JpegEncoderOptions { Subsampling = subsampling })
+            .WrittenSpan.ToArray();
+        var request = new DecodeRequest { TargetSize = scale == 1 ? null : new SizeI(61 / scale, 43 / scale) };
+        var sink = new ChoosingSink();
+        new JpegCodec().Decode(ByteSource.FromMemory(file), request, sink, CancellationToken.None);
+
+        foreach (PixelFormat format in new[] { PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Bgra8 })
+        {
+            using var buffer = new BufferSink();
+            new JpegCodec().Decode(
+                ByteSource.FromMemory(file),
+                request,
+                new ConvertingSink(buffer, format),
+                CancellationToken.None
+            );
+            using PixelBuffer decoded = buffer.TakeBuffer();
+
+            Assert.Equal(format, decoded.Format);
+            int size = format == PixelFormat.Rgb8 ? 3 : 4;
+            int red = format == PixelFormat.Bgra8 ? 2 : 0;
+            var pixels = new List<byte>();
+            for (int y = 0; y < decoded.Height; y++)
+            {
+                ReadOnlySpan<byte> row = decoded.GetRow(0, y);
+                for (int x = 0; x < decoded.Width; x++)
+                {
+                    ReadOnlySpan<byte> pixel = row.Slice(x * size, size);
+                    pixels.AddRange([pixel[red], pixel[1], pixel[2 - red]]);
+                    Assert.True(size == 3 || pixel[^1] == 255);
+                }
+            }
+            Assert.Equal(sink.Pixels, pixels);
+        }
     }
 
     [Fact]

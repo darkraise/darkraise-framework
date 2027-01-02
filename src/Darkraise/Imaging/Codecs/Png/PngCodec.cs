@@ -21,7 +21,7 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// to <see cref="DecodeLimits.MaxMetadataBytes"/>: each is charged its stored length before its body is allocated, and a
 /// compressed one again for whatever its inflated size adds, checked before the inflate buffer grows, so a chunk costs
 /// the larger of its stored and inflated size. A text chunk with any other keyword is never allocated. Going over the
-/// limit refuses the file with <see cref="ImageLimitExceededException"/>. The orientation reported is tag 0x0112 of the
+/// limit refuses the file with <see cref="LimitExceededException"/>. The orientation reported is tag 0x0112 of the
 /// <c>eXIf</c> chunk's first IFD, or 1 without one.
 /// </para>
 /// </remarks>
@@ -179,7 +179,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         var header = png.Header;
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
         if (rawBytes > request.Limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The PNG inflates to {rawBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
             );
         // Checked before the sink allocates for the declared size: deflate cannot expand data more than this.
@@ -194,7 +194,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         PixelFormat format = ChooseFormat(rows.Format, sink);
         long stride = (long)header.Width * format.BytesPerPixel(0);
         if (stride > Array.MaxLength)
-            throw new ImageLimitExceededException($"A row of the PNG needs {stride} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"A row of the PNG needs {stride} bytes, more than one buffer can hold.");
         sink.Begin(
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
@@ -656,7 +656,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         int evenRowCount = (header.Height + 1) / 2;
         long evenBytes = (long)stride * evenRowCount;
         if (evenBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The PNG's even rows need {evenBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The PNG's even rows need {evenBytes} bytes, more than one buffer can hold.");
         byte[] evenRows = CodecBuffers.Allocate((int)evenBytes);
         int maxRowBytes = header.RowBytes(header.Width);
         byte[] current = CodecBuffers.Rent(maxRowBytes);

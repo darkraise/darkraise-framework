@@ -93,7 +93,7 @@ public sealed class Jbig2LimitsTests
         byte[] file = Case("generic-t0-33x6.jb2");
         using var source = new SlowSource(file, new CancellationTokenSource(), int.MaxValue);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Identify(source, new DecodeLimits { MaxInputBytes = file.Length - 1 }, CancellationToken.None)
         );
 
@@ -116,7 +116,7 @@ public sealed class Jbig2LimitsTests
         };
 
         // Pages of 40 by 30 and 23 by 51 pixels.
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Identify(ByteSource.FromMemory(Case("pages-interleaved.jb2")), limits, CancellationToken.None)
         );
     }
@@ -131,7 +131,7 @@ public sealed class Jbig2LimitsTests
 
         Decode(file, new DecodeLimits { MaxDecompressedBytes = least }, CancellationToken.None);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, new DecodeLimits { MaxDecompressedBytes = least - 1 }, CancellationToken.None)
         );
     }
@@ -163,7 +163,7 @@ public sealed class Jbig2LimitsTests
         }
         else
         {
-            ImageLimitExceededException refusal = Assert.Throws<ImageLimitExceededException>(Frames);
+            LimitExceededException refusal = Assert.Throws<LimitExceededException>(Frames);
             Assert.Equal(
                 $"The pages of the JBIG2 file cost more than 8 times {limit} bytes of decoding together.",
                 refusal.Message
@@ -175,7 +175,7 @@ public sealed class Jbig2LimitsTests
         // A page of its own costs what it costs.
         var last = new DecodeRequest { Frame = pages - 1, Limits = limits };
         Codec.Decode(ByteSource.FromMemory(file), last, sink, TestContext.Current.CancellationToken);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(
                 ByteSource.FromMemory(file),
                 last with
@@ -226,7 +226,7 @@ public sealed class Jbig2LimitsTests
         }
         else
         {
-            ImageLimitExceededException refusal = Assert.Throws<ImageLimitExceededException>(Frames);
+            LimitExceededException refusal = Assert.Throws<LimitExceededException>(Frames);
             Assert.StartsWith("The pages of the JBIG2 file cost more than 8 times", refusal.Message, StringComparison.Ordinal);
         }
 
@@ -239,7 +239,7 @@ public sealed class Jbig2LimitsTests
         byte[] file = Case("generic-t0-33x6.jb2");
         DecodeLimits limits = new() { MaxDecompressedBytes = 2_047 };
 
-        ImageLimitExceededException refusal = Assert.Throws<ImageLimitExceededException>(() =>
+        LimitExceededException refusal = Assert.Throws<LimitExceededException>(() =>
             Codec.Identify(ByteSource.FromMemory(file), limits, CancellationToken.None)
         );
 
@@ -263,7 +263,7 @@ public sealed class Jbig2LimitsTests
                 Codec.Decode(ByteSource.FromMemory(file), request, new CallbackSink(() => { }), CancellationToken.None);
                 high = middle;
             }
-            catch (ImageLimitExceededException)
+            catch (LimitExceededException)
             {
                 low = middle;
             }

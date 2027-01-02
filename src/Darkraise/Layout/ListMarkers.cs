@@ -184,10 +184,15 @@ internal static class ListMarkers
 
     // An inside symbol's margins: a device pixel less before it and one em of the item's font after it; 0.4 em after a
     // disclosure triangle and none before it, and a picture's gap is the one it has outside.
-    internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
-        marker.Picture is not null ? new(0, MarkerPadding / (float)marker.Style.Lengths.DevicePixelRatio, 0, 0)
-        : IsDisclosure(marker) ? new(0, marker.Style.Snap(0.4 * marker.Style.FontSize), 0, 0)
-        : new(0, marker.Style.Snap(marker.Style.FontSize), 0, -1 / (float)marker.Style.Lengths.DevicePixelRatio);
+    internal static BoxEdges InsideSymbolMargins(LayoutBox marker)
+    {
+        float pixel = 1 / (float)marker.Style.Lengths.DevicePixelRatio;
+        (float before, float after) =
+            marker.Picture is not null ? (0, MarkerPadding * pixel)
+            : IsDisclosure(marker) ? (0, marker.Style.Snap(0.4 * marker.Style.FontSize))
+            : (-pixel, marker.Style.Snap(marker.Style.FontSize));
+        return marker.Flow.IsRightToLeft ? new(0, before, 0, after) : new(0, after, 0, before);
+    }
 
     // Whether a list item has a line an outside marker can sit on.
     internal static bool HasLine(LayoutBox box)
@@ -212,8 +217,8 @@ internal static class ListMarkers
         float above = marker.Replaced switch
         {
             ReplacedKind.None => marker.Baseline ?? marker.Height,
-            ReplacedKind.MarkerSymbol => Above(font),
-            _ => Math.Max(marker.Height, Above(font)),
+            ReplacedKind.MarkerSymbol => AboveIn(item, font),
+            _ => Math.Max(marker.Height, AboveIn(item, font)),
         };
         int first = 0;
         float? baseline = null;
@@ -239,10 +244,10 @@ internal static class ListMarkers
         FontInfo own = context.FontOf(item.Style);
         float line = item.Children.Exists(child => child.IsBlockLevel)
             // It is beside the item's blocks then, from its top border edge.
-            ? (marker.Replaced == ReplacedKind.None ? marker.Height : above + font.LineHeight - Above(font))
+            ? (marker.Replaced == ReplacedKind.None ? marker.Height : above + font.LineHeight - AboveIn(item, font))
                 - item.Border.Vertical
                 - item.Padding.Vertical
-            : own.LineHeight + Math.Max(0, above - Above(own));
+            : own.LineHeight + Math.Max(0, above - AboveIn(item, own));
         content = Math.Max(content, line);
         return true;
     }
@@ -254,18 +259,28 @@ internal static class ListMarkers
             return;
         float baseline = BlockLayout.FirstBaseline(item, context) ?? item.ContentTop + Above(context.FontOf(item.Style));
         float padding = (MarkerPadding + 1) / (float)marker.Style.Lengths.DevicePixelRatio;
+        float before = marker.Width;
         if (marker.Picture is not null)
-            marker.X = item.ContentLeft - (marker.Width + MarkerPadding / (float)marker.Style.Lengths.DevicePixelRatio);
+            before = marker.Width + MarkerPadding / (float)marker.Style.Lengths.DevicePixelRatio;
         else if (IsDisclosure(marker))
-            marker.X = item.ContentLeft - (marker.Width + padding);
+            before = marker.Width + padding;
         else if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {
             FontInfo font = context.FontOf(marker.Style);
-            marker.X = item.ContentLeft - (TwoThirds(font) / font.DevicePixelRatio + padding);
+            before = TwoThirds(font) / font.DevicePixelRatio + padding;
         }
-        else
-            marker.X = item.ContentLeft - marker.Width;
+        marker.X = item.Flow.IsRightToLeft
+            ? item.ContentLeft + item.ContentWidth + before - marker.Width
+            : item.ContentLeft - before;
         marker.Y = baseline - (marker.Baseline ?? marker.Height);
+    }
+
+    // From the top of an item's line to its baseline, which goes through the middle of letters that stand upright, and of which the
+    // lines of vertical-lr have the other side above.
+    private static float AboveIn(LayoutBox item, FontInfo font)
+    {
+        float above = Above(InlineOrientations.HasCentralBaseline(item) ? font.Central : font);
+        return item.Flow.Mode == WritingMode.VerticalLr ? font.LineHeight - above : above;
     }
 
     internal static float Above(FontInfo font) => font.Ascent + font.HalfLeading(font.LineHeight);

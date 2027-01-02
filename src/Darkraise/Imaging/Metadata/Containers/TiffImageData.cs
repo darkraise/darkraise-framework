@@ -262,7 +262,7 @@ internal sealed class TiffImageData(IByteSource source, TiffReader reader, Metad
         _located += read * sizeof(ulong);
         if (_located > limits.MaxTotalBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The TIFF's strips and tiles take more than {limits.MaxTotalBytes} bytes to locate, the MaxTotalBytes cap, at {entry.EntryOffset}."
             );
         }

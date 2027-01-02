@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.IO;
 using Darkraise.IO.Compression;
 
 namespace Darkraise.Imaging.Codecs.Jbig2;
@@ -195,7 +196,5 @@ internal static class Jbig2HalftoneDecoder
     }
 
     private static int Dimension(long size) =>
-        size <= int.MaxValue
-            ? (int)size
-            : throw new ImageLimitExceededException($"A JBIG2 bitmap is {size} pixels in one direction.");
+        size <= int.MaxValue ? (int)size : throw new LimitExceededException($"A JBIG2 bitmap is {size} pixels in one direction.");
 }

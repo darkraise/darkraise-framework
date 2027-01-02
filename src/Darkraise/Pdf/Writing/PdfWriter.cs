@@ -39,7 +39,7 @@ public sealed class PdfWriter : IDisposable
     private readonly List<PdfPageWriter> _open = [];
     private readonly List<Action> _atEnd = [];
     private readonly List<(PdfString Name, PdfObject File)> _attachments = [];
-    private readonly Dictionary<FontInstance, FontWriter> _fonts = [];
+    private readonly Dictionary<(FontInstance Font, bool IsVertical), FontWriter> _fonts = [];
     private HiddenFont? _hiddenFont;
     private readonly Dictionary<PageLook, PdfReference> _looks = [];
     private readonly ConditionalWeakTable<Paint, PdfReference> _pictures = [];
@@ -137,6 +137,13 @@ public sealed class PdfWriter : IDisposable
     /// is refused.
     /// </summary>
     public ShapingFont? FieldFont { get; set; }
+
+    /// <summary>
+    /// Whether the pages follow each other from right to left, as in an Arabic or a Hebrew book, so that programs show them in
+    /// pairs that way: false unless set, and then a file that is gone on with keeps what it says. Programs that copy text
+    /// also take each line for one from right to left then, which puts lines of other text in a wrong order.
+    /// </summary>
+    public bool IsRightToLeft { get; set; }
 
     /// <summary>How many pages the file has so far.</summary>
     public int PageCount => _pages.Count;
@@ -513,10 +520,10 @@ public sealed class PdfWriter : IDisposable
         );
     }
 
-    internal FontWriter GetFont(FontInstance font)
+    internal FontWriter GetFont(FontInstance font, bool isVertical = false)
     {
-        if (!_fonts.TryGetValue(font, out FontWriter? writer))
-            _fonts.Add(font, writer = new FontWriter(font, File.Reserve()));
+        if (!_fonts.TryGetValue((font, isVertical), out FontWriter? writer))
+            _fonts.Add((font, isVertical), writer = new FontWriter(font, File.Reserve(), isVertical));
         return writer;
     }
 
@@ -620,6 +627,12 @@ public sealed class PdfWriter : IDisposable
             catalog = catalog.With(("AcroForm", null));
         if (Options.Language is { } language)
             catalog = catalog.With(("Lang", Values.Text(language)));
+        if (IsRightToLeft)
+        {
+            PdfDictionary preferences = catalog.GetDictionary("ViewerPreferences") ?? PdfDictionary.Empty;
+            catalog = catalog.With(("ViewerPreferences", preferences.With(("Direction", Values.Name("R2L")))));
+        }
+
         if (HasDescription() && catalog["Metadata"] is PdfStream metadata)
             catalog = catalog.With(("Metadata", ChangeMetadata(catalog.GetWritten("Metadata")!, metadata)));
         if (Bookmarks.Count > 0)

@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
 using Xunit;
@@ -224,7 +224,7 @@ public sealed class TextBlockTests
             3,
             TextShaper.Shape(font, "\u0301\n", 0, 2, new ShapingOptions { Flags = ShapingFlags.BeginningOfText }).Glyphs.Length
         );
-        Assert.Throws<ImageLimitExceededException>(() => Block(text, font));
+        Assert.Throws<LimitExceededException>(() => Block(text, font));
         Assert.Equal(17_500, Block(text[..35_000], font).BreakLines(1_000).Count);
     }
 

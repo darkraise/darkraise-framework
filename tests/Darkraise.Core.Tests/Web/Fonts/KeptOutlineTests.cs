@@ -12,7 +12,7 @@ namespace Darkraise.Tests.Web.Fonts;
 public sealed class KeptOutlineTests
 {
     private static GlyphPainter Painter(OutlineStock stock) =>
-        new(FontFile.Load(TestFont.Of("abcd", 600).Bytes()).Faces[0].DefaultInstance, null, null, stock);
+        new(FontFile.Read(TestFont.Of("abcd", 600).Bytes()).Faces[0].DefaultInstance, null, null, stock);
 
     [Fact]
     public void The_painters_of_a_page_keep_so_many_points_together()
@@ -58,7 +58,7 @@ public sealed class KeptOutlineTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference Drawn(OutlineStock stock)
     {
-        FontInstance font = FontFile.Load(TestFont.Of("abcd", 600).Bytes()).Faces[0].DefaultInstance;
+        FontInstance font = FontFile.Read(TestFont.Of("abcd", 600).Bytes()).Faces[0].DefaultInstance;
         new GlyphPainter(font, null, null, stock).GetOutline(1);
         return new WeakReference(font);
     }

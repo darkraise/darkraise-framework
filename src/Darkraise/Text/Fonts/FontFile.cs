@@ -28,22 +28,22 @@ public sealed class FontFile
     /// <summary>The faces: one, or a collection's members in order.</summary>
     public IReadOnlyList<FontFace> Faces { get; }
 
-    /// <summary>Loads a font from memory. The bytes are copied, so the caller may reuse them afterwards.</summary>
+    /// <summary>Reads a font from memory. The bytes are copied, so the caller may reuse them afterwards.</summary>
     /// <param name="data">The font file.</param>
     /// <param name="options">How to load it, or null for the defaults.</param>
     /// <param name="cancellationToken">Stops the load.</param>
     /// <returns>The font.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontReadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public static FontFile Load(
+    public static FontFile Read(
         ReadOnlyMemory<byte> data,
-        FontLoadOptions? options = null,
+        FontReadOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
-        options ??= new FontLoadOptions();
+        options ??= new FontReadOptions();
         cancellationToken.ThrowIfCancellationRequested();
         CheckLength(data.Length, options.Limits);
         byte[] owned = AllocationHook.Allocate<byte>(data.Length);
@@ -51,23 +51,23 @@ public sealed class FontFile
         return Parse(owned, options, cancellationToken);
     }
 
-    /// <summary>Loads a font from a stream, from its current position to its end. The stream stays open.</summary>
+    /// <summary>Reads a font from a stream, from its current position to its end. The stream stays open.</summary>
     /// <param name="stream">The font file.</param>
     /// <param name="options">How to load it, or null for the defaults.</param>
     /// <param name="cancellationToken">Stops the load.</param>
     /// <returns>The font.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontReadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static async Task<FontFile> ReadAsync(
         Stream stream,
-        FontLoadOptions? options = null,
+        FontReadOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
-        options ??= new FontLoadOptions();
+        options ??= new FontReadOptions();
         ReadOnlyMemory<byte> owned = await ReadToEndAsync(stream, options.Limits, cancellationToken).ConfigureAwait(false);
         return Parse(owned, options, cancellationToken);
     }
@@ -85,21 +85,21 @@ public sealed class FontFile
     /// <returns>One description per face, in order.</returns>
     /// <exception cref="MalformedFileException">The font is damaged beyond use.</exception>
     /// <exception cref="UnsupportedFormatException">The data is not a font this module reads.</exception>
-    /// <exception cref="ImageLimitExceededException">The font passes one of <see cref="FontLoadOptions.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The font passes one of <see cref="FontReadOptions.Limits"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static Task<IReadOnlyList<FontInfo>> ReadInfoAsync(
         IByteSource source,
-        FontLoadOptions? options = null,
+        FontReadOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(source);
-        return Task.Run(() => ReadInfo(source, options ?? new FontLoadOptions(), cancellationToken), cancellationToken);
+        return Task.Run(() => ReadInfo(source, options ?? new FontReadOptions(), cancellationToken), cancellationToken);
     }
 
     internal static IReadOnlyList<FontInfo> ReadInfo(
         IByteSource source,
-        FontLoadOptions options,
+        FontReadOptions options,
         CancellationToken cancellationToken
     )
     {
@@ -142,7 +142,7 @@ public sealed class FontFile
         return Array.AsReadOnly(faces);
     }
 
-    private static FontFile Parse(ReadOnlyMemory<byte> owned, FontLoadOptions options, CancellationToken cancellationToken)
+    private static FontFile Parse(ReadOnlyMemory<byte> owned, FontReadOptions options, CancellationToken cancellationToken)
     {
         var context = new LoadContext(options.Limits, cancellationToken);
         if (options.Format == FontFormat.Cff)
@@ -184,7 +184,7 @@ public sealed class FontFile
     {
         if (length > limits.MaxFileBytes)
         {
-            throw new ImageLimitExceededException($"The font has {length} bytes; the limit is {limits.MaxFileBytes}.");
+            throw new LimitExceededException($"The font has {length} bytes; the limit is {limits.MaxFileBytes}.");
         }
     }
 

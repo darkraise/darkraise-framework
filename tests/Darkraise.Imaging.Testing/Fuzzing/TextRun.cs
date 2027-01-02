@@ -109,7 +109,7 @@ internal static class TextRun
 
     internal static ShapingFont Load(byte[] font, CancellationToken cancellationToken) =>
         ShapingFont.Create(
-            FontFile.Load(font, cancellationToken: cancellationToken).Faces[0].DefaultInstance,
+            FontFile.Read(font, cancellationToken: cancellationToken).Faces[0].DefaultInstance,
             Limits,
             cancellationToken
         );

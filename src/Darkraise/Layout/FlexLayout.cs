@@ -207,6 +207,7 @@ internal static class FlexLayout
         private readonly LayoutUnits _units = new(box.Style);
         private readonly List<Item> _items = [];
         private readonly List<Line> _lines = [];
+        private readonly bool _isRightToLeft = box.Flow.IsRightToLeft;
         private bool _row;
         private bool _reverse;
         private bool _wrap;
@@ -337,6 +338,8 @@ internal static class FlexLayout
             float? right = anonymous ? 0 : style.Margin(1, width);
             float? bottom = anonymous ? 0 : style.Margin(2, width);
             float? left = anonymous ? 0 : style.Margin(3, width);
+            if (_isRightToLeft)
+                (left, right) = (right, left);
             if (_row)
             {
                 (item.MainStart, item.MainEnd, item.CrossStart, item.CrossEnd) = (left, right, top, bottom);
@@ -513,6 +516,8 @@ internal static class FlexLayout
                 (float min, float max) = BlockLayout.ContentIntrinsic(child, context);
                 return maxContent ? max : min;
             }
+            if (!maxContent && child.Crossing is { IsOrthogonal: true } crossing)
+                return crossing.AlongLines(child, context).Min;
             item.Measured ??= MeasureColumn(item);
             return item.Measured.Value;
         }
@@ -752,7 +757,13 @@ internal static class FlexLayout
                 item.Cross = child.Height;
             // The baselines of a column's items are their left edges.
             if (Baseline(item))
-                item.Ascent = (item.CrossStart ?? 0) + (_row ? BlockLayout.FirstBaseline(child, context) ?? child.Height : 0);
+                item.Ascent =
+                    (item.CrossStart ?? 0)
+                    + (
+                        _row ? BlockLayout.FirstBaseline(child, context) ?? child.Height
+                        : _isRightToLeft ? item.Cross
+                        : 0
+                    );
         }
 
         private static bool Baseline(Item item) => item.Align is "baseline" or "last baseline";
@@ -848,13 +859,20 @@ internal static class FlexLayout
         // was at them and no content's height depends on its height.
         private void FinalLayout(Item item)
         {
-            if (FinalSizes(item) is not { } sizes)
-                return;
-            bool isLaidOut = ItemLayout.Run(item.Box, sizes, context, measure: false, canSkip: _row);
-            if (!_row)
-                item.Cross = item.Box.Width;
-            else if (item.Stretch)
-                TakeStretched(item, isLaidOut, sizes.ContentHeight);
+            if (FinalSizes(item) is { } sizes)
+            {
+                bool isLaidOut = ItemLayout.Run(item.Box, sizes, context, measure: false, canSkip: _row);
+                if (!_row)
+                    item.Cross = item.Box.Width;
+                else if (item.Stretch)
+                    TakeStretched(item, isLaidOut, sizes.ContentHeight);
+            }
+            if (_isRightToLeft && !_row && Baseline(item))
+            {
+                // A table can come out wider than it was taken for.
+                item.Ascent = (item.CrossStart ?? 0) + item.Cross;
+                item.Line!.MaxAscent = Math.Max(item.Line.MaxAscent, item.Ascent);
+            }
         }
 
         // Null where the item is laid out so already.
@@ -865,7 +883,7 @@ internal static class FlexLayout
             if (_row)
             {
                 if (!item.Stretch)
-                    return child.IsStale ? new(width, definiteHeight, item.Target) : null;
+                    return ItemLayout.IsStale(child, context) ? new(width, definiteHeight, item.Target) : null;
                 float crossContent = CrossLimit(
                     item,
                     item.Line!.Cross - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp
@@ -947,34 +965,37 @@ internal static class FlexLayout
                 LayoutBox child = item.Box;
                 if (_row)
                 {
-                    child.X = box.ContentLeft + start + item.MainStart!.Value;
+                    PlaceAcross(child, start, item.MainStart!.Value, item.MainEnd!.Value);
                     child.Y = box.ContentTop + crossStart + item.CrossStart!.Value;
-                    child.Margin = new BoxEdges(
-                        item.CrossStart.Value,
-                        item.MainEnd!.Value,
-                        item.CrossEnd!.Value,
-                        item.MainStart!.Value
-                    );
+                    child.Margin = child.Margin with { Top = item.CrossStart.Value, Bottom = item.CrossEnd!.Value };
                 }
                 else
                 {
                     child.Y = box.ContentTop + start + item.MainStart!.Value;
-                    child.X = box.ContentLeft + crossStart + item.CrossStart!.Value;
-                    child.Margin = new BoxEdges(
-                        item.MainStart!.Value,
-                        item.CrossEnd!.Value,
-                        item.MainEnd!.Value,
-                        item.CrossStart.Value
-                    );
+                    PlaceAcross(child, crossStart, item.CrossStart!.Value, item.CrossEnd!.Value);
+                    child.Margin = child.Margin with { Top = item.MainStart!.Value, Bottom = item.MainEnd!.Value };
                 }
             }
         }
 
+        // Puts an item's margin box at a distance from the inline start of the content box: its left, or its right.
+        private void PlaceAcross(LayoutBox child, float offset, float start, float end)
+        {
+            if (_isRightToLeft)
+            {
+                child.X = box.ContentLeft + (width - (offset + start) - child.Width);
+                child.Margin = new BoxEdges(0, start, 0, end);
+                return;
+            }
+            child.X = box.ContentLeft + offset + start;
+            child.Margin = new BoxEdges(0, end, 0, start);
+        }
+
         // justify-content; on a column left and right are its start.
         private string Justification =>
-            _style.Keyword(BoxStyles.JustifyContent) is var value && !_row && value.EndsWith("right", StringComparison.Ordinal)
-                ? "start"
-                : value;
+            _style.Keyword(BoxStyles.JustifyContent) is var value && _row ? StaticEdges.ToLogical(value, box.Flow)
+            : value.EndsWith("right", StringComparison.Ordinal) ? "start"
+            : value;
 
         // The item's margin-box start on the cross axis from the content box's left or top, auto margins resolved.
         private float CrossOffset(Item item, Line line)
@@ -995,7 +1016,7 @@ internal static class FlexLayout
                 return line.Position + (_wrapReverse ? line.Cross - line.MaxDescent : line.MaxAscent) - item.Ascent;
             (string value, bool safe) = Split(item.Align);
             return line.Position
-                + CrossEdge(value) switch
+                + CrossEdge(value, item.Box) switch
                 {
                     StaticEdge.Center => _units.Part(safe ? Math.Max(0, free) : free, 2),
                     StaticEdge.End => safe ? Math.Max(0, free) : free,
@@ -1004,9 +1025,11 @@ internal static class FlexLayout
         }
 
         // The side of the line an alignment other than a baseline's puts an item at.
-        private StaticEdge CrossEdge(string align) =>
+        private StaticEdge CrossEdge(string align, LayoutBox child) =>
             align switch
             {
+                "self-start" when !_row && child.Flow != box.Flow => StaticEdge.End,
+                "self-end" when !_row && child.Flow != box.Flow => StaticEdge.Start,
                 "center" => StaticEdge.Center,
                 "end" or "self-end" => StaticEdge.End,
                 "flex-end" => _wrapReverse ? StaticEdge.Start : StaticEdge.End,
@@ -1037,10 +1060,10 @@ internal static class FlexLayout
                 {
                     "baseline" => StaticEdge.Start,
                     "last baseline" => StaticEdge.End,
-                    _ => CrossEdge(align),
+                    _ => CrossEdge(align, child),
                 };
                 (StaticEdge x, StaticEdge y) = _row ? (main, cross) : (cross, main);
-                child.SetStaticPosition(content, x, y);
+                child.SetStaticPosition(content, x, y, _isRightToLeft);
             }
         }
 

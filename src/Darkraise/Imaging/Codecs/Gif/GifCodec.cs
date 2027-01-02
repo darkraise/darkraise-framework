@@ -130,14 +130,12 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
             );
         long canvasBytes = (long)gif.CanvasWidth * gif.CanvasHeight * 4;
         if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The GIF canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The GIF canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         long copyBytes = GifCompositor.CopyBytes(gif, lastFrame);
         long limit = request.Limits.MaxDecompressedBytes;
         long charged = canvasBytes + copyBytes;
         if (charged > limit)
-            throw new ImageLimitExceededException(
-                $"The GIF canvas and its restore copy need {charged} bytes; the limit is {limit}."
-            );
+            throw new LimitExceededException($"The GIF canvas and its restore copy need {charged} bytes; the limit is {limit}.");
 
         var compositor = new GifCompositor(
             gif,
@@ -151,7 +149,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
             GifFrameRecord frame = gif.Frames[index];
             charged += (long)frame.Width * frame.Height;
             if (charged > limit)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The GIF's canvas, restore copy and frames 0 to {index} need {charged} bytes; the limit is {limit}."
                 );
             compositor.Prepare(index);

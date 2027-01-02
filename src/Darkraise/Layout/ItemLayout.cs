@@ -2,7 +2,7 @@ namespace Darkraise.Layout;
 
 /// <summary>
 /// Lays flex and grid items out. An item is measured, then laid out at its used size, and so are the items inside it
-/// each time: each box remembers its last measure and the sizes its content is laid out at, so that repeating either
+/// each time: each box remembers its last measures and the sizes its content is laid out at, so that repeating either
 /// costs nothing and the work does not double with each nested container.
 /// </summary>
 internal static class ItemLayout
@@ -57,21 +57,28 @@ internal static class ItemLayout
     /// <summary>An item's remembered layouts.</summary>
     internal sealed class Memory
     {
+        // An item in nested containers is measured at some sizes again and again, a few for each level around it.
+        private const int MaxMeasures = 16;
+
         private readonly Result _content = new();
-        private readonly Result _measure = new();
+        private readonly List<Result> _measures = [];
+        private int _next;
+        private Result? _measure;
 
         // The box holds a remembered measure while its content is laid out at other sizes: it has to be laid out again
         // before it is placed.
         internal bool IsStale { get; set; }
 
-        internal float? MeasuredBaseline => _measure.Baseline;
+        internal float? MeasuredBaseline => _measure?.Baseline;
 
         internal bool Reuse(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
             bool held = _content.Sizes == sizes && _content.Holds(box, context);
-            if (!held && !(measure && _measure.Sizes == sizes && _measure.IsTrue(context)))
+            if (measure && Find(sizes, context) is { } known)
+                _measure = known;
+            else if (!held)
                 return false;
-            Result kept = held ? _content : _measure;
+            Result kept = held ? _content : _measure!;
             kept.Restore(box);
             kept.Renew(context);
             IsStale = !held;
@@ -87,17 +94,34 @@ internal static class ItemLayout
         internal void Forget() => _content.Pass = -1;
 
         // Null where the content was laid out for other sizes since the measure.
-        internal Sizes? SizesToMeasureAgain(LayoutContext context) => _content.Pass == context.Pass ? null : _measure.Sizes;
+        internal Sizes? SizesToMeasureAgain(LayoutContext context) => _content.Pass == context.Pass ? null : _measure?.Sizes;
+
+        private Result? Find(in Sizes sizes, LayoutContext context)
+        {
+            foreach (Result measure in _measures)
+                if (measure.Sizes == sizes && measure.IsTrue(context))
+                    return measure;
+            return null;
+        }
 
         internal void Remember(LayoutBox box, in Sizes sizes, bool measure, LayoutContext context)
         {
             _content.Save(box, sizes, context);
             if (!measure)
                 return;
+            if (_measures.Count < MaxMeasures)
+                _measures.Add(new Result());
+            _measure = _measures[_next % _measures.Count];
+            _next = (_next + 1) % MaxMeasures;
             _measure.Save(box, sizes, context);
             _measure.Baseline = BlockLayout.FirstBaseline(box, context);
         }
     }
+
+    // Whether the item has to be laid out again before it is placed. A measure leaves the content of an item that keeps its size
+    // otherwise only where lines lie across each other.
+    internal static bool IsStale(LayoutBox box, LayoutContext context) =>
+        box.Item is { } item && (item.IsStale || context.IsVertical && item.IsOverwritten(context));
 
     // Whether an item's content is laid out as it was measured last. Where an earlier pass measured it, and this one asked for no
     // other layout of it yet, it is laid out so now, as it would be had this one measured it.
@@ -117,7 +141,8 @@ internal static class ItemLayout
     // it is neither and the pass's budget is spent, which only a layout that can be skipped heeds.
     internal static bool Run(LayoutBox box, Sizes sizes, LayoutContext context, bool measure, bool canSkip)
     {
-        if (!box.IsAnonymous && !box.Style.HasPercentHeight())
+        bool followsHeight = box.Crossing is { IsOrthogonal: true };
+        if (!box.IsAnonymous && !followsHeight && !box.Style.HasPercentHeight())
             sizes = sizes with { ContainerHeight = null };
         Memory memory = box.Item ??= new Memory();
         if (memory.Reuse(box, sizes, measure, context))

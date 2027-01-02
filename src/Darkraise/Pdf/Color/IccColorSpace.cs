@@ -96,7 +96,7 @@ internal sealed class IccColorSpace : PdfColorSpace
     {
         try
         {
-            ColorProfile profile = ColorProfile.Parse(bytes, null, cancellationToken);
+            ColorProfile profile = ColorProfile.Read(bytes, null, cancellationToken);
             (ColorSpaceClass space, PixelFormat format) = components switch
             {
                 1 => (ColorSpaceClass.Gray, PixelFormat.Gray8),

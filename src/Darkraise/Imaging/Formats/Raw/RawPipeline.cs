@@ -84,7 +84,7 @@ internal static class RawPipeline
         long bytes = 3 * SampleBytes(mosaic);
         Check(heldBytes + bytes, mosaic, context.Limits);
         if (bytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"Three channels of {width}x{mosaic.Height} samples take {bytes} bytes.");
+            throw new LimitExceededException($"Three channels of {width}x{mosaic.Height} samples take {bytes} bytes.");
 
         var picture = new RawPicture(CodecBuffers.Rent((int)bytes), 0, width * 3 * sizeof(ushort), width, mosaic.Height, 3, null);
         try
@@ -143,7 +143,7 @@ internal static class RawPipeline
     {
         if (heldBytes > limits.MaxDecompressedBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"Decoding a raw picture of {picture.Width}x{picture.Height} holds {heldBytes} bytes; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
             );
         }

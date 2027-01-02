@@ -930,6 +930,12 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
                         path.LineTo(box.Right, box.Y + box.Height * 0.07f);
                         path.LineTo(box.X + box.Width / 2, box.Y + box.Height * 0.93f);
                     }
+                    else if (marker.Shape == MarkerShape.DisclosureClosedLeft)
+                    {
+                        path.MoveTo(box.Right, box.Y);
+                        path.LineTo(box.Right - box.Width * 0.86f, box.Y + box.Height / 2);
+                        path.LineTo(box.Right, box.Bottom);
+                    }
                     else
                     {
                         path.MoveTo(box.X, box.Y);

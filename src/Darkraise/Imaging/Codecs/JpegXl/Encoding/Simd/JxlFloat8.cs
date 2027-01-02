@@ -18,6 +18,9 @@ internal readonly struct JxlFloat8(Vector256<float> value) : IJxlLane<JxlFloat8>
     public static JxlFloat8 Load(ReadOnlySpan<float> values) => new(Vector256.Create(values));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static JxlFloat8 LoadIntegers(ReadOnlySpan<int> values) => new(Vector256.ConvertToSingle(Vector256.Create(values)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static JxlFloat8 Load(ref float first, nuint offset) => new(Vector256.LoadUnsafe(ref first, offset));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

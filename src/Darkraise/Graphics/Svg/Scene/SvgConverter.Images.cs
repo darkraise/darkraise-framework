@@ -146,7 +146,7 @@ internal sealed partial class SvgConverter
             {
                 _work.Charge(read);
                 if (unpacked.Length + read > MaxBytes)
-                    throw new ImageLimitExceededException($"A packed SVG document has more than {MaxBytes} bytes.");
+                    throw new LimitExceededException($"A packed SVG document has more than {MaxBytes} bytes.");
                 unpacked.Write(part, 0, read);
             }
         }

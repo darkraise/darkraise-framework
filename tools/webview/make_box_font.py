@@ -3,8 +3,8 @@
 
 Every inked glyph is one em box from the descent to the ascent (Ahem's metrics, made here): 1000 units per em, ascent
 800, descent 200, no line gap, x-height and cap height 800. Spaces are blank with a 1 em advance, as in Ahem; the
-default-ignorable characters are blank with no advance, as HarfBuzz draws them. The cmap (formats 4 and 12) covers
-COVERAGE. Run with any Python: it re-runs itself inside the pinned fontTools environment of
+default-ignorable characters, as HarfBuzz draws them, and the marks of Hebrew and Arabic are blank with no advance.
+The cmap (formats 4 and 12) covers COVERAGE. Run with any Python: it re-runs itself inside the pinned fontTools environment of
 tools/conformance/fonts_generate.py. --check rebuilds the font and compares it with the committed file.
 """
 
@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -25,21 +26,37 @@ ASCENT = 800
 DESCENT = 200
 COVERAGE = [
     (0x0020, 0x024F),
+    (0x0590, 0x06FF),
+    (0x0750, 0x077F),
     (0x2000, 0x2BFF),
     (0x3000, 0x30FF),
     (0x4E00, 0x9FFF),
+    (0xFB1D, 0xFDFF),
+    (0xFE70, 0xFEFE),
+    (0xFF00, 0xFFEF),
     (0xFFFD, 0xFFFD),
     (0x1F300, 0x1FAFF),
 ]
 SPACES = {0x0020, 0x00A0, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, *range(0x2000, 0x200B)}
-IGNORABLES = {0x00AD, 0x034F, *range(0x007F, 0x00A0), *range(0x200B, 0x2010), *range(0x202A, 0x202F),
+IGNORABLES = {0x00AD, 0x034F, 0x061C, 0xFFA0, *range(0x007F, 0x00A0), *range(0x200B, 0x2010), *range(0x202A, 0x202F),
               *range(0x2060, 0x2070)}
+# For a font without forms of the Arabic letters HarfBuzz makes up ligatures from the cmap, and as all letters are one glyph
+# here, a whole word would become one box.
+ARABIC_FORMS = """
+languagesystem DFLT dflt;
+languagesystem arab dflt;
+feature isol { sub box by box; } isol;
+"""
 # Thu Dec 17 00:00:00 2026 in seconds since 1904-01-01, so the file is the same on every run.
 TIMESTAMP = 3880310400
 
 
+def is_mark(code):
+    return (0x0590 <= code <= 0x077F or code == 0xFB1E) and unicodedata.category(chr(code)) == "Mn"
+
+
 def glyph_for(code):
-    if code in IGNORABLES:
+    if code in IGNORABLES or is_mark(code):
         return "zero"
     if code in SPACES:
         return "blank"
@@ -110,6 +127,7 @@ def build(out):
         usMaxContext=0,
     )
     fb.setupPost(underlinePosition=-100, underlineThickness=50)
+    fb.addOpenTypeFeatures(ARABIC_FORMS)
     fb.updateHead(created=TIMESTAMP, modified=TIMESTAMP)
     fb.save(out)
 

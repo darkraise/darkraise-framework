@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Xunit;
 
@@ -146,7 +146,7 @@ public sealed class PdfNavigationTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxStructureBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.GetOutline(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.GetOutline(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class PdfNavigationTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxStructureBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.GetAttachments(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.GetAttachments(TestContext.Current.CancellationToken));
     }
 
     private static PdfDocument Open(string catalog, params string[] objects) => PdfDocument.Open(Write(catalog, objects));

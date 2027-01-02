@@ -7,6 +7,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Fonts.Color;
 using Xunit;
@@ -156,7 +157,7 @@ public sealed class ColorGlyphTests
         // Room for the first of its two groups.
         var canvas = new Canvas(picture, limits: new GraphicsLimits { MaxLayerBytes = 7_000 });
 
-        Assert.Throws<ImageLimitExceededException>(() => painter.Draw(canvas, [new(glyph, Origin)], 20, Text));
+        Assert.Throws<LimitExceededException>(() => painter.Draw(canvas, [new(glyph, Origin)], 20, Text));
 
         Assert.Throws<InvalidOperationException>(canvas.Restore);
         Assert.Throws<InvalidOperationException>(canvas.EndGroup);
@@ -176,7 +177,7 @@ public sealed class ColorGlyphTests
         int entry = file.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(table));
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(entry + 12), 5);
 
-        FontFace face = FontFile.Load(file).Faces[0];
+        FontFace face = FontFile.Read(file).Faces[0];
 
         Assert.Contains(face.Warnings, warning => warning.Table == table);
         var painter = new GlyphPainter(face.DefaultInstance);
@@ -235,7 +236,7 @@ public sealed class ColorGlyphTests
         return far;
     }
 
-    private static FontFace Load(string name) => FontFile.Load(File.ReadAllBytes(Path.Combine(Folder, name))).Faces[0];
+    private static FontFace Load(string name) => FontFile.Read(File.ReadAllBytes(Path.Combine(Folder, name))).Faces[0];
 
     private static byte[] Draw(Action<Canvas> draw)
     {

@@ -28,7 +28,7 @@ internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> C
 /// animation, with the EXIF and XMP of the primary item beside it (left out, with the warning
 /// <c>avif.metadata-ignored</c>, when they cannot be read), and of an image in layers the highest, unless the file selects another.
 /// <see cref="DecodeRequest.TargetSize"/> is ignored. Failures are <see cref="MalformedFileException"/>,
-/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>.
+/// <see cref="UnsupportedFormatException"/> and <see cref="LimitExceededException"/>.
 /// </remarks>
 public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
 {
@@ -110,7 +110,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <returns>The description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -132,7 +132,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the image.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
@@ -152,7 +152,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the image.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {

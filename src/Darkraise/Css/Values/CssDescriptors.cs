@@ -36,7 +36,8 @@ internal static class CssDescriptors
             "font-stretch" or "font-width" => r => Keyword(r, "auto") ?? Range(r, G.FontStretch),
             "font-display" => G.Keywords("auto block swap fallback optional"),
             "unicode-range" => Characters,
-            "ascent-override" or "descent-override" or "line-gap-override" => r => Keyword(r, "normal") ?? (CssValue?)Percentage(r),
+            "ascent-override" or "descent-override" or "line-gap-override" => r =>
+                Keyword(r, "normal") ?? (CssValue?)Percentage(r),
             "size-adjust" => Percentage,
             "font-feature-settings" => G.FontFeatureSettings,
             "font-variation-settings" => G.FontVariationSettings,

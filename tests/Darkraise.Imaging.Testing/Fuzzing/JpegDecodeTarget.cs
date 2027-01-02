@@ -46,6 +46,7 @@ public static class JpegDecodeTarget
             [
                 "src/Darkraise/Imaging/Codecs/Jpeg",
                 "src/Darkraise/Imaging/Codecs/Dct",
+                "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
                 "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimitsExtensions.cs",
@@ -78,6 +79,7 @@ public static class JpegDecodeTarget
                 "src/Darkraise/IO/Bits/MsbBitReader.cs",
                 "src/Darkraise/IO/Compression/QmDecoder.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/JpegDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",

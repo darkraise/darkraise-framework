@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -195,13 +196,17 @@ internal sealed class TextFind(string text, bool matchCase)
     {
         Match match = _matches[index];
         float[] advances = match.Block.PlacedAdvances ?? match.Block.Inline!.Advance;
-        float left = match.Line.Rect.X;
+        bool isVertical = match.Block.Flow.IsVertical;
+        float start = isVertical ? match.Line.Rect.Y : match.Line.Rect.X;
+        float left = start;
         for (int i = match.Line.Start; i < match.From; i++)
             left += advances[i];
         float width = 0;
         for (int i = match.From; i < match.To; i++)
             width += advances[i];
-        return Shown(index, match.Line.Rect with { X = left, Width = width });
+        if (match.Line.IsRightToLeft)
+            left = RunPlaces.Of(match.Line, start, advances).Across(left + width);
+        return Shown(index, TextBoxes.PartOf(match.Line.Rect, isVertical, left, width));
     }
 
     // The part of the line a match begins in that shows its text node: found without a walk over the line.

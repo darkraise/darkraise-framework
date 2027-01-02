@@ -138,10 +138,19 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
             while (to < units.Length && units[to] == units[from])
                 to++;
             if (units[from].IsLit)
-                parts.Add(PartOf(run, from, to, units[from]));
+                parts.Add(PartOf(run, element, from, to, units[from]));
             from = to;
         }
-        return parts.Count == 0 ? null : TextHighlight.Draw(run, element, parts, FontOf(element, parts));
+        if (parts.Count == 0)
+            return null;
+        ComputedStyle? lined = parts.Exists(static part => part.Lines is not null) ? styles.StyleOf(element) : null;
+        return TextHighlight.Draw(
+            run,
+            element,
+            parts,
+            lined is null ? null : context?.FontOf(lined),
+            lined is { Flow.IsVertical: true } && context is not null ? TurnedText.SideOf(lined, element, context) : null
+        );
     }
 
     private void Cover(Unit[] units, int[] offsets, int text, List<(Spot Start, Spot End)> spans, int at, HighlightStyle style)
@@ -181,13 +190,14 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
         return last.Made;
     }
 
-    private HighlightPart PartOf(TextRunItem run, int from, int to, Unit unit)
+    private HighlightPart PartOf(TextRunItem run, HtmlElement element, int from, int to, Unit unit)
     {
         List<TextShadow>? shadows = null;
+        bool isTurned = unit.Shadows is not null && styles.StyleOf(element) is { Flow.IsVertical: true };
         foreach (ComputedStyle style in unit.Shadows?.Styles ?? [])
         {
             _meter?.Step(1);
-            (shadows ??= []).AddRange(style.TextShadows());
+            (shadows ??= []).AddRange(isTurned ? TurnedText.FromPage(style.TextShadows()) : style.TextShadows());
             if (shadows.Count > MostLayers)
                 break;
         }
@@ -200,11 +210,6 @@ internal sealed class HighlightPainter(HtmlDocument document, StyleEngine styles
             _room -= 4 * (1 + (lines?.Length ?? 0));
         return new HighlightPart(from, to, unit.Background, unit.Color) { Shadows = shadows, Lines = lines };
     }
-
-    private FontInfo? FontOf(HtmlElement element, List<HighlightPart> parts) =>
-        parts.Exists(static part => part.Lines is not null) && styles.StyleOf(element) is { } style
-            ? context?.FontOf(style)
-            : null;
 
     // The first span that ends behind a spot.
     private static int FirstBehind(List<(Spot Start, Spot End)> spans, Spot spot)

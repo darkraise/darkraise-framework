@@ -79,7 +79,7 @@ internal static class HeifImageReader
         long metadataBytes = icc?.LongLength ?? 0;
         if (metadataBytes > budget.Limits.MaxMetadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"item {primary.Id}'s ICC profile takes {metadataBytes} bytes, over the MaxMetadataBytes cap of {budget.Limits.MaxMetadataBytes}."
             );
         }
@@ -242,7 +242,7 @@ internal static class HeifImageReader
         long declared = model.DeclaredLength(item);
         if (declared > limits.MaxMetadataBytes - metadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The {item.Type} item {item.Id} declares {declared} bytes with {metadataBytes} metadata bytes already read, over the MaxMetadataBytes cap of {limits.MaxMetadataBytes}."
             );
         }
@@ -263,7 +263,7 @@ internal static class HeifImageReader
         {
             if (depth > limits.MaxNestingDepth)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"item {item.Id} is derived {depth} levels deep, over the MaxNestingDepth cap of {limits.MaxNestingDepth}."
                 );
             }
@@ -302,7 +302,7 @@ internal static class HeifImageReader
 
                 if (auxiliaries.Count == limits.MaxAuxiliaryItems)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"item {primary.Id} has more than {limits.MaxAuxiliaryItems} auxiliary items, the MaxAuxiliaryItems cap."
                     );
                 }
@@ -512,7 +512,7 @@ internal static class HeifImageReader
         {
             if (width > int.MaxValue || height > int.MaxValue)
             {
-                throw new ImageLimitExceededException($"item {id} is {width}x{height}, past what an image can hold.");
+                throw new LimitExceededException($"item {id} is {width}x{height}, past what an image can hold.");
             }
 
             limits.CheckImage((int)width, (int)height);

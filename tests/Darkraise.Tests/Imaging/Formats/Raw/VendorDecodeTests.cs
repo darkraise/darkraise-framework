@@ -167,7 +167,7 @@ public class VendorDecodeTests
 
         Assert.Equal((expected.Make, expected.Model), (color.Make, color.Model));
         Assert.Equal(expected.CamMul, color.CamMul);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new RawDecoder().DecodeCameraSpace(source, limits, new CountingSink(), CancellationToken.None)
         );
     }

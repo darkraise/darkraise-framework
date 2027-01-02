@@ -262,7 +262,10 @@
       "constant": 6
     },
     "Controls/Web/DirectWriteRunMeasurer.cs": {
-      "direct2d": 44
+      "direct2d": 55
+    },
+    "Controls/Web/TextPiece.cs": {
+      "direct2d": 2
     },
     "Controls/Web/WebView.Input.cs": {
       "constant": 2,
@@ -430,7 +433,7 @@
       "direct2d": 2
     },
     "Graphics/ShapedText.cs": {
-      "direct2d": 13
+      "direct2d": 14
     },
     "Graphics/ThemeRenderer.cs": {
       "direct2d": 6

@@ -172,11 +172,11 @@ public sealed class ProfileCommandTests
     {
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        var spec = new GradientSpec(
+        var spec = new FillGradientSpec(
             [new GradientStop(0f, new ColorRgba(255, 0, 0, 255)), new GradientStop(1f, new ColorRgba(255, 255, 255, 255))],
             GradientKind.Linear
         );
-        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, GradientPlacement.Default)));
+        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, FillGradientPlacement.Default)));
 
         await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
@@ -282,13 +282,13 @@ public sealed class ProfileCommandTests
     [Fact]
     public async Task Convert_ToAnUnregisteredProfile_IsRefused_RatherThanSilentlyUsingSRgb()
     {
-        // Review finding: LoadProfile is public and static and does NOT register, while ColorEngine
+        // Review finding: ColorProfile.Read does NOT register, while ColorEngine
         // resolves an unknown id to sRGB. Converting to such a profile therefore converted every pixel
         // into sRGB while TAGGING the document with the ICC profile's id — wrong pixels AND a wrong
         // tag — and the bad transform was then cached under that key for the rest of the session.
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        var unregistered = ColorEngine.LoadProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
+        var unregistered = ColorProfile.Read(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
 
         var result = await doc.ExecuteAsync(new ConvertToProfileCommand(unregistered), null, Ct);
 

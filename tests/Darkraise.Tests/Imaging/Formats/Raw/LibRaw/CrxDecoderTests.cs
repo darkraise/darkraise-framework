@@ -104,7 +104,7 @@ public class CrxDecoderTests
         for (int i = 0; i < numbers.Length; i++)
             BinaryPrimitives.WriteInt32BigEndian(file.Header.AsSpan(8 + 4 * i), numbers[i]);
 
-        Assert.Throws<ImageLimitExceededException>(() => file.Decode(ByteSource.FromMemory(bytes), 1));
+        Assert.Throws<LimitExceededException>(() => file.Decode(ByteSource.FromMemory(bytes), 1));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class CrxDecoderTests
         file.Decode(ByteSource.FromMemory(bytes), 1, limits: limits).Dispose();
 
         limits = limits with { MaxInputBytes = bytes.Length - 1 };
-        Assert.Throws<ImageLimitExceededException>(() => file.Decode(ByteSource.FromMemory(bytes), 1, limits: limits));
+        Assert.Throws<LimitExceededException>(() => file.Decode(ByteSource.FromMemory(bytes), 1, limits: limits));
     }
 
     // Every band of every tile states the first one's place and all the bytes there are.

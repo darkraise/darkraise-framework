@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Video.Av1;
 using Darkraise.Video.Vp8;
@@ -58,7 +59,7 @@ public abstract class VideoPacketDecoder : IDisposable
     /// False when the packet is damaged, or needs others that are missing. Those behind it are then left out up to one with which
     /// decoding can begin.
     /// </returns>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The packet or its picture is over a limit. Those behind it are left out as behind a damaged one.
     /// </exception>
     /// <exception cref="UnsupportedFormatException">No frame was ready yet, and the track is of a kind that is not supported.</exception>
@@ -68,7 +69,7 @@ public abstract class VideoPacketDecoder : IDisposable
         try
         {
             if (packet.Data.Length > Options.Limits.MaxPacketBytes)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"A packet has {packet.Data.Length} bytes, and the limit is {Options.Limits.MaxPacketBytes}."
                 );
             return TryDecodeNext(packet);

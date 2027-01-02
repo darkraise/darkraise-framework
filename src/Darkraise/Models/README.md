@@ -528,7 +528,8 @@ of `hair` is two or three parts: one all round, whose locks sweep round the head
 the round (`arc`) on a hull of its own whose tips `lean` to one side.
 
 The file's `views` may name the reference pictures, in the file or in one of their own, and then `FigureFile.References`
-holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
+holds them; without pictures it needs `metresPerDot` and `groundRow` alone. A picture or a file of views is looked for from the
+folder of the file that names it, or by a whole path of this computer; a path of the network or of a device is refused.
 
 `FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
 first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles

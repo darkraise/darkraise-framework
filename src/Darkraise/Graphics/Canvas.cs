@@ -1,8 +1,8 @@
 using System.Numerics;
 using Darkraise.Graphics.Rasterization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -115,7 +115,7 @@ public sealed class Canvas
     /// <summary>Keeps all further drawing inside a path as well.</summary>
     /// <param name="path">The path.</param>
     /// <param name="rule">Which points are inside.</param>
-    /// <exception cref="ImageLimitExceededException">The path or the clip is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path or the clip is past the canvas's limits.</exception>
     public void Clip(GraphicsPath path, FillRule rule = FillRule.NonZero)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -160,12 +160,31 @@ public sealed class Canvas
     /// <param name="path">The path.</param>
     /// <param name="paint">The colours.</param>
     /// <param name="rule">Which points are inside.</param>
-    /// <exception cref="ImageLimitExceededException">The path or the paint is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path or the paint is past the canvas's limits.</exception>
     public void Fill(GraphicsPath path, Paint paint, FillRule rule = FillRule.NonZero)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(paint);
         Draw(path, Matrix, paint, rule);
+    }
+
+    // The coverage of a path for Cover; null for one that is larger than a few glyphs.
+    internal PathCoverage? GetCoverage(GraphicsPath path, in Matrix3x2D matrix)
+    {
+        const int Longest = 256;
+        RectI area = PixelsAround(path.Transform(matrix).GetControlBounds());
+        if (area.Width > Longest || area.Height > Longest)
+            return null;
+        var coverage = new PathCoverage(area);
+        CoverageRasterizer.Draw(path, matrix, FillRule.NonZero, area, _limits, coverage, _cancellationToken);
+        return coverage;
+    }
+
+    // Paints what a path covers, moved by whole pixels. The canvas's matrix does not apply.
+    internal void Cover(PathCoverage coverage, int right, int down, SolidPaint paint)
+    {
+        _painter.Begin(_surface, _state, paint, Matrix3x2D.Identity, _cancellationToken);
+        coverage.Send(right, down, _state.Clip.Bounds, _painter);
     }
 
     // Whether drawing something part by part gives what drawing it as one object does.
@@ -229,7 +248,7 @@ public sealed class Canvas
     /// <param name="path">The path.</param>
     /// <param name="stroke">The pen.</param>
     /// <param name="paint">The colours.</param>
-    /// <exception cref="ImageLimitExceededException">The path, its outline or the paint is past the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">The path, its outline or the paint is past the canvas's limits.</exception>
     public void Stroke(GraphicsPath path, Stroke stroke, Paint paint)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -273,7 +292,7 @@ public sealed class Canvas
     /// matters only when one has another blend than <see cref="PaintBlend.Normal"/>.
     /// </param>
     /// <param name="knockout">Whether each object replaces the group's earlier ones instead of covering them.</param>
-    /// <exception cref="ImageLimitExceededException">The open groups take more memory than the canvas's limits allow.</exception>
+    /// <exception cref="LimitExceededException">The open groups take more memory than the canvas's limits allow.</exception>
     public void BeginGroup(bool isolated = true, bool knockout = false)
     {
         RectI bounds = _state.Clip.Bounds;
@@ -378,7 +397,7 @@ public sealed class Canvas
     {
         if (bytes > _limits.MaxLayerBytes - _layerBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The groups and clips need {_layerBytes + bytes} bytes; the limit is {_limits.MaxLayerBytes}."
             );
         }
@@ -393,7 +412,7 @@ public sealed class Canvas
         long work = paint.CountWork(toPaint, _state.Clip.Bounds);
         if (work > _limits.MaxMeshPixels)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The triangles of the mesh cover {work} pixels; the limit is {_limits.MaxMeshPixels}."
             );
         }
@@ -475,6 +494,7 @@ public sealed class Canvas
         private Matrix3x2D _toPaint;
         private CancellationToken _cancellationToken;
         private Vector4? _opaque;
+        private bool _copies;
         private byte[]? _whole;
 
         internal Vector4[] Colors { get; } = new Vector4[width];
@@ -491,6 +511,7 @@ public sealed class Canvas
             _cancellationToken = cancellationToken;
             bool plain = state is { Opacity: 1, Blend: PaintBlend.Normal, Mask: null, Clip.Coverage: null };
             _opaque = plain && paint is SolidPaint { Color.W: 1 } solid ? solid.Color : null;
+            _copies = plain && paint.HasPixels;
         }
 
         public void Row(int x, int y, ReadOnlySpan<byte> coverage)
@@ -510,8 +531,9 @@ public sealed class Canvas
                 if (hidden < 0)
                     return;
                 at += hidden;
-                int full = _opaque is null ? 0 : Length(coverage[at..].IndexOfAnyExcept((byte)255), coverage.Length - at);
-                if (full >= ShortestFill && _surface.TryFill(x + at, y, full, _opaque!.Value))
+                int full =
+                    _opaque is null && !_copies ? 0 : Length(coverage[at..].IndexOfAnyExcept((byte)255), coverage.Length - at);
+                if (full >= ShortestFill && TryReplace(x + at, y, full))
                 {
                     at += full;
                     continue;
@@ -525,15 +547,30 @@ public sealed class Canvas
             }
         }
 
+        private bool TryReplace(int x, int y, int count) =>
+            _opaque is { } color ? _surface.TryFill(x, y, count, color) : _surface.TryCopy(x, y, _paint.GetPixels(x, y, count));
+
         private static ReadOnlySpan<byte> Full => [255, 255, 255, 255, 255, 255, 255, 255];
 
         private static int Length(int found, int all) => found < 0 ? all : found;
 
         private void Mix(int x, int y, ReadOnlySpan<byte> coverage)
         {
+            if (_opaque is { } ink && _surface.TryCover(x, y, coverage, ink))
+                return;
             Span<Vector4> colors = Colors.AsSpan(0, coverage.Length);
             Span<float> shape = Shape.AsSpan(0, coverage.Length);
             _paint.Fill(_toPaint, x, y, colors, _cancellationToken);
+            if (
+                _state is { Opacity: 1, Mask: null, Clip.Coverage: null }
+                && !_surface.KeepsShape
+                && !coverage.ContainsAnyExcept((byte)255)
+            )
+            {
+                _surface.Composite(x, y, colors, default, _state.Blend);
+                return;
+            }
+
             for (int i = 0; i < shape.Length; i++)
                 shape[i] = coverage[i] / 255f;
             _state.Clip.Apply(x, y, shape);

@@ -112,8 +112,8 @@ internal sealed class FontProgram
         try
         {
             // A CFF font without tables around it begins with its version.
-            FontLoadOptions? options = data.Span is [1, _, >= 4, ..] ? new() { Format = FontFormat.Cff } : null;
-            return new FontProgram(FontFile.Load(data, options, cancellationToken).Faces[0]);
+            FontReadOptions? options = data.Span is [1, _, >= 4, ..] ? new() { Format = FontFormat.Cff } : null;
+            return new FontProgram(FontFile.Read(data, options, cancellationToken).Faces[0]);
         }
         catch (FileFormatException)
         {

@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Graphics.Svg;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
 using Darkraise.Tests.FontCollections;
 using Darkraise.Text.FontCollections;
 using Xunit;
@@ -116,7 +116,7 @@ public sealed class SvgRasterizerTests
                 $"<g id=\"g{i}\"><use href=\"#g{i - 1}\"/><use href=\"#g{i - 1}\"/></g>"
             );
 
-        Assert.Throws<ImageLimitExceededException>(() => Draw(document + "</defs><use href=\"#g29\"/>"));
+        Assert.Throws<LimitExceededException>(() => Draw(document + "</defs><use href=\"#g29\"/>"));
     }
 
     [Theory]
@@ -144,7 +144,7 @@ public sealed class SvgRasterizerTests
     {
         string content = string.Concat(Enumerable.Repeat("<g>", 5_000)) + string.Concat(Enumerable.Repeat("</g>", 5_000));
 
-        Assert.Throws<ImageLimitExceededException>(() => Draw(content));
+        Assert.Throws<LimitExceededException>(() => Draw(content));
     }
 
     /// <summary>Each of these grows with the square of its size or faster, or once per level of the stack.</summary>
@@ -248,7 +248,7 @@ public sealed class SvgRasterizerTests
         drawing.Start();
 
         Assert.True(drawing.Join(TimeSpan.FromSeconds(60)), what);
-        Assert.IsType<ImageLimitExceededException>(refusal);
+        Assert.IsType<LimitExceededException>(refusal);
     }
 
     /// <summary>The font has a and one ideograph.</summary>
@@ -301,9 +301,7 @@ public sealed class SvgRasterizerTests
 
         using (Drawn($"<filter id=\"a\">{merged}</filter>{Rect}")) { }
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Drawn($"<filter id=\"a\">{merged}<feMerge>{kept}</feMerge></filter>{Rect}")
-        );
+        Assert.Throws<LimitExceededException>(() => Drawn($"<filter id=\"a\">{merged}<feMerge>{kept}</feMerge></filter>{Rect}"));
 
         PixelBuffer Drawn(string content) => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer);
     }
@@ -428,7 +426,7 @@ public sealed class SvgRasterizerTests
             }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer));
+        Assert.Throws<LimitExceededException>(() => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer));
     }
 
     [Fact]

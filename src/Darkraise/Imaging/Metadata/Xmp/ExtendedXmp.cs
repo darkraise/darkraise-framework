@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Xmp;
 
@@ -57,7 +58,7 @@ internal static class ExtendedXmp
                 ?? throw new MalformedFileException($"The extended XMP {guid} is empty.");
             return packet.Remove(XmpNoteNs, HasExtendedXmp).Merge(extended);
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException && !options.Strict)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException && !options.Strict)
         {
             warnings.Add(new MetadataWarning(MetadataWarningKind.Xmp, 0, e.GetType().Name, e.Message));
             return packet.WithIncomplete();
@@ -166,7 +167,7 @@ internal static class ExtendedXmp
 
         if (size > limits.MaxBlockBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The extended XMP {guid} takes {size} bytes, more than the limit of {limits.MaxBlockBytes}."
             );
         }

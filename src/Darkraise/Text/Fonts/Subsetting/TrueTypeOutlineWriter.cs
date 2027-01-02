@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Subsetting;
 
@@ -70,9 +70,7 @@ internal sealed class TrueTypeOutlineWriter : IGlyphOutlineSink
         if (_ends.Count == 0)
             return;
         if (_points.Count > ushort.MaxValue || _ends.Count > short.MaxValue)
-            throw new ImageLimitExceededException(
-                $"The glyph has {_points.Count} points; a TrueType glyph holds {ushort.MaxValue}."
-            );
+            throw new LimitExceededException($"The glyph has {_points.Count} points; a TrueType glyph holds {ushort.MaxValue}.");
         glyph.WriteUInt16(_ends.Count);
         glyph.WriteUInt16(_points.Min(point => point.X));
         glyph.WriteUInt16(_points.Min(point => point.Y));

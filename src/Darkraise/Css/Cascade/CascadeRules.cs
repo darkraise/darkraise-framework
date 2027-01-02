@@ -54,18 +54,21 @@ internal sealed class DeclarationBlock(IReadOnlyList<CascadeDeclaration> items)
     internal bool HasNormal { get; } = items.Any(d => !d.Important);
 
     // Whether a declaration sets content, itself, through all, or once its var() is substituted.
-    internal bool SetsContent { get; } = Sets(items, "content");
+    internal bool SetsContent { get; } = Sets(items, property => property.Name == "content");
 
-    internal bool SetsAnimation => Sets(Items, "animation-name");
+    // The same for what decides which sides the logical properties are.
+    internal bool SetsFlow { get; } = Sets(items, FlowProperties.SetsFlow);
 
-    internal bool Declares(CssProperty longhand) => Sets(Items, longhand.Name);
+    internal bool SetsAnimation => Sets(Items, property => property.Name == "animation-name");
 
-    private static bool Sets(IReadOnlyList<CascadeDeclaration> items, string longhand) =>
+    internal bool Declares(CssProperty longhand) => Sets(Items, property => property == longhand);
+
+    private static bool Sets(IReadOnlyList<CascadeDeclaration> items, Func<CssProperty, bool> isMeant) =>
         items.Any(d =>
             d.Parsed.Status switch
             {
-                CssDeclarationStatus.Valid => d.Parsed.Values.Any(v => v.Property.Name == longhand),
-                CssDeclarationStatus.NeedsSubstitution => d.Parsed.Property!.Longhands.Any(l => l.Name == longhand),
+                CssDeclarationStatus.Valid => d.Parsed.Values.Any(v => isMeant(v.Property)),
+                CssDeclarationStatus.NeedsSubstitution => d.Parsed.Property!.Longhands.Any(isMeant),
                 _ => false,
             }
         );
@@ -115,15 +118,23 @@ internal sealed class CssKeyframes(
     // What each block does with the value below it, where the block says so itself.
     internal IReadOnlyList<Motion.MotionComposite?>? Composites { get; init; }
 
-    // The frames that set each longhand, by their offsets and one for each; made when an animation first runs.
-    internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(ISelectorMeter? meter) => _tracks ??= MakeTracks(meter);
+    // The frames that set each physical longhand of an element of the flow, by their offsets and one for each; made when an
+    // animation first runs in such an element.
+    internal IReadOnlyList<(CssProperty Property, int[] Frames)> TracksOf(StyleFlow flow, ISelectorMeter? meter) =>
+        _tracks[flow.Index] ??= MakeTracks(flow, meter);
 
-    private IReadOnlyList<(CssProperty Property, int[] Frames)>? _tracks;
+    private readonly IReadOnlyList<(CssProperty Property, int[] Frames)>?[] _tracks = new IReadOnlyList<(
+        CssProperty Property,
+        int[] Frames
+    )>?[StyleFlow.Count];
 
     /// <summary>What the tracks take, once they are made.</summary>
-    internal long TrackBytes => _tracks?.Sum(static track => CssMemory.Object + (long)sizeof(int) * track.Frames.Length) ?? 0;
+    internal long TrackBytes =>
+        _tracks.Sum(static tracks =>
+            tracks?.Sum(static track => CssMemory.Object + (long)sizeof(int) * track.Frames.Length) ?? 0
+        );
 
-    private List<(CssProperty, int[])> MakeTracks(ISelectorMeter? meter)
+    private List<(CssProperty, int[])> MakeTracks(StyleFlow flow, ISelectorMeter? meter)
     {
         var tracks = new SortedDictionary<int, List<int>>();
         foreach (int frame in Enumerable.Range(0, Frames.Count).OrderBy(i => Frames[i].Offset))
@@ -137,7 +148,9 @@ internal sealed class CssKeyframes(
                 CssDeclarationStatus.NeedsSubstitution => parsed.Property!.Longhands,
                 _ => [],
             };
-            foreach (CssProperty property in set.Where(Motion.MotionProperties.IsAnimatable))
+            foreach (
+                CssProperty property in set.Select(longhand => longhand.In(flow)).Where(Motion.MotionProperties.IsAnimatable)
+            )
             {
                 meter?.Step(1);
                 meter?.Allocate(sizeof(int));

@@ -44,8 +44,7 @@ public sealed class H264EncoderTests
         var encoder = new H264PictureEncoder(
             stream,
             H264Level.Find(9, 9, 60, 0)!.Value,
-            isFast ? H264SearchDepth.Fast : new H264SearchDepth(),
-            2
+            isFast ? H264SearchDepth.Fast : new H264SearchDepth()
         );
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(
             new MediaTrack
@@ -73,6 +72,7 @@ public sealed class H264EncoderTests
                 [.. plan.First.Select(one => kept[one])],
                 [.. plan.Second.Select(one => kept[one])],
             ];
+            H264Kept own = encoder.Take(number, plan.Order);
             byte[] data = encoder.Encode(
                 picture,
                 new H264PicturePlan
@@ -99,20 +99,23 @@ public sealed class H264EncoderTests
                     Guesses = [new Vector[plan.First.Length][], new Vector[plan.Second.Length][]],
                     Quantizer = plan.Quantizer,
                 },
-                out H264Kept? own
+                own,
+                2
             );
-            made[plan.Order] = [.. encoder.Made.Planes.Select(plane => plane.ToArray())];
+            made[plan.Order] = [.. own.Frame.Samples!.Planes.Select(plane => plane.ToArray())];
             foreach (int one in plan.Dropped)
             {
                 encoder.Drop(kept[one]);
                 kept.Remove(one);
             }
 
-            if (own is not null)
+            if (plan.IsKept)
             {
                 kept[plan.Order] = own;
                 number++;
             }
+            else
+                encoder.Drop(own);
 
             Assert.True(decoder.TryDecode(new MediaPacket(0, plan.Order, plan.Order, 1, plan.First.Length == 0, data)));
         }

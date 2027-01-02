@@ -8,6 +8,7 @@ using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
 using EngineCrc32 = Darkraise.IO.Crc32;
 
@@ -46,7 +47,7 @@ public sealed class DfpChunkWorkTests
         DfpManifest manifest = Manifest((0, 1024, 512), entries);
 
         await Open(manifest, [chunk, chunk], FormatReadLimits.Default with { MaxDecodedBytes = 8 * TileBytes });
-        await Assert.ThrowsAsync<ImageLimitExceededException>(() =>
+        await Assert.ThrowsAsync<LimitExceededException>(() =>
             Open(manifest, [chunk, chunk], FormatReadLimits.Default with { MaxDecodedBytes = (8 * TileBytes) - 1 })
         );
     }

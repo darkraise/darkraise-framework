@@ -197,7 +197,7 @@ internal static class Jpeg2000Decoder
                 samples += (long)area.Width * area.Height;
             }
             if (samples > (Int128)limits.MaxPixels * MaxFullComponents)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG 2000 image has {samples} samples in {_planes.Length} components; the limit is {MaxFullComponents} times {limits.MaxPixels}."
                 );
         }

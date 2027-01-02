@@ -14,7 +14,8 @@ internal sealed record StyleEnvironment(
     ContainerUnits? Containers,
     // Set for each property a rule makes an element inherit that it would not by itself.
     bool[]? InheritedByRule,
-    FontUnits Fonts
+    FontUnits Fonts,
+    bool IsVertical = false
 );
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
@@ -51,8 +52,10 @@ internal static class StyleComputer
     private static readonly CssProperty Float = CssProperties.Find("float")!;
     private static readonly CssProperty ListStylePosition = CssProperties.Find("list-style-position")!;
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
-    private static readonly CssProperty MarginTop = CssProperties.Find("margin-top")!;
-    private static readonly CssProperty MarginBottom = CssProperties.Find("margin-bottom")!;
+    private static readonly CssProperty[] Margins =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.Select(side => CssProperties.Find($"margin-{side}")!),
+    ];
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
     private static readonly CssProperty ColumnRuleWidth = CssProperties.Find("column-rule-width")!;
@@ -185,6 +188,9 @@ internal static class StyleComputer
                 parent is null || parent.Get(TextAlign) is CssKeyword { Name: "start" } ? "center" : "inherit"
             );
 
+        if (specified[TextAlign.Id] is CssKeyword { Name: "match-parent" or "-webkit-match-parent" })
+            specified[TextAlign.Id] = MatchParent(parent);
+
         var values = new CssValue[specified.Length];
 
         // The font family and size come first: em, ex and ch, and the monospace size, read them.
@@ -213,6 +219,7 @@ internal static class StyleComputer
             DevicePixelRatio = environment.Media.DevicePixelRatio,
             Zoom = environment.Media.Zoom,
             Containers = environment.Containers,
+            IsVertical = environment.IsVertical,
             LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
             RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
         };
@@ -258,6 +265,12 @@ internal static class StyleComputer
                 ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
+        StyleFlow flow = cascaded.Flow;
+        bool keptHorizontal =
+            !flow.IsVertical && FlowProperties.ModeOf(values[FlowProperties.WritingMode.Id]) != WritingMode.Horizontal;
+        if (keptHorizontal)
+            values[FlowProperties.WritingMode.Id] = FlowProperties.KeywordOf(WritingMode.Horizontal);
+
         AdjustControl(values, cascaded, lengths, dark);
         FixBorderWidths(values, environment.Media.DevicePixelRatio);
         (values[OverflowX.Id], values[OverflowY.Id]) = values[Display.Id] is CssKeyword { Name: "table" or "inline-table" }
@@ -273,6 +286,10 @@ internal static class StyleComputer
             values[Float.Id] = Float.Initial;
         bool isTakenOut = isPositioned || values[Float.Id] is not CssKeyword { Name: "none" };
         values[Display.Id] = Blockify(values[Display.Id], isTakenOut, parent, isRoot);
+        // CSS Writing Modes 4 §3.2: a box in another mode than what it is in is no part of its line.
+        WritingMode around = parent?.ModeAroundChildren ?? WritingMode.Horizontal;
+        if (flow.Mode != around && values[Display.Id] is CssKeyword { Name: "inline" })
+            values[Display.Id] = CssKeyword.Of("inline-block");
         // Chrome computes an outside marker as an inline block.
         if (pseudo == Selectors.CssPseudoElement.Marker && values[ListStylePosition.Id] is CssKeyword { Name: "outside" })
             values[Display.Id] = CssKeyword.Of("inline-block");
@@ -287,6 +304,13 @@ internal static class StyleComputer
         for (int i = 0; i < SvgPlacing.Length; i++)
             if (cascaded.Slots[SvgPlacing[i].Id].IsSet)
                 declared |= 1 << i;
+        int ownMargins = 0;
+        for (int side = 0; side < Margins.Length; side++)
+            if (
+                cascaded.Slots[Margins[side].Id].IsAuthor
+                && (side % 2 == 0 || flow.IsVertical || around != WritingMode.Horizontal)
+            )
+                ownMargins |= 1 << side;
         return new ComputedStyle(
             values,
             custom,
@@ -302,14 +326,27 @@ internal static class StyleComputer
         {
             DeclaredPlacing = declared,
             KeepsControlFrame = KeepsControlFrame(values, cascaded),
-            HasOwnMarginTop = cascaded.Slots[MarginTop.Id].IsAuthor,
-            HasOwnMarginBottom = cascaded.Slots[MarginBottom.Id].IsAuthor,
+            OwnMargins = ownMargins,
             PassedCustomProperties = variables.Passed,
+            KeptHorizontal = keptHorizontal,
+            ModeAroundChildren = values[Display.Id] is CssKeyword { Name: "contents" } ? around : flow.Mode,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
         };
     }
+
+    // CSS Text 3 §6.1: the parent's alignment as the parent shows it, whichever way the element itself runs. Chrome leaves the
+    // root at start.
+    private static CssKeyword MatchParent(ComputedStyle? parent) =>
+        parent is null
+            ? CssKeyword.Of("start")
+            : parent.Get(TextAlign) switch
+            {
+                CssKeyword { Name: "start" } => CssKeyword.Of(parent.Flow.IsRightToLeft ? "right" : "left"),
+                CssKeyword { Name: "end" } => CssKeyword.Of(parent.Flow.IsRightToLeft ? "left" : "right"),
+                _ => CssKeyword.Of("inherit"),
+            };
 
     // As in Chrome, a table hides what overflows if both axes do, clips it on either one, and never scrolls it.
     private static (CssValue X, CssValue Y) TableOverflow(CssValue x, CssValue y) =>
@@ -379,6 +416,7 @@ internal static class StyleComputer
     internal static CssValue? Resolve(
         CascadeSlot slot,
         int id,
+        StyleFlow flow,
         VarResolver variables,
         ref Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted,
         CssIssueLog issues
@@ -408,7 +446,7 @@ internal static class StyleComputer
         if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
             return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
-            if (value.Property.Id == id)
+            if (value.Property.In(flow).Id == id)
                 return value.Value;
         return UnsetKeyword;
     }
@@ -486,6 +524,7 @@ internal static class StyleComputer
                     Font = parent?.Lengths.Font,
                     LineHeight = parent?.Lengths.LineHeight ?? MediumFontSize * environment.NormalLineRatio,
                     RootLineHeight = isRoot ? MediumFontSize * environment.NormalLineRatio : environment.RootLineHeight,
+                    IsVertical = environment.IsVertical,
                 };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
@@ -648,7 +687,9 @@ internal static class StyleComputer
             or "table-cell"
             or "table-column-group"
             or "table-column"
-            or "table-caption" => "block",
+            or "table-caption"
+            or "ruby-text" => "block",
+            "ruby" => "block ruby",
             "inline-flex" => "flex",
             "inline-grid" => "grid",
             "inline-table" => "table",

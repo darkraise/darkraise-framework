@@ -26,12 +26,12 @@ internal static class PhaseOneSv2
 
     /// <summary>Fills the frame, its rows on the context's workers.</summary>
     /// <exception cref="MalformedFileException">A row is damaged or not in the file.</exception>
-    /// <exception cref="ImageLimitExceededException">The samples take more than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The samples take more than MaxInputBytes.</exception>
     public static void Decode(IByteSource source, RawStream stream, long rowOffsets, RawFrame frame, RawDecodeContext context)
     {
         if (stream.Length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stream.Length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

@@ -135,10 +135,8 @@ public sealed class OfficeFileTests
         );
         Assert.Throws<MalformedFileException>(() => WordDocument.Open(Source(entity)));
         byte[] many = MakeWord(string.Concat(Enumerable.Repeat("<w:p/>", 2000)));
-        Assert.Throws<ImageLimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxItems = 1000 }));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            WordDocument.Open(Source(many), new OfficeOptions { MaxPartBytes = 1000 })
-        );
+        Assert.Throws<LimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxItems = 1000 }));
+        Assert.Throws<LimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxPartBytes = 1000 }));
     }
 
     [Theory]
@@ -199,7 +197,7 @@ public sealed class OfficeFileTests
         byte[] file = MakeWord("", parts);
         var options = new OfficeOptions { MaxTotalBytes = 100_000 };
         using var changed = new MemoryStream();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             OfficeFile.WriteProperties(Source(file), changed, new OfficeProperties(), options)
         );
     }
@@ -222,7 +220,7 @@ public sealed class OfficeFileTests
         );
         using (WordDocument document = WordDocument.Open(Source(file), options))
         {
-            Assert.Throws<ImageLimitExceededException>(() => document.Save(Stream.Null));
+            Assert.Throws<LimitExceededException>(() => document.Save(Stream.Null));
             // What was read once may be read again.
             using WordDocument small = WordDocument.Open(Source(file), new OfficeOptions { MaxTotalBytes = 210_000 });
             Assert.Equal(small.ToHtml(), small.ToHtml());
@@ -242,7 +240,7 @@ public sealed class OfficeFileTests
                 .Select(number => ($"xl/{number}.xml", $"<worksheet {Sheet}>{Rows}{new string(' ', 10_000)}</worksheet>")),
         ]);
         using Workbook workbook = Workbook.Open(Source(book), options);
-        Assert.Throws<ImageLimitExceededException>(() => workbook.Sheets.Sum(sheet => sheet.ReadRows().Count()));
+        Assert.Throws<LimitExceededException>(() => workbook.Sheets.Sum(sheet => sheet.ReadRows().Count()));
         Assert.Equal(1, workbook.Sheets[0].ReadRows().Count());
     }
 

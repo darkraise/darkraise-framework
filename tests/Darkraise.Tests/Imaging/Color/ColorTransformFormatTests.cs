@@ -10,11 +10,11 @@ public sealed class ColorTransformFormatTests
 {
     private const int Pixels = 16;
 
-    private static readonly ColorProfile Gray = ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build());
-    private static readonly ColorProfile Cmyk = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build());
-    private static readonly ColorProfile Lab = ColorProfile.Parse(IccProfileBuilder.Lab(4).Build());
-    private static readonly ColorProfile Xyz = ColorProfile.Parse(IccProfileBuilder.Xyz().Build());
-    private static readonly ColorProfile RgbTable = ColorProfile.Parse(IccProfileBuilder.RgbTable(2).Build());
+    private static readonly ColorProfile Gray = ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build());
+    private static readonly ColorProfile Cmyk = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build());
+    private static readonly ColorProfile Lab = ColorProfile.Read(IccProfileBuilder.Lab(4).Build());
+    private static readonly ColorProfile Xyz = ColorProfile.Read(IccProfileBuilder.Xyz().Build());
+    private static readonly ColorProfile RgbTable = ColorProfile.Read(IccProfileBuilder.RgbTable(2).Build());
 
     private static readonly PixelFormat Argb8 = new(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Rgb, true);
     private static readonly PixelFormat Rgba8P = new(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Rgb);

@@ -1,6 +1,7 @@
 using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -23,14 +24,17 @@ internal static class TextHighlight
     internal const int LongRun = 512;
     private const int Beside = 32;
 
-    // The parts are in order and do not overlap. The font is for their lines.
+    // The parts are in order and do not overlap. The font is for their lines, and the side the one these have beside vertical text.
     internal static IReadOnlyList<DisplayItem> Draw(
         TextRunItem run,
         HtmlElement element,
         IReadOnlyList<HighlightPart> parts,
-        FontInfo? font = null
+        FontInfo? font = null,
+        LineSide? side = null
     )
     {
+        var places = RunPlaces.Of(run);
+        // Along the run, from its beginning.
         var edges = new float[parts.Count * 2];
         int at = 0;
         float x = run.X;
@@ -49,7 +53,7 @@ internal static class TextHighlight
         bool isRecoloured = false;
         for (int i = 0; i < parts.Count; i++)
         {
-            (float from, float to) = (edges[2 * i], edges[2 * i + 1]);
+            (float from, float to) = places.Across(edges[2 * i], edges[2 * i + 1]);
             if (!parts[i].Background.IsTransparent)
                 drawn.Add(
                     new FillItem(
@@ -99,28 +103,32 @@ internal static class TextHighlight
                 return run;
             starts ??= Starts();
             int first = TextSelection.CharacterStart(run.Text, Math.Max(0, from - Beside));
-            return run.Part(first, TextSelection.CharacterStart(run.Text, Math.Min(run.Text.Length, to + Beside)), starts[first]);
+            int last = TextSelection.CharacterStart(run.Text, Math.Min(run.Text.Length, to + Beside));
+            return run.Part(first, last, places.Across(starts[first], starts[last]).Left);
         }
 
-        // Where each unit of the run stands.
+        // Where each unit of the run stands, along it from its beginning, and where the last one ends.
         float[] Starts()
         {
-            var all = new float[run.Text.Length];
-            float x = run.X;
-            for (int i = 0; i < all.Length; x += run.Advances[i++])
-                all[i] = x;
+            var all = new float[run.Text.Length + 1];
+            all[0] = run.X;
+            for (int i = 0; i < run.Text.Length; i++)
+                all[i + 1] = all[i] + run.Advances[i];
             return all;
         }
 
         // The letters that a line under a part leaves out, as the run around the part has them.
         TextRunItem? InkAt(HighlightPart part, ComputedStyle line)
         {
+            if (run.Context is { IsUpright: true })
+                return null;
             TextRunItem near = Around(part.From, part.To);
             return DisplayListBuilder.InkOf(near, near.Advances as float[] ?? [.. near.Advances], line);
         }
 
         void AddPart(TextRunItem shown, float start, float end)
         {
+            (start, end) = places.Across(start, end);
             var clip = new DisplayRect(start, run.LineTop - Far, end - start, 2 * Far);
             drawn.Add(new PushClipItem(element, clip, default));
             drawn.Add(shown);
@@ -132,6 +140,8 @@ internal static class TextHighlight
             if (font is null)
                 return;
             for (int i = 0; i < parts.Count; i++)
+            {
+                (float from, float to) = places.Across(edges[2 * i], edges[2 * i + 1]);
                 foreach (ComputedStyle line in parts[i].Lines ?? [])
                     drawn.AddRange(
                         DisplayListBuilder.Decorations(
@@ -139,13 +149,15 @@ internal static class TextHighlight
                             [line],
                             parts[i].Shadows ?? run.Shadows,
                             font.Value,
-                            edges[2 * i],
+                            from,
                             run.Baseline,
-                            edges[2 * i + 1] - edges[2 * i],
+                            to - from,
                             under ? InkAt(parts[i], line) : null,
+                            side,
                             over: under
                         )
                     );
+            }
         }
     }
 }

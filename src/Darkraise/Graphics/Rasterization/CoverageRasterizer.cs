@@ -6,8 +6,8 @@
 
 using System.Buffers;
 using System.Numerics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Rasterization;
 
@@ -40,17 +40,17 @@ internal static class CoverageRasterizer
         using var edges = new EdgeList(limits.MaxPathPoints);
         edges.Add(path, matrix, clip, ct);
         if (edges.Edges.Length > 0)
-            Draw(edges.Edges, rule, Shrink(edges.Edges, clip), limits, sink, ct);
+            Draw(edges.Edges, rule, Shrink(edges, clip), limits, sink, ct);
     }
 
     // The part of the clip the edges can cover.
-    private static RectI Shrink(ReadOnlySpan<EdgeList.Edge> edges, RectI clip)
+    private static RectI Shrink(EdgeList edges, RectI clip)
     {
         int left = int.MaxValue,
             top = int.MaxValue,
             right = int.MinValue,
             bottom = int.MinValue;
-        foreach (EdgeList.Edge edge in edges)
+        foreach (EdgeList.Edge edge in edges.Edges)
         {
             left = Math.Min(left, Math.Min(edge.X1, edge.X2));
             right = Math.Max(right, Math.Max(edge.X1, edge.X2));
@@ -60,8 +60,8 @@ internal static class CoverageRasterizer
 
         left = Math.Max(left >> PixelBits, clip.X);
         top = Math.Max(top >> PixelBits, clip.Y);
-        // An edge that leaves the clip to the right is dropped, so what is left of the shape may reach the clip's end.
-        right = clip.X + clip.Width;
+        // Once an edge to the right of the clip is dropped, what is left of the shape may reach the clip's end.
+        right = edges.LeavesRight ? clip.X + clip.Width : Math.Min((right >> PixelBits) + 1, clip.X + clip.Width);
         bottom = Math.Min((bottom + OnePixel - 1) >> PixelBits, clip.Y + clip.Height);
         return new RectI(left, top, right - left, bottom - top);
     }
@@ -79,20 +79,25 @@ internal static class CoverageRasterizer
             return;
         int bandRows = Math.Clamp(BandCells / (region.Width + 1), 1, Math.Min(MaxBandRows, region.Height));
         int bands = (region.Height + bandRows - 1) / bandRows;
-        int[] order = ArrayPool<int>.Shared.Rent(edges.Length);
-        int[] starts = ArrayPool<int>.Shared.Rent(bands + 1);
-        int[] active = ArrayPool<int>.Shared.Rent(edges.Length);
+        // The edges in the order of their bands, where each band's start in it, and those of the band that is drawn.
+        const int Few = 512;
+        int numbers = checked((edges.Length * 2) + bands + 1);
+        int[]? rented = numbers > Few ? ArrayPool<int>.Shared.Rent(numbers) : null;
+        Span<int> all = rented ?? stackalloc int[Few],
+            order = all[..edges.Length],
+            active = all.Slice(edges.Length, edges.Length),
+            starts = all.Slice(edges.Length * 2, bands + 1);
         var cells = new CellTable(region.X, region.Width, bandRows, limits.MaxEdgePixels);
         try
         {
-            SortByBand(edges, region.Y, bandRows, order, starts.AsSpan(0, bands + 1));
+            SortByBand(edges, region.Y, bandRows, order, starts);
             int alive = 0;
             for (int band = 0; band < bands; band++)
             {
                 ct.ThrowIfCancellationRequested();
                 int top = region.Y + (band * bandRows);
                 int bottom = Math.Min(top + bandRows, region.Y + region.Height);
-                foreach (int index in order.AsSpan(starts[band]..starts[band + 1]))
+                foreach (int index in order[starts[band]..starts[band + 1]])
                     active[alive++] = index;
                 if (alive == 0)
                     continue;
@@ -114,16 +119,15 @@ internal static class CoverageRasterizer
         finally
         {
             cells.Dispose();
-            ArrayPool<int>.Shared.Return(order);
-            ArrayPool<int>.Shared.Return(starts);
-            ArrayPool<int>.Shared.Return(active);
+            if (rented is not null)
+                ArrayPool<int>.Shared.Return(rented);
         }
     }
 
     private static int LastRow(EdgeList.Edge edge) => (Math.Max(edge.Y1, edge.Y2) - 1) >> PixelBits;
 
     // A counting sort of the edges by the band their first row is in; starts[b]..starts[b + 1] are band b's.
-    private static void SortByBand(ReadOnlySpan<EdgeList.Edge> edges, int top, int bandRows, int[] order, Span<int> starts)
+    private static void SortByBand(ReadOnlySpan<EdgeList.Edge> edges, int top, int bandRows, Span<int> order, Span<int> starts)
     {
         int bands = starts.Length - 1;
         starts.Clear();
@@ -328,7 +332,7 @@ internal static class CoverageRasterizer
         {
             _steps += steps;
             if (_steps > _maxSteps)
-                throw new ImageLimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
+                throw new LimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
         }
 
         private readonly void Touch(int row, int column, int height, int width)

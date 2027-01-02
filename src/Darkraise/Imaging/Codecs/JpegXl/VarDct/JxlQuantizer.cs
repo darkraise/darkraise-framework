@@ -4,7 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
@@ -63,6 +65,17 @@ internal sealed class JxlQuantizer
         }
 
         return MathF.FusedMultiplyAdd(-biases[3], 1.0f / quant, quant);
+    }
+
+    // The same over lanes. A value of magnitude below 1.125 is 0, 1 or -1 there, so the product is the bias and its sign.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T AdjustQuantBias<T>(T quant, T bias, T reciprocalBias)
+        where T : unmanaged, IJxlLane<T>
+    {
+        T zero = T.Splat(0);
+        T absolute = T.Abs(quant);
+        T small = T.IfLess(zero, absolute, quant * bias, zero);
+        return T.IfLess(absolute, T.Splat(1.125f), small, T.MulAdd(reciprocalBias, T.Splat(1.0f) / quant, quant));
     }
 
     // ClearDCMul: a frame rebuilt as a JPEG keeps its DC quantised.

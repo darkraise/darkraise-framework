@@ -2,8 +2,8 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using Darkraise.Games.SpaceRanger.Res;
 using Darkraise.Games.SpaceRanger.Res.Compression;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -131,7 +131,7 @@ public sealed class Zl01StreamTests
 
         var allocated = AllocatedBy(() => Zl01Stream.Decompress(src, under), out var thrown);
 
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(allocated < 32_768, $"{allocated} bytes allocated");
         Assert.Equal(original, Zl01Stream.Decompress(src, new DecodeLimits { MaxDecompressedBytes = 65_536 }));
     }

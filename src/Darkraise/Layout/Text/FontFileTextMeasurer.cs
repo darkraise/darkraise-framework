@@ -78,12 +78,27 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         };
     }
 
+    bool ITextMeasurer.ShapesVertically => true;
+
     /// <inheritdoc/>
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    /// <inheritdoc/>
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (caretOffsets.Length < text.Length + 1)
             throw new ArgumentException("The span is shorter than the text plus one.", nameof(caretOffsets));
         float scale = Size(font) / _unitsPerEm;
+        metrics = GetMetrics(font);
+        // Of a font without vertical metrics, as Chrome has it.
+        float? upright = context is { IsUpright: true } ? metrics.Whole.Ascent + metrics.Whole.Descent : null;
         float x = 0;
         int i = 0;
         while (i < text.Length)
@@ -97,26 +112,39 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
                 caretOffsets[i + 1] = x;
                 units = 2;
             }
-            x += AdvanceOf(codePoint) * scale;
+            x += upright ?? AdvanceOf(codePoint) * scale;
             i += units;
         }
         caretOffsets[text.Length] = x;
-        metrics = GetMetrics(font);
     }
 
     /// <inheritdoc/>
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, null, advances, sink);
+
+    /// <inheritdoc/>
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(advances);
         ArgumentNullException.ThrowIfNull(sink);
         float scale = Size(font) / _unitsPerEm;
+        FontLineMetrics metrics = GetMetrics(font);
         float x = 0;
         for (int i = 0; i < text.Length; i++)
         {
             bool pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
             int codePoint = pair ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
-            _instance.GetOutline(GlyphOf(codePoint), new PlacedSink(sink, scale, x));
+            IGlyphOutlineSink placed = context is { IsUpright: true }
+                ? new UprightSink(sink, scale, x + metrics.Ascent, metrics.Middle + AdvanceOf(codePoint) * scale / 2)
+                : new PlacedSink(sink, scale, x);
+            _instance.GetOutline(GlyphOf(codePoint), placed);
             x += advances[i];
             if (pair)
                 x += advances[++i];
@@ -166,6 +194,30 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
                 -control2Y * scale,
                 left + x * scale,
                 -y * scale
+            );
+
+        public void Close() => sink.Close();
+    }
+
+    // A glyph that stands upright on a line which is laid out as if it ran to the right: turned back, its foot at an x and its
+    // left at a y.
+    private sealed class UprightSink(IGlyphOutlineSink sink, float scale, float foot, float left) : IGlyphOutlineSink
+    {
+        public void MoveTo(float x, float y) => sink.MoveTo(foot - y * scale, left - x * scale);
+
+        public void LineTo(float x, float y) => sink.LineTo(foot - y * scale, left - x * scale);
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) =>
+            sink.QuadraticTo(foot - controlY * scale, left - controlX * scale, foot - y * scale, left - x * scale);
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            sink.CubicTo(
+                foot - control1Y * scale,
+                left - control1X * scale,
+                foot - control2Y * scale,
+                left - control2X * scale,
+                foot - y * scale,
+                left - x * scale
             );
 
         public void Close() => sink.Close();

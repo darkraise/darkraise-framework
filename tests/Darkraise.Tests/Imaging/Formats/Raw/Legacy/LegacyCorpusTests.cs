@@ -177,7 +177,7 @@ public class LegacyCorpusTests
         using IByteSource source = LegacyCase(id).Open();
         DecodeLimits limits = DecodeLimits.Default with { MaxInputBytes = 1000 };
 
-        Assert.Throws<ImageLimitExceededException>(() => LegacyReader(source).ReadFrame(source, Context(limits: limits)));
+        Assert.Throws<LimitExceededException>(() => LegacyReader(source).ReadFrame(source, Context(limits: limits)));
     }
 
     [Theory]

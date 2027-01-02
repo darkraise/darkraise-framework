@@ -93,7 +93,7 @@ public sealed class ServeBudgetTests
         using IByteSource source = FakeCodec.Source();
         var request = new ServeRequest { Outputs = [WebP(4096)], MemoryBudget = 1_048_576 };
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
+        var error = Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
 
         Assert.Contains("memory budget of 1048576 bytes", error.Message, StringComparison.Ordinal);
         Assert.Matches(@"Serving needs \d+ bytes before decoding", error.Message);
@@ -147,7 +147,7 @@ public sealed class ServeBudgetTests
         using var source = new RecordingByteSource(ByteSource.FromMemory(file.ToArray()));
         var request = new ServeRequest { Outputs = [WebP(1024)], MemoryBudget = 1_048_576 };
 
-        Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+        Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codecs));
 
         long read = source.Reads.Sum(r => (long)r.Count);
         Assert.True(read < file.Length / 4, $"{read} bytes were asked for of the file's {file.Length}");
@@ -178,7 +178,7 @@ public sealed class ServeBudgetTests
         ServePlan plan = ServePlanner.Plan(info, request, CodecRegistry.CreateDefault());
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        Assert.Throws<ImageLimitExceededException>(() => ServeBudget.Reserve(plan, info, 1000, request));
+        Assert.Throws<LimitExceededException>(() => ServeBudget.Reserve(plan, info, 1000, request));
 
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 16 * 1024 * 1024, "the refusal allocated a table");
     }
@@ -191,7 +191,7 @@ public sealed class ServeBudgetTests
         using IByteSource source = FakeCodec.Source();
         var request = new ServeRequest { Outputs = [WebP(256)], MemoryBudget = 64L * 1024 * 1024 };
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+        var error = Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codecs));
 
         ImageInfo info = codec.Info();
         BudgetReservation reservation = ServeBudget.Reserve(
@@ -237,7 +237,7 @@ public sealed class ServeBudgetTests
         CodecRegistry codecs = CodecRegistry.CreateDefault();
 
         ServedImage served = Assert.Single(Serve(32).Outputs);
-        var error = Assert.Throws<ImageLimitExceededException>(() => Serve(16));
+        var error = Assert.Throws<LimitExceededException>(() => Serve(16));
 
         Assert.Equal(new SizeI(71, 100), served.Size);
         ImageInfo info = codecs.Identify(source);
@@ -267,7 +267,7 @@ public sealed class ServeBudgetTests
         using IByteSource source = FakeCodec.Source();
         var request = new ServeRequest { Outputs = [WebP(256)], MemoryBudget = 64L * 1024 * 1024 };
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+        var error = Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codecs));
 
         ImageInfo info = codec.Info();
         long share = ServeBudget.Reserve(ServePlanner.Plan(info, request, codecs), info, source.Length, request).DecoderShare;
@@ -286,7 +286,7 @@ public sealed class ServeBudgetTests
             Limits = DecodeLimits.Default with { MaxDecompressedBytes = 1024 },
         };
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
+        var error = Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
 
         Assert.Equal(FakeCodec.Refusal(1024), error.Message);
         Assert.Equal(1024, codec.SeenDecompressedBytes);
@@ -299,7 +299,7 @@ public sealed class ServeBudgetTests
         using IByteSource source = FakeCodec.Source();
         var request = new ServeRequest { Outputs = [WebP(256)], MemoryBudget = 64L * 1024 * 1024 };
 
-        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
+        var error = Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
 
         Assert.Equal(FakeCodec.FramesMessage, error.Message);
     }
@@ -543,11 +543,11 @@ public sealed class ServeBudgetTests
             Decodes++;
             SeenDecompressedBytes = request.Limits.MaxDecompressedBytes;
             if (RefuseOtherCap)
-                throw new ImageLimitExceededException(FramesMessage);
+                throw new LimitExceededException(FramesMessage);
             if (request.Limits.MaxDecompressedBytes < Need)
             {
                 // As the engine's codecs word it: the need, then the limit it was checked against.
-                throw new ImageLimitExceededException(Refusal(request.Limits.MaxDecompressedBytes));
+                throw new LimitExceededException(Refusal(request.Limits.MaxDecompressedBytes));
             }
             return Info();
         }

@@ -427,7 +427,9 @@ public sealed class AnimationTests
         );
         var animation = (DomAnimation)page.View.Dom!.Engine.Evaluate("x").Value.ObjectOrNull!;
         var meter = new Darkraise.Tests.Layout.LayoutBudgetTests.Meter();
-        int tracks = new Darkraise.Css.Cascade.CssKeyframes("", animation.Effect!.Keyframes.Frames, []).TracksOf(meter).Count;
+        int tracks = new Darkraise.Css.Cascade.CssKeyframes("", animation.Effect!.Keyframes.Frames, [])
+            .TracksOf(default, meter)
+            .Count;
         Assert.InRange(tracks, 200, 1000);
         Assert.InRange(meter.Steps, 50 * tracks, long.MaxValue);
     }

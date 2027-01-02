@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -177,7 +178,7 @@ public sealed class Jbig2SegmentReaderTests
     {
         byte[] file = File([.. Enumerable.Range(0, 11).Select(i => Segment((uint)i, 52, 0, []))]);
         Assert.Equal(11, Count(11 * 2_048));
-        Assert.Throws<ImageLimitExceededException>(() => Count(11 * 2_048 - 1));
+        Assert.Throws<LimitExceededException>(() => Count(11 * 2_048 - 1));
 
         int Count(long bytes) =>
             Jbig2SegmentReader
@@ -198,7 +199,7 @@ public sealed class Jbig2SegmentReaderTests
         }
 
         byte[] file = File(PageInformation(0, 1, 8, 2), stripes);
-        Assert.Throws<ImageLimitExceededException>(() => Open(file, new DecodeLimits { MaxDecompressedBytes = count * 2_048 }));
+        Assert.Throws<LimitExceededException>(() => Open(file, new DecodeLimits { MaxDecompressedBytes = count * 2_048 }));
         long before = GC.GetAllocatedBytesForCurrentThread();
         Open(file, new DecodeLimits { MaxDecompressedBytes = (count + 1) * 2_048 });
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, (count + 1) * 256);

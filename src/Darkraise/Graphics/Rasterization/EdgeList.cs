@@ -5,8 +5,8 @@
 // and public NuGet distribution.
 
 using System.Buffers;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Rasterization;
 
@@ -34,6 +34,9 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
     private PointD _current;
     private PointD _start;
     private RectI _clip;
+
+    // Whether an edge was left out because it lies to the right of the clip.
+    internal bool LeavesRight { get; private set; }
 
     internal ReadOnlySpan<Edge> Edges => _edges.AsSpan(0, _count);
 
@@ -253,7 +256,7 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
     {
         // Counted before the clip is asked, because a curve that only touches it costs all its pieces.
         if (++_segments > maxPoints)
-            throw new ImageLimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
+            throw new LimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
 
         // A level edge covers nothing, and neither does one whose rows or columns the clip leaves out.
         if (y != _y && !IsOutside(Math.Min(_x, x), Math.Min(_y, y), Math.Max(_y, y)))
@@ -273,10 +276,14 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
         _y = y;
     }
 
-    private bool IsOutside(long left, long top, long bottom) =>
-        (top >> PixelBits) >= _clip.Y + _clip.Height
-        || (bottom >> PixelBits) < _clip.Y
-        || (left >> PixelBits) >= _clip.X + _clip.Width;
+    private bool IsOutside(long left, long top, long bottom)
+    {
+        if ((top >> PixelBits) >= _clip.Y + _clip.Height || (bottom >> PixelBits) < _clip.Y)
+            return true;
+        bool isRight = (left >> PixelBits) >= _clip.X + _clip.Width;
+        LeavesRight |= isRight;
+        return isRight;
+    }
 
     private void FixedQuadratic(long x1, long y1, long x2, long y2)
     {

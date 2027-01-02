@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Pixels;
 
@@ -232,6 +234,7 @@ internal static class LoopFilterSimd
     }
 
     // Four lines per step.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterV128(
         ushort[] s,
         int position,
@@ -260,6 +263,9 @@ internal static class LoopFilterSimd
             Vector128<int> q0 = Load(s, position, along);
             Vector128<int> q1 = Load(s, position + across, along);
             Vector128<int> mask = Within(limit, p1, p0) & Within(limit, q1, q0) & EdgeWithin(blimit, p1, p0, q0, q1);
+            // Every filter needs the mask, and the samples stay where it is not set.
+            if (mask == Vector128<int>.Zero)
+                continue;
             if (length == 4)
             {
                 Filter4(
@@ -491,18 +497,34 @@ internal static class LoopFilterSimd
             );
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<int> Load(ushort[] s, int at, int along) =>
-            Vector128.Create(s[at], s[at + along], s[at + 2 * along], s[at + 3 * along]);
+            along == 1
+                ? Vector128
+                    .WidenLower(
+                        Vector128.Create(MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(s.AsSpan(at, 4))), 0UL).AsUInt16()
+                    )
+                    .AsInt32()
+                : Vector128.Create(s[at], s[at + along], s[at + 2 * along], s[at + 3 * along]);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static void Store(ushort[] s, int at, int along, Vector128<int> values)
         {
+            if (along == 1)
+            {
+                Vector128.Narrow(values.AsUInt32(), values.AsUInt32()).GetLower().CopyTo(s.AsSpan(at, 4));
+                return;
+            }
+
             for (int k = 0; k < 4; k++)
                 s[at + k * along] = (ushort)values.GetElement(k);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<int> Within(Vector128<int> limit, Vector128<int> a, Vector128<int> b) =>
             Vector128.LessThanOrEqual(Vector128.Abs(a - b), limit);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<int> EdgeWithin(
             Vector128<int> blimit,
             Vector128<int> p1,
@@ -515,6 +537,7 @@ internal static class LoopFilterSimd
                 blimit
             );
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<int> Round(Vector128<int> value, int bits) =>
             Vector128.ShiftRightArithmetic(value + Vector128.Create(1 << (bits - 1)), bits);
 
@@ -553,6 +576,7 @@ internal static class LoopFilterSimd
     }
 
     // Eight lines per step (the _dual filters); a last 4 lines go to the 128-bit path.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterV256(
         ushort[] s,
         int position,
@@ -582,6 +606,9 @@ internal static class LoopFilterSimd
             Vector256<int> q0 = Load(s, position, along);
             Vector256<int> q1 = Load(s, position + across, along);
             Vector256<int> mask = Within(limit, p1, p0) & Within(limit, q1, q0) & EdgeWithin(blimit, p1, p0, q0, q1);
+            // Every filter needs the mask, and the samples stay where it is not set.
+            if (mask == Vector256<int>.Zero)
+                continue;
             if (length == 4)
             {
                 Filter4(
@@ -816,27 +843,39 @@ internal static class LoopFilterSimd
         if (line < lines)
             FilterV128(s, position, across, along, lines - line, length, mblim, lim, hevThr, bitDepth);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector256<int> Load(ushort[] s, int at, int along) =>
-            Vector256.Create(
-                s[at],
-                s[at + along],
-                s[at + 2 * along],
-                s[at + 3 * along],
-                s[at + 4 * along],
-                s[at + 5 * along],
-                s[at + 6 * along],
-                s[at + 7 * along]
-            );
+            along == 1
+                ? Vector256.WidenLower(Vector256.Create(Vector128.Create(s.AsSpan(at, 8)), Vector128<ushort>.Zero)).AsInt32()
+                : Vector256.Create(
+                    s[at],
+                    s[at + along],
+                    s[at + 2 * along],
+                    s[at + 3 * along],
+                    s[at + 4 * along],
+                    s[at + 5 * along],
+                    s[at + 6 * along],
+                    s[at + 7 * along]
+                );
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static void Store(ushort[] s, int at, int along, Vector256<int> values)
         {
+            if (along == 1)
+            {
+                Vector256.Narrow(values.AsUInt32(), values.AsUInt32()).GetLower().CopyTo(s.AsSpan(at, 8));
+                return;
+            }
+
             for (int k = 0; k < 8; k++)
                 s[at + k * along] = (ushort)values.GetElement(k);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector256<int> Within(Vector256<int> limit, Vector256<int> a, Vector256<int> b) =>
             Vector256.LessThanOrEqual(Vector256.Abs(a - b), limit);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector256<int> EdgeWithin(
             Vector256<int> blimit,
             Vector256<int> p1,
@@ -849,6 +888,7 @@ internal static class LoopFilterSimd
                 blimit
             );
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector256<int> Round(Vector256<int> value, int bits) =>
             Vector256.ShiftRightArithmetic(value + Vector256.Create(1 << (bits - 1)), bits);
 

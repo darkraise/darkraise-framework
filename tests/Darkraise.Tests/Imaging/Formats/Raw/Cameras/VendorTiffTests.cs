@@ -138,7 +138,7 @@ public class VendorTiffTests
         Assert.Single(Open(loop.Build()).Directories);
 
         Assert.Equal(64, Open(Chain(64)).Directories.Count);
-        Assert.Throws<ImageLimitExceededException>(() => Open(Chain(65)));
+        Assert.Throws<LimitExceededException>(() => Open(Chain(65)));
 
         static byte[] Chain(int length)
         {
@@ -531,7 +531,7 @@ public class VendorTiffTests
 
         using IByteSource source = ByteSource.FromMemory(file);
         long requested = CompactMakers.Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => VendorTiff.Open(source, 0, Context()))
+            Assert.Throws<LimitExceededException>(() => VendorTiff.Open(source, 0, Context()))
         );
 
         Assert.InRange(requested, 1, 3 << 20);

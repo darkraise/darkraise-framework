@@ -55,6 +55,14 @@ public sealed partial class StyleChangeTests
         "width: var(--w)",
         "column-rule-width: thin; column-rule-style: solid",
         "margin-top: 0",
+        "direction: rtl",
+        "direction: ltr",
+        "writing-mode: vertical-rl",
+        "writing-mode: horizontal-tb",
+        "margin-inline-start: 5px",
+        "margin-left: 6px; margin-inline-start: 8px",
+        "margin-block-end: inherit",
+        "inline-size: 10cqi",
         "",
     ];
 
@@ -182,7 +190,7 @@ public sealed partial class StyleChangeTests
         switch (random.Next(11))
         {
             case 9:
-                element.SetAttribute(Pick(random, ["lang", "dir"]), Pick(random, ["en", "fr", "rtl", "ltr"]));
+                element.SetAttribute(Pick(random, ["lang", "dir"]), Pick(random, ["en", "fr", "rtl", "ltr", "auto"]));
                 break;
             case 10:
                 string hint = Pick(random, Hints);
@@ -243,7 +251,7 @@ public sealed partial class StyleChangeTests
                 at.ParentNode!.RemoveChild(at);
                 break;
             case 3:
-                at.AppendChild(document.CreateTextNode("y"));
+                at.AppendChild(document.CreateTextNode(Pick(random, ["y", "\u05D0"])));
                 break;
             case 4 when at.FirstChild is { } first:
                 at.RemoveChild(first);
@@ -278,7 +286,7 @@ public sealed partial class StyleChangeTests
                             .Longhands.Select(p => $"{name} {p.Name}={style.GetPropertyValue(p.Name)}")
                             .Append($"{name} --u={style.GetPropertyValue("--u")} --v={style.GetPropertyValue("--v")}")
                             .Append($"{name} --w={style.GetPropertyValue("--w")}")
-                            .Append($"{name} own margins {style.HasOwnMarginTop} {style.HasOwnMarginBottom}")
+                            .Append($"{name} own margins {style.OwnMargins}")
                             .Append(
                                 $"{name}::before {before.GetPropertyValue("color")} {before.GetPropertyValue("width")} {before.GetPropertyValue("content")} {before.GetPropertyValue("top")}"
                             );

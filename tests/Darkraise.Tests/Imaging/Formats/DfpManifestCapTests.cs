@@ -143,8 +143,8 @@ public sealed class DfpManifestCapTests
             new FillLayer(
                 Common("gradient"),
                 new FillContent.GradientFill(
-                    new Darkraise.Imaging.Documents.GradientSpec(stops.ToImmutable(), GradientKind.Linear),
-                    GradientPlacement.Default
+                    new Darkraise.Imaging.Documents.FillGradientSpec(stops.ToImmutable(), GradientKind.Linear),
+                    FillGradientPlacement.Default
                 )
             )
         );

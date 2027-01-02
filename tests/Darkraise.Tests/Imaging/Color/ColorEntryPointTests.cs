@@ -71,7 +71,7 @@ public sealed class ColorEntryPointTests
             plain.Format.ColorModel == ColorModel.Rgb
                 ? plain.Format
                 : new PixelFormat(ColorModel.Rgb, plain.Format.SampleType, plain.Format.AlphaMode, ChannelOrder.Rgb);
-        ColorTransform transform = ColorTransform.Create(ColorProfile.Parse(icc), plain.Format, ColorProfile.SRgb, format);
+        ColorTransform transform = ColorTransform.Create(ColorProfile.Read(icc), plain.Format, ColorProfile.SRgb, format);
         int sourceRow = plain.Format.MinStride(0, plain.Width);
         int targetRow = format.MinStride(0, plain.Width);
         var expected = new byte[targetRow * plain.Height];

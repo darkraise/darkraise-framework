@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Pixels;
 
@@ -92,16 +94,53 @@ internal static class JxlDct
         int toStride
     )
     {
-        for (int n = 0; n < rows; n++)
+        SimdWidth width = JxlSimd.Width;
+        int step =
+            width == SimdWidth.V256 && ((rows | cols) & 7) == 0 ? 8
+            : width != SimdWidth.Scalar && ((rows | cols) & 3) == 0 ? 4
+            : 1;
+        for (int n = 0; n < rows; n += step)
         {
-            for (int m = 0; m < cols; m++)
+            for (int m = 0; m < cols; m += step)
             {
-                to[toOffset + (m * toStride) + n] = from[fromOffset + (n * fromStride) + m];
+                int source = fromOffset + (n * fromStride) + m;
+                int target = toOffset + (m * toStride) + n;
+                if (step == 8)
+                    Transpose8x8(from, source, fromStride, to, target, toStride);
+                else if (step == 4)
+                    Transpose4x4(from, source, fromStride, to, target, toStride);
+                else
+                    to[target] = from[source];
             }
         }
     }
 
+    private static void Transpose8x8(float[] from, int f, int fromStride, float[] to, int t, int toStride)
+    {
+        Unsafe.SkipInit(out LaneBlock256 block);
+        for (int i = 0; i < 8; i++)
+            block[i] = Vector256.Create(from.AsSpan(f + (i * fromStride), 8)).AsInt32();
+        LaneBlocks.Transpose(ref block);
+        for (int i = 0; i < 8; i++)
+            block[i].AsSingle().CopyTo(to, t + (i * toStride));
+    }
+
+    private static void Transpose4x4(float[] from, int f, int fromStride, float[] to, int t, int toStride)
+    {
+        (Vector128<int> r0, Vector128<int> r1, Vector128<int> r2, Vector128<int> r3) = LaneBlocks.Turn(
+            Vector128.Create(from.AsSpan(f, 4)).AsInt32(),
+            Vector128.Create(from.AsSpan(f + fromStride, 4)).AsInt32(),
+            Vector128.Create(from.AsSpan(f + (2 * fromStride), 4)).AsInt32(),
+            Vector128.Create(from.AsSpan(f + (3 * fromStride), 4)).AsInt32()
+        );
+        r0.AsSingle().CopyTo(to, t);
+        r1.AsSingle().CopyTo(to, t + toStride);
+        r2.AsSingle().CopyTo(to, t + (2 * toStride));
+        r3.AsSingle().CopyTo(to, t + (3 * toStride));
+    }
+
     // IDCT1DWrapper<n, columns>: an n-point IDCT down each of the columns.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct1D(
         int n,
         int columns,
@@ -208,6 +247,7 @@ internal static class JxlDct
     }
 
     // IDCT1DImpl<n>: one lane of columns, from and to with their strides; tmp holds at least 2n lanes.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct<T>(int n, float[] from, int f, int fromStride, float[] to, int t, int toStride, float[] tmp, int w)
         where T : unmanaged, IJxlLane<T>
     {
@@ -223,6 +263,27 @@ internal static class JxlDct
             T in2 = Get<T>(from, f + fromStride);
             Put(in1 + in2, to, t);
             Put(in1 - in2, to, t + toStride);
+            return;
+        }
+
+        if (n == 4)
+        {
+            (T a, T b, T c, T d) = Idct4(
+                Get<T>(from, f),
+                Get<T>(from, f + fromStride),
+                Get<T>(from, f + (2 * fromStride)),
+                Get<T>(from, f + (3 * fromStride))
+            );
+            Put(a, to, t);
+            Put(b, to, t + toStride);
+            Put(c, to, t + (2 * toStride));
+            Put(d, to, t + (3 * toStride));
+            return;
+        }
+
+        if (n == 8)
+        {
+            Idct8<T>(from, f, fromStride, to, t, toStride);
             return;
         }
 
@@ -256,6 +317,52 @@ internal static class JxlDct
             Put(T.MulAdd(T.Splat(mul), in2, in1), to, t + (i * toStride));
             Put(T.MulAdd(T.Splat(-mul), in2, in1), to, t + ((n - i - 1) * toStride));
         }
+    }
+
+    // The steps of Idct for four and eight points, held in locals.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (T, T, T, T) Idct4<T>(T in0, T in1, T in2, T in3)
+        where T : unmanaged, IJxlLane<T>
+    {
+        ReadOnlySpan<float> multipliers = JxlDctScales.Wc(4).AsSpan(0, 2);
+        T even0 = in0 + in2,
+            even1 = in0 - in2,
+            sum = in3 + in1,
+            first = in1 * T.Splat(JxlDctScales.Sqrt2);
+        T odd0 = first + sum,
+            odd1 = first - sum;
+        return (
+            T.MulAdd(T.Splat(multipliers[0]), odd0, even0),
+            T.MulAdd(T.Splat(multipliers[1]), odd1, even1),
+            T.MulAdd(T.Splat(-multipliers[1]), odd1, even1),
+            T.MulAdd(T.Splat(-multipliers[0]), odd0, even0)
+        );
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void Idct8<T>(float[] from, int f, int fromStride, float[] to, int t, int toStride)
+        where T : unmanaged, IJxlLane<T>
+    {
+        ReadOnlySpan<float> multipliers = JxlDctScales.Wc(8).AsSpan(0, 4);
+        (T e0, T e1, T e2, T e3) = Idct4(
+            Get<T>(from, f),
+            Get<T>(from, f + (2 * fromStride)),
+            Get<T>(from, f + (4 * fromStride)),
+            Get<T>(from, f + (6 * fromStride))
+        );
+        T in1 = Get<T>(from, f + fromStride),
+            in3 = Get<T>(from, f + (3 * fromStride)),
+            in5 = Get<T>(from, f + (5 * fromStride)),
+            in7 = Get<T>(from, f + (7 * fromStride));
+        (T o0, T o1, T o2, T o3) = Idct4(in1 * T.Splat(JxlDctScales.Sqrt2), in3 + in1, in5 + in3, in7 + in5);
+        Put(T.MulAdd(T.Splat(multipliers[0]), o0, e0), to, t);
+        Put(T.MulAdd(T.Splat(multipliers[1]), o1, e1), to, t + toStride);
+        Put(T.MulAdd(T.Splat(multipliers[2]), o2, e2), to, t + (2 * toStride));
+        Put(T.MulAdd(T.Splat(multipliers[3]), o3, e3), to, t + (3 * toStride));
+        Put(T.MulAdd(T.Splat(-multipliers[3]), o3, e3), to, t + (4 * toStride));
+        Put(T.MulAdd(T.Splat(-multipliers[2]), o2, e2), to, t + (5 * toStride));
+        Put(T.MulAdd(T.Splat(-multipliers[1]), o1, e1), to, t + (6 * toStride));
+        Put(T.MulAdd(T.Splat(-multipliers[0]), o0, e0), to, t + (7 * toStride));
     }
 
     // DCT1DImpl<n>: one lane of columns in place at mem[m], lanes apart; tmp holds at least 2n lanes.

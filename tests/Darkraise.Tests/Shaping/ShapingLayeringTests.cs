@@ -4,6 +4,7 @@ using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Darkraise.Text.Shaping;
 using Xunit;
 
@@ -26,7 +27,7 @@ public sealed class ShapingLayeringTests
         typeof(FileFormatException),
         typeof(MalformedFileException),
         typeof(UnsupportedFormatException),
-        typeof(ImageLimitExceededException),
+        typeof(LimitExceededException),
     ];
 
     private static readonly Type[] RuntimeData =

@@ -218,7 +218,7 @@ internal sealed class FloatSpace(LayoutContext context)
         if (_unresolved.Count > 0)
         {
             _waiting.Add((box, level));
-            _waitingSides |= box.Style.FloatSide();
+            _waitingSides |= box.FloatSide;
         }
         else
             Place(box, level, Edge + Strut.Value);
@@ -240,7 +240,7 @@ internal sealed class FloatSpace(LayoutContext context)
         float left = level.ContentX;
         float right = left + level.Box.ContentWidth;
         float width = box.Width + box.Margin.Horizontal;
-        y = Math.Max(Math.Max(y, LastTop), Bottom(box.Style.ClearedSides()));
+        y = Math.Max(Math.Max(y, LastTop), Bottom(box.ClearedSides));
         (float from, float to) = Band(y, 0, left, right);
         while ((from > left || to < right) && width > Math.Max(0, to - from) + InlineLayout.Epsilon && NextBottom(y) is { } next)
         {
@@ -249,14 +249,14 @@ internal sealed class FloatSpace(LayoutContext context)
         }
         if (from > left || to < right)
             to = Math.Max(from, to);
-        PlaceAt(box, level, box.Style.FloatSide() == FloatSides.Left ? from : to - width, y);
+        PlaceAt(box, level, box.FloatSide == FloatSides.Left ? from : to - width, y);
     }
 
     internal void PlaceAt(LayoutBox box, Level level, float x, float y)
     {
         float width = box.Width + box.Margin.Horizontal;
         float bottom = y + Math.Max(0, box.Height + box.Margin.Vertical);
-        bool isLeft = box.Style.FloatSide() == FloatSides.Left;
+        bool isLeft = box.FloatSide == FloatSides.Left;
         box.X = x + box.Margin.Left;
         box.Y = y + box.Margin.Top;
         _placed.Add((box, level));

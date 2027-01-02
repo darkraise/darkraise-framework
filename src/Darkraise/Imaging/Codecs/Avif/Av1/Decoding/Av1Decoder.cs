@@ -9,6 +9,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
@@ -28,7 +29,7 @@ internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header, S
 // superres and loop restoration over the decoded mode info. The eight reference slots keep decoded frames, shown or
 // hidden, for the inter frames behind them and for show_existing_frame. OBUs outside the operating point are dropped,
 // and of several spatial layers a temporal unit shows one. A large-scale tile list is UnsupportedFormatException; a temporal unit of more
-// than eight frames is ImageLimitExceededException.
+// than eight frames is LimitExceededException.
 internal sealed class Av1Decoder
 {
     // The frame headers one temporal unit may hold: one per reference slot, all a decoder can use.
@@ -116,7 +117,7 @@ internal sealed class Av1Decoder
         var (alignedWidth, alignedHeight) = AlignedSize(sequence, header);
         long samples = Math.Max(alignedWidth * alignedHeight, (long)header.UpscaledWidth * header.FrameHeight);
         if (samples > Array.MaxLength)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A plane of the {header.UpscaledWidth}x{header.FrameHeight} AV1 frame has {samples} samples; the limit is {Array.MaxLength}."
             );
     }
@@ -176,7 +177,7 @@ internal sealed class Av1Decoder
                     }
 
                     if (++frames > MaxFramesPerUnit)
-                        throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
+                        throw new LimitExceededException("An AV1 temporal unit holds more than eight frames.");
                     if (StartsNewSequence(payload))
                         Array.Clear(sizes);
                     bool frameObu = obu.Type == ObuType.Frame;
@@ -325,7 +326,7 @@ internal sealed class Av1Decoder
                     }
 
                     if (++frames > MaxFramesPerUnit)
-                        throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
+                        throw new LimitExceededException("An AV1 temporal unit holds more than eight frames.");
                     StartsNewSequence(payload);
                     bool frameObu = obu.Type == ObuType.Frame;
                     FrameHeader header = FrameHeaderReader.Read(

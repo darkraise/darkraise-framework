@@ -90,7 +90,7 @@ public sealed class PnmCodec : IImageCodec
     /// <returns>The size, the pixel format <see cref="Decode"/> delivers, and the warning of a file cut short.</returns>
     /// <exception cref="MalformedFileException">The header is cut, longer than 65,536 bytes or no PNM header, a size is zero, or the maxval or a PFM's scale is outside its values.</exception>
     /// <exception cref="UnsupportedFormatException">The file is a PAM of a depth above 4.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -114,7 +114,7 @@ public sealed class PnmCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame is not 0.</exception>
     /// <exception cref="MalformedFileException">The header is cut, longer than 65,536 bytes or no PNM header, a size is zero, or the maxval or a PFM's scale is outside its values.</exception>
     /// <exception cref="UnsupportedFormatException">The file is a PAM of a depth above 4.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -125,7 +125,7 @@ public sealed class PnmCodec : IImageCodec
         PnmHeader pnm = PnmHeader.Read(source, request.Limits, cancellationToken);
         long limit = request.Limits.MaxDecompressedBytes;
         if ((long)pnm.Width * pnm.Height > limit / pnm.PixelBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The PNM decodes to {pnm.PixelBytes} bytes for each of its {pnm.Width}x{pnm.Height} pixels; the limit is {limit} bytes."
             );
 

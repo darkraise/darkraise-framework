@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floats in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  b { background: #cdc; font-weight: normal; }
+  i { background: #dcc; font-style: normal; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 200px"><b style="float: left; width: 30px; height: 40px">a</b><i style="float: right; margin: 2px 4px 6px 8px">bb</i><div>aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp</div><p style="clear: left">aa</p></section>
+  <section class="lr" style="height: 200px"><b style="float: left; width: 30px; height: 40px">a</b><i style="float: right; margin: 2px 4px 6px 8px">bb</i><div>aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp</div><p style="clear: left">aa</p></section>
+  <section class="v" style="height: 200px"><b style="float: inline-start; inline-size: 50px; block-size: 20px"></b><b style="float: inline-end; inline-size: 30px; block-size: 50px"></b><div style="overflow: hidden">aa bb cc</div><div style="clear: both">dd</div></section>
+  <section class="lr" style="height: 200px"><b style="float: inline-start; inline-size: 50px; block-size: 20px"></b><b style="float: inline-end; inline-size: 30px; block-size: 50px"></b><div style="overflow: hidden">aa bb cc</div><div style="clear: both">dd</div></section>
+  <section class="v" style="height: 120px"><img src="../../assets/icons/potion-a.png" alt="" style="float: left; margin: 3px">aa bb cc dd ee ff<div class="h" style="float: right">aa bb</div><div>gg hh ii</div></section>
+  <section class="lr" style="height: 120px"><img src="../../assets/icons/potion-a.png" alt="" style="float: left; margin: 3px">aa bb cc dd ee ff<div class="h" style="float: right">aa bb</div><div>gg hh ii</div></section>
+  <section class="v" dir="rtl" style="height: 120px"><b style="float: left; width: 30px; height: 40px"></b><b style="float: inline-start; width: 10px; height: 20px"></b>aa bb cc<div style="float: none; display: flow-root"><i style="float: right">aa</i></div></section>
+  <section class="lr" dir="rtl" style="height: 120px"><b style="float: left; width: 30px; height: 40px"></b><b style="float: inline-start; width: 10px; height: 20px"></b>aa bb cc<div style="float: none; display: flow-root"><i style="float: right">aa</i></div></section>
+  <section style="height: 120px"><b style="float: left; width: 30px; height: 40px"></b><div class="v" style="height: 60px">aa bb cc dd</div><div class="v" style="overflow: hidden">aa bb cc dd</div></section>
+  <section class="v" style="height: 120px; width: 400px"><b style="float: left; width: 30px; height: 40px"></b><div class="h" style="width: 60px">aa bb cc dd</div><div class="lr">aa bb cc dd</div></section>
+</body>
+</html>

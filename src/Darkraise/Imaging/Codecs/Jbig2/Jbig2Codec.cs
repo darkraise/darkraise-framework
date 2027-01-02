@@ -69,7 +69,7 @@ public sealed class Jbig2Codec : IImageCodec
     /// <returns>Page 0's description.</returns>
     /// <exception cref="MalformedFileException">A header is cut or inconsistent, or the file holds no page.</exception>
     /// <exception cref="UnsupportedFormatException">The file has a segment the codec does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The file is larger than <see cref="DecodeLimits.MaxInputBytes"/>, has more pages than
     /// <see cref="DecodeLimits.MaxFrames"/> or more segments than <see cref="DecodeLimits.MaxDecompressedBytes"/> allows, or
     /// a page passes an image limit.
@@ -96,7 +96,7 @@ public sealed class Jbig2Codec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">The page does not exist, or the region misses it.</exception>
     /// <exception cref="MalformedFileException">The file or a segment of the page is cut or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">The file has a segment or feature the codec does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The file passes a limit as in <see cref="Identify"/>, a bitmap the page is made of passes an image limit, or opening
     /// the file and decoding the page cost more than <see cref="DecodeLimits.MaxDecompressedBytes"/> together.
     /// </exception>
@@ -132,7 +132,7 @@ public sealed class Jbig2Codec : IImageCodec
     /// The file has a segment or feature the codec does not read; the pages before the one that uses it may have been
     /// delivered.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The file or a page passes a limit as in <see cref="Decode"/>, or the pages so far cost more than eight times
     /// <see cref="DecodeLimits.MaxDecompressedBytes"/>; the pages before that one were delivered.
     /// </exception>
@@ -167,7 +167,7 @@ public sealed class Jbig2Codec : IImageCodec
         long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
         if (source.Length > limit)
         {
-            throw new ImageLimitExceededException($"The JBIG2 file is {source.Length} bytes; the limit is {limit}.");
+            throw new LimitExceededException($"The JBIG2 file is {source.Length} bytes; the limit is {limit}.");
         }
 
         byte[] file = AllocationHook.Allocate<byte>(source.Length);

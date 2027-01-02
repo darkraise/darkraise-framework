@@ -44,7 +44,7 @@ internal sealed class X3fCamf
     /// <summary>Unscrambles the section's data.</summary>
     /// <exception cref="UnsupportedFormatException">It is scrambled in an unknown way.</exception>
     /// <exception cref="MalformedFileException">It is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">It holds more than <see cref="DecodeLimits.MaxMetadataBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">It holds more than <see cref="DecodeLimits.MaxMetadataBytes"/>.</exception>
     public static X3fCamf Read(IByteSource source, X3fSection section, RawDecodeContext context)
     {
         uint type = section.Fields[0];
@@ -54,7 +54,7 @@ internal sealed class X3fCamf
             throw new MalformedFileException($"{section.DataLength} bytes of X3F settings do not hold {size}.");
         long most = Math.Min(context.Limits.MaxMetadataBytes, context.Limits.MaxDecompressedBytes);
         if (size > most)
-            throw new ImageLimitExceededException($"The settings of the X3F file take {size} bytes; the limit is {most}.");
+            throw new LimitExceededException($"The settings of the X3F file take {size} bytes; the limit is {most}.");
 
         return new X3fCamf(
             type switch

@@ -600,6 +600,7 @@ public sealed partial class StyleEngine
         if (
             before.Lengths != after.Lengths
             || before.BlockifiesChildren != after.BlockifiesChildren
+            || before.ModeAroundChildren != after.ModeAroundChildren
             || before.UsesDarkScheme != after.UsesDarkScheme
             || before.FontSizeKeyword != after.FontSizeKeyword
             || !before.FontSizeFactor.Equals(after.FontSizeFactor)
@@ -625,8 +626,8 @@ public sealed partial class StyleEngine
             before.OriginallyInline != after.OriginallyInline
             || before.KeepsControlFrame != after.KeepsControlFrame
             || before.DeclaredPlacing != after.DeclaredPlacing
-            || before.HasOwnMarginTop != after.HasOwnMarginTop
-            || before.HasOwnMarginBottom != after.HasOwnMarginBottom
+            || before.OwnMargins != after.OwnMargins
+            || before.KeptHorizontal != after.KeptHorizontal
             || before.FileButton is not null
             || after.FileButton is not null
         )

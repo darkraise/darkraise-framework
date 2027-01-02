@@ -1970,7 +1970,10 @@ public sealed partial class WebPage
             _draggedTo = null;
             // The thumb stays where it is taken hold of.
             Vector2 at = InBoxOf(field.Element, pointer.X, pointer.Y);
-            if (RangeItem(field) is { } item && FormFieldItem.RangeThumb(item.Bounds, field.Fraction).Contains(at.X, at.Y))
+            if (
+                RangeItem(field) is { } item
+                && FormFieldItem.RangeThumb(item.Bounds, field.Fraction, item.IsRightToLeft).Contains(at.X, at.Y)
+            )
                 _draggedTo = at.X;
             DragRange(field, pointer);
             if (!IsLive(page))
@@ -2085,7 +2088,7 @@ public sealed partial class WebPage
     {
         Vector2 pointer = InBoxOf(field.Element, pointerX, pointerY);
         (float x, float y) = (pointer.X, pointer.Y);
-        IEnumerable<TextRunItem> runs = frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element);
+        List<TextRunItem> runs = [.. frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element)];
         (int start, int length) = (0, field.Value.Length);
         if (field.Kind == FormFieldKind.TextArea)
         {
@@ -2104,16 +2107,19 @@ public sealed partial class WebPage
                 line = lines.Count - 1;
             (start, length) = lines[line] ?? (0, 0);
             float top = first + line * lines.LineHeight;
-            runs = runs.Where(run => run.Baseline > top && run.Baseline <= top + lines.LineHeight);
+            runs.RemoveAll(run => run.Baseline <= top || run.Baseline > top + lines.LineHeight);
         }
         // An empty line has no run, and neither has an empty field but for its placeholder's.
         int place = start;
-        if (field.Value.Length > 0 && runs.FirstOrDefault() is { } shown)
+        if (field.Value.Length > 0 && runs.Count > 0)
         {
+            // The parts of a line in both directions stand from the left.
+            TextRunItem shown = runs.FindLast(run => run.X <= x) ?? runs[0];
             int unit = TextSelection.UnitAt(shown, x);
             place =
                 shown.Offsets is not { } offsets ? start + unit
                 : unit < offsets.Length ? offsets[unit]
+                : runs.Count > 1 ? offsets[^1] + Characters.LengthAt(field.Value, offsets[^1])
                 : start + length;
         }
         place = TextSelection.CharacterStart(field.Value, place);
@@ -2259,7 +2265,7 @@ public sealed partial class WebPage
         _draggedTo = x;
         SetRange(
             range,
-            range.Minimum + FormFieldItem.RangeValueAt(item.Bounds, x) * (range.Maximum - range.Minimum),
+            range.Minimum + FormFieldItem.RangeValueAt(item.Bounds, x, item.IsRightToLeft) * (range.Maximum - range.Minimum),
             change: false
         );
     }

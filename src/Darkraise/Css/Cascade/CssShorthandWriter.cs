@@ -75,7 +75,14 @@ internal sealed class CssShorthandWriter
                 return $"{Text(0)} {Text(1)} / {Text(2)} / {Text(3)} {Text(4)}";
             case "border-block" or "border-inline":
                 return Border(_values.Length / 3);
-            case "border-top" or "border-right" or "border-bottom" or "border-left":
+            case "border-top"
+            or "border-right"
+            or "border-bottom"
+            or "border-left"
+            or "border-block-start"
+            or "border-block-end"
+            or "border-inline-start"
+            or "border-inline-end":
                 return Border(1);
             case "outline":
                 return Parts([0, 1, 2], all: _style is not null, otherwise: "none");

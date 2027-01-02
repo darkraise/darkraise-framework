@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.Png;
 
 // The five PNG scanline filters. `unit` is the filter's byte distance to the pixel on the left: the bytes per
 // complete pixel, rounded up to one byte. The row above the first row is all zeros.
-internal static class PngFilters
+internal static partial class PngFilters
 {
     public const int Count = 5;
 
@@ -14,6 +17,15 @@ internal static class PngFilters
                 $"The row above has {previous.Length} bytes, fewer than the row's {row.Length}.",
                 nameof(previous)
             );
+        if (SimdSupport.Detected != SimdWidth.Scalar && type is >= 1 and <= 4 && (unit is 3 or 4 or 6 or 8))
+            UnfilterV128(type, row, previous, unit);
+        else
+            UnfilterScalar(type, row, previous, unit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void UnfilterScalar(byte type, Span<byte> row, ReadOnlySpan<byte> previous, int unit)
+    {
         int head = Math.Min(unit, row.Length);
         switch (type)
         {
@@ -44,6 +56,7 @@ internal static class PngFilters
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Filter(byte type, ReadOnlySpan<byte> row, ReadOnlySpan<byte> previous, int unit, Span<byte> residual)
     {
         int head = Math.Min(unit, row.Length);

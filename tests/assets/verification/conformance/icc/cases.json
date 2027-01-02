@@ -8699,7 +8699,7 @@
     },
     {
       "file": "cases/malformed/too-many-tags.icc",
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "file": "cases/malformed/version-5.icc",

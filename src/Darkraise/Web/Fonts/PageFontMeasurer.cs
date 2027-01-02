@@ -83,6 +83,8 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
 
     public int Version => fonts.Version;
 
+    bool ITextMeasurer.ShapesVertically => host.ShapesVertically;
+
     public bool IsMoved(FontQuery query)
     {
         if (_entries.Count > MaxEntries)
@@ -161,11 +163,20 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         return host.GetMetrics(HostFrom(entry, entry.OwnEnd));
     }
 
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (EntryOf(font) is not { } entry)
         {
-            host.MeasureRun(HostFontOf(font), text, caretOffsets, out metrics);
+            MeasureInHost(HostFontOf(font), text, context, caretOffsets, out metrics);
             return;
         }
         if (caretOffsets.Length < text.Length + 1)
@@ -179,8 +190,9 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
             Choice choice = NextPart(entry, text, start, isPlain, out int end);
             ReadOnlySpan<char> part = text[start..end];
             Span<float> offsets = caretOffsets[start..(end + 1)];
-            if (choice.Font?.TryMeasure(part, offsets) != true)
-                host.MeasureRun(choice.Host, part, offsets, out _);
+            TextRunContext? around = TextRunContext.OfPart(context, text, start, end - start);
+            if (choice.Font?.TryMeasure(part, around, offsets) != true)
+                MeasureInHost(choice.Host, part, around, offsets, out _);
             foreach (ref float offset in offsets)
                 offset += left;
             left = offsets[^1];
@@ -188,26 +200,66 @@ internal sealed class PageFontMeasurer(ITextMeasurer host, PageFonts fonts) : IP
         }
     }
 
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    // A host that takes no context has the overload without one alone.
+    private void MeasureInHost(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
+    {
+        if (context is null)
+            host.MeasureRun(font, text, caretOffsets, out metrics);
+        else
+            host.MeasureRun(font, text, context, caretOffsets, out metrics);
+    }
+
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, null, advances, sink);
+
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         if (EntryOf(font) is null)
-            return host.TryWriteOutline(HostFontOf(font), text, advances, sink);
+            return WriteInHost(HostFontOf(font), text, context, advances, sink);
         bool isWhole = true;
         float left = 0;
         int room = PageTextFont.MostPoints;
-        foreach (TextPart part in PartsOf(font, text))
+        IReadOnlyList<TextPart> parts = PartsOf(font, text);
+        foreach (TextPart part in context is { IsRightToLeft: true } ? parts.Reverse() : parts)
         {
             string shown = text[part.Start..part.End];
+            TextRunContext? around = TextRunContext.OfPart(context, text, part.Start, part.End - part.Start);
             float[] own = [.. advances.Skip(part.Start).Take(part.End - part.Start)];
+            float top = around is { IsUpright: true }
+                ? GetMetrics(font).Middle - (part.Font?.Metrics ?? host.GetMetrics(part.Host)).Middle
+                : 0;
             if (part.IsHidden) { }
             else if (part.Font is { } page)
-                room -= page.WriteOutline(shown, own, sink, left, room);
+                room -= page.WriteOutline(shown, around, own, sink, left, top, room);
             else
-                isWhole &= host.TryWriteOutline(part.Host, shown, own, new PlacedGlyphSink(sink, 1, left, 0));
+                isWhole &= WriteInHost(part.Host, shown, around, own, new PlacedGlyphSink(sink, 1, left, top));
             left += own.Sum();
         }
         return isWhole;
     }
+
+    private bool WriteInHost(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    ) =>
+        context is null
+            ? host.TryWriteOutline(font, text, advances, sink)
+            : host.TryWriteOutline(font, text, context, advances, sink);
 
     public IReadOnlyList<TextPart> PartsOf(FontHandle font, string text)
     {

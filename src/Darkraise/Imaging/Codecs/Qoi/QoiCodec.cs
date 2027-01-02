@@ -5,6 +5,8 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -96,7 +98,7 @@ public sealed class QoiCodec : IImageCodec
     /// <param name="cancellationToken">Checked once.</param>
     /// <returns>The size and the pixel format <see cref="Decode"/> delivers.</returns>
     /// <exception cref="MalformedFileException">The header is cut or no QOI header, a size is zero, or the channel count or the colourspace is outside its values.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -118,7 +120,7 @@ public sealed class QoiCodec : IImageCodec
     /// <returns>What <see cref="Identify"/> returns, with the warning of a file cut short.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame is not 0.</exception>
     /// <exception cref="MalformedFileException">The header is cut or no QOI header, a size is zero, or the channel count or the colourspace is outside its values.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -129,7 +131,7 @@ public sealed class QoiCodec : IImageCodec
         Header qoi = ReadHeader(source, request.Limits);
         long limit = request.Limits.MaxDecompressedBytes;
         if ((long)qoi.Width * qoi.Height > limit / qoi.Channels)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The QOI decodes to {qoi.Channels} bytes for each of its {qoi.Width}x{qoi.Height} pixels; the limit is {limit} bytes."
             );
 
@@ -244,13 +246,13 @@ public sealed class QoiCodec : IImageCodec
         if (colourspace > 1)
             throw new MalformedFileException($"The QOI declares the colourspace {colourspace}, not 0 or 1.");
         if (width > int.MaxValue)
-            throw new ImageLimitExceededException($"The image is {width} pixels wide; the limit is {limits.MaxWidth}.");
+            throw new LimitExceededException($"The image is {width} pixels wide; the limit is {limits.MaxWidth}.");
         if (height > int.MaxValue)
-            throw new ImageLimitExceededException($"The image is {height} pixels tall; the limit is {limits.MaxHeight}.");
+            throw new LimitExceededException($"The image is {height} pixels tall; the limit is {limits.MaxHeight}.");
         limits.CheckImage((int)width, (int)height);
         // A band is one buffer. Only limits raised far above their defaults let a width through that fails this.
         if ((long)width * channels * Math.Min(height, BandRows) > Array.MaxLength)
-            throw new ImageLimitExceededException($"A QOI {width} pixels wide is too wide to decode in bands.");
+            throw new LimitExceededException($"A QOI {width} pixels wide is too wide to decode in bands.");
         return new Header((int)width, (int)height, channels);
     }
 
@@ -262,7 +264,8 @@ public sealed class QoiCodec : IImageCodec
         int stride = qoi.Width * qoi.Channels;
         bool whole = true;
         long end;
-        byte[] buffer = CodecBuffers.Rent(InputBytes);
+        // A colour is read as four bytes, one more than the last chunk may have.
+        byte[] buffer = CodecBuffers.Rent(InputBytes + MaxChunkBytes);
         byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, height));
         try
         {
@@ -290,13 +293,16 @@ public sealed class QoiCodec : IImageCodec
         return end;
     }
 
-    // QOI_COLOR_HASH: where a pixel lies in the index.
+    // QOI_COLOR_HASH, where a pixel lies in the index: red by 3, green by 5, blue by 7 and alpha by 11, two products at a
+    // time, whose sums meet from bit 16 on.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Slot(uint pixel) =>
-        (int)((((pixel & 0xFF) * 3) + (((pixel >> 8) & 0xFF) * 5) + (((pixel >> 16) & 0xFF) * 7) + ((pixel >> 24) * 11)) & 63);
+        (int)((((pixel & 0x00FF_00FF) * 0x0003_0007) + (((pixel >> 8) & 0x00FF_00FF) * 0x0005_000B)) >> 16) & 63;
 
     // qoi_encode's loop. Returns the count of chunk bytes written. A run is written when it reaches 62 pixels, when
     // another pixel follows it and after the last pixel; of the other chunks the first that holds the pixel is taken:
     // the index entry, the difference from the pixel before, the green difference, the colour, the colour with alpha.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int EncodeChunks(PixelBuffer buffer, Span<byte> chunks, CancellationToken ct)
     {
         int channels = buffer.Format.ChannelCount;
@@ -413,12 +419,14 @@ public sealed class QoiCodec : IImageCodec
 
         // Decodes the next pixels.Length / channels pixels. False when the chunks end first: the pixel whose chunk
         // they do not hold whole and every pixel after it are zero.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         public bool Fill(Span<byte> pixels, int channels)
         {
-            byte[] buffer = _buffer;
-            Span<uint> index = _index;
+            ref byte window = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            ref uint index = ref MemoryMarshal.GetReference(_index);
             uint pixel = _pixel;
             int run = _run;
+            int at = _at;
             for (int done = 0; done < pixels.Length; done += channels)
             {
                 if (run > 0)
@@ -427,73 +435,102 @@ public sealed class QoiCodec : IImageCodec
                 }
                 else
                 {
-                    int available = _held - _at;
-                    // Eight bytes, not a chunk's five: the end marker is told from eight index chunks only with all
-                    // of it in the window.
-                    if (available < EndMarker.Length && HeaderBytes + _windowAt + _held < _length)
-                        available = Refill();
-                    int at = _at;
-                    int first = available > 0 ? buffer[at] : 0;
-                    int length =
-                        first >= OpRgb ? first - OpRgb + 4
-                        : (first & Mask2) == OpLuma ? 2
-                        : 1;
-                    bool marker = first == OpIndex && available == EndMarker.Length && AtEndMarker(at);
-                    if (available < length || marker)
+                    // A chunk with more than the end marker's bytes behind it in the window needs none of these checks.
+                    if (_held - at <= EndMarker.Length && !Available(ref at))
                     {
-                        End = marker ? _length - EndMarker.Length : _length;
                         // Zeros are written: the pooled buffer holds whatever its last user left.
                         pixels[done..].Clear();
                         return false;
                     }
 
-                    if (first == OpRgb)
+                    uint first = Unsafe.Add(ref window, at);
+                    if (first < OpDiff)
                     {
-                        pixel =
-                            (pixel & 0xFF00_0000) | buffer[at + 1] | ((uint)buffer[at + 2] << 8) | ((uint)buffer[at + 3] << 16);
+                        pixel = Unsafe.Add(ref index, first);
+                        at++;
                     }
-                    else if (first == OpRgba)
+                    else if (first < OpLuma)
                     {
-                        pixel = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(at + 1, 4));
+                        pixel = Add(
+                            pixel,
+                            ((int)(first >> 4) & 0x03) - 2,
+                            ((int)(first >> 2) & 0x03) - 2,
+                            ((int)first & 0x03) - 2
+                        );
+                        at++;
                     }
-                    else if ((first & Mask2) == OpIndex)
+                    else if (first < OpRun)
                     {
-                        pixel = index[first];
+                        int second = Unsafe.Add(ref window, at + 1);
+                        int green = (int)(first & 0x3F) - 32;
+                        pixel = Add(pixel, green - 8 + (second >> 4), green, green - 8 + (second & 0x0F));
+                        at += 2;
                     }
-                    else if ((first & Mask2) == OpDiff)
+                    else if (first < OpRgb)
                     {
-                        pixel = Add(pixel, ((first >> 4) & 0x03) - 2, ((first >> 2) & 0x03) - 2, (first & 0x03) - 2);
-                    }
-                    else if ((first & Mask2) == OpLuma)
-                    {
-                        int second = buffer[at + 1];
-                        int green = (first & 0x3F) - 32;
-                        pixel = Add(pixel, green - 8 + ((second >> 4) & 0x0F), green, green - 8 + (second & 0x0F));
+                        run = (int)first & 0x3F;
+                        at++;
                     }
                     else
                     {
-                        run = first & 0x3F;
+                        uint colour = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref window, at + 1));
+                        if (!BitConverter.IsLittleEndian)
+                            colour = BinaryPrimitives.ReverseEndianness(colour);
+                        pixel = first == OpRgba ? colour : (pixel & 0xFF00_0000) | (colour & 0x00FF_FFFF);
+                        at += (int)first - OpRgb + 4;
                     }
 
-                    index[Slot(pixel)] = pixel;
-                    _at = at + length;
-                    if (_at >= _checkAt)
+                    Unsafe.Add(ref index, Slot(pixel)) = pixel;
+                    if (at >= _checkAt)
+                    {
+                        _at = at;
                         Check();
+                    }
                 }
 
-                pixels[done] = (byte)pixel;
-                pixels[done + 1] = (byte)(pixel >> 8);
-                pixels[done + 2] = (byte)(pixel >> 16);
                 if (channels == 4)
-                    pixels[done + 3] = (byte)(pixel >> 24);
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(pixels[done..], pixel);
+                }
+                else
+                {
+                    Span<byte> to = pixels.Slice(done, 3);
+                    to[0] = (byte)pixel;
+                    to[1] = (byte)(pixel >> 8);
+                    to[2] = (byte)(pixel >> 16);
+                }
             }
 
+            _at = at;
             _pixel = pixel;
             _run = run;
             return true;
         }
 
+        // Whether the window holds the next chunk whole, after it has moved on when it had to.
+        private bool Available(ref int at)
+        {
+            _at = at;
+            int available = _held - at;
+            // Eight bytes, not a chunk's five: the end marker is told from eight index chunks only with all
+            // of it in the window.
+            if (available < EndMarker.Length && HeaderBytes + _windowAt + _held < _length)
+                available = Refill();
+            at = _at;
+            int first = available > 0 ? _buffer[at] : 0;
+            int length =
+                first >= OpRgb ? first - OpRgb + 4
+                : (first & Mask2) == OpLuma ? 2
+                : 1;
+            bool marker = first == OpIndex && available == EndMarker.Length && AtEndMarker(at);
+            if (available >= length && !marker)
+                return true;
+            End = marker ? _length - EndMarker.Length : _length;
+            return false;
+        }
+
         // The pixel with a difference added to each colour, each wrapping around at 8 bits; alpha stays.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static uint Add(uint pixel, int red, int green, int blue) =>
             (pixel & 0xFF00_0000)
             | (byte)(pixel + red)

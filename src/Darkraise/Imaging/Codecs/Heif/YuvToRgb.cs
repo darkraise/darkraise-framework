@@ -164,6 +164,8 @@ internal static partial class YuvToRgb
         public float[] Y { get; } = new float[width];
         public float[] Cb { get; } = new float[width];
         public float[] Cr { get; } = new float[width];
+        public float[] Near { get; } = new float[(width / 2) + 3];
+        public float[] Next { get; } = new float[(width / 2) + 3];
         public ushort[] R { get; } = new ushort[width];
         public ushort[] G { get; } = new ushort[width];
         public ushort[] B { get; } = new ushort[width];
@@ -177,8 +179,8 @@ internal static partial class YuvToRgb
         private readonly bool _unmultiply;
         private readonly Mode _mode;
         private readonly MatrixCoefficients _coefficients;
-        private readonly float[] _tableY;
-        private readonly float[] _tableUV;
+        private readonly SampleScale _scaleY;
+        private readonly SampleScale _scaleUV;
         private readonly int _depth;
         private readonly int _maxChannel;
         private readonly int _rgbDepth;
@@ -232,19 +234,12 @@ internal static partial class YuvToRgb
             float biasUV = 1 << (_depth - 1);
             float rangeY = fullRange ? _maxChannel : 219 << (_depth - 8);
             float rangeUV = fullRange ? _maxChannel : 224 << (_depth - 8);
-            _tableY = new float[_maxChannel + 1];
-            for (int cp = 0; cp <= _maxChannel; cp++)
-                _tableY[cp] = ((float)cp - biasY) / rangeY;
-            if (_mode == Mode.Identity)
-            {
-                _tableUV = _tableY;
-            }
-            else
-            {
-                _tableUV = new float[_maxChannel + 1];
-                for (int cp = 0; cp <= _maxChannel; cp++)
-                    _tableUV[cp] = ((float)cp - biasUV) / rangeUV;
-            }
+            int shift = planes.ChromaDepth - _depth;
+            _scaleY = new SampleScale(0, _maxChannel, biasY, rangeY);
+            _scaleUV =
+                _mode == Mode.Identity
+                    ? new SampleScale(shift, _maxChannel, biasY, rangeY)
+                    : new SampleScale(shift, _maxChannel, biasUV, rangeUV);
 
             bool mono = planes.Layout == YuvLayout.Mono;
             _identityCopy = !mono && _mode == Mode.Identity && _depth == 8 && fullRange && planes.Layout == YuvLayout.Y444;
@@ -294,56 +289,39 @@ internal static partial class YuvToRgb
         private void LoadRow(int j, int x0, RowBuffers rows)
         {
             int width = rows.Y.Length;
-            ushort[] yPlane = _planes.Y;
-            int lumaRow = j * _planes.Width;
-            for (int i = 0; i < width; i++)
-                rows.Y[i] = _tableY[Clamp(yPlane[lumaRow + x0 + i])];
+            LoadSamples(SimdSupport.Detected, _planes.Y.AsSpan((j * _planes.Width) + x0, width), rows.Y, _scaleY);
 
-            ushort[] u = _planes.U!;
-            ushort[] v = _planes.V!;
             int chromaWidth = _planes.ChromaWidth;
-            int uvJ = j >> _shiftY;
+            int row = (j >> _shiftY) * chromaWidth;
             if (_planes.Layout == YuvLayout.Y444)
             {
-                int at = (uvJ * chromaWidth) + x0;
-                for (int i = 0; i < width; i++)
-                {
-                    rows.Cb[i] = _tableUV[Clamp(Chroma(u[at + i]))];
-                    rows.Cr[i] = _tableUV[Clamp(Chroma(v[at + i]))];
-                }
-
+                LoadSamples(SimdSupport.Detected, _planes.U!.AsSpan(row + x0, width), rows.Cb, _scaleUV);
+                LoadSamples(SimdSupport.Detected, _planes.V!.AsSpan(row + x0, width), rows.Cr, _scaleUV);
                 return;
             }
 
-            // The bilinear weights 9, 3, 3 and 1 sixteenths of the nearest chroma sample, its neighbours across and down,
-            // and the diagonal one; at an edge with no neighbour the nearest sample stands in for it.
-            int imageWidth = _planes.Width;
-            int imageHeight = _planes.Height;
-            int adjRow =
-                j == 0 || (j == imageHeight - 1 && (j % 2) != 0) || _planes.Layout == YuvLayout.Y422 ? 0
+            int toNext =
+                j == 0 || (j == _planes.Height - 1 && (j % 2) != 0) || _planes.Layout == YuvLayout.Y422 ? 0
                 : (j % 2) != 0 ? chromaWidth
                 : -chromaWidth;
-            int rowStart = uvJ * chromaWidth;
-            for (int k = 0; k < width; k++)
-            {
-                int i = x0 + k;
-                int adjCol =
-                    i == 0 || (i == imageWidth - 1 && (i % 2) != 0) ? 0
-                    : (i % 2) != 0 ? 1
-                    : -1;
-                int at = rowStart + (i >> _shiftX);
-                rows.Cb[k] = Bilinear(u, at, adjCol, adjRow);
-                rows.Cr[k] = Bilinear(v, at, adjCol, adjRow);
-            }
-        }
+            int first = Math.Max((x0 >> 1) - 1, 0);
+            int count = Math.Min(((x0 + width - 1) >> 1) + 2, chromaWidth) - first;
+            Upsample(_planes.U!, rows.Cb);
+            Upsample(_planes.V!, rows.Cr);
 
-        private float Bilinear(ushort[] plane, int at, int adjCol, int adjRow)
-        {
-            float[] t = _tableUV;
-            return (t[Clamp(Chroma(plane[at]))] * (9.0f / 16.0f))
-                + (t[Clamp(Chroma(plane[at + adjCol]))] * (3.0f / 16.0f))
-                + (t[Clamp(Chroma(plane[at + adjRow]))] * (3.0f / 16.0f))
-                + (t[Clamp(Chroma(plane[at + adjCol + adjRow]))] * (1.0f / 16.0f));
+            void Upsample(ushort[] plane, float[] output)
+            {
+                Span<float> near = rows.Near.AsSpan(0, count);
+                Span<float> next = near;
+                LoadSamples(SimdSupport.Detected, plane.AsSpan(row + first, count), near, _scaleUV);
+                if (toNext != 0)
+                {
+                    next = rows.Next.AsSpan(0, count);
+                    LoadSamples(SimdSupport.Detected, plane.AsSpan(row + toNext + first, count), next, _scaleUV);
+                }
+
+                UpsampleRow(SimdSupport.Detected, near, next, x0, _planes.Width, output);
+            }
         }
 
         // The slow routine's colour: identity and YCgCo, and YUV coefficients when it unmultiplies in floats.
@@ -411,7 +389,7 @@ internal static partial class YuvToRgb
             int at = (j * _planes.Width) + x0;
             for (int i = 0; i < width; i++)
             {
-                float grayc = Clamp01(_tableY[Clamp(_planes.Y[at + i])]);
+                float grayc = Clamp01(_scaleY.Of(_planes.Y[at + i]));
                 if (_unmultiply)
                 {
                     float ac = AlphaFloat(j, x0 + i);
@@ -494,22 +472,18 @@ internal static partial class YuvToRgb
             bool mono = _planes.Layout == YuvLayout.Mono;
             bool hasAlpha = _alpha is not null;
             int width = rows.Y.Length;
+            if (_rgbDepth == 8 && !mono)
+            {
+                StoreBytes(SimdSupport.Detected, rows.R, rows.G, rows.B, hasAlpha ? rows.A : [], output);
+                return;
+            }
+
             if (_rgbDepth == 8)
             {
                 int o = 0;
                 for (int i = 0; i < width; i++)
                 {
-                    if (mono)
-                    {
-                        output[o++] = (byte)rows.G[i];
-                    }
-                    else
-                    {
-                        output[o++] = (byte)rows.R[i];
-                        output[o++] = (byte)rows.G[i];
-                        output[o++] = (byte)rows.B[i];
-                    }
-
+                    output[o++] = (byte)rows.G[i];
                     if (hasAlpha)
                         output[o++] = (byte)rows.A[i];
                 }

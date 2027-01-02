@@ -20,7 +20,7 @@ namespace Darkraise.Win32UI.Tests.Browser;
 internal sealed class BrowserHarness : IDisposable
 {
     private static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
+        FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
     );
 
     private readonly List<(WebView View, ManualWebHost Host)> _views = [];

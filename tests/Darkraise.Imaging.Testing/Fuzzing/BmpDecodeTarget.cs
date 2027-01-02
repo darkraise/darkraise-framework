@@ -65,6 +65,7 @@ public static class BmpDecodeTarget
                 "src/Darkraise/Imaging/Codecs/Png",
                 "src/Darkraise/Imaging/Codecs/Jpeg",
                 "src/Darkraise/Imaging/Codecs/Dct",
+                "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
                 "src/Darkraise/Imaging/Codecs/AnimationInfo.cs",
                 "src/Darkraise/Imaging/Codecs/CanvasDelivery.cs",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
@@ -108,6 +109,7 @@ public static class BmpDecodeTarget
                 "src/Darkraise/IO/Bits/MsbBitReader.cs",
                 "src/Darkraise/IO/Compression/QmDecoder.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/BmpDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
@@ -124,7 +126,7 @@ public static class BmpDecodeTarget
             "bmp-decode.dict",
             false,
             (input, context) => Run(input, context, createCodec),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the

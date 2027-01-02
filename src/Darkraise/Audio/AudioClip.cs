@@ -9,15 +9,15 @@ public sealed class AudioClip
     private readonly float[] _samples;
 
     /// <summary>Creates a clip over <paramref name="samples"/>, which the clip keeps and the caller no longer changes.</summary>
-    /// <param name="samples">Interleaved samples; its length is a multiple of <paramref name="channels"/>.</param>
-    /// <param name="channels">Samples per frame, 1 or more.</param>
     /// <param name="sampleRate">Frames per second, 1 or more.</param>
+    /// <param name="channels">Samples per frame, 1 or more.</param>
+    /// <param name="samples">Interleaved samples; its length is a multiple of <paramref name="channels"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">A count is not positive, or the samples are not whole frames.</exception>
-    public AudioClip(float[] samples, int channels, int sampleRate)
+    public AudioClip(int sampleRate, int channels, float[] samples)
     {
-        ArgumentNullException.ThrowIfNull(samples);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
+        ArgumentNullException.ThrowIfNull(samples);
         if (samples.Length % channels != 0)
             throw new ArgumentOutOfRangeException(nameof(samples), "The samples are not whole frames.");
         _samples = samples;
@@ -94,7 +94,7 @@ public sealed class AudioClip
 
         if (frames * channels != samples.Length)
             Array.Resize(ref samples, (int)(frames * channels));
-        return new AudioClip(samples, channels, stream.Info.SampleRate);
+        return new AudioClip(stream.Info.SampleRate, channels, samples);
     }
 
     /// <summary>Opens <paramref name="path"/> with <paramref name="decoders"/> and reads it whole.</summary>
@@ -102,7 +102,7 @@ public sealed class AudioClip
     /// <param name="path">The file.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The clip.</returns>
-    public static AudioClip ReadFile(AudioDecoderRegistry decoders, string path, CancellationToken cancellationToken = default)
+    public static AudioClip Read(AudioDecoderRegistry decoders, string path, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(decoders);
         using AudioStream stream = decoders.OpenFile(path, cancellationToken: cancellationToken);

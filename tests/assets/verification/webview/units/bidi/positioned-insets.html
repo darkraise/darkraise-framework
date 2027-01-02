@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Insets of positioned boxes from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section { height: 50px; position: relative; padding: 0 5px 0 11px; }
+  .a { position: absolute; height: 5px; background: #ccd; }
+  .p { position: relative; height: 5px; width: 60px; background: #dcc; }
+</style>
+</head>
+<body>
+  <section class="r"><div class="a" style="left: 10px; right: 20px; width: 50px"></div><div class="a" style="top: 6px; left: 10px; right: 20px; width: 50px; margin: 0 3px 0 9px"></div><div class="a" style="top: 12px; left: 10px; right: 20px"></div><div class="a" style="top: 18px; left: 10px; width: 50px"></div><div class="a" style="top: 24px; right: 20px; width: 50px"></div><div class="a l" style="top: 30px; left: 10px; right: 20px; width: 50px"></div></section>
+  <section class="r"><div class="a" style="left: 10px; right: 20px; width: 50px; margin: auto"></div><div class="a" style="top: 6px; left: 0; right: 0; width: 350px; margin: 0 auto"></div><div class="a" style="top: 12px; left: 0; right: 0; width: 350px"></div><div class="a" style="top: 18px; left: 10px; right: 20px; width: 50px; margin-left: auto"></div><div class="a" style="top: 24px; left: 10px; right: 20px; width: 50px; margin-right: auto"></div><div class="a" style="top: 30px; left: 0; right: 0; width: 350px; margin-right: auto"></div><div class="a" style="top: 36px; left: 0; right: 0; width: 350px; margin-left: auto"></div></section>
+  <section class="l"><div class="r"><div class="a" style="left: 10px; right: 20px; width: 50px"></div><div class="a r" style="top: 6px; left: 0; right: 0; width: 350px; margin: auto"></div></div></section>
+  <section class="r"><div class="p" style="left: 10px"></div><div class="p" style="right: 10px"></div><div class="p" style="left: 10px; right: 30px"></div><div class="p l" style="left: 10px; right: 30px"></div><div class="p" style="left: 10%; right: 5%"></div></section>
+  <section class="l"><div class="p r" style="left: 10px; right: 30px"></div></section>
+  <section class="r" style="display: flex"><div class="p l" style="left: 10px; right: 30px"></div></section>
+  <section class="r" style="display: grid; grid-template-columns: 100px 80px"><div class="p l" style="left: 10px; right: 30px"></div><div class="p" style="left: 10%"></div></section>
+  <section class="r"><div style="overflow: hidden; height: 10px"><div class="a" style="right: 0; left: 0; max-width: 40px; margin: auto"></div></div></section>
+  <section class="r" style="position: static"><div class="a" style="right: 3px; top: 3px; width: 20px"></div><div class="a" style="position: fixed; left: 0; right: 100px; top: 0; width: 20px"></div></section>
+</body>
+</html>

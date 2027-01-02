@@ -139,6 +139,7 @@ internal static class TxSizes
 
     // av1_scan_orders[size][type]: the default (diagonal) scan of a size, its row scan and its column scan, built once.
     private static readonly short[][] Scans = BuildScans();
+    private static readonly short[][] Orders = Array.ConvertAll(Scans, OrderOf);
     private static readonly byte[][] NzMapContextOffsets = BuildNzMapContextOffsets();
 
     internal static int Width(TxSize txSize) => Wide[(int)txSize];
@@ -224,16 +225,18 @@ internal static class TxSizes
 
     // The scan into coefficients laid out column by column, as libaom stores them: index = column * height + row, at
     // the coded size.
-    internal static ReadOnlySpan<short> Scan(TxSize txSize, TxType txType)
-    {
-        int kind = txType switch
+    internal static ReadOnlySpan<short> Scan(TxSize txSize, TxType txType) => Scans[(int)txSize * 3 + ScanKind(txType)];
+
+    // One more than each coded position's place in Scan, by position.
+    internal static ReadOnlySpan<short> Order(TxSize txSize, TxType txType) => Orders[(int)txSize * 3 + ScanKind(txType)];
+
+    private static int ScanKind(TxType txType) =>
+        txType switch
         {
             TxType.VDct or TxType.VAdst or TxType.VFlipAdst => RowScan,
             TxType.HDct or TxType.HAdst or TxType.HFlipAdst => ColumnScan,
             _ => DefaultScan,
         };
-        return Scans[(int)txSize * 3 + kind];
-    }
 
     // av1_nz_map_ctx_offset[size]: the base-level context offset of each coded position of a two-dimensional class.
     internal static ReadOnlySpan<byte> NzMapContextOffset(TxSize txSize) => NzMapContextOffsets[(int)txSize];
@@ -308,5 +311,13 @@ internal static class TxSizes
         }
 
         return offsets;
+    }
+
+    private static short[] OrderOf(short[] scan)
+    {
+        var order = new short[scan.Length];
+        for (int i = 0; i < scan.Length; i++)
+            order[scan[i]] = (short)(i + 1);
+        return order;
     }
 }

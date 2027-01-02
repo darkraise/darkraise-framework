@@ -86,7 +86,7 @@
       "input": "cases/b-reallybig.bmp",
       "sha256": "83051b876c015cd1d0b23598608bc1a2fa1a91bc4bcf4713f009a8bfdeef1df5",
       "outcome": "refuse",
-      "exception": "ImageLimitExceededException",
+      "exception": "LimitExceededException",
       "referenceMessage": "bmp_analyse: BMP_INSUFFICIENT_MEMORY (beyond the tool's pixel limit)"
     },
     {

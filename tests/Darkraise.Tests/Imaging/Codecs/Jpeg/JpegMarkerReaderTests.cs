@@ -343,7 +343,7 @@ public sealed class JpegMarkerReaderTests
             AllocationHook.Requested = requests.Add;
             try
             {
-                Assert.Throws<ImageLimitExceededException>(() =>
+                Assert.Throws<LimitExceededException>(() =>
                     JpegMarkerReader.ReadHeaders(new JpegInput(new CountingSource(file)), limits, stopAtFirstSos: false, default)
                 );
             }

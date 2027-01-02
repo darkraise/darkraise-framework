@@ -30,6 +30,7 @@ internal static partial class GridLayout
 
         private static bool IsSubgrid(LayoutBox child, int index) =>
             child.IsGridContainer
+            && child.Crossing is null
             && child.Style.IsSubgrid(index == Columns ? BoxStyles.GridTemplateColumns : BoxStyles.GridTemplateRows)
             && !child.ContainsLayoutOrPaint()
             && !child.ContainsWidth()
@@ -132,15 +133,30 @@ internal static partial class GridLayout
         {
             BoxEdges border = TableLayout.BorderOf(child);
             BoxEdges padding = TableLayout.PaddingOf(child, area);
-            return index == Columns
-                ? (
-                    border.Left + padding.Left + (child.Style.Margin(3, area) ?? 0),
-                    border.Right + padding.Right + (child.Style.Margin(1, area) ?? 0)
-                )
-                : (
+            if (index == Rows)
+                return (
                     border.Top + padding.Top + (child.Style.Margin(0, area) ?? 0),
                     border.Bottom + padding.Bottom + (child.Style.Margin(2, area) ?? 0)
                 );
+            float left = border.Left + padding.Left + (child.Style.Margin(3, area) ?? 0);
+            float right = border.Right + padding.Right + (child.Style.Margin(1, area) ?? 0);
+            return child.OuterFlow.IsRightToLeft ? (right, left) : (left, right);
+        }
+
+        // Whether the columns of a subgrid follow each other the other way than those around it.
+        private static bool IsTurned(LayoutBox child, int index) =>
+            index == Columns && child.Flow.IsRightToLeft != child.OuterFlow.IsRightToLeft;
+
+        private static void Turn(float[] starts, float[] sizes, (string Name, int Line)[] names)
+        {
+            float whole = starts[^1] + sizes[^1];
+            for (int i = 0; i < starts.Length; i++)
+                starts[i] = whole - starts[i] - sizes[i];
+            Array.Reverse(starts);
+            Array.Reverse(sizes);
+            for (int i = 0; i < names.Length; i++)
+                names[i].Line = starts.Length - names[i].Line;
+            Array.Reverse(names);
         }
 
         private static float Within(LayoutBox child, int index, float size, float areaWidth)
@@ -172,9 +188,11 @@ internal static partial class GridLayout
                     (starts[i], sizes[i]) = (start - origin, Math.Max(0, end - start));
                 }
             }
-            var tracks = new SubgridTracks(starts, sizes, axis.NamesIn(first - axis.Offset, count), axis.Gap);
-            context.Step(tracks.Names.Length);
-            return tracks;
+            (string, int)[] names = axis.NamesIn(first - axis.Offset, count);
+            context.Step(names.Length);
+            if (IsTurned(item.Box, index))
+                Turn(starts, sizes, names);
+            return new SubgridTracks(starts, sizes, names, axis.Gap);
         }
 
         // What a subgrid's own gap takes from each side of a track, where the gap around it is another one.
@@ -274,6 +292,8 @@ internal static partial class GridLayout
                 {
                     context.Step(1);
                     int at = inner.Start[index]!.Value;
+                    if (IsTurned(item.Box, index))
+                        at = count - at - inner.Span[index];
                     float more = (at == 0 ? before : half) + (at + inner.Span[index] == count ? after : half);
                     var outer = new Item(inner.Box) { IsHollow = inner.IsHollow, BaselineShift = inner.BaselineShift };
                     (outer.Start[index], outer.Span[index]) = (start + at, inner.Span[index]);

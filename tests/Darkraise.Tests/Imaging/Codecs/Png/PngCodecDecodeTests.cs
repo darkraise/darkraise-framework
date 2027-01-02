@@ -145,10 +145,10 @@ public sealed class PngCodecDecodeTests
         CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None)
             );
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
             );
         }
@@ -174,7 +174,7 @@ public sealed class PngCodecDecodeTests
         CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), request, new MemoryPixelSink(), CancellationToken.None)
             );
         }
@@ -359,7 +359,7 @@ public sealed class PngCodecDecodeTests
     }
 
     [Theory]
-    [InlineData(70_000, 70_000, typeof(ImageLimitExceededException))]
+    [InlineData(70_000, 70_000, typeof(LimitExceededException))]
     [InlineData(4_000, 4_000, typeof(MalformedFileException))]
     public void A_refused_size_reads_no_image_data(int width, int height, Type refusal)
     {

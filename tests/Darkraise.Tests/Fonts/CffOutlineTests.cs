@@ -308,15 +308,15 @@ public sealed class CffOutlineTests
             };
 
         Assert.Equal("M 0 0 L 5 0 Z", Outline(Load(Nested(10)), 1).Text);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(Nested(11)), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(Nested(11)), 1));
         Assert.NotNull(Outline(Load(Nested(2), new FontLimits { MaxSubroutineDepth = 2 }), 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(Nested(3), new FontLimits { MaxSubroutineDepth = 2 }), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(Nested(3), new FontLimits { MaxSubroutineDepth = 2 }), 1));
 
         // Five numbers and operators besides the end, and two points.
         var line = new CffBuilder { Glyphs = [Empty, Code("0 0 rmoveto 5 hlineto endchar")] };
         Assert.NotNull(Outline(Load(line, new FontLimits { MaxGlyphWork = 6, MaxPointsPerGlyph = 2 }), 1).Box);
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(line, new FontLimits { MaxGlyphWork = 5 }), 1));
-        Assert.Throws<ImageLimitExceededException>(() => Outline(Load(line, new FontLimits { MaxPointsPerGlyph = 1 }), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(line, new FontLimits { MaxGlyphWork = 5 }), 1));
+        Assert.Throws<LimitExceededException>(() => Outline(Load(line, new FontLimits { MaxPointsPerGlyph = 1 }), 1));
     }
 
     // Ten levels that each call the next one ten times would take 10^10 steps.
@@ -339,18 +339,21 @@ public sealed class CffOutlineTests
         FontInstance instance = Load(Endless(2, "1 0 hmoveto")).DefaultInstance;
 
         Assert.Equal(1, instance.GetAdvanceWidth(0));
-        Assert.Throws<ImageLimitExceededException>(() => instance.GetOutline(0, new OutlineRecorder(), Token));
-        Assert.Throws<ImageLimitExceededException>(() => instance.GetLeftSideBearing(0));
+        Assert.Throws<LimitExceededException>(() => instance.GetOutline(0, new OutlineRecorder(), Token));
+        Assert.Throws<LimitExceededException>(() => instance.GetLeftSideBearing(0));
     }
 
-    // Reading the widths runs every program, so what they cost together is charged to the load.
+    // A width is read when it is asked for, and all of a font's share what they may cost.
     [Fact]
-    public void Widths_that_take_endless_work_stop_the_load()
+    public void Widths_that_take_endless_work_leave_the_default_to_the_others()
     {
         var limits = new FontLimits { MaxGlyphWork = 10_000, MaxDecompressedBytes = 1_000_000 };
+        CffBuilder font = Endless(200, "");
+        font.Glyphs[^1] = Code("7 0 hmoveto endchar");
 
-        Assert.Equal(0, Load(Endless(50, ""), limits).DefaultInstance.GetAdvanceWidth(0));
-        Assert.Throws<ImageLimitExceededException>(() => Load(Endless(200, ""), limits));
+        Assert.Equal(7, Load(font, limits).DefaultInstance.GetAdvanceWidth(199));
+        FontInstance instance = Load(font, limits).DefaultInstance;
+        Assert.All(Enumerable.Range(0, 200), glyph => Assert.Equal(0, instance.GetAdvanceWidth((ushort)glyph)));
     }
 
     [Fact]
@@ -368,7 +371,7 @@ public sealed class CffOutlineTests
             using var load = new CancellationTokenSource();
             AllocationHook.Requested = _ => load.Cancel();
             Assert.Throws<OperationCanceledException>(() =>
-                FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff }, load.Token)
+                FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff }, load.Token)
             );
         }
         finally
@@ -386,13 +389,13 @@ public sealed class CffOutlineTests
         SfntBuilder tables = font.Wrap()
             .Set("vhea", Header(500, -500, 0, 4))
             .Set("vmtx", Words(1000, 50, 1000, 40, 1000, 30, 1000, 20));
-        FontInstance instance = FontFile.Load(tables.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
+        FontInstance instance = FontFile.Read(tables.Build(), cancellationToken: Token).Faces[0].DefaultInstance;
 
         Assert.Equal(750, instance.GetVerticalOrigin(0));
         Assert.Equal(40, instance.GetVerticalOrigin(1));
         Assert.Throws<MalformedFileException>(() => instance.GetVerticalOrigin(2));
         Assert.Null(instance.GetVerticalOrigin(4));
-        Assert.Null(FontFile.Load(font.Wrap().Build(), cancellationToken: Token).Faces[0].DefaultInstance.GetVerticalOrigin(0));
+        Assert.Null(FontFile.Read(font.Wrap().Build(), cancellationToken: Token).Faces[0].DefaultInstance.GetVerticalOrigin(0));
     }
 
     [Fact]
@@ -412,7 +415,7 @@ public sealed class CffOutlineTests
     private static FontFace Load(CffBuilder font, FontLimits? limits = null) => Load(font.Build(), limits);
 
     private static FontFace Load(byte[] font, FontLimits? limits = null) =>
-        FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
+        FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
             0
         ];
 

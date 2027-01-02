@@ -102,9 +102,23 @@ public sealed class SmallCapsTests
         Assert.InRange(measurer.Resolved, 2, 20);
     }
 
+    [Fact]
+    public void Each_size_is_measured_from_right_to_left_as_it_is_painted()
+    {
+        var measurer = new CountingMeasurer(WebUnitLayout.Measurer());
+        WebUnitLayout.LoadDocument(
+            HtmlDocument.Parse("<bdo dir=rtl style='font-variant:small-caps'>Ab(</bdo>"),
+            measurer: measurer
+        );
+
+        Assert.Equal(["A", "B", "("], measurer.FromRight);
+    }
+
     private sealed class CountingMeasurer(ITextMeasurer inner) : ITextMeasurer
     {
         public int Resolved { get; private set; }
+
+        public List<string> FromRight { get; } = [];
 
         public FontHandle ResolveFont(FontQuery query)
         {
@@ -116,5 +130,18 @@ public sealed class SmallCapsTests
 
         public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
             inner.MeasureRun(font, text, caretOffsets, out metrics);
+
+        public void MeasureRun(
+            FontHandle font,
+            ReadOnlySpan<char> text,
+            TextRunContext? context,
+            Span<float> caretOffsets,
+            out FontLineMetrics metrics
+        )
+        {
+            if (context is { IsRightToLeft: true })
+                FromRight.Add(text.ToString());
+            inner.MeasureRun(font, text, context, caretOffsets, out metrics);
+        }
     }
 }

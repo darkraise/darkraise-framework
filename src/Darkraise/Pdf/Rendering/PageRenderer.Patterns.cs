@@ -234,6 +234,8 @@ internal sealed partial class PageRenderer
             toPixels * fit
         );
 
+        if (!isEnlarged)
+            return ReadTile(buffer);
         var pixels = new Vector4[width * height];
         for (int y = 0; y < down; y++)
         {
@@ -246,18 +248,44 @@ internal sealed partial class PageRenderer
             }
         }
 
-        if (isEnlarged)
-        {
-            var counts = new int[pixels.Length];
-            for (int i = 0; i < Enlarged * Enlarged; i++)
-                counts[(i / Enlarged * height / down * width) + (i % Enlarged * width / across)]++;
-            for (int i = 0; i < pixels.Length; i++)
-                pixels[i] /= Math.Max(1, counts[i]);
-        }
+        var counts = new int[pixels.Length];
+        for (int i = 0; i < Enlarged * Enlarged; i++)
+            counts[(i / Enlarged * height / down * width) + (i % Enlarged * width / across)]++;
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] /= Math.Max(1, counts[i]);
 
         var bytes = new byte[4 * pixels.Length];
         for (int i = 0; i < bytes.Length; i++)
             bytes[i] = (byte)Math.Round(pixels[i / 4][i % 4] * 255);
+        return bytes;
+    }
+
+    // The pixels with their colours multiplied by how opaque they are.
+    private static byte[] ReadTile(PixelBuffer buffer)
+    {
+        int stride = 4 * buffer.Width;
+        var bytes = new byte[stride * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+        {
+            ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..stride];
+            Span<byte> to = bytes.AsSpan(y * stride, stride);
+            for (int x = 0; x < stride; x += 4)
+            {
+                byte alpha = row[x + 3];
+                if (alpha == 255)
+                {
+                    row.Slice(x, 4).CopyTo(to[x..]);
+                }
+                else if (alpha != 0)
+                {
+                    float share = alpha / (255f * 255);
+                    for (int i = x; i < x + 3; i++)
+                        to[i] = (byte)Math.Round(row[i] * share * 255);
+                    to[x + 3] = alpha;
+                }
+            }
+        }
+
         return bytes;
     }
 
@@ -268,7 +296,7 @@ internal sealed partial class PageRenderer
         (_contents, _work, _layers, _cancellationToken) = (other._contents, other._work, other._layers, other._cancellationToken);
         (_transfers, _forms, _openTiles, _openMasks) = (other._transfers, other._forms, other._openTiles, other._openMasks);
         (_depth, _ink, _transfer, _isInGlyph) = (other._depth, other._ink, other._transfer, other._isInGlyph);
-        (_painters, _openFonts, _images) = (other._painters, other._openFonts, other._images);
+        (_painters, _openFonts, _images, _coverages) = (other._painters, other._openFonts, other._images, other._coverages);
     }
 
     private static int Round(float value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);

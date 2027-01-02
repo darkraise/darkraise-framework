@@ -686,6 +686,7 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
         DocumentMetadata? metadata = null,
         Formats.Dcp.ICameraProfileResolver? cameraProfiles = null,
         Formats.Raw.IRawDecoder? rawDecoder = null,
+        DevelopSourceFiles? developSources = null,
         CancellationToken ct = default
     )
     {
@@ -728,6 +729,7 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
             warn,
             cameraProfiles,
             rawDecoder,
+            developSources ?? new DevelopSourceFiles(),
             out var preservedDevelop,
             ct
         );
@@ -828,6 +830,7 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
         Action<ImportWarning> warn,
         Formats.Dcp.ICameraProfileResolver? cameraProfiles,
         Formats.Raw.IRawDecoder? rawDecoder,
+        DevelopSourceFiles developSources,
         out DfpDevelopDto? preserved,
         CancellationToken ct
     )
@@ -955,7 +958,10 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
             // because the write arm now persists what it holds, such a file upgrades itself on its next
             // save.
             if (
-                (ReadRawCamera(section.Camera) ?? ReadRawCameraFromRawFile(section.Path, section.Sha256, rawDecoder, ct))
+                (
+                    ReadRawCamera(section.Camera)
+                    ?? ReadRawCameraFromRawFile(section.Path, section.Sha256, rawDecoder, developSources, ct)
+                )
                 is not { } camera
             )
             {
@@ -1126,21 +1132,19 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
     // Refusing it costs those files their recipe, which is exactly what v0.22 did for them, and is the
     // honest outcome -- the multipliers cannot be known to describe this document's picture any more.
     //
-    // DfpReader.CheckRawSource is REUSED rather than hashed a second way here, so "is this the file the
+    // DevelopSourceFiles.Check is REUSED rather than hashed a second way here, so "is this the file the
     // document names" has one definition: it already decides that an empty recorded hash means nothing
-    // to compare against, and that a path which no longer resolves is Missing rather than a throw.
+    // to compare against, that a path which no longer resolves is Missing rather than a throw, and that a
+    // network path is not followed.
     private static RawCameraColor? ReadRawCameraFromRawFile(
         string? path,
         string? sha256,
         Formats.Raw.IRawDecoder? rawDecoder,
+        DevelopSourceFiles developSources,
         CancellationToken ct
     )
     {
-        if (
-            rawDecoder is null
-            || string.IsNullOrEmpty(path)
-            || DfpReader.CheckRawSource(path, sha256, ct) is not DfpReader.DevelopSourceState.Ok
-        )
+        if (rawDecoder is null || string.IsNullOrEmpty(path))
             return null;
         try
         {
@@ -1148,14 +1152,14 @@ internal sealed partial class DfpDocumentSerializer : IDocumentSerializer
             // uses: the path is one the DOCUMENT supplies, not one the person opening it chose. The
             // source's length is the file system's own answer here rather than a length a container
             // declared about itself, so it is authoritative and one check is enough.
-            using var source = ByteSource.FromFile(path);
-            if (source.Length > FormatCaps.RawFileBytes)
+            using var source = developSources.OpenUnchanged(path, sha256, ct);
+            if (source is null || source.Length > FormatCaps.RawFileBytes)
                 return null;
             var camera = rawDecoder.ReadCameraColor(source, DecodeLimits.Default, ct);
             return IsUsableCameraColor(camera.CamMul, camera.PreMul, camera.RgbCam) ? camera : null;
         }
         catch (Exception ex)
-            when (ex is RawDecodeException or ImageLimitExceededException or IOException or UnauthorizedAccessException)
+            when (ex is RawDecodeException or LimitExceededException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

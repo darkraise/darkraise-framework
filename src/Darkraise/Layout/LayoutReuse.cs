@@ -46,6 +46,7 @@ internal sealed record BuiltBox(
     int Depth,
     bool IsInFlowItem,
     bool IsPositionedItem,
+    int AnnotationsAround,
     IReadOnlyList<ComputedStyle> Decorations,
     long ContentBytes,
     long SpanArea

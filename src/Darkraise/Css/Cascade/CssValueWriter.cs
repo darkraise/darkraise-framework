@@ -38,7 +38,7 @@ internal sealed class CssValueWriter
             if (property.Name is "opacity" or "fill-opacity" or "stroke-opacity" or "stop-opacity")
                 return Number(Math.Clamp(number.Value, 0, 1));
         }
-        var writer = new CssValueWriter(property.Name, style);
+        var writer = new CssValueWriter(property.In(default).Name, style);
         writer.Value(value);
         return writer._text.ToString();
     }
@@ -384,7 +384,7 @@ internal sealed class CssValueWriter
 
     /// <summary>The corners' radii, each a pair, as <c>border-radius</c> writes them.</summary>
     internal static string Radii(CssProperty property, IReadOnlyList<CssValue> corners, ComputedStyle? style) =>
-        new CssValueWriter(property.Name, style).Radii(corners);
+        new CssValueWriter(property.In(default).Name, style).Radii(corners);
 
     private string Radii(IReadOnlyList<CssValue> corners)
     {

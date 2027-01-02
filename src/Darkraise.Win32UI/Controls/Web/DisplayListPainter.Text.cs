@@ -34,18 +34,24 @@ internal sealed partial class DisplayListPainter
         }
     }
 
-    // A run's text, font and advances: two runs that agree shape the same.
-    private readonly struct RunKey(string text, int font, IReadOnlyList<float> advances, PageTextFont? own = null)
-        : IEquatable<RunKey>
+    // A run's text, font, context and advances: two runs that agree shape the same.
+    private readonly struct RunKey(
+        string text,
+        int font,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        PageTextFont? own = null
+    ) : IEquatable<RunKey>
     {
         private readonly string _text = text;
         private readonly int _font = font;
+        private readonly TextRunContext? _context = context;
         private readonly IReadOnlyList<float> _advances = advances;
         private readonly PageTextFont? _own = own;
 
-        internal static RunKey Of(TextRunItem run) => new(run.Text, run.Font.Value, run.Advances, run.PageFont);
+        internal static RunKey Of(TextRunItem run) => new(run.Text, run.Font.Value, run.Context, run.Advances, run.PageFont);
 
-        internal RunKey Stored() => new(_text, _font, [.. _advances], _own);
+        internal RunKey Stored() => new(_text, _font, _context, [.. _advances], _own);
 
         public bool Equals(RunKey other)
         {
@@ -55,7 +61,7 @@ internal sealed partial class DisplayListPainter
                 || !string.Equals(_text, other._text, StringComparison.Ordinal)
             )
                 return false;
-            if (_advances.Count != other._advances.Count)
+            if (_advances.Count != other._advances.Count || _context != other._context)
                 return false;
             for (int i = 0; i < _advances.Count; i++)
                 if (_advances[i] != other._advances[i])
@@ -70,6 +76,7 @@ internal sealed partial class DisplayListPainter
             var hash = new HashCode();
             hash.Add(_text, StringComparer.Ordinal);
             hash.Add(_font);
+            hash.Add(_context);
             foreach (float advance in _advances)
                 hash.Add(advance);
             return hash.ToHashCode();
@@ -88,7 +95,17 @@ internal sealed partial class DisplayListPainter
         if (run.Text.Length == 0 || !Visible(run, run.Shadows))
             return;
         if (run.PageFont is not { } own || !TryDrawPageGlyphs(context, run, own))
-            DrawGlyphs(context, run.Text, run.Font, run.X, run.Baseline, run.Advances, ToColor(run.Color), run.Shadows);
+            DrawGlyphs(
+                context,
+                run.Text,
+                run.Font,
+                run.Context,
+                run.X,
+                run.Baseline,
+                run.Advances,
+                ToColor(run.Color),
+                run.Shadows
+            );
     }
 
     private bool Visible(TextRunItem run, IReadOnlyList<TextShadow> shadows)
@@ -113,6 +130,7 @@ internal sealed partial class DisplayListPainter
         IDrawingContext context,
         string text,
         FontHandle handle,
+        TextRunContext? around,
         float x,
         float baseline,
         IReadOnlyList<float> advances,
@@ -144,7 +162,7 @@ internal sealed partial class DisplayListPainter
             );
             return;
         }
-        TextPiece[] chunks = Shaped(text, handle, font, advances);
+        TextPiece[] chunks = Shaped(text, handle, font, around, advances);
         for (int s = shadows.Count - 1; s >= 0; s--)
         {
             TextShadow shadow = shadows[s];
@@ -168,9 +186,15 @@ internal sealed partial class DisplayListPainter
             _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, own, color);
     }
 
-    private TextPiece[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)
+    private TextPiece[] Shaped(
+        string text,
+        FontHandle handle,
+        WebTextFont font,
+        TextRunContext? context,
+        IReadOnlyList<float> advances
+    )
     {
-        var key = new RunKey(text, handle.Value, advances);
+        var key = new RunKey(text, handle.Value, context, advances);
         if (_runs.TryGetValue(key, out RunEntry? found))
         {
             found.LastUsed = _frame;
@@ -178,8 +202,9 @@ internal sealed partial class DisplayListPainter
         }
         TextPiece[] chunks = TextPiece.Shape(
             text,
+            context,
             advances,
-            (piece, clusters) => _shaper!.Shape(piece, font.Family, font.Size, font.FontStyle, clusters)
+            (piece, clusters, around) => _shaper!.Shape(piece, font.Family, font.Size, font.FontStyle, clusters, around)
         );
         _runs[key.Stored()] = new RunEntry(chunks) { LastUsed = _frame };
         return chunks;
@@ -296,12 +321,12 @@ internal sealed partial class DisplayListPainter
             if (!MayMakeText())
                 return outline;
             long start = Stopwatch.GetTimestamp();
-            own.WriteOutline(run.Text, run.Advances, outline);
+            own.WriteOutline(run.Text, run.Context, run.Advances, outline);
             _spentOnText += Stopwatch.GetElapsedTime(start);
             _shownPoints += outline.Points;
         }
-        else if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline) && _shaper is not null)
-            foreach (TextPiece piece in Shaped(run.Text, run.Font, _measurer.FontOf(run.Font), run.Advances))
+        else if (!_measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, outline) && _shaper is not null)
+            foreach (TextPiece piece in Shaped(run.Text, run.Font, _measurer.FontOf(run.Font), run.Context, run.Advances))
                 piece.WriteOutline(outline);
         _outlinePoints += outline.Points;
         if (_outlinePoints > MostOutlinePoints)

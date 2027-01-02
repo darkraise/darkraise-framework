@@ -1,8 +1,8 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
-/// <summary>What one drawing may cost before it is refused with <see cref="ImageLimitExceededException"/>.</summary>
+/// <summary>What one drawing may cost before it is refused with <see cref="LimitExceededException"/>.</summary>
 public sealed record GraphicsLimits
 {
     /// <summary>Creates limits with every default value.</summary>

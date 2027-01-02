@@ -165,7 +165,7 @@ internal sealed partial class Av1BlockSearch
         BlockModeInfo bestMode = block.Mode;
         rate = 0;
         int bestRate = 0,
-            tried = Math.Max(_shared.Depth.Within - 1, 1);
+            tried = _shared.Depth.Within;
         for (int i = 0; i < tried; i++)
         {
             block.Mode.UvMode = modes[i];

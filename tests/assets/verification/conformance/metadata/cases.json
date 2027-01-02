@@ -9291,7 +9291,7 @@
       "warnings": [
         {
           "kind": "Icc",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -9306,7 +9306,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-boxes",
@@ -9320,7 +9320,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-boxes-strict",
@@ -9334,7 +9334,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-exif-entries",
@@ -9549,7 +9549,7 @@
       "warnings": [
         {
           "kind": "Exif",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -9564,7 +9564,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-ifd0-entries",
@@ -9577,7 +9577,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-ifd0-entries-strict",
@@ -9590,7 +9590,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-ifds",
@@ -9603,7 +9603,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-ifds-strict",
@@ -9616,7 +9616,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-iptc-datasets",
@@ -10034,7 +10034,7 @@
       "warnings": [
         {
           "kind": "Iptc",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -10049,7 +10049,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-items",
@@ -10063,7 +10063,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-items-strict",
@@ -10077,7 +10077,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-loaded-value",
@@ -12738,7 +12738,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-nesting-strict",
@@ -12751,7 +12751,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-total-bytes",
@@ -12764,7 +12764,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-total-bytes-strict",
@@ -12777,7 +12777,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-xmp-depth",
@@ -13184,7 +13184,7 @@
       "warnings": [
         {
           "kind": "Xmp",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -13199,7 +13199,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "limit-xmp-elements",
@@ -13606,7 +13606,7 @@
       "warnings": [
         {
           "kind": "Xmp",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -13621,7 +13621,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "makernote-canon",
@@ -18409,7 +18409,7 @@
       "warnings": [
         {
           "kind": "Xmp",
-          "exceptionType": "ImageLimitExceededException"
+          "exceptionType": "LimitExceededException"
         }
       ]
     },
@@ -18424,7 +18424,7 @@
       "tags": [],
       "expected": {},
       "mwg": {},
-      "exception": "ImageLimitExceededException"
+      "exception": "LimitExceededException"
     },
     {
       "id": "webp-full",

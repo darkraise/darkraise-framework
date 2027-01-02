@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Container queries and vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  section { container-type: inline-size; }
+  p { margin: 0; background: #cdc; }
+  @container (width > 50px) { .w { padding-left: 9px; } }
+  @container (height > 50px) { .k { padding-right: 9px; } }
+  @container (inline-size > 50px) { .i { padding-top: 9px; } }
+  @container (block-size > 50px) { .b { padding-bottom: 9px; } }
+  @container (orientation: portrait) { .o { border-left: 3px solid; } }
+  @container (aspect-ratio > 1) { .r { border-right: 3px solid; } }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 200px; width: 300px"><p class="w">a</p><p class="k">a</p><p class="i">a</p><p class="b">a</p><p class="o">a</p><p class="r">a</p><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 10cqi; block-size: 10cqb">a</p><p style="inline-size: 10cqmin; block-size: 10cqmax">a</p></section>
+  <section class="lr" style="height: 200px; width: 300px"><p class="w">a</p><p class="k">a</p><p class="i">a</p><p class="b">a</p><p class="o">a</p><p class="r">a</p><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 10cqi; block-size: 10cqb">a</p><p style="inline-size: 10cqmin; block-size: 10cqmax">a</p></section>
+  <section class="v" style="container-type: size; height: 200px; width: 300px"><p class="w">a</p><p class="k">a</p><p class="i">a</p><p class="b">a</p><p class="o">a</p><p class="r">a</p><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 10cqi; block-size: 10cqb">a</p><p class="h" style="inline-size: 10cqi; block-size: 10cqb">a</p><p style="inline-size: 10cqmin; block-size: 10cqmax">a</p></section>
+  <section class="lr" style="container-type: size; height: 200px; width: 300px"><p class="w">a</p><p class="k">a</p><p class="i">a</p><p class="b">a</p><p class="o">a</p><p class="r">a</p><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 10cqi; block-size: 10cqb">a</p><p class="h" style="inline-size: 10cqi; block-size: 10cqb">a</p><p style="inline-size: 10cqmin; block-size: 10cqmax">a</p></section>
+  <section style="width: 200px; height: 100px"><div class="v" style="container-type: inline-size; height: 60px"><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 20cqi; block-size: 10cqb">a</p></div></section>
+  <section style="width: 200px; height: 100px"><div class="lr" style="container-type: inline-size; height: 60px"><p style="width: 10cqw; height: 10cqh">a</p><p style="inline-size: 20cqi; block-size: 10cqb">a</p></div></section>
+  <section style="container-type: normal"><div class="v" style="container-type: inline-size">aa bb</div><div class="v" style="container-type: size; width: 50px">aa</div><div style="container-type: size" class="v">aa</div></section>
+  <section style="container-type: normal"><div class="lr" style="container-type: inline-size">aa bb</div><div class="lr" style="container-type: size; width: 50px">aa</div><div style="container-type: size" class="lr">aa</div></section>
+</body>
+</html>

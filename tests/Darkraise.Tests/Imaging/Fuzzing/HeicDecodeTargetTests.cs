@@ -22,7 +22,7 @@ public sealed class HeicDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget HeicDecode =>

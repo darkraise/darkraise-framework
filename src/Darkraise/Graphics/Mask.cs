@@ -17,9 +17,20 @@ public sealed class Mask
     {
         _bounds = bounds;
         _values = new byte[colors.Length];
+        // Most pixels are as the one before.
+        Vector4 last = Vector4.Zero;
+        byte value = Value(last, kind, backdrop, transfer);
+        _outside = value / 255f;
         for (int i = 0; i < colors.Length; i++)
-            _values[i] = Value(colors[i], kind, backdrop, transfer);
-        _outside = Value(Vector4.Zero, kind, backdrop, transfer) / 255f;
+        {
+            if (colors[i] != last)
+            {
+                last = colors[i];
+                value = Value(last, kind, backdrop, transfer);
+            }
+
+            _values[i] = value;
+        }
     }
 
     // A mask whose values are weighted sums of the colours' parts, where alpha is the last.
@@ -35,14 +46,20 @@ public sealed class Mask
     internal void Apply(int x, int y, Span<float> values)
     {
         bool inside = y >= _bounds.Y && y < _bounds.Bottom;
-        for (int i = 0; i < values.Length; i++)
+        int first = inside ? Math.Clamp(_bounds.X - x, 0, values.Length) : values.Length,
+            last = Math.Clamp(_bounds.Right - x, first, values.Length);
+        foreach (ref float value in values[..first])
+            value *= _outside;
+        if (first < last)
         {
-            int at = x + i;
-            values[i] *=
-                inside && at >= _bounds.X && at < _bounds.Right
-                    ? _values[((y - _bounds.Y) * _bounds.Width) + at - _bounds.X] / 255f
-                    : _outside;
+            ReadOnlySpan<byte> row = _values.AsSpan(((y - _bounds.Y) * _bounds.Width) + x + first - _bounds.X, last - first);
+            Span<float> covered = values[first..last];
+            for (int i = 0; i < row.Length; i++)
+                covered[i] *= row[i] / 255f;
         }
+
+        foreach (ref float value in values[last..])
+            value *= _outside;
     }
 
     private static byte Value(Vector4 color, MaskKind kind, Vector4 backdrop, ReadOnlySpan<byte> transfer)

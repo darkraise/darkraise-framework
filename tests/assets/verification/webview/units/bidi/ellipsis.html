@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lines cut off with an ellipsis</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body { width: 180px; margin: 8px 100px; }
+  .cut { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .clamp { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+</style>
+</head>
+<body>
+  <div dir="ltr" class="cut"><b>abcdefgh</b><b>ijklmnop</b></div>
+  <div dir="rtl" class="cut"><b>abcdefgh</b><b>ijklmnop</b></div>
+  <div dir="ltr" class="clamp"><b>abcdefgh</b> <b>ijklmnop</b></div>
+  <div dir="rtl" class="clamp"><b>abcdefgh</b> <b>ijklmnop</b></div>
+  <div dir="ltr" class="cut"><b>אבגדהוזח</b><b>טיכלמנס</b></div>
+  <div dir="rtl" class="cut"><b>אבגדהוזח</b><b>טיכלמנס</b></div>
+  <div dir="ltr" class="clamp"><b>אבגדהוזח</b> <b>טיכלמנס</b></div>
+  <div dir="rtl" class="clamp"><b>אבגדהוזח</b> <b>טיכלמנס</b></div>
+  <div dir="ltr" class="cut"><b>ab</b> <b>אבגדהוזח</b> <b>cdef</b> <b>טיכל</b></div>
+  <div dir="rtl" class="cut"><b>ab</b> <b>אבגדהוזח</b> <b>cdef</b> <b>טיכל</b></div>
+  <div dir="ltr" class="clamp"><b>ab</b> <b>אבגדהוזח</b> <b>cdef</b> <b>טיכל</b></div>
+  <div dir="rtl" class="clamp"><b>ab</b> <b>אבגדהוזח</b> <b>cdef</b> <b>טיכל</b></div>
+  <div dir="ltr" class="cut"><b>אב</b> <b>abcdefgh</b> <b>גדהו</b> <b>ijkl</b></div>
+  <div dir="rtl" class="cut"><b>אב</b> <b>abcdefgh</b> <b>גדהו</b> <b>ijkl</b></div>
+  <div dir="ltr" class="clamp"><b>אב</b> <b>abcdefgh</b> <b>גדהו</b> <b>ijkl</b></div>
+  <div dir="rtl" class="clamp"><b>אב</b> <b>abcdefgh</b> <b>גדהו</b> <b>ijkl</b></div>
+  <div dir="ltr" class="cut"><b>ab</b> <b>אב</b></div>
+  <div dir="rtl" class="cut"><b>ab</b> <b>אב</b></div>
+  <div dir="ltr" class="clamp"><b>ab</b> <b>אב</b></div>
+  <div dir="rtl" class="clamp"><b>ab</b> <b>אב</b></div>
+</body>
+</html>

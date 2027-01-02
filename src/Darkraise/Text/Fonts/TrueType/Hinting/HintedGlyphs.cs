@@ -152,7 +152,7 @@ internal sealed class HintedGlyphs
 
         if (_open.Count > _work.Limits.MaxCompositeDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The glyph nests components more than {_work.Limits.MaxCompositeDepth} levels deep."
             );
         }

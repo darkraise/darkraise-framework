@@ -130,14 +130,14 @@ internal sealed class HeifMeta
         ContainerLimits limits = _reader.Limits;
         if (total > limits.MaxItemBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"item {item.Id} at {at} declares {total} bytes, over the MaxItemBytes cap of {limits.MaxItemBytes}."
             );
         }
 
         if (total > limits.MaxInputBytes - _itemBytesRead)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"item {item.Id} at {at} declares {total} bytes with {_itemBytesRead} item bytes already read, over the MaxInputBytes cap of {limits.MaxInputBytes}."
             );
         }
@@ -285,7 +285,7 @@ internal sealed class HeifMeta
     {
         if (count > reader.Limits.MaxChainLength)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"box '{box.TypeName}' at {box.Offset} declares {count} items, over the MaxChainLength cap of {reader.Limits.MaxChainLength}."
             );
         }
@@ -503,7 +503,7 @@ internal sealed class HeifMeta
     {
         if (box.PayloadSize > reader.Limits.MaxItemBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"box '{box.TypeName}' at {box.Offset} declares {box.PayloadSize} payload bytes, over the MaxItemBytes cap of {reader.Limits.MaxItemBytes}."
             );
         }

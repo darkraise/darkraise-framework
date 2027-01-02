@@ -73,11 +73,22 @@ internal sealed class ShapedFont
         };
     }
 
+    /// <summary>How far letters reach over and, below zero, under the baseline: whole pixels at a size, in font units.</summary>
+    internal (float Ascender, float Descender) GetLine(float size)
+    {
+        (float ascent, float descent) = GetMetrics(size).Whole;
+        float units = (float)UnitsPerEm / size;
+        return (ascent * units, -descent * units);
+    }
+
     private float AdvanceOf(int codePoint) =>
         Shaping.Face.CharacterMap is { } map && map.TryGetGlyph(codePoint, out ushort glyph)
             ? Shaping.Instance.GetAdvanceWidth(glyph)
             : (float)UnitsPerEm / 2;
 }
 
-/// <summary>Glyphs on one baseline, from <paramref name="X"/> on.</summary>
-internal readonly record struct PlacedRun(GlyphRun Run, ShapedFont Font, double X, float Size);
+/// <summary>
+/// Glyphs on one baseline, from <paramref name="X"/> on. Those of a run from top to bottom stand upright on a line of their
+/// own, <paramref name="Across"/> below the baseline where the line of text is laid out from left to right.
+/// </summary>
+internal readonly record struct PlacedRun(GlyphRun Run, ShapedFont Font, double X, float Size, double Across = 0);

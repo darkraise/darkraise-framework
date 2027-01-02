@@ -71,7 +71,7 @@ public static class RawDngTarget
             false,
             Run,
             static error =>
-                error is RawDecodeException or MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+                error is RawDecodeException or MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: facts, preview and picture.</summary>

@@ -115,7 +115,7 @@ internal sealed class PhaseOneDirectory
     /// <summary>Reads the directory and checks the picture's size against the limits.</summary>
     /// <exception cref="UnsupportedFormatException">The file holds no such directory, or samples of an unknown form.</exception>
     /// <exception cref="MalformedFileException">The directory is damaged, or names parts that are not in the file.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit, or the directory has too many entries.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit, or the directory has too many entries.</exception>
     public static PhaseOneDirectory Read(IByteSource source, RawDecodeContext context)
     {
         Span<byte> head = stackalloc byte[SearchedBytes];
@@ -175,7 +175,7 @@ internal sealed class PhaseOneDirectory
         Fill(offset, header[..8]);
         uint count = U32(header);
         if (count > MaxEntries)
-            throw new ImageLimitExceededException($"The Phase One directory has {count} entries; the most is {MaxEntries}.");
+            throw new LimitExceededException($"The Phase One directory has {count} entries; the most is {MaxEntries}.");
 
         cancellationToken.ThrowIfCancellationRequested();
         byte[] entries = new byte[count * EntryBytes];
@@ -314,7 +314,7 @@ internal sealed class PhaseOneDirectory
         CheckTable(CorrectionsOffset, CorrectionsLength, "corrections");
         if (CorrectionsLength > limits.MaxMetadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The Phase One file's corrections take {CorrectionsLength} bytes; the MaxMetadataBytes limit is {limits.MaxMetadataBytes}."
             );
         }

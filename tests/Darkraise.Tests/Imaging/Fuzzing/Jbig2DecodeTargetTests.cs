@@ -21,7 +21,7 @@ public sealed class Jbig2DecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget Jbig2Decode =>

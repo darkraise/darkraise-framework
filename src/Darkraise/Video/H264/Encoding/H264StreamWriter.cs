@@ -13,6 +13,9 @@ internal sealed record H264SlicePlan
 
     internal bool IsKey { get; init; }
 
+    /// <summary>A number that the key picture before has not.</summary>
+    internal int Key { get; init; }
+
     /// <summary>Whether others are made from the picture.</summary>
     internal bool IsReference { get; init; }
 
@@ -52,8 +55,6 @@ internal sealed class H264StreamWriter
 
     private const int KeyUnit = 5,
         OtherUnit = 1;
-
-    private int _keys;
 
     internal H264StreamWriter(int width, int height, CicpColour color, H264Level level, int kept, int reordered)
     {
@@ -166,7 +167,7 @@ internal sealed class H264StreamWriter
         bits.WriteUnsigned(0);
         bits.Write(plan.Number & (1 << NumberBits) - 1, NumberBits);
         if (plan.IsKey)
-            bits.WriteUnsigned(_keys++ & 1);
+            bits.WriteUnsigned(plan.Key & 1);
         bits.Write(plan.Order & (1 << OrderBits) - 1, OrderBits);
         if (plan.Kind == H264SliceKind.B)
             bits.Write(1, 1);

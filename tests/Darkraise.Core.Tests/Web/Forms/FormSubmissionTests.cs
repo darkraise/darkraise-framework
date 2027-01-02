@@ -50,6 +50,10 @@ public sealed class FormSubmissionTests
         "<form method=post action=/go><input name=a dirname=a.d value=x><p dir=rtl><input name=b dirname=b.d value=y><input name=c dir=auto dirname=c.d value='1 ש a'><input type=hidden name=h dirname=h.d value=q><input type=number name=n dirname=n.d value=1><textarea name=t dirname=t.d dir=auto>1</textarea><input type=checkbox name=ck checked dirname=ck.d><input dirname=noname value=1><input name=e dirname='' value=2><input name=bad dir=xx dirname=bd></p><p dir=auto>ש<input name=z dirname=z.d></p>",
         "a=x&a.d=ltr&b=y&b.d=rtl&c=1+%D7%A9+a&c.d=rtl&h=q&h.d=rtl&n=1&t=1&t.d=ltr&ck=on&e=2&=rtl&bad=&bd=rtl&z=&z.d=rtl"
     )]
+    [InlineData(
+        "<form method=post action=/go><p dir=rtl><input type=tel name=a dirname=a.d value=1><input type=tel dir=auto name=b dirname=b.d value=א><input type=tel dir=rtl name=c dirname=c.d value=1><bdi>א<input name=d dirname=d.d value=1></bdi></p>",
+        "a=1&a.d=ltr&b=%D7%90&b.d=rtl&c=1&c.d=rtl&d=1&d.d=rtl"
+    )]
     public void Names_and_values_are_escaped_for_an_address(string markup, string expected)
     {
         WebNavigation sent = Assert.IsType<WebNavigation>(Create(markup).Navigation);

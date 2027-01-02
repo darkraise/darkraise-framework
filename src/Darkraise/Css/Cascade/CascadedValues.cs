@@ -39,7 +39,9 @@ internal sealed record MatchedRules(CascadeRule[] Rules, int[]? Contexts = null,
 /// What the cascade chose for one element out of the rules it matches, lowest first: a slot per longhand and
 /// the custom properties.
 /// </summary>
+/// <remarks>The flow is the element's: it says which slots the logical properties set.</remarks>
 internal sealed class CascadedValues(
+    StyleFlow flow,
     MatchedRules rules,
     DeclarationBlock? hints = null,
     DeclarationBlock? inline = null,
@@ -73,6 +75,8 @@ internal sealed class CascadedValues(
 
     // The level of each custom property that says revert-layer.
     private Dictionary<string, int>? _customToRevert;
+
+    internal StyleFlow Flow => flow;
 
     // Some kilobytes, which the next element's cascade uses again.
     [ThreadStatic]
@@ -189,14 +193,14 @@ internal sealed class CascadedValues(
     )
     {
         CascadeSlot slot = Slots[id];
-        CssValue? value = StyleComputer.Resolve(slot, id, variables, ref substituted, issues);
+        CssValue? value = StyleComputer.Resolve(slot, id, flow, variables, ref substituted, issues);
         while (value is CssKeyword { Name: "revert-layer" })
         {
             slot = Below(slot.Level).Slots[id];
-            value = StyleComputer.Resolve(slot, id, variables, ref substituted, issues);
+            value = StyleComputer.Resolve(slot, id, flow, variables, ref substituted, issues);
         }
         if (value is CssKeyword { Name: "revert" })
-            value = StyleComputer.Resolve(Below(HintLevel).Slots[id], id, variables, ref substituted, issues);
+            value = StyleComputer.Resolve(Below(HintLevel).Slots[id], id, flow, variables, ref substituted, issues);
         return value is CssKeyword { Name: "revert" } ? null : value;
     }
 
@@ -219,7 +223,7 @@ internal sealed class CascadedValues(
         {
             if (_below.Count == MaxKeptLevels)
                 _below.Clear();
-            _below[level] = values = new CascadedValues(rules, hints, inline, meter) { _limit = level };
+            _below[level] = values = new CascadedValues(flow, rules, hints, inline, meter) { _limit = level };
             foreach (CascadeRule rule in matched)
                 meter?.Step(1 + rule.Block.ValueCount);
             values.ApplyNormal();
@@ -274,22 +278,30 @@ internal sealed class CascadedValues(
                     break;
                 case CssDeclarationStatus.Valid:
                     foreach (CssPropertyValue value in parsed.Values)
-                        Slots[value.Property.Id] = new CascadeSlot
+                    {
+                        if (level == AnimationLevel && FlowProperties.Contains(value.Property))
+                            continue;
+                        Slots[value.Property.In(flow).Id] = new CascadeSlot
                         {
                             Value = value.Value,
                             IsAttribute = isAttribute,
                             IsAuthor = isAuthor,
                             Level = level,
                         };
+                    }
                     break;
                 case CssDeclarationStatus.NeedsSubstitution:
                     foreach (CssProperty longhand in parsed.Property!.Longhands)
-                        Slots[longhand.Id] = new CascadeSlot
+                    {
+                        if (level == AnimationLevel && FlowProperties.Contains(longhand))
+                            continue;
+                        Slots[longhand.In(flow).Id] = new CascadeSlot
                         {
                             Pending = declaration,
                             IsAuthor = isAuthor,
                             Level = level,
                         };
+                    }
                     break;
             }
         }

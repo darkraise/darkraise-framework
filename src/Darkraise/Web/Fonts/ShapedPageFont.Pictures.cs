@@ -28,6 +28,8 @@ internal sealed partial class ShapedPageFont
         internal static Box Nothing =>
             new(double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
 
+        internal Box Turned => new(Top, -Right, Bottom, -Left);
+
         internal Box With(Box other, double scale, double x, double y) =>
             new(
                 Math.Min(Left, x + other.Left * scale),
@@ -98,13 +100,15 @@ internal sealed partial class ShapedPageFont
         Box ink = Box.Nothing;
         foreach (PageGlyph glyph in glyphs)
             if (IsPicture(glyph.Glyph))
-                ink = ink.With(_pictureInk ??= PictureInk(), Size, glyph.X, glyph.Y);
+                Add(glyph, _pictureInk ??= PictureInk());
             else if (OutlineOf(glyph.Glyph) is { IsEmpty: false } outline)
             {
                 RectD box = outline.GetControlBounds();
-                ink = ink.With(new Box(box.X, box.Y, box.X + box.Width, box.Y + box.Height), Size, glyph.X, glyph.Y);
+                Add(glyph, new Box(box.X, box.Y, box.X + box.Width, box.Y + box.Height));
             }
         return ink;
+
+        void Add(PageGlyph glyph, Box box) => ink = ink.With(glyph.IsUpright ? box.Turned : box, Size, glyph.X, glyph.Y);
     }
 
     // What a picture covers is known once it is drawn: about the room that the font says its glyphs take.
@@ -155,18 +159,20 @@ internal sealed partial class ShapedPageFont
         using (PixelBuffer pixels = PixelBuffer.Wrap(bytes, width, height, SvgDocument.PixelFormat, 4 * width))
         {
             var canvas = new Canvas(pixels, cancellationToken: late.Token);
-            canvas.Transform(new Matrix3x2D(scale, 0, 0, scale, -left, -top));
+            var page = new Matrix3x2D(scale, 0, 0, scale, -left, -top);
             foreach (PageGlyph glyph in glyphs)
                 try
                 {
-                    if (!_font.Damaged.Contains(glyph.Glyph))
-                        _font.Painter.Draw(
-                            canvas,
-                            [new PlacedGlyph(glyph.Glyph, new PointD(glyph.X, glyph.Y))],
-                            Size,
-                            paint,
-                            late.Token
-                        );
+                    if (_font.Damaged.Contains(glyph.Glyph))
+                        continue;
+                    canvas.Matrix = glyph.IsUpright ? page * new Matrix3x2D(0, 1, -1, 0, glyph.X, glyph.Y) : page;
+                    _font.Painter.Draw(
+                        canvas,
+                        [new PlacedGlyph(glyph.Glyph, glyph.IsUpright ? default : new PointD(glyph.X, glyph.Y))],
+                        Size,
+                        paint,
+                        late.Token
+                    );
                 }
                 catch (FileFormatException)
                 {

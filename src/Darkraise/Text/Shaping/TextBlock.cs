@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Unicode;
 
@@ -40,7 +41,7 @@ public sealed class TextBlock
     /// An argument is out of range: the runs do not cover the text in order, a size is not a positive finite number, a
     /// language has more than 64 characters, or a feature is the default value.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// Shaping the whole text passes a cap of the fonts' <see cref="ShapingFont.Limits"/>, the smallest where they
     /// differ: the glyphs, operations and metric work of all the items count together.
     /// </exception>
@@ -61,7 +62,7 @@ public sealed class TextBlock
         }
 
         TextStyleRun[] styles = [.. runs];
-        ShapingFont[] fonts = CheckRuns(styles, text.Length);
+        ShapingFont[] fonts = CheckRuns(styles, 0, text.Length);
         cancellationToken.ThrowIfCancellationRequested();
 
         ShapingBudget budget = ShapingBudget.For(fonts, text, cancellationToken);
@@ -71,10 +72,38 @@ public sealed class TextBlock
         foreach (TextRange range in BidiParagraph.Split(text))
         {
             BidiParagraph bidi = BidiParagraph.Create(text.AsSpan(range.Start, range.Length), direction, cancellationToken);
-            paragraphs.Add(Paragraph.Create(text, range, bidi, styles, ref style, features, budget, cancellationToken));
+            paragraphs.Add(Paragraph.Create(text, range, range, bidi, styles, ref style, features, budget, cancellationToken));
         }
 
         return new TextBlock(text, [.. paragraphs], fonts);
+    }
+
+    // A part of a paragraph at the level it has there, set by the runs, which cover that part alone: its letters join those around
+    // it, its first characters take the script of those before it, and its breaks and lines are its own.
+    internal static TextBlock CreateAtLevel(
+        string text,
+        TextRange part,
+        IReadOnlyList<TextStyleRun> runs,
+        byte level,
+        CancellationToken cancellationToken
+    )
+    {
+        TextStyleRun[] styles = [.. runs];
+        ShapingFont[] fonts = CheckRuns(styles, part.Start, part.End);
+        cancellationToken.ThrowIfCancellationRequested();
+        int style = 0;
+        var paragraph = Paragraph.Create(
+            text,
+            part,
+            new TextRange(0, text.Length),
+            BidiParagraph.AtLevel(part.Length, level),
+            styles,
+            ref style,
+            new FeatureSelector(),
+            ShapingBudget.For(fonts, text, cancellationToken),
+            cancellationToken
+        );
+        return new TextBlock(text, [paragraph], fonts);
     }
 
     /// <summary>
@@ -88,7 +117,7 @@ public sealed class TextBlock
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="width"/> is negative or not a number, or <paramref name="overflow"/> is not a defined value.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// Reshaping the cut items passes a cap of the fonts' <see cref="ShapingFont.Limits"/>, counted over the whole
     /// call as for <see cref="Create"/>.
     /// </exception>
@@ -127,10 +156,10 @@ public sealed class TextBlock
     }
 
     // The runs' own checks, made before any font is read; returns every font they name, each once.
-    private static ShapingFont[] CheckRuns(TextStyleRun[] runs, int textLength)
+    private static ShapingFont[] CheckRuns(TextStyleRun[] runs, int start, int end)
     {
         var fonts = new List<ShapingFont>();
-        int expected = 0;
+        int expected = start;
         foreach (TextStyleRun? run in runs)
         {
             if (run is null)
@@ -138,7 +167,7 @@ public sealed class TextBlock
                 throw new ArgumentException("A style run is null.", nameof(runs));
             }
 
-            if (run.Start != expected || run.Length < 0 || run.Length > textLength - run.Start)
+            if (run.Start != expected || run.Length < 0 || run.Length > end - run.Start)
             {
                 throw new ArgumentException(
                     $"The style run at {run.Start} of length {run.Length} does not start where the one before ends, at {expected}, or passes the text.",
@@ -180,9 +209,9 @@ public sealed class TextBlock
             expected = run.End;
         }
 
-        if (expected != textLength)
+        if (expected != end)
         {
-            throw new ArgumentException($"The style runs cover {expected} code units of a text of {textLength}.", nameof(runs));
+            throw new ArgumentException($"The style runs cover {expected} code units of a text of {end}.", nameof(runs));
         }
 
         return [.. fonts];
@@ -239,6 +268,7 @@ public sealed class TextBlock
         public static Paragraph Create(
             string text,
             TextRange range,
+            TextRange context,
             BidiParagraph bidi,
             TextStyleRun[] styles,
             ref int style,
@@ -249,9 +279,15 @@ public sealed class TextBlock
         {
             ReadOnlySpan<char> span = text.AsSpan(range.Start, range.Length);
             var scripts = new List<ScriptRun>();
-            foreach (ScriptRun run in ScriptRuns.Enumerate(span, cancellationToken))
+            // What is behind the range changes no script in it.
+            foreach (
+                ScriptRun run in ScriptRuns.Enumerate(
+                    text.AsSpan(context.Start, range.Start + range.Length - context.Start),
+                    cancellationToken
+                )
+            )
             {
-                scripts.Add(run);
+                scripts.Add(run with { Start = run.Start + context.Start - range.Start });
             }
 
             var opportunities = new List<LineBreakOpportunity>();
@@ -289,6 +325,7 @@ public sealed class TextBlock
                 AddItems(
                     text,
                     range,
+                    context,
                     range.Start + at,
                     range.Start + end,
                     levels[at],
@@ -310,6 +347,7 @@ public sealed class TextBlock
         private static void AddItems(
             string text,
             TextRange paragraph,
+            TextRange context,
             int start,
             int end,
             byte level,
@@ -337,6 +375,7 @@ public sealed class TextBlock
                         Item.Create(
                             text,
                             paragraph,
+                            context,
                             itemStart,
                             start + cluster.Start,
                             level,
@@ -358,6 +397,7 @@ public sealed class TextBlock
                 Item.Create(
                     text,
                     paragraph,
+                    context,
                     itemStart,
                     end,
                     level,
@@ -419,9 +459,18 @@ public sealed class TextBlock
     // before each logical glyph, in line units.
     private sealed class Item
     {
-        private Item(TextRange paragraph, TextStyleRun style, ShapingFont font, ShapingOptions options, GlyphRun run, byte level)
+        private Item(
+            TextRange paragraph,
+            TextRange context,
+            TextStyleRun style,
+            ShapingFont font,
+            ShapingOptions options,
+            GlyphRun run,
+            byte level
+        )
         {
             Paragraph = paragraph;
+            Context = context;
             Style = style;
             Font = font;
             Options = options;
@@ -452,6 +501,9 @@ public sealed class TextBlock
 
         public TextRange Paragraph { get; }
 
+        // What the item's letters may join beyond its ends: the paragraph, or more where that is a part of another one.
+        public TextRange Context { get; }
+
         public TextStyleRun Style { get; }
 
         public ShapingFont Font { get; }
@@ -477,6 +529,7 @@ public sealed class TextBlock
         public static Item Create(
             string text,
             TextRange paragraph,
+            TextRange context,
             int start,
             int end,
             byte level,
@@ -496,14 +549,15 @@ public sealed class TextBlock
                 Features = features.Select(style, start, end),
             };
             ShapingFont shapingFont = style.Fonts.Fonts[font];
-            GlyphRun run = ShapeRange(text, paragraph, shapingFont, options, start, end, budget, cancellationToken);
-            return new Item(paragraph, style, shapingFont, options, run, level);
+            GlyphRun run = ShapeRange(text, paragraph, context, shapingFont, options, start, end, budget, cancellationToken);
+            return new Item(paragraph, context, style, shapingFont, options, run, level);
         }
 
         // Shapes part of an item, as the item was shaped: the start and end of its paragraph are those of the text.
         public static GlyphRun ShapeRange(
             string text,
             TextRange paragraph,
+            TextRange context,
             ShapingFont font,
             ShapingOptions options,
             int start,
@@ -526,7 +580,7 @@ public sealed class TextBlock
             return TextShaper.ShapeWithin(
                 font,
                 text,
-                paragraph,
+                context,
                 start,
                 end - start,
                 options with
@@ -571,7 +625,7 @@ public sealed class TextBlock
 
             if (!IsSafeCut(start) || !IsSafeCut(end))
             {
-                return ShapeRange(text, Paragraph, Font, Options, start, end, budget, cancellationToken);
+                return ShapeRange(text, Paragraph, Context, Font, Options, start, end, budget, cancellationToken);
             }
 
             ReadOnlyMemory<ShapedGlyph> glyphs = Run.Glyphs;

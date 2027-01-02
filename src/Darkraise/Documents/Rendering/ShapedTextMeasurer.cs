@@ -15,7 +15,8 @@ namespace Darkraise.Documents.Rendering;
 /// letter forms of every script the shaper knows, and with other fonts for the characters a font lacks.
 /// </summary>
 /// <remarks>
-/// Text from right to left keeps its order within a run; a run is set from left to right among the others. Not thread-safe.
+/// A run without a <see cref="TextRunContext"/> is a paragraph from left to right of its own, in which words from right to left
+/// have their order; one with a context has one direction from end to end. Not thread-safe.
 /// </remarks>
 public sealed class ShapedTextMeasurer : ITextMeasurer
 {
@@ -32,6 +33,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     private readonly Dictionary<FontMatch, ShapedFont?> _loaded = [];
     private readonly Dictionary<(string Family, int Weight, bool IsItalic), IReadOnlyList<ShapedFont>> _own = [];
     private readonly Dictionary<string, List<OwnFont>> _ownFamilies = new(StringComparer.OrdinalIgnoreCase);
+
+    bool ITextMeasurer.ShapesVertically => true;
 
     /// <summary>Creates a measurer.</summary>
     /// <param name="fonts">The fonts; null for the system's.</param>
@@ -114,7 +117,17 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
     }
 
     /// <inheritdoc/>
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    /// <inheritdoc/>
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         if (caretOffsets.Length < text.Length + 1)
             throw new ArgumentException("The span is shorter than the text plus one.", nameof(caretOffsets));
@@ -124,29 +137,42 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         carets.Clear();
         if (text.IsEmpty || entry.Size == 0)
             return;
-        ShapedText.Measure(Shape(entry, text.ToString()), entry.Size, text, carets);
+        ShapedText.Measure(Shape(entry, text.ToString(), context), entry.Size, text, carets);
     }
 
     /// <inheritdoc/>
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, null, advances, sink);
+
+    /// <inheritdoc/>
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(advances);
         ArgumentNullException.ThrowIfNull(sink);
-        foreach (PlacedRun placed in Place(font, text, advances))
+        foreach (PlacedRun placed in Place(font, text, context, advances))
             ShapedText.WriteOutline(placed, sink, _cancellationToken);
         return true;
     }
 
     /// <summary>
-    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters.
+    /// The glyphs of a run from left to right, each cluster as wide as the layout made its characters. What that adds is to
+    /// the right of the cluster, as in Chrome, in a run from right to left too. Upright letters follow each other downwards, and
+    /// what the layout adds is below them.
     /// </summary>
-    internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, IReadOnlyList<float> advances)
+    internal IReadOnlyList<PlacedRun> Place(FontHandle font, string text, TextRunContext? context, IReadOnlyList<float> advances)
     {
         Entry entry = EntryOf(font);
         if (text.Length == 0 || entry.Size == 0)
             return [];
-        return ShapedText.Place(Shape(entry, text), entry.Size, advances);
+        double across = context is { IsUpright: true } ? entry.Fonts[0].GetMetrics(entry.Size).Middle : 0;
+        return ShapedText.Place(Shape(entry, text, context), entry.Size, advances, across);
     }
 
     private Entry EntryOf(FontHandle font) =>
@@ -154,8 +180,8 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
             ? _entries[font.Value]
             : throw new ArgumentException("The handle is not one this measurer returned.", nameof(font));
 
-    // The runs of a text as they lie from left to right.
-    private IEnumerable<(GlyphRun Run, ShapedFont Font)> Shape(Entry entry, string text)
+    // The runs of a text as they lie from left to right, with the places of its clusters in it.
+    private IEnumerable<(GlyphRun Run, ShapedFont Font)> Shape(Entry entry, string text, TextRunContext? context)
     {
         string shown = ShapedText.WithoutControls(text);
         var styles = new List<TextStyleRun>();
@@ -171,11 +197,7 @@ public sealed class ShapedTextMeasurer : ITextMeasurer
         }
 
         Close(shown.Length);
-        TextBlock block = TextBlock.Create(shown, styles, BidiDirection.LeftToRight, _cancellationToken);
-        return block
-            .BreakLines(float.MaxValue, LineOverflow.Overflow, _cancellationToken)
-            .SelectMany(line => line.Runs)
-            .Select(run => (run.Run, fonts[run.Run.Font]));
+        return ShapedText.Shape(shown, styles, fonts, context, entry.Size, _language, _cancellationToken);
 
         void Close(int end)
         {

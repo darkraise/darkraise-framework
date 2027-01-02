@@ -96,11 +96,7 @@ public abstract class MediaReader : IDisposable
     /// <param name="options">How it is read; null for the defaults.</param>
     /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is damaged, of no format that is known, or over a limit.</exception>
-    public static MediaReader OpenFile(
-        string path,
-        MediaReadOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
+    public static MediaReader Open(string path, MediaReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
         IByteSource source = ByteSource.FromFile(path);

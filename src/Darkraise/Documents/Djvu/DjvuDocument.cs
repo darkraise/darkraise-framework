@@ -37,7 +37,7 @@ public sealed class DjvuDocument : IDisposable
     /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="UnsupportedFormatException">The file is not a DjVu document.</exception>
     /// <exception cref="MalformedFileException">The document is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static DjvuDocument Open(string path, DjvuOptions? options = null, CancellationToken cancellationToken = default)
@@ -63,7 +63,7 @@ public sealed class DjvuDocument : IDisposable
     /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="UnsupportedFormatException">The bytes are not a DjVu document.</exception>
     /// <exception cref="MalformedFileException">The document is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The bytes cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static DjvuDocument Open(
@@ -87,7 +87,7 @@ public sealed class DjvuDocument : IDisposable
     /// <summary>Lists the contents of the document; empty when it has none.</summary>
     /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The contents are damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     public IReadOnlyList<DjvuOutlineItem> GetOutline(CancellationToken cancellationToken = default) =>
         _outline ??= OutlineReader.Read(this, cancellationToken);
 
@@ -98,7 +98,7 @@ public sealed class DjvuDocument : IDisposable
     /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The first page is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">The first page needs a file that is not there.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
     public IReadOnlyDictionary<string, string> GetMetadata(CancellationToken cancellationToken = default)
     {

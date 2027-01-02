@@ -37,6 +37,16 @@ public sealed class NestedItemsTests
         Assert.Empty(layout.Issues);
     }
 
+    // The image is as wide as the stretched height makes it, so each level asks for a few widths and heights, in turn.
+    [Fact]
+    public void Containers_measured_at_several_sizes_in_turn_are_not_laid_out_each_time()
+    {
+        string levels = string.Concat(Enumerable.Repeat("<div style='display:flex'>ab cd<br>ef", 12));
+        HtmlDocument document = HtmlDocument.Parse($"<body style='margin:0;width:400px'>{levels}<img src=x>");
+        DocumentLayout layout = WebUnitLayout.LoadDocument(document, images: _ => new ImageSize(40, 30), maxBoxLayouts: 3_000);
+        Assert.Empty(layout.Issues);
+    }
+
     // The inner item is measured at the same sizes each time its container is laid out; its content still ends at the
     // height the last layout gave it.
     [Theory]

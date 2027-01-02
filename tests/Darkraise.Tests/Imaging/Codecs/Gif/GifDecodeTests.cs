@@ -392,7 +392,7 @@ public sealed class GifDecodeTests
         Assert.Equal(1, requests.Count(r => r == canvas));
         Assert.Equal(1, requests.Count(r => r == copy));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             DecodeFramesWith(file, DecodeLimits.Default with { MaxDecompressedBytes = exact - 1 })
         );
     }
@@ -403,7 +403,7 @@ public sealed class GifDecodeTests
         byte[] file = Tiles(4, 3);
         const long canvasAndCopy = (64 * 64 * 4) + (16 * 16 * 4);
         List<long> requests = Requests(() =>
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 DecodeFramesWith(file, DecodeLimits.Default with { MaxDecompressedBytes = canvasAndCopy - 1 })
             )
         );
@@ -424,7 +424,7 @@ public sealed class GifDecodeTests
         using (IByteSource source = ByteSource.FromMemory(file))
             Assert.Equal(65_535, Codec.Identify(source, raised, CancellationToken.None).Width);
 
-        List<long> requests = Requests(() => Assert.Throws<ImageLimitExceededException>(() => DecodeFramesWith(file, raised)));
+        List<long> requests = Requests(() => Assert.Throws<LimitExceededException>(() => DecodeFramesWith(file, raised)));
         Assert.DoesNotContain(requests, r => r >= 65_536);
     }
 
@@ -438,7 +438,7 @@ public sealed class GifDecodeTests
 
         Assert.Equal(500, info.FrameCount);
         Assert.Equal(16, frame.Height);
-        Assert.Throws<ImageLimitExceededException>(() => DecodeFramesWith(file, limits));
+        Assert.Throws<LimitExceededException>(() => DecodeFramesWith(file, limits));
     }
 
     // ---- cancellation -----------------------------------------------------------------------------------------------

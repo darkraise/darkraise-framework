@@ -56,7 +56,7 @@ internal sealed partial class DisplayListBuilder
     // By the container, and whether those far from the window are left out.
     private readonly Dictionary<
         (LayoutBox Container, bool IsWhole),
-        Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>
+        Dictionary<LayoutBox, List<(LineFragment Fragment, int Start, int End)>>
     > _texts = [];
 
     // The atomic inlines an ellipsis hides, of the containers in _texts.
@@ -69,6 +69,7 @@ internal sealed partial class DisplayListBuilder
     private const int BytesPerStop = 32;
     private const int BytesPerPoint = 16;
     private const int BytesPerShadow = 32;
+    private const int BytesPerContext = 112;
     private const int BytesPerCharacter = 12;
 
     private long _room;
@@ -792,8 +793,10 @@ internal sealed partial class DisplayListBuilder
         BorderSide side = line.Side;
         BorderSide none = default;
         float edge = across[line.Line] - side.Width / 2;
-        float start = starts[line.From] - line.Start;
-        float length = ends[line.To] + line.End - start;
+        // The lines of the columns fall in a table from right to left, whose rows begin at their right end.
+        bool isReversed = line.IsHorizontal && table.Flow.IsRightToLeft;
+        float start = isReversed ? ends[line.To] - line.End : starts[line.From] - line.Start;
+        float length = (isReversed ? starts[line.From] + line.Start : ends[line.To] + line.End) - start;
         if (length <= 0)
             return;
         Add(
@@ -903,7 +906,8 @@ internal sealed partial class DisplayListBuilder
         _context.Step(count);
         for (int i = 1; i < count; i++)
         {
-            float middle = flow.PaintX + i * (width + gap) - gap / 2;
+            float along = i * (width + gap) - gap / 2;
+            float middle = flow.PaintX + (flow.Flow.IsRightToLeft ? flow.Width - along : along);
             var none = new BorderSide(0, BorderLineStyle.None, default);
             var rect = new DisplayRect(middle - rule.Width / 2, flow.PaintY, rule.Width, flow.Height);
             Add(new BorderItem(null, rect, default, none, none, none, rule));
@@ -921,7 +925,11 @@ internal sealed partial class DisplayListBuilder
             && style.TakesPointer()
             && box.Part is not (TablePart.Row or TablePart.RowGroup or TablePart.Column or TablePart.ColumnGroup)
         )
+        {
             AddHit(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
+            foreach (LayoutRect part in box.AnnotationParts.Skip(1))
+                AddHit(new HitRegion(_items.Count, new DisplayRect(part.X, part.Y, part.Width, part.Height), default, element));
+        }
         // A shape may take the pointer where the svg itself lets it through.
         if (box is { Replaced: ReplacedKind.Svg, Element: { } svg })
         {
@@ -1023,6 +1031,8 @@ internal sealed partial class DisplayListBuilder
                     : new DisplayRect(cell.PaintX, cell.PaintY, cell.Width, cell.Height);
             if (!line.IsEmpty && line.Right == area.X && line.Y == area.Y && line.Height == area.Height)
                 line = line with { Width = line.Width + area.Width };
+            else if (!line.IsEmpty && area.Right == line.X && line.Y == area.Y && line.Height == area.Height)
+                line = line with { X = area.X, Width = line.Width + area.Width };
             else
             {
                 Close(line);
@@ -1069,8 +1079,8 @@ internal sealed partial class DisplayListBuilder
         }
     }
 
-    // Shadows, background and border of a border box; an inline box's fragment, which has no box, leaves out the start or
-    // end side it does not hold.
+    // Shadows, background and border of a border box; an inline box's fragment, which has no box, leaves out the left (start) or
+    // right (end) side it does not hold.
     private void PaintBox(
         HtmlElement? element,
         ComputedStyle style,
@@ -1082,10 +1092,9 @@ internal sealed partial class DisplayListBuilder
         bool end,
         bool background = true,
         LayoutBox? box = null,
-        DisplayRect? joined = null
+        JoinedBox? joined = null
     )
     {
-        (BoxEdges allBorder, BoxEdges allPadding) = (border, padding);
         if (!start)
             (border, padding, radii) = (
                 border with
@@ -1131,16 +1140,7 @@ internal sealed partial class DisplayListBuilder
         else if (box is { Part: TablePart.Row or TablePart.RowGroup })
             PaintPartBackground(box, rect);
         else if (background)
-            PaintBackground(
-                element,
-                style,
-                rect,
-                radii,
-                border,
-                padding,
-                null,
-                joined is { } whole ? new JoinedBox(whole, allBorder, allPadding) : null
-            );
+            PaintBackground(element, style, rect, radii, border, padding, null, joined);
         for (int i = shadows.Count - 1; i >= 0; i--)
             if (shadows[i] is CssShadow { Inset: true } shadow)
                 AddShadow(element, style, shadow, paddingBox, paddingRadii, false);
@@ -1329,12 +1329,18 @@ internal sealed partial class DisplayListBuilder
         if (_textClips.Count == 0 || !_textClips.Remove((box.Element, box.Style), out List<DisplayItem>? shapes))
             return;
         _context.Step(_items.Count - from);
+        bool isTurned = false;
         for (int i = from; i < _items.Count; i++)
-            if (_items[i] is TextRunItem or DecorationItem)
-            {
-                Take(nint.Size);
-                shapes.Add(_items[i]);
-            }
+        {
+            if (_items[i] is PushTransformItem { Transform: var turn } && turn == TurnedText.Matrix)
+                isTurned = true;
+            else if (isTurned && _items[i] is PopItem)
+                isTurned = false;
+            else if (_items[i] is not (TextRunItem or DecorationItem))
+                continue;
+            Take(nint.Size);
+            shapes.Add(_items[i]);
+        }
     }
 
     private static CssValue Pick(IReadOnlyList<CssValue> values, int index) => values[Math.Max(0, index) % values.Count];
@@ -1580,7 +1586,7 @@ internal sealed partial class DisplayListBuilder
         return (start + offset, 0, repeats);
     }
 
-    private DisplayRect Viewport => new(0, 0, _layout.ViewportWidth, _layout.PagedHeight ?? _layout.ViewportHeight);
+    private DisplayRect Viewport => _layout.PagedArea ?? new(0, 0, _layout.ViewportWidth, _layout.ViewportHeight);
 
     // The canvas: the Canvas system colour, then the root's background, or the body's when the root's is transparent
     // with no image (CSS Backgrounds 3 §2.11.2), over the whole viewport, its images positioned against the root's box;
@@ -1639,6 +1645,11 @@ internal sealed partial class DisplayListBuilder
             if (!style.IsVisible())
                 continue;
             FontInfo font = _context.FontOf(container.Style);
+            if (line.IsVertical)
+            {
+                PaintTurnedEllipsis(container, line, font, style);
+                continue;
+            }
             float advance = _context.AdvanceOf(font, "\u2026");
             AddRun(
                 new TextRunItem(
@@ -1655,6 +1666,35 @@ internal sealed partial class DisplayListBuilder
                 }
             );
         }
+    }
+
+    // It lies on the line, unless all letters stand upright.
+    private void PaintTurnedEllipsis(LayoutBox container, LineBox line, FontInfo font, ComputedStyle style)
+    {
+        string orientation = container.Style.Keyword(FlowProperties.TextOrientation);
+        TextRunContext? context = orientation == "upright" ? TextRunContext.Upright : null;
+        Span<float> carets = stackalloc float[2];
+        _context.Measurer.MeasureRun(font.Handle, "\u2026", context, carets, out _);
+        // The line's baseline goes through the middle of the letters, and the run's is the one they have on a horizontal line.
+        float letters = font.Ascent + font.Descent;
+        float above = orientation == "sideways" ? 0 : font.Ascent - FontInfo.Rounded(letters / 2, font.DevicePixelRatio);
+        OpenGroup(new PushTransformItem(container.Element, TurnedText.Matrix));
+        AddRun(
+            new TextRunItem(
+                container.Element,
+                "\u2026",
+                font.Handle,
+                container.PaintY + line.EllipsisX,
+                above - container.PaintX - line.Baseline,
+                [carets[1]],
+                style.TextColor()
+            )
+            {
+                Shadows = TurnedText.FromPage(style.TextShadows()),
+                Context = context,
+            }
+        );
+        Pop(1);
     }
 
     private void PaintInlineChildren(LayoutBox container, List<LayoutBox> children, HtmlElement? element)
@@ -1693,7 +1733,7 @@ internal sealed partial class DisplayListBuilder
         CloseTextClip(box, from);
     }
 
-    // The start and end edges of an inline box are on its first and last fragment.
+    // Each fragment has the edges that are on its line.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void PaintFragments(LayoutBox container, LayoutBox box)
     {
@@ -1702,67 +1742,85 @@ internal sealed partial class DisplayListBuilder
         if (fragments.TrueForAll(one => IsFar(DisplayRect.Of(one.Offset(box.PaintX, box.PaintY)))) && IsPlain(style))
             return;
         bool visible = style.IsVisible() && !box.IsAnonymous;
+        bool isVertical = container.Flow.IsVertical;
         BoxEdges border = style.BorderWidths();
-        BoxEdges padding = style.PaddingEdges(container.ContentWidth);
+        BoxEdges padding = style.PaddingEdges(isVertical ? container.ContentHeight : container.ContentWidth);
         bool clones = style.ClonesDecorations();
         float whole = 0;
         if (!clones && fragments.Count > 1)
             foreach (LayoutRect fragment in fragments)
-                whole += fragment.Width;
+                whole += isVertical ? fragment.Height : fragment.Width;
         float before = 0;
         for (int i = 0; i < fragments.Count; i++)
         {
             DisplayRect rect = DisplayRect.Of(fragments[i].Offset(box.PaintX, box.PaintY));
             // The lines of a box are parts of one that would hold them side by side, unless each has its own decorations.
-            DisplayRect? joined = whole > 0 ? rect with { X = rect.X - before, Width = whole } : null;
-            before += rect.Width;
-            BoxRadii radii = style.RadiiOf(joined?.Width ?? rect.Width, rect.Height);
+            DisplayRect joined = whole > 0 ? JoinedOf(rect) : rect;
+            before += isVertical ? rect.Height : rect.Width;
+            BoxRadii radii = style.RadiiOf(joined.Width, joined.Height);
             if (box.Element is { } element && style.TakesPointer() && !rect.IsEmpty)
                 AddHit(new HitRegion(_items.Count, rect, radii, element));
             if (!visible)
                 continue;
+            BoxSides sides = clones ? BoxSides.Left | BoxSides.Right : box.SidesOf(i);
+            (BoxEdges Border, BoxEdges Padding, BoxRadii Radii) edges = isVertical
+                ? TurnedText.EdgesOf(sides, border, padding, radii)
+                : (border, padding, radii);
             PaintBox(
                 box.Element,
                 style,
                 rect,
-                radii,
-                border,
-                padding,
-                clones || i == 0,
-                clones || i == fragments.Count - 1,
-                joined: joined
+                edges.Radii,
+                edges.Border,
+                edges.Padding,
+                start: isVertical || (sides & BoxSides.Left) != 0,
+                end: isVertical || (sides & BoxSides.Right) != 0,
+                joined: whole > 0 ? new JoinedBox(joined, border, padding) : null
             );
             if (i == 0)
                 AddOutline(box.Element, style, rect, radii);
         }
+
+        // From right to left the first line is the end at the right, and in vertical text that at the bottom.
+        DisplayRect JoinedOf(DisplayRect rect) =>
+            (isVertical, style.Flow.IsRightToLeft) switch
+            {
+                (false, false) => rect with { X = rect.X - before, Width = whole },
+                (false, true) => rect with { X = rect.Right + before - whole, Width = whole },
+                (true, false) => rect with { Y = rect.Y - before, Height = whole },
+                (true, true) => rect with { Y = rect.Bottom + before - whole, Height = whole },
+            };
     }
 
-    // The fragments of the container's lines, by the text box they belong to; notes the atomic inlines an ellipsis hides.
+    // The fragments of the container's lines with the characters painted of each, by the text box they belong to; notes the
+    // atomic inlines an ellipsis hides.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>> TextsOf(LayoutBox container)
+    private Dictionary<LayoutBox, List<(LineFragment Fragment, int Start, int End)>> TextsOf(LayoutBox container)
     {
         var key = (container, _isTransformed || _isInPicture);
         if (_texts.TryGetValue(key, out var map))
             return map;
         map = new(ReferenceEqualityComparer.Instance);
         foreach (LineBox line in container.Lines ?? [])
-        foreach (LineFragment fragment in line.Fragments)
-        {
-            if (fragment.Kind == LineFragmentKind.Atomic)
+            for (int i = 0; i < line.Fragments.Count; i++)
             {
-                if (line.EllipsisAt >= 0 && fragment.Start >= line.EllipsisAt)
-                    _afterEllipsis.Add(fragment.Box);
-                continue;
-            }
-            LayoutBox box = fragment.Box;
-            if (!map.TryGetValue(box, out var list))
-            {
-                if (box.Style.TextShadows().Count == 0 && IsFar(DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY))))
+                LineFragment fragment = line.Fragments[i];
+                (int start, int end) = line.ShownOf(i);
+                if (fragment.Kind == LineFragmentKind.Atomic)
+                {
+                    if (end <= start)
+                        _afterEllipsis.Add(fragment.Box);
                     continue;
-                map[box] = list = [];
+                }
+                LayoutBox box = fragment.Box;
+                if (!map.TryGetValue(box, out var list))
+                {
+                    if (box.Style.TextShadows().Count == 0 && IsFar(DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY))))
+                        continue;
+                    map[box] = list = [];
+                }
+                list.Add((fragment, start, end));
             }
-            list.Add((line, fragment));
-        }
         _texts[key] = map;
         return map;
     }
@@ -1782,70 +1840,99 @@ internal sealed partial class DisplayListBuilder
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
         bool hasCaps = SmallCaps.Has(style, out bool allSmall);
-        foreach (ref readonly (LineBox Line, LineFragment Fragment) part in CollectionsMarshal.AsSpan(fragments))
+        bool isVertical = container.Flow.IsVertical;
+        LineSide? side = null;
+        if (isVertical)
         {
-            LineBox line = part.Line;
+            if (box.Decorations.Count > 0)
+                side = TurnedText.SideOf(style, element, _context);
+            shadows = TurnedText.FromPage(shadows);
+            OpenGroup(new PushTransformItem(element, TurnedText.Matrix));
+        }
+        foreach (ref readonly (LineFragment Fragment, int Start, int End) part in CollectionsMarshal.AsSpan(fragments))
+        {
+            (int start, int end) = (part.Start, part.End);
             ref readonly LineFragment fragment = ref part.Fragment;
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
             if (shadows.Count == 0 && IsFar(rect))
                 continue;
+            if (isVertical)
+                rect = TurnedText.FromPage(rect);
             if (hits && !rect.IsEmpty)
                 AddHit(new HitRegion(_items.Count, rect, default, element!));
             if (!visible)
                 continue;
-            int end = line.EllipsisAt >= 0 ? Math.Min(fragment.End, line.EllipsisAt) : fragment.End;
-            if (end <= fragment.Start)
+            if (end <= start)
                 continue;
+            float x = rect.X;
+            // An ellipsis can hide the characters at the left, the last ones of a run from right to left or, before one, the first
+            // ones of a run from left to right.
+            int leftmost = fragment.IsRightToLeft ? end : start;
+            if (leftmost != (fragment.IsRightToLeft ? fragment.End : fragment.Start))
+                x = RunPlaces.Of(fragment, x, advances).StartOf(advances, fragment.Start, leftmost - fragment.Start);
             float baseline = rect.Y + font.Ascent;
             string text;
             float[] run;
             int[]? offsets = null;
+            TextRunContext? context = null;
             if (fragment.Kind == LineFragmentKind.Hyphen)
             {
                 text = "\u2010";
                 run = [rect.Width];
+                if (fragment.IsUpright)
+                    context = TextRunContext.Upright;
+                else if (fragment.IsRightToLeft)
+                    context = TextRunContext.Of(text, 0, text.Length, isRightToLeft: true);
             }
             else
             {
-                text = Visible(content.Text, fragment.Start, end);
-                run = advances[fragment.Start..end];
-                offsets = content.Source[fragment.Start..end];
+                text = Visible(content.Text, start, end);
+                run = advances[start..end];
+                offsets = content.Source[start..end];
+                context = fragment.IsUpright
+                    ? TextRunContext.Upright
+                    : content.Joining?.ContextOf(start, end - start, fragment.IsRightToLeft);
                 if (hasCaps && (SmallCaps.RunEnd(text, 0, allSmall, out bool isSmall) < text.Length || isSmall))
                 {
-                    var whole = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
+                    var whole = new TextRunItem(element, text, font.Handle, x, baseline, run, color)
                     {
                         Shadows = shadows,
+                        Context = context,
                         Node = box.Node as HtmlTextNode,
                         Offsets = offsets,
                         LineTop = rect.Y,
                         LineBottom = rect.Bottom,
                     };
-                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: true);
-                    AddSmallCaps(whole, style, allSmall);
-                    AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, whole.Width, null, over: false);
+                    AddDecorations(element, box.Decorations, shadows, font, x, baseline, whole.Width, null, side, over: true);
+                    AddSmallCaps(whole, style, allSmall, content, start);
+                    AddDecorations(element, box.Decorations, shadows, font, x, baseline, whole.Width, null, side, over: false);
                     continue;
                 }
             }
-            var item = new TextRunItem(element, text, font.Handle, rect.X, baseline, run, color)
+            var item = new TextRunItem(element, text, font.Handle, x, baseline, run, color)
             {
                 Shadows = shadows,
+                Context = context,
                 Node = offsets is null ? null : box.Node as HtmlTextNode,
                 Offsets = offsets,
                 LineTop = rect.Y,
                 LineBottom = rect.Bottom,
             };
             float width = item.Width;
-            TextRunItem? skipped = box.Decorations.Count == 0 ? null : SkippedInk(item, run, box.Style);
-            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, skipped, over: true);
+            TextRunItem? skipped = box.Decorations.Count == 0 || fragment.IsUpright ? null : SkippedInk(item, run, box.Style);
+            AddDecorations(element, box.Decorations, shadows, font, x, baseline, width, skipped, side, over: true);
             AddRun(item);
-            AddDecorations(element, box.Decorations, shadows, font, rect.X, baseline, width, null, over: false);
+            AddDecorations(element, box.Decorations, shadows, font, x, baseline, width, null, side, over: false);
         }
+        if (isVertical)
+            Pop(1);
     }
 
-    // A run for the characters of each size.
-    private void AddSmallCaps(TextRunItem whole, ComputedStyle style, bool all)
+    // A run for the characters of each size, of a run that starts at a place in the content.
+    private void AddSmallCaps(TextRunItem whole, ComputedStyle style, bool all, InlineContent content, int first)
     {
         FontHandle small = _context.SmallFontOf(style);
+        var places = RunPlaces.Of(whole);
         float x = whole.X;
         for (int start = 0; start < whole.Text.Length; )
         {
@@ -1858,24 +1945,30 @@ internal sealed partial class DisplayListBuilder
             int[] offsets = new int[text.Length];
             for (int i = 0; i < offsets.Length; i++)
                 offsets[i] = whole.Offsets![start + (origins?[i] ?? i)];
+            float width = 0;
+            foreach (float advance in advances)
+                width += advance;
             var item = new TextRunItem(
                 whole.Element,
                 text,
                 isSmall ? small : whole.Font,
-                x,
+                places.Across(x, x + width).Left,
                 whole.Baseline,
                 advances,
                 whole.Color
             )
             {
                 Shadows = whole.Shadows,
+                Context = whole.Context is { IsUpright: true }
+                    ? whole.Context
+                    : content.Joining?.ContextOf(first + start, end - start, places.IsRightToLeft),
                 Node = whole.Node,
                 Offsets = offsets,
                 LineTop = whole.LineTop,
                 LineBottom = whole.LineBottom,
             };
             AddRun(item);
-            x += item.Width;
+            x += width;
             start = end;
         }
     }
@@ -1916,10 +2009,11 @@ internal sealed partial class DisplayListBuilder
         float baseline,
         float width,
         TextRunItem? skipped,
+        LineSide? side,
         bool over
     )
     {
-        foreach (DecorationItem line in Decorations(element, decorations, shadows, font, x, baseline, width, skipped, over))
+        foreach (DecorationItem line in Decorations(element, decorations, shadows, font, x, baseline, width, skipped, side, over))
             Add(line);
     }
 
@@ -1932,6 +2026,7 @@ internal sealed partial class DisplayListBuilder
         float baseline,
         float width,
         TextRunItem? skipped,
+        LineSide? side,
         bool over
     )
     {
@@ -1940,7 +2035,9 @@ internal sealed partial class DisplayListBuilder
             // Chrome places and rounds the lines in device pixels.
             float ratio = (float)decorating.Lengths.DevicePixelRatio;
             float ascent = MathF.Floor(font.Metrics.Ascent * ratio + 0.5f);
-            float thickness = Thickness(decorating, font, ratio);
+            // In Chrome a line beside vertical text goes by that text's own size, and not by that of the element that draws it.
+            double size = side is null ? decorating.FontSize : font.Size;
+            float thickness = Thickness(decorating, size, font, ratio);
             float height = MathF.Floor(thickness);
             foreach (string line in LineKeywords(decorating.Get(BoxStyles.TextDecorationLine)))
             {
@@ -1949,7 +2046,16 @@ internal sealed partial class DisplayListBuilder
                     continue;
                 float top = line switch
                 {
-                    "underline" => UnderlineOffset(decorating, thickness, ratio),
+                    "underline" or "overline" when side is { } beside and not LineSide.Foot => TurnedText.TopOf(
+                        line == "overline",
+                        beside,
+                        font,
+                        height,
+                        decorating.Get(PaintStyles.TextUnderlineOffset) is CssNumeric
+                            ? UnderlineOffset(decorating, size, thickness, ratio)
+                            : 0
+                    ),
+                    "underline" => UnderlineOffset(decorating, size, thickness, ratio),
                     "overline" => -ascent - height,
                     _ => -ascent / 3 - thickness / 2,
                 };
@@ -1994,7 +2100,11 @@ internal sealed partial class DisplayListBuilder
             return run;
         if (text.AsSpan().IsWhiteSpace())
             return null;
-        return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color);
+        return new TextRunItem(run.Element, new string(text), run.Font, run.X, run.Baseline, advances, run.Color)
+        {
+            PageFont = run.PageFont,
+            Context = run.Context,
+        };
     }
 
     private TextRunItem? SkippedInk(TextRunItem run, float[] advances, ComputedStyle style)
@@ -2007,28 +2117,37 @@ internal sealed partial class DisplayListBuilder
         return _pageFonts is null ? ink : InFonts(ink, _pageFonts);
     }
 
+    private static long BytesOf(TextRunItem run) =>
+        (long)run.Text.Length * BytesPerCharacter + (run.Context is null ? 0 : BytesPerContext);
+
     private void AddRun(TextRunItem run)
     {
         if (_pageFonts is null)
         {
-            Add(run, (long)run.Text.Length * BytesPerCharacter);
+            Add(run, BytesOf(run));
             return;
         }
         TextRunItem shown = InFonts(run, _pageFonts);
         foreach (TextRunItem part in shown.Parts.Count > 0 ? shown.Parts : [shown])
             if (part.Text.Length > 0)
-                Add(part, (long)part.Text.Length * BytesPerCharacter);
+                Add(part, BytesOf(part));
     }
 
-    // The run as it is painted: in the fonts of the page and of the host, and without the characters that wait for a font.
+    // The run as it is painted: in the fonts of the page and of the host, and without the characters that wait for a font. The
+    // parts are in their order from the left.
     private static TextRunItem InFonts(TextRunItem run, IPageTextMeasurer fonts)
     {
         IReadOnlyList<TextPart> parts = fonts.PartsOf(run.Font, run.Text);
         var made = new List<TextRunItem>(parts.Count);
+        bool isUpright = run.Context is { IsUpright: true };
         float x = run.X;
-        foreach (TextPart part in parts)
+        foreach (TextPart part in run.Context is { IsRightToLeft: true } ? parts.Reverse() : parts)
         {
-            TextRunItem item = run.Part(part.Start, part.End, x).In(part.Host, part.Font);
+            // Upright letters of every font have their middle where the first font's letters have it.
+            float down = isUpright
+                ? fonts.GetMetrics(run.Font).Middle - (part.Font?.Metrics ?? fonts.GetMetrics(part.Host)).Middle
+                : 0;
+            TextRunItem item = run.Part(part.Start, part.End, x).In(part.Host, part.Font, down: down);
             x += parts.Count > 1 ? item.Width : 0;
             if (!part.IsHidden)
                 made.Add(item);
@@ -2065,18 +2184,18 @@ internal sealed partial class DisplayListBuilder
 
     // In device pixels, as Chrome places a line by it; the line is painted that thick rounded down. Every kind of line takes
     // the font's underline thickness for from-font, and a tenth of the font size for auto whatever the font says.
-    private static float Thickness(ComputedStyle style, FontInfo font, float ratio)
+    private static float Thickness(ComputedStyle style, double size, FontInfo font, float ratio)
     {
         if (style.Get(PaintStyles.TextDecorationThickness) is CssNumeric thickness)
-            return Math.Max(1, Whole((float)thickness.Resolve(style.Lengths, style.FontSize) * ratio));
+            return Math.Max(1, Whole((float)thickness.Resolve(style.Lengths, size) * ratio));
         if (style.Keyword(PaintStyles.TextDecorationThickness) == "from-font")
             return Math.Max(1, font.Metrics.UnderlineThickness * ratio);
-        return Math.Max(1, (float)style.FontSize * ratio / 10);
+        return Math.Max(1, (float)size * ratio / 10);
     }
 
-    private static float UnderlineOffset(ComputedStyle style, float thickness, float ratio) =>
+    private static float UnderlineOffset(ComputedStyle style, double size, float thickness, float ratio) =>
         style.Get(PaintStyles.TextUnderlineOffset) is CssNumeric offset
-            ? Whole((float)offset.Resolve(style.Lengths, style.FontSize) * ratio)
+            ? Whole((float)offset.Resolve(style.Lengths, size) * ratio)
             : MathF.Ceiling(thickness / 2);
 
     private static float Whole(float value) => MathF.Round(value, MidpointRounding.AwayFromZero);
@@ -2152,6 +2271,7 @@ internal sealed partial class DisplayListBuilder
                     {
                         ClipRadii = corners,
                         AltText = element.GetAttributeValue("alt"),
+                        IsRightToLeft = style.Flow.IsRightToLeft,
                         AltFont = _pageFonts?.HostFontOf(altFont.Handle) ?? altFont.Handle,
                         AltBaseline = content.Y + altFont.HalfLeading(altFont.LineHeight) + altFont.Ascent,
                         AltColor = DisplayColor.Of(style.Color),
@@ -2188,7 +2308,11 @@ internal sealed partial class DisplayListBuilder
                 // A select's arrow is drawn in its text colour, at the end of its padding box.
                 bool isSelect = box.Replaced == ReplacedKind.Select;
                 bool accentSet = !isSelect && style.Get(PaintStyles.AccentColor) is CssColorValue;
-                DisplayRect fieldBounds = isSelect ? content with { Width = content.Width + padding.Right } : content;
+                bool isRightToLeft = style.Flow.IsRightToLeft;
+                DisplayRect fieldBounds =
+                    !isSelect ? content
+                    : isRightToLeft ? content with { X = content.X - padding.Left, Width = content.Width + padding.Left }
+                    : content with { Width = content.Width + padding.Right };
                 DisplayColor accent = accentSet ? style.Color(PaintStyles.AccentColor) : DisplayColor.Of(style.Color);
                 FieldPaint? field = element is null ? null : _context.Fields?.Invoke(element);
                 Gauge gauge =
@@ -2201,6 +2325,7 @@ internal sealed partial class DisplayListBuilder
                         new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
                         {
                             HasAccentColor = accentSet,
+                            IsRightToLeft = isRightToLeft,
                             UsesDarkScheme = style.UsesDarkScheme,
                             IsChecked = field?.IsChecked ?? element?.HasAttribute("checked") == true,
                             IsIndeterminate = field?.IsIndeterminate ?? false,
@@ -2229,15 +2354,20 @@ internal sealed partial class DisplayListBuilder
         BoxEdges border = box.Border;
         BoxRadii radii = style.RadiiOf(box.Width, box.Height).Shrink(border.Top, border.Right, border.Bottom, border.Left);
         OpenClip(new PushClipItem(element, content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left), radii));
-        float x = content.X + InlineLayout.Indent(style, content.Width);
+        bool isRightToLeft = style.Flow.IsRightToLeft;
+        float room = content.Width - InlineLayout.Indent(style, content.Width);
+        float x = isRightToLeft ? content.X : content.X + InlineLayout.Indent(style, content.Width);
         float baseline = content.Y + line.Baseline;
         if (line.Button is { } button)
         {
-            PaintFileButton(element, button, x + button.Margin.Left, baseline);
-            x += button.Margin.Horizontal + button.Width;
+            float taken = button.Margin.Horizontal + button.Width;
+            room -= taken;
+            PaintFileButton(element, button, (isRightToLeft ? x + room : x) + button.Margin.Left, baseline);
+            if (!isRightToLeft)
+                x += taken;
         }
         string words = TypedFields.FileWords(element, style, _context);
-        PaintFieldLine(element, style, words, null, x, baseline, style.TextColor());
+        PaintFieldLine(element, style, words, null, x, baseline, style.TextColor(), room, isRightToLeft ? 1 : 0);
         Pop(1);
     }
 
@@ -2266,7 +2396,7 @@ internal sealed partial class DisplayListBuilder
                 style,
                 button.Text,
                 null,
-                x + box.ContentLeft + indent,
+                x + box.ContentLeft + (style.Flow.IsRightToLeft ? 0 : indent),
                 baseline,
                 style.TextColor(),
                 box.ContentWidth - indent,
@@ -2289,6 +2419,7 @@ internal sealed partial class DisplayListBuilder
         FontInfo font = _context.FontOf(style);
         BoxEdges padding = box.Padding;
         float align = style.FieldAlign();
+        bool isRightToLeft = style.Flow.IsRightToLeft;
         DisplayRect clip =
             box.Replaced == ReplacedKind.TextArea
                 ? content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left)
@@ -2306,8 +2437,8 @@ internal sealed partial class DisplayListBuilder
                     break;
                 (string shown, int[]? places) = lines.Shown(text, start, length);
                 float indent = InlineLayout.Indent(style, content.Width, isFirst: i == 0);
-                float x = content.X + indent;
-                PaintFieldLine(element, style, shown, places, x, top + font.Ascent, color, content.Width - indent, align);
+                float x = isRightToLeft ? content.X : content.X + indent;
+                PaintFieldLine(element, style, shown, places, x, top + font.Ascent, color, content.Width - indent, align, start);
             }
         }
         else
@@ -2315,9 +2446,10 @@ internal sealed partial class DisplayListBuilder
             float baseline = content.Y + ReplacedLayout.TextBaseline(box, font);
             bool arrow = ReplacedLayout.DrawsArrow(box);
             float start = arrow ? ReplacedLayout.SelectStart(style) : 0;
-            float room = content.Width - (arrow ? start + ReplacedLayout.SelectEnd(style) : 0);
+            float end = arrow ? ReplacedLayout.SelectEnd(style) : 0;
+            float room = content.Width - (arrow ? start + end : 0);
             float indent = InlineLayout.Indent(style, room);
-            float x = content.X + start + indent;
+            float x = isRightToLeft ? content.X + end : content.X + start + indent;
             string shown = _context.Transform(text.ReplaceLineEndings(" "), style, element, '\0', out int[]? places);
             PaintFieldLine(element, style, shown, places, x, baseline, color, room - indent, align);
         }
@@ -2334,7 +2466,10 @@ internal sealed partial class DisplayListBuilder
     {
         ComputedStyle style = box.Style;
         FontInfo font = _context.FontOf(style);
-        float x = content.X + OptionInset + InlineLayout.Indent(style, content.Width - 2 * OptionInset);
+        bool isRightToLeft = style.Flow.IsRightToLeft;
+        float indent = InlineLayout.Indent(style, content.Width - 2 * OptionInset);
+        float x = isRightToLeft ? content.X + OptionInset : content.X + OptionInset + indent;
+        float room = content.Width - 2 * OptionInset - indent;
         list.RowHeight = ReplacedLayout.OptionHeight(font);
         int rows = Math.Max(1, (int)MathF.Round(content.Height / list.RowHeight));
         if (list.Selected >= 0)
@@ -2357,14 +2492,14 @@ internal sealed partial class DisplayListBuilder
             float baseline = top + font.HalfLeading(font.NormalLineHeight) + font.Ascent;
             DisplayColor text = list.Disabled[option] ? color with { A = color.A / 2 } : color;
             string label = _context.Transform(list.Labels[option], style, element, '\0', out _);
-            PaintFieldLine(element, style, label, null, x, baseline, text);
+            PaintFieldLine(element, style, label, null, x, baseline, text, room, isRightToLeft ? 1 : 0);
         }
         _items.Add(PopItem.Instance);
     }
 
     // A line of a field's text as it is shown, with the spacing, shadows and decorations of the field's style; places are
-    // those of its characters in the field's value where case mapping moved them. Room is the width the text is aligned in: a
-    // wider one starts at its left.
+    // those of its characters in the field's value where case mapping moved them, and else the line starts at a place there.
+    // Room is the width the text is aligned in: a wider one starts where the field's lines do.
     private void PaintFieldLine(
         HtmlElement element,
         ComputedStyle style,
@@ -2374,27 +2509,64 @@ internal sealed partial class DisplayListBuilder
         float baseline,
         DisplayColor color,
         float room = 0,
-        float align = 0
+        float align = 0,
+        int first = 0
     )
     {
         if (text.Length == 0)
             return;
         FontInfo font = _context.FontOf(style);
+        if (FieldRuns.Of(_context, style, font, text) is { } parts)
+        {
+            x += Before(parts.Sum(part => part.Advances.Sum()));
+            foreach (FieldRuns.Part part in parts)
+            {
+                int[] offsets = places is null
+                    ? [.. Enumerable.Range(first + part.Start, part.Text.Length)]
+                    : places[part.Start..(part.Start + part.Text.Length)];
+                x += PaintFieldRun(element, style, font, part.Text, part.Advances, part.Context, offsets, x, baseline, color);
+            }
+            return;
+        }
+        // In the fonts of a page the line may come apart, and each part has to know where it is in the value.
+        if (_pageFonts is not null)
+            places ??= [.. Enumerable.Range(first, text.Length)];
         float[] advances = _context.SpacedAdvances(font, text, TextSpacing.Of(style), out _);
+        x += Before(advances.Sum());
+        PaintFieldRun(element, style, font, text, advances, null, places, x, baseline, color);
+
+        float Before(float width) => room < width && style.Flow.IsRightToLeft ? room - width : Math.Max(0, room - width) * align;
+    }
+
+    // Returns the run's width.
+    private float PaintFieldRun(
+        HtmlElement element,
+        ComputedStyle style,
+        FontInfo font,
+        string text,
+        float[] advances,
+        TextRunContext? context,
+        int[]? offsets,
+        float x,
+        float baseline,
+        DisplayColor color
+    )
+    {
         float width = advances.Sum();
-        x += Math.Max(0, room - width) * align;
         IReadOnlyList<ComputedStyle> decorations = style.HasTextDecoration() ? [style] : [];
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
         Take((long)shadows.Count * BytesPerShadow);
         var run = new TextRunItem(element, text, font.Handle, x, baseline, advances, color)
         {
             Shadows = shadows,
-            Offsets = places,
+            Context = context,
+            Offsets = offsets,
         };
         TextRunItem? skipped = decorations.Count == 0 ? null : SkippedInk(run, advances, style);
-        AddDecorations(element, decorations, shadows, font, x, baseline, width, skipped, over: true);
+        AddDecorations(element, decorations, shadows, font, x, baseline, width, skipped, side: null, over: true);
         AddRun(run);
-        AddDecorations(element, decorations, shadows, font, x, baseline, width, null, over: false);
+        AddDecorations(element, decorations, shadows, font, x, baseline, width, null, side: null, over: false);
+        return width;
     }
 
     private static FormFieldKind FieldKind(ReplacedKind kind) =>
@@ -2452,22 +2624,56 @@ internal sealed partial class DisplayListBuilder
             "\u25E6" => MarkerShape.Circle,
             "\u25AA" => MarkerShape.Square,
             ListMarkers.DisclosureOpen => MarkerShape.DisclosureOpen,
+            ListMarkers.DisclosureClosed when box.Flow.IsRightToLeft => MarkerShape.DisclosureClosedLeft,
             ListMarkers.DisclosureClosed => MarkerShape.DisclosureClosed,
             _ => null,
         };
         if (shape is not { } s)
             return;
         FontInfo font = _context.FontOf(box.Style);
-        float baseline = box.PaintY + (box.Baseline ?? box.Height);
+        var place = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
+        if (box.Flow.IsVertical)
+            place = TurnedText.FromPage(place);
+        float baseline = place.Y + (box.Baseline ?? place.Height);
+        if (InlineOrientations.HasCentralBaseline(box))
+            baseline += font.Ascent - font.Central.Ascent;
         DisplayRect bounds;
         if (ListMarkers.IsDisclosure(box))
-            bounds = new DisplayRect(box.PaintX, baseline - box.Width, box.Width, box.Width);
+            bounds = new DisplayRect(place.X, baseline - place.Width, place.Width, place.Width);
         else
         {
             float pixel = 1 / font.DevicePixelRatio;
-            float size = Math.Max(pixel, box.Width - 2 * pixel);
-            bounds = new DisplayRect(box.PaintX + pixel, baseline - font.Ascent + ListMarkers.SymbolTop(font), size, size);
+            float size = Math.Max(pixel, place.Width - 2 * pixel);
+            bounds = new DisplayRect(place.X + pixel, baseline - font.Ascent + ListMarkers.SymbolTop(font), size, size);
         }
-        Add(new MarkerItem(box.Element, bounds, s, DisplayColor.Of(box.Style.Color)));
+        var marker = new MarkerItem(box.Element, bounds, s, DisplayColor.Of(box.Style.Color));
+        if (box.Flow.IsVertical)
+            PaintTurnedSymbol(box, marker);
+        else
+            Add(marker);
+    }
+
+    // A triangle turns with the text, one that is open to the side the lines go on to.
+    private void PaintTurnedSymbol(LayoutBox box, MarkerItem marker)
+    {
+        DisplayRect bounds = TurnedText.ToPage(marker.Bounds);
+        if (!ListMarkers.IsDisclosure(box))
+        {
+            Add(new MarkerItem(marker.Element, bounds, marker.Shape, marker.Color));
+            return;
+        }
+        bool isMirrored = box.Flow.Mode == WritingMode.VerticalLr;
+        OpenGroup(new PushTransformItem(marker.Element, isMirrored ? TurnedText.Mirrored : TurnedText.Matrix));
+        Add(
+            isMirrored
+                ? new MarkerItem(
+                    marker.Element,
+                    new DisplayRect(bounds.Y, bounds.X, bounds.Height, bounds.Width),
+                    marker.Shape,
+                    marker.Color
+                )
+                : marker
+        );
+        Pop(1);
     }
 }

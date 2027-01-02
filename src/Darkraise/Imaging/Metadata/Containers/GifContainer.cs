@@ -287,7 +287,7 @@ internal sealed class GifContainer : IMetadataContainer
 
                 if (blocks.Count >= options.Limits.MaxBoxes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The GIF holds more than {options.Limits.MaxBoxes} blocks, over the MaxBoxes limit."
                     );
                 }

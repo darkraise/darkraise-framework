@@ -222,6 +222,26 @@ public sealed class WebViewPicturePainterTests
     }
 
     [Fact]
+    public void A_broken_image_of_text_from_right_to_left_has_its_icon_at_the_right_and_its_alt_text_beside_it()
+    {
+        using var page = new Page(
+            "<div dir=rtl><img id=a src='missing.png' alt='\u05D0\u05D1 ab' width=120 height=40 style='display:block;font:10px/30px a'></div>"
+        );
+        page.Settle();
+
+        RecordingDrawingContext context = page.Paint();
+
+        ImageItem a = page.Item<ImageItem>("a");
+        RecordingDrawingContext.RecordedRect icon = Assert.Single(context.Rects, r => r.Color == Color.White && r.W == 14);
+        Near(a.Clip.Right - 15, icon.X);
+        Assert.Equal(["ab", "\u05D0\u05D1 "], context.ShapedDraws.Select(draw => draw.Text));
+        Assert.Equal([null, true], context.Shapes.Select(shape => shape.Context?.IsRightToLeft));
+        float[] widths = [.. context.Shapes.Select(shape => shape.Clusters.Sum(cluster => cluster.Advance))];
+        Near(a.Clip.Right - 16 - widths.Sum(), context.ShapedDraws[0].X);
+        Near(a.Clip.Right - 16 - widths[1], context.ShapedDraws[1].X);
+    }
+
+    [Fact]
     public void Gradients_draw_a_strip_along_a_linear_line_and_a_raster_of_a_radial_one_at_the_device_size()
     {
         using var page = new Page(

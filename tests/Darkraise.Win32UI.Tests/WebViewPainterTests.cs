@@ -875,6 +875,21 @@ public sealed class WebViewPainterTests
         Assert.Equal(64f, lines[2].Y);
     }
 
+    [Theory]
+    [InlineData(MarkerShape.DisclosureClosed, 50)]
+    [InlineData(MarkerShape.DisclosureClosedLeft, 50 + 0.14f * 8)]
+    public void A_closed_triangle_stands_on_the_side_its_list_begins(MarkerShape shape, float left)
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new MarkerItem(null, new DisplayRect(50, 10, 8, 8), shape, Rgb(255, 0, 0))
+        );
+
+        RecordingDrawingContext.RecordedRect triangle = Assert.Single(context.Rects, r => r.Op == "FillPath");
+        Near(left, triangle.X);
+        Near(0.86f * 8, triangle.W);
+    }
+
     [Fact]
     public void The_shadows_of_a_line_are_drawn_before_it_the_last_one_first()
     {

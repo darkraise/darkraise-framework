@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
 
-// A7 and D10: each cap refuses an input one past it with ImageLimitExceededException. Each row finds the smallest value
+// A7 and D10: each cap refuses an input one past it with LimitExceededException. Each row finds the smallest value
 // of the cap at which a commit case still goes through every entry (DecodeFrames, DecodeExtraChannels, DecodePreview and,
 // for a jbrd file, TryReconstructJpeg), then runs them with one less. The size caps are checked on the image, the preview
 // and every frame's upsampled padded size while the file is read, so they refuse before any float plane is requested
@@ -51,7 +51,7 @@ public sealed class JxlLimitsTests
         long smallest = SmallestDecoding(file, cap);
         var (error, largest) = Decode(file, With(cap, smallest - 1));
         Assert.True(
-            error is ImageLimitExceededException,
+            error is LimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
         if (cap is nameof(DecodeLimits.MaxWidth) or nameof(DecodeLimits.MaxHeight) or nameof(DecodeLimits.MaxPixels))
@@ -89,10 +89,10 @@ public sealed class JxlLimitsTests
         };
         long smallest = SmallestDecoding(file, cap);
         Assert.True(smallest > image, $"{cap}: {smallest} decodes, the image's own {image}");
-        Assert.IsType<ImageLimitExceededException>(Decode(file, With(cap, smallest - 1)).Error);
+        Assert.IsType<LimitExceededException>(Decode(file, With(cap, smallest - 1)).Error);
     }
 
-    // D10: the work libjxl bounds by the frame's area is refused one past its bound with ImageLimitExceededException.
+    // D10: the work libjxl bounds by the frame's area is refused one past its bound with LimitExceededException.
     // No encoder reaches these bounds, so each runs on a hand-built section: an MA tree of three nodes, admitted where
     // the bound is two (DecodeTree allows the bound plus one) and refused where it is one.
     [Fact]
@@ -100,7 +100,7 @@ public sealed class JxlLimitsTests
     {
         byte[] tree = JxlHandBuilt.MaTree(1, 0, 0);
         Read(2);
-        Assert.Throws<ImageLimitExceededException>(() => Read(1));
+        Assert.Throws<LimitExceededException>(() => Read(1));
 
         void Read(long bound) =>
             JxlMaTree.Read(new JxlBitReader(tree), bound, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
@@ -112,7 +112,7 @@ public sealed class JxlLimitsTests
     {
         byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 3, deltaToken: 2);
         Read(8);
-        Assert.Throws<ImageLimitExceededException>(() => Read(7));
+        Assert.Throws<LimitExceededException>(() => Read(7));
 
         void Read(long pixels) =>
             JxlSplines.Read(new JxlBitReader(section), pixels, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
@@ -126,7 +126,7 @@ public sealed class JxlLimitsTests
     {
         byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 0, controlPoints: 1, deltaToken: 2 * 16, dctToken: 2 * 1000);
         Prepare(168_839, 64);
-        Assert.Throws<ImageLimitExceededException>(() => Prepare(2_161_139, 5));
+        Assert.Throws<LimitExceededException>(() => Prepare(2_161_139, 5));
 
         void Prepare(long xsize, long ysize)
         {
@@ -220,7 +220,7 @@ public sealed class JxlLimitsTests
                 );
                 return true;
             }
-            catch (ImageLimitExceededException)
+            catch (LimitExceededException)
             {
                 return false;
             }
@@ -236,7 +236,7 @@ public sealed class JxlLimitsTests
         var error = Record.Exception(() => Read(2, 2));
         Assert.IsType<MalformedFileException>(error);
         Assert.Contains("unsaved reference frame", error.Message, StringComparison.Ordinal);
-        Assert.Throws<ImageLimitExceededException>(() => Read(3, 1));
+        Assert.Throws<LimitExceededException>(() => Read(3, 1));
 
         void Read(long xsize, long ysize) =>
             JxlPatches.Read(
@@ -266,9 +266,7 @@ public sealed class JxlLimitsTests
         long histograms = Histograms(JxlPermutation.Contexts);
 
         Assert.Equal([0, 1, 2, 3], JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms)).Ids);
-        var error = Assert.Throws<ImageLimitExceededException>(() =>
-            JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms - 1))
-        );
+        var error = Assert.Throws<LimitExceededException>(() => JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms - 1)));
         Assert.Contains("TOC permutation histograms", error.Message);
     }
 
@@ -279,7 +277,7 @@ public sealed class JxlLimitsTests
         long histograms = Histograms(JxlPermutation.Contexts);
 
         Decode(histograms);
-        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(histograms - 1));
+        var error = Assert.Throws<LimitExceededException>(() => Decode(histograms - 1));
         Assert.Contains("coefficient order histograms", error.Message);
 
         void Decode(long bytes) =>
@@ -304,7 +302,7 @@ public sealed class JxlLimitsTests
         Assert.Null(Reads(smallest));
         Assert.Contains("ICC stream's histograms", Reads(smallest - 1)?.Message);
 
-        ImageLimitExceededException? Reads(long cap)
+        LimitExceededException? Reads(long cap)
         {
             using IByteSource source = ByteSource.FromMemory(file);
             var limits = new JxlReadLimits(cap, DecodeLimits.Default.MaxItems);
@@ -315,7 +313,7 @@ public sealed class JxlLimitsTests
                 Assert.NotNull(header.Icc);
                 return null;
             }
-            catch (ImageLimitExceededException error)
+            catch (LimitExceededException error)
             {
                 return error;
             }
@@ -344,11 +342,11 @@ public sealed class JxlLimitsTests
 
         Assert.Equal(total, SmallestDecoding(file, nameof(DecodeLimits.MaxDecompressedBytes)));
         var (error, _) = Decode(file, With(nameof(DecodeLimits.MaxDecompressedBytes), total - 1));
-        Assert.IsType<ImageLimitExceededException>(error);
+        Assert.IsType<LimitExceededException>(error);
         Assert.Contains($"needs {total} bytes for its first 65 frames", error.Message);
         using var sink = new BufferSink();
         var request = new DecodeRequest { Frame = 64, Limits = With(nameof(DecodeLimits.MaxDecompressedBytes), total - 1) };
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new JpegXlCodec().Decode(ByteSource.FromMemory(file), request, sink, CancellationToken.None)
         );
     }
@@ -442,7 +440,7 @@ public sealed class JxlLimitsTests
         const long Work = Copies * (8 + 16) * 8;
         byte[] section = JxlHandBuilt.Section(1, 0, 7, 0, 0, 0, 0, Copies - 1, 0, 0);
         Assert.Equal(Work, Read(Work));
-        var error = Assert.Throws<ImageLimitExceededException>(() => Read(Work - 1));
+        var error = Assert.Throws<LimitExceededException>(() => Read(Work - 1));
         Assert.Contains("patches take the decode's work", error.Message);
 
         long Read(long bytes)
@@ -463,7 +461,7 @@ public sealed class JxlLimitsTests
         long work = Prepare(200, long.MaxValue);
         Assert.True(work > 10L * 200 * 216, $"{work} bytes for a segment or more over every pixel");
         Assert.Equal(work, Prepare(200, work));
-        var error = Assert.Throws<ImageLimitExceededException>(() => Prepare(200, work - 1));
+        var error = Assert.Throws<LimitExceededException>(() => Prepare(200, work - 1));
         Assert.Contains("splines take the decode's work", error.Message);
         Assert.True(Prepare(400, long.MaxValue) > work * 3 / 2, "a wider frame costs more");
 
@@ -486,7 +484,7 @@ public sealed class JxlLimitsTests
         const long Row = (40 - 16) * Side / 4;
         Assert.Equal(0, Decode(16, long.MaxValue));
         Assert.Equal(Row * Side, Decode(40, long.MaxValue));
-        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(1000, 100_000));
+        var error = Assert.Throws<LimitExceededException>(() => Decode(1000, 100_000));
         Assert.Contains("tree steps take the decode's work", error.Message);
 
         static long Decode(int splits, long bytes)
@@ -517,7 +515,7 @@ public sealed class JxlLimitsTests
         Assert.Equal(0, Decode(4, false, long.MaxValue));
         Assert.Equal(2L * 3 * Side * Side, Decode(6, false, long.MaxValue));
         Assert.Equal(4L * Side * Side, Decode(1, true, long.MaxValue));
-        var error = Assert.Throws<ImageLimitExceededException>(() => Decode(17, false, (3L * 4 * 3 * Side * Side) + 1));
+        var error = Assert.Throws<LimitExceededException>(() => Decode(17, false, (3L * 4 * 3 * Side * Side) + 1));
         Assert.Contains("transforms take the decode's work", error.Message);
 
         long Decode(int count, bool weightedPalette, long bytes)
@@ -643,8 +641,8 @@ public sealed class JxlLimitsTests
         long smallest = SmallestDecoding(file, cap);
         var codec = new JpegXlCodec();
         using IByteSource source = ByteSource.FromMemory(file);
-        Assert.Throws<ImageLimitExceededException>(() => codec.Identify(source, With(cap, smallest - 1), CancellationToken.None));
-        Assert.Throws<ImageLimitExceededException>(() => codec.ReadInfo(source, With(cap, smallest - 1), CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => codec.Identify(source, With(cap, smallest - 1), CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => codec.ReadInfo(source, With(cap, smallest - 1), CancellationToken.None));
         codec.Identify(source, With(cap, smallest), CancellationToken.None);
     }
 

@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Pixels;
@@ -48,12 +49,12 @@ internal static class JxlEpfStage
             return;
         }
 
-        // One set of input copies for every pass, as large as the first pass's border needs.
-        long size = JxlStageBorders.PaddedSize(width, height, filter.EpfIterations >= 3 ? 3 : 2);
+        // One set of bands for every pass, as large as the first pass's border needs.
+        long size = JxlStageBorders.BandSize(width, height, filter.EpfIterations >= 3 ? 3 : 2);
         var input = new float[3][];
         for (int c = 0; c < input.Length; c++)
         {
-            input[c] = budget.Allocate<float>(size, "filter plane");
+            input[c] = budget.Allocate<float>(size, "filter band");
         }
 
         if (filter.EpfIterations >= 3)
@@ -73,7 +74,7 @@ internal static class JxlEpfStage
         }
     }
 
-    // One pass over planes whose input copies carry the pass's border (3, 2 or 1); sm is the pass's SAD multiplier and
+    // One pass over the planes' rows from first on, whose input copies start there and carry the pass's border (3, 2 or 1); sm is the pass's SAD multiplier and
     // bsm the one of a block's border samples.
     public static void Filter(
         int pass,
@@ -86,12 +87,13 @@ internal static class JxlEpfStage
         float sm,
         float bsm,
         float[] channelScale,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int first = 0
     )
     {
         SimdWidth simd = JxlSimd.Width;
-        var row = new Row(pass, input, planes, width, sigma, sm, bsm, channelScale);
-        for (int y = 0; y < height; y++)
+        var row = new Row(pass, input, planes, width, sigma, sm, bsm, channelScale, first);
+        for (int y = first; y < first + height; y++)
         {
             JxlCheckpoints.Check(JxlCheckpoint.Epf, y, cancellationToken);
             int rowSigma = (y / 8) * xBlocks;
@@ -110,6 +112,7 @@ internal static class JxlEpfStage
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Run(
         int pass,
         JxlLoopFilter filter,
@@ -130,12 +133,16 @@ internal static class JxlEpfStage
             _ => (float)(filter.EpfPass2SigmaScale * 1.65),
         };
         float bsm = sm * filter.EpfBorderSadMul;
-        for (int c = 0; c < input.Length; c++)
+        for (int first = 0; first < height; first += JxlStageBorders.BandRows)
         {
-            JxlStageBorders.Pad(planes[c], width, height, border, input[c]);
-        }
+            for (int c = 0; c < input.Length; c++)
+            {
+                JxlStageBorders.PadBand(planes[c], width, height, border, first, input[c]);
+            }
 
-        Filter(pass, input, planes, width, height, sigma, xBlocks, sm, bsm, filter.EpfChannelScale, cancellationToken);
+            int rows = Math.Min(JxlStageBorders.BandRows, height - first);
+            Filter(pass, input, planes, width, rows, sigma, xBlocks, sm, bsm, filter.EpfChannelScale, cancellationToken, first);
+        }
     }
 
     // The SAD multiplier of a sample: the border one on a block's first and last rows and columns.
@@ -149,41 +156,47 @@ internal static class JxlEpfStage
         float[] sigma,
         float sm,
         float bsm,
-        float[] channelScale
+        float[] channelScale,
+        int first
     )
     {
         private readonly int _border = 3 - pass;
         private readonly int _stride = width + (2 * (3 - pass));
 
         // The row's samples from x while a whole lane fits; returns where it stopped.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         public int Run<T>(int y, int rowSigma, int x)
             where T : unmanaged, IJxlLane<T>
         {
-            Span<float> blockLanes = stackalloc float[JxlSimd.MaxLanes];
-            Span<float> inverseLanes = stackalloc float[JxlSimd.MaxLanes];
+            // A lane starts at a multiple of its width, so its samples belong to one block.
+            Span<float> multipliers = stackalloc float[8];
+            for (int i = 0; i < 8; i++)
+                multipliers[i] = SadMul(i, y, sm, bsm);
             for (; x + T.Count <= width; x += T.Count)
             {
-                for (int lane = 0; lane < T.Count; lane++)
+                float blockSigma = sigma[rowSigma + (x / 8)];
+                int o = ((y - first + _border) * _stride) + x + _border;
+                if (blockSigma < MinSigma)
                 {
-                    float blockSigma = sigma[rowSigma + ((x + lane) / 8)];
-                    blockLanes[lane] = blockSigma;
-                    inverseLanes[lane] = blockSigma * SadMul(x + lane, y, sm, bsm);
+                    for (int c = 0; c < 3; c++)
+                        Put(Get<T>(input[c], o), planes[c], (y * width) + x);
+                    continue;
                 }
 
-                int o = ((y + _border) * _stride) + x + _border;
-                T invSigma = T.Load(inverseLanes);
+                T invSigma = T.Splat(blockSigma) * T.Load(multipliers[(x % 8)..]);
                 var sum = pass switch
                 {
                     0 => Pass0<T>(o, invSigma),
                     1 => Pass1<T>(o, invSigma),
                     _ => Pass2<T>(o, invSigma),
                 };
-                Store(sum, T.Load(blockLanes), o, (y * width) + x);
+                Store(sum, (y * width) + x);
             }
 
             return x;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass0<T>(int center, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
@@ -222,6 +235,7 @@ internal static class JxlEpfStage
             return sum;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass1<T>(int o, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
@@ -286,6 +300,7 @@ internal static class JxlEpfStage
             return sum;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass2<T>(int o, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
@@ -308,15 +323,13 @@ internal static class JxlEpfStage
             return sum;
         }
 
-        // The sums' division, or the input where the block is left as it is.
-        private void Store<T>(Sum<T> sum, T blockSigma, int from, int at)
+        private void Store<T>(Sum<T> sum, int at)
             where T : unmanaged, IJxlLane<T>
         {
             T inverse = T.Splat(1.0f) / sum.W;
-            T minSigma = T.Splat(MinSigma);
-            Put(T.IfLess(blockSigma, minSigma, Get<T>(input[0], from), sum.X * inverse), planes[0], at);
-            Put(T.IfLess(blockSigma, minSigma, Get<T>(input[1], from), sum.Y * inverse), planes[1], at);
-            Put(T.IfLess(blockSigma, minSigma, Get<T>(input[2], from), sum.B * inverse), planes[2], at);
+            Put(sum.X * inverse, planes[0], at);
+            Put(sum.Y * inverse, planes[1], at);
+            Put(sum.B * inverse, planes[2], at);
         }
     }
 

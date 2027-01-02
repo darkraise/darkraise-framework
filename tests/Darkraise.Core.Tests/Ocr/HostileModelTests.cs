@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Ocr;
 using Darkraise.Ocr.Models;
 using Layers = Darkraise.Tests.Ocr.TinyModel.Layers;
@@ -126,7 +127,7 @@ public sealed class HostileModelTests
         );
         using PixelBuffer picture = new TinyPage(20_000, TinyModel.Height).ToPicture();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             recognizer.Read(
                 picture,
                 new TextRecognizerOptions { Layout = TextLayout.Line },

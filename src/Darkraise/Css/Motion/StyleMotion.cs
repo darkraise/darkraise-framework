@@ -413,7 +413,7 @@ internal sealed partial class StyleMotion
                 progress = EasingFunction.Ease(whole, progress, animation.Timing.IsBeforeStart(time));
             CssKeyframes keyframes = animation.Keyframes;
             values ??= [];
-            foreach ((CssProperty property, int[] frames) in keyframes.TracksOf(meter))
+            foreach ((CssProperty property, int[] frames) in keyframes.TracksOf(basis.Flow, meter))
             {
                 meter?.Step(1 + frames.Length / 16);
                 // The frames around the time; one that is missing at an end is what the property has without this animation.
@@ -525,7 +525,7 @@ internal sealed partial class StyleMotion
                     names[i] is CssKeyword { Name: "all" }
                     || names[i] is CssCustomIdent { Name: var name }
                         && CssProperties.Find(name) is { } named
-                        && (named == property || named.IsShorthand && named.Longhands.Contains(property))
+                        && named.Longhands.Any(longhand => longhand.In(after.Flow) == property)
                 )
                     return i;
             return -1;
@@ -671,5 +671,6 @@ internal static class MotionProperties
 
     internal static bool IsAnimatable(CssProperty property) =>
         !property.Name.StartsWith("transition-", StringComparison.Ordinal)
-        && !property.Name.StartsWith("animation-", StringComparison.Ordinal);
+        && !property.Name.StartsWith("animation-", StringComparison.Ordinal)
+        && !FlowProperties.Contains(property);
 }

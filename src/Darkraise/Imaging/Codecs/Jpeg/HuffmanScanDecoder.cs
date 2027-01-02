@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.IO.Bits;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
@@ -111,6 +113,7 @@ internal static partial class HuffmanScanDecoder
     /// <summary>Decodes one sequential scan, leaving <see cref="JpegDecodeState.Position"/> just past its entropy data.</summary>
     /// <exception cref="MalformedFileException">A table the scan names is missing or invalid.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DecodeScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scan);
@@ -180,7 +183,7 @@ internal static partial class HuffmanScanDecoder
                         for (int x = 0; x < h; x++)
                         {
                             Span<short> block = sink.Block(component.Index, (mcuRow * v) + y, (mcuColumn * h) + x);
-                            block.Clear();
+                            MemoryMarshal.Cast<short, Coefficients>(block)[0] = default;
                             if (!skip)
                                 DecodeBlock(ref reader, dcTables[i], acTables[i], ref lastDc[i], block);
                         }
@@ -222,6 +225,7 @@ internal static partial class HuffmanScanDecoder
     }
 
     // decode_mcu_slow for one block: the DC difference added to the component's prediction, then the AC run/size symbols.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void DecodeBlock(
         ref MsbBitReader reader,
         JpegHuffmanDerivedTable dcTable,
@@ -230,15 +234,64 @@ internal static partial class HuffmanScanDecoder
         Span<short> block
     )
     {
-        int s = dcTable.Decode(ref reader);
-        if (s != 0)
-            s = Extend((int)reader.Read(s), s);
+        ulong entry;
+        int s = 0;
+        int k = 0;
+        ulong bits = 0;
+        int count = 0;
+        // Every step takes at most 26 bits, so that a window of 32 always holds a whole one.
+        if (reader.TryFill32())
+        {
+            reader.Take(out bits, out count);
+            entry = dcTable.Fast((uint)(bits >> 32));
+            if (entry != 0)
+            {
+                s = Value((uint)(bits >> 32), entry);
+                bits <<= (byte)entry;
+                count -= (byte)entry;
+                k = 1;
+            }
+        }
+        if (k == 0)
+        {
+            s = dcTable.Decode(ref reader);
+            if (s != 0)
+                s = Extend((int)reader.Read(s), s);
+            reader.Take(out bits, out count);
+        }
         // Repeated differences of +-2047 in a malformed file grow the prediction past int; libjpeg lets it wrap.
         lastDc = unchecked(lastDc + s);
         block[0] = unchecked((short)lastDc);
 
-        for (int k = 1; k < 64; k++)
+        ref short coefficients = ref MemoryMarshal.GetReference(block);
+        ref byte naturalOrder = ref MemoryMarshal.GetReference(NaturalOrder);
+        for (k = 1; k < 64; k++)
         {
+            if (count < 32)
+            {
+                reader.PutBack(bits, count);
+                reader.TryFill32();
+                reader.Take(out bits, out count);
+            }
+            entry = count < 32 ? 0 : acTable.Fast((uint)(bits >> 32));
+            if (entry != 0)
+            {
+                uint window = (uint)(bits >> 32);
+                bits <<= (byte)entry;
+                count -= (byte)entry;
+                k += (int)(entry >> 20) & 15;
+                if (((entry >> 16) & 15) != 0)
+                {
+                    // At most 63 + 15, which the table of positions holds.
+                    Unsafe.Add(ref coefficients, (int)Unsafe.Add(ref naturalOrder, k)) = unchecked((short)Value(window, entry));
+                    continue;
+                }
+                if (((entry >> 20) & 15) != 15)
+                    break;
+                continue;
+            }
+
+            reader.PutBack(bits, count);
             s = acTable.Decode(ref reader);
             int r = s >> 4;
             s &= 15;
@@ -250,14 +303,35 @@ internal static partial class HuffmanScanDecoder
             else
             {
                 if (r != 15)
+                {
+                    reader.Take(out bits, out count);
                     break;
+                }
                 k += 15;
             }
+            reader.Take(out bits, out count);
         }
+        reader.PutBack(bits, count);
     }
 
-    // HUFF_EXTEND: the s-bit value x read as a signed magnitude category.
-    private static int Extend(int x, int s) => x < (1 << (s - 1)) ? x + (-1 << s) + 1 : x;
+    // The value behind the symbol that an entry of JpegHuffmanDerivedTable.Fast was found for.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Value(uint window, ulong entry)
+    {
+        int value = (int)(entry >> 32);
+        int size = (int)(entry >> 16) & 15;
+        return value != 0 || size == 0 ? value : Extend((int)((window << (byte)(entry >> 8)) >> (32 - size)), size);
+    }
+
+    [InlineArray(64)]
+    private struct Coefficients
+    {
+        private short _first;
+    }
+
+    // HUFF_EXTEND: the s-bit value x read as a signed magnitude category, so x + (-1 << s) + 1 when its top bit is 0. No
+    // branch, since a coefficient's sign cannot be predicted.
+    internal static int Extend(int x, int s) => x + (((x - (1 << (s - 1))) >> 31) & ((-1 << s) + 1));
 
     // read_restart_marker after process_restart, with jpeg_resync_to_restart when the marker found is not the RSTn
     // expected. The bits left in the reader are dropped and the next marker is found from where its data ended. Any other

@@ -30,7 +30,7 @@ public sealed class WorkingProfileGateTests
     public async Task A_table_based_rgb_profile_is_not_a_working_profile()
     {
         byte[] icc = IccProfileBuilder.RgbTable(2).Build();
-        ColorProfile table = ColorProfile.Parse(icc);
+        ColorProfile table = ColorProfile.Read(icc);
         Assert.Equal(ColorSpaceClass.Rgb, table.ColorSpace);
         Assert.False(table.IsMatrixShaper);
         Assert.Throws<InvalidOperationException>(() => table.RgbToXyz);
@@ -43,7 +43,7 @@ public sealed class WorkingProfileGateTests
 
         // The refusal a CMYK profile gets is the one to match.
         var document = await NewDocument(engine);
-        ColorProfile cmyk = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build());
+        ColorProfile cmyk = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build());
         var refused = await document.ExecuteAsync(new AssignProfileCommand(cmyk), null, Ct);
         Assert.False(refused.Succeeded);
 
@@ -87,7 +87,7 @@ public sealed class WorkingProfileGateTests
             .Gray(2.2)
             .WithTag("desc", IccProfileBuilder.MultiLocalizedTag("forged\n[ERROR] \u001b[31mred"))
             .Build();
-        Assert.Contains('\n', ColorProfile.Parse(icc).Description);
+        Assert.Contains('\n', ColorProfile.Read(icc).Description);
 
         await using var engine = NewEngine();
         var refused = Assert.Throws<UnsupportedFormatException>(() => engine.Color.RegisterProfile(icc));
@@ -95,7 +95,7 @@ public sealed class WorkingProfileGateTests
         Assert.Contains("'forged?[ERROR] ?[31mred'", refused.Message);
 
         var document = await NewDocument(engine);
-        var assign = await document.ExecuteAsync(new AssignProfileCommand(ColorProfile.Parse(icc)), null, Ct);
+        var assign = await document.ExecuteAsync(new AssignProfileCommand(ColorProfile.Read(icc)), null, Ct);
         Assert.False(assign.Succeeded);
         Assert.DoesNotContain(assign.Failure!.Message, char.IsControl);
     }
@@ -132,7 +132,7 @@ public sealed class WorkingProfileGateTests
                 Assert.Equal(saved, result.Document.CurrentRevision.Profile);
                 Assert.Equal(ImportWarningKind.ProfileDiscarded, Assert.Single(result.Warnings).Kind);
                 Assert.False(reopened.Color.TryGetProfile(saved, out _));
-                Assert.False(reopened.Color.TryGetProfile(ColorProfile.Parse(icc).Id, out _));
+                Assert.False(reopened.Color.TryGetProfile(ColorProfile.Read(icc).Id, out _));
                 var key = new ColorTransformKey(saved, ColorProfile.SRgb.Id, PixelFormat.Bgra8);
                 Assert.True(reopened.Color.GetTransform(key).IsIdentity);
             }

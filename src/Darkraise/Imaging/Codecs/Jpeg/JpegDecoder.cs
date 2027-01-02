@@ -1,6 +1,7 @@
 using System.Globalization;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg;
 
@@ -16,11 +17,14 @@ internal static class JpegDecoder
     /// <summary>The most times a progressive decode may visit each block across its scans.</summary>
     public const int MaxBlockVisitsPerBlock = 64;
 
+    // What the colour conversion writes itself.
+    private static readonly PixelFormat[] YCbCrFormats = [PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Bgra8];
+
     /// <summary>Decodes <paramref name="input"/> into <paramref name="sink"/> at the stored size or the scale its target size chooses.</summary>
     /// <returns>What <see cref="JpegCodec.Identify"/> returns (the stored size), plus the decode's warnings.</returns>
     /// <exception cref="MalformedFileException">The file is malformed.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a mode this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The image exceeds <see cref="DecodeRequest.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The image exceeds <see cref="DecodeRequest.Limits"/>.</exception>
     public static ImageInfo Decode(byte[] input, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -33,7 +37,7 @@ internal static class JpegDecoder
         PixelFormat native = JpegCodec.NativeFormat(headers);
         long decodedBytes = (long)frame.Width * frame.Height * native.BytesPerPixel(0);
         if (decodedBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG decodes to {decodedBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
         RefuseUnsupported(headers);
@@ -51,8 +55,21 @@ internal static class JpegDecoder
             : new JpegCoefficientStore(frame, headers.QuantTables, Emit);
 
         JpegScalePlan scale = JpegScalePlan.For(frame, request.TargetSize);
-        stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
-        Begin(headers, native, scale, sink);
+        JpegColorSpace colorSpace = JpegColorSpaceRules.Resolve(headers);
+        IReadOnlyList<PixelFormat> formats =
+            native == PixelFormat.Rgb8 && colorSpace == JpegColorSpace.YCbCr ? YCbCrFormats : [native];
+        BufferSink? direct = ConvertingSink.Direct(sink, native, formats, out PixelFormat format);
+        if (direct is null)
+            format = Choose(sink, native, formats);
+        RgbLayout layout =
+            format == PixelFormat.Rgba8 ? RgbLayout.Rgba
+            : format == PixelFormat.Bgra8 ? RgbLayout.Bgra
+            : RgbLayout.Rgb;
+        stage = new JpegOutputStage(frame, colorSpace, scale, sink, layout, direct is not null);
+        if (direct is null)
+            sink.Begin(Header(headers, format, scale));
+        else
+            stage.Begin(direct.BeginDirect(Header(headers, format, scale)));
         var state = new JpegDecodeState(input, headers, store);
         StartEntropyData(jpegInput, headers, state);
         if (multiScan)
@@ -75,6 +92,7 @@ internal static class JpegDecoder
                 );
         }
         store.Finish();
+        direct?.EndDirect();
 
         return JpegCodec.Describe(headers) with
         {
@@ -97,7 +115,7 @@ internal static class JpegDecoder
         JpegSampleStore samples = JpegSampleStore.Create(frame, limits);
         JpegScalePlan scale = JpegScalePlan.Full(frame);
         var stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), scale, sink);
-        Begin(headers, native, scale, sink);
+        sink.Begin(Header(headers, Choose(sink, native, [native]), scale));
         var state = new JpegDecodeState(input, headers, samples);
         StartEntropyData(jpegInput, headers, state);
         DecodeScans(jpegInput, headers, null, state, limits, cancellationToken);
@@ -121,21 +139,21 @@ internal static class JpegDecoder
         headers.DiscardedBytes = 0;
     }
 
-    private static void Begin(JpegHeaders headers, PixelFormat native, JpegScalePlan scale, IPixelSink sink)
+    // The native format unless the sink takes another one that is offered.
+    private static PixelFormat Choose(IPixelSink sink, PixelFormat native, IReadOnlyList<PixelFormat> formats)
     {
-        if (sink is IFormatChoosingSink chooser)
-            chooser.ChooseFormat(native, [native]);
-        JpegMetadata metadata = headers.Metadata;
-        sink.Begin(
-            new ImageHeader(
-                new SizeI(scale.Width, scale.Height),
-                native,
-                metadata.Orientation,
-                metadata.IccProfile,
-                new RectI(0, 0, scale.Width, scale.Height)
-            )
-        );
+        PixelFormat chosen = sink is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, formats) : native;
+        return formats.Contains(chosen) ? chosen : native;
     }
+
+    private static ImageHeader Header(JpegHeaders headers, PixelFormat format, JpegScalePlan scale) =>
+        new(
+            new SizeI(scale.Width, scale.Height),
+            format,
+            headers.Metadata.Orientation,
+            headers.Metadata.IccProfile,
+            new RectI(0, 0, scale.Width, scale.Height)
+        );
 
     // The input passes of a multi-scan decode (jdinput.c, jdcoefct.c consume_data): every scan into the whole-image
     // store, each checked against MaxScans and the block-visit budget at its SOS before any of its data is read. The
@@ -162,7 +180,7 @@ internal static class JpegDecoder
             CheckScanCount(++scans, limits, offset);
             visits += scan.Components.Sum(c => (long)c.BlocksPerLine * c.BlockRows);
             if (visits > budget)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"SOS at offset {offset}: the scans make {visits} block visits, over the budget of {MaxBlockVisitsPerBlock} visits for each of the frame's {frameBlocks} blocks."
@@ -186,7 +204,7 @@ internal static class JpegDecoder
     private static void CheckScanCount(int scans, DecodeLimits limits, long offset)
     {
         if (scans > limits.MaxScans)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"SOS at offset {offset}: the file has more than {limits.MaxScans} scans."

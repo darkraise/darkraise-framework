@@ -24,7 +24,7 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     {
         if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _work)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL decode needs {(Int128)_work + bytes} bytes for its first {_frames + 1} frames, layers and frames not shown included; the limit is {Limits.MaxDecompressedBytes}."
             );
         }
@@ -38,7 +38,7 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     {
         if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _work)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL {what} take the decode's work to {(Int128)_work + bytes} bytes; the limit is {Limits.MaxDecompressedBytes}."
             );
         }
@@ -50,7 +50,7 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     {
         if (bytes < 0 || bytes > Limits.MaxDecompressedBytes - _charged)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL {what} needs {bytes} bytes beyond the {_charged} already charged; the limit is {Limits.MaxDecompressedBytes}."
             );
         }
@@ -78,7 +78,7 @@ internal sealed class JxlDecodeBudget(DecodeLimits limits)
     {
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"The JPEG XL {what} needs {count} elements.");
+            throw new LimitExceededException($"The JPEG XL {what} needs {count} elements.");
         }
 
         Charge(count * System.Runtime.CompilerServices.Unsafe.SizeOf<T>(), what);

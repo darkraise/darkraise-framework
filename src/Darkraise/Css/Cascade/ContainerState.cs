@@ -21,8 +21,9 @@ internal sealed class ContainerState
         Style = style;
         Outer = outer;
         string type = ((CssKeyword)style.Get(ContainerType)).Name;
-        HasWidth = type != "normal";
-        HasHeight = type == "size";
+        bool isVertical = style.Flow.IsVertical;
+        HasWidth = type == "size" || type != "normal" && !isVertical;
+        HasHeight = type == "size" || type != "normal" && isVertical;
         _names = (style.Get(ContainerName) as CssValueList)?.Items ?? [];
     }
 
@@ -33,6 +34,7 @@ internal sealed class ContainerState
     {
         if (
             !ReferenceEquals(outer, Outer)
+            || Style.Flow.IsVertical != style.Flow.IsVertical
             || !StyleDifference.Same(Style.Get(ContainerType), style.Get(ContainerType), meter: null)
             || !StyleDifference.Same(Style.Get(ContainerName), style.Get(ContainerName), meter: null)
         )

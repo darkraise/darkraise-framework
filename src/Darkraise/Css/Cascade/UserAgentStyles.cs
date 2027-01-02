@@ -24,7 +24,7 @@ internal static class UserAgentStyles
 
         body { margin: 8px }
         p, dl { margin-block: 1em }
-        blockquote, figure { margin: 1em 40px }
+        blockquote, figure { margin-block: 1em; margin-inline: 40px }
         dd { margin-inline-start: 40px }
         address, cite, dfn, em, i, var { font-style: italic }
         b, strong { font-weight: bolder }
@@ -34,6 +34,8 @@ internal static class UserAgentStyles
         small, sub, sup { font-size: smaller }
         sub { vertical-align: sub }
         sup { vertical-align: super }
+        ruby { display: ruby }
+        ruby > rt { display: ruby-text; font-size: 50%; line-height: normal; text-align: start; text-indent: 0 }
         s, strike, del { text-decoration: line-through }
         u, ins { text-decoration: underline }
         abbr[title], acronym[title] { text-decoration: dotted underline }
@@ -44,7 +46,7 @@ internal static class UserAgentStyles
         a:any-link:active { color: activetext }
         q::before { content: open-quote }
         q::after { content: close-quote }
-        hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
+        hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden }
         iframe { border: 2px inset }
         iframe[frameborder="0" i], iframe[frameborder=no i] { border-width: 0 }
 
@@ -62,7 +64,9 @@ internal static class UserAgentStyles
         :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: circle }
         :is(ul, ol, menu, dir) :is(ul, ol, menu, dir) :is(ul, menu, dir) { list-style-type: square }
         li { display: list-item }
-        ::marker { white-space: pre; font-variant-numeric: tabular-nums; text-transform: none }
+        ::marker {
+          white-space: pre; font-variant-numeric: tabular-nums; text-transform: none; unicode-bidi: isolate
+        }
 
         table { display: table; border-collapse: separate; border-spacing: 2px; box-sizing: border-box; text-indent: initial }
         caption { display: table-caption; text-align: -webkit-center }
@@ -77,6 +81,8 @@ internal static class UserAgentStyles
         center { text-align: -webkit-center }
         bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate }
         bdo, bdo[dir] { unicode-bidi: isolate-override }
+        input:is([type=search i], [type=tel i], [type=url i], [type=email i])[dir=auto i], textarea[dir=auto i],
+        pre[dir=auto i] { unicode-bidi: plaintext }
         th { font-weight: bold; text-align: -internal-center }
 
         img, svg, video, canvas { overflow: clip }
@@ -92,6 +98,7 @@ internal static class UserAgentStyles
           border: 2px inset light-dark(rgb(118, 118, 118), rgb(133, 133, 133))
         }
         input:not([type=image i], [type=checkbox i], [type=radio i], [type=range i]) { overflow: clip }
+        input, textarea, select, button, meter, progress, fieldset { writing-mode: horizontal-tb }
         input[type=search i] { box-sizing: border-box }
         input[type=checkbox i], input[type=radio i] {
           box-sizing: border-box; padding: initial; border: initial; cursor: default; background-color: initial;
@@ -103,7 +110,7 @@ internal static class UserAgentStyles
           margin: 2px; padding: initial; border: initial; color: rgb(157, 150, 142); cursor: default
         }
         input:is([type=date i], [type=time i], [type=datetime-local i], [type=month i], [type=week i]) {
-          padding: 0 0 0 1px; cursor: default
+          padding: 0; padding-inline-start: 1px; cursor: default
         }
         input[type=image i] {
           padding: initial; border: initial; background-color: initial; cursor: pointer; appearance: none

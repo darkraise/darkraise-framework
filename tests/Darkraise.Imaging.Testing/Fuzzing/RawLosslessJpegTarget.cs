@@ -60,7 +60,7 @@ public static class RawLosslessJpegTarget
             "raw-lossless-jpeg.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     private static void Run(ReadOnlyMemory<byte> input, FuzzContext context)

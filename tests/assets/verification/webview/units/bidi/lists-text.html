@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lists with words of both directions</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .w { width: 251px; margin-block: 0 4px; background: #eee; }
+  .in { list-style-position: inside; }
+  p { margin: 2px 0; }
+</style>
+</head>
+<body>
+  <ul class="w" dir="ltr"><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="rtl"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="auto"><b>12</b> <b>אבג</b> <b>cd</b> <b>הוז</b> <b>ef</b></li><li><p><b>אב</b> <b>cd</b></p><p><b>הו</b> <b>12</b></p></li><li><b>אב</b><ol><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li class="in"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li></ol></li></ul>
+  <ol class="w" dir="ltr" start="9"><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="rtl"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="auto"><b>12</b> <b>אבג</b> <b>cd</b> <b>הוז</b> <b>ef</b></li><li><p><b>אב</b> <b>cd</b></p><p><b>הו</b> <b>12</b></p></li></ol>
+  <dl class="w" dir="ltr"><dt><b>אב</b> <b>cd</b></dt><dd><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></dd><dd dir="rtl"><b>אב</b> <b>cd</b></dd></dl>
+  <blockquote class="w" dir="ltr"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></blockquote>
+  <ul class="w" dir="rtl"><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="ltr"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="auto"><b>12</b> <b>אבג</b> <b>cd</b> <b>הוז</b> <b>ef</b></li><li><p><b>אב</b> <b>cd</b></p><p><b>הו</b> <b>12</b></p></li><li><b>אב</b><ol><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li class="in"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li></ol></li></ul>
+  <ol class="w" dir="rtl" start="9"><li><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="ltr"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></li><li dir="auto"><b>12</b> <b>אבג</b> <b>cd</b> <b>הוז</b> <b>ef</b></li><li><p><b>אב</b> <b>cd</b></p><p><b>הו</b> <b>12</b></p></li></ol>
+  <dl class="w" dir="rtl"><dt><b>אב</b> <b>cd</b></dt><dd><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></dd><dd dir="ltr"><b>אב</b> <b>cd</b></dd></dl>
+  <blockquote class="w" dir="rtl"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></blockquote>
+</body>
+</html>

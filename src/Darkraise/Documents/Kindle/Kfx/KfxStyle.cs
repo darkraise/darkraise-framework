@@ -33,6 +33,9 @@ internal sealed record KfxStyle(string ClassName, string Css)
 
     internal string? Language { get; private init; }
 
+    /// <summary>Whether its text runs from right to left; null where it says nothing. An EPUB has no CSS for it.</summary>
+    internal bool? IsRightToLeft { get; private init; }
+
     /// <summary>How many lines the first letters are high; 0 where they are as the others.</summary>
     internal int DropLines { get; private init; }
 
@@ -118,7 +121,6 @@ internal sealed record KfxStyle(string ClassName, string Css)
         Write("float", WordOf("clear", Get(Float).Symbol is Left or Right ? Get(Float).Symbol : null));
         WriteWord("clear", FloatClear);
         WriteWord("writing-mode", WritingMode);
-        Write("direction", Get(Direction).Symbol == RightToLeft ? "rtl" : null);
         return new KfxStyle(className, css.ToString().TrimEnd())
         {
             IsBold = Get(FontWeight).Symbol is >= 360 and <= 364,
@@ -133,6 +135,12 @@ internal sealed record KfxStyle(string ClassName, string Css)
             },
             DropLines = Get(DropCapLines).Integer is > 1 and <= MaxDropCap and var lines ? (int)lines : 0,
             DropLetters = Get(DropCapLetters).Integer is > 0 and <= MaxDropCap and var letters ? (int)letters : 0,
+            IsRightToLeft = Get(Direction).Symbol switch
+            {
+                RightToLeft => true,
+                LeftToRight => false,
+                _ => null,
+            },
             Language = LanguageOf(Get(KfxSymbols.Language).Text),
         };
     }

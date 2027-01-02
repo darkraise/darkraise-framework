@@ -86,7 +86,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
     {
         long size = stride * height;
         if (size > maxBytes)
-            throw new ImageLimitExceededException($"An image of the PDF file takes more than {maxBytes} bytes.");
+            throw new LimitExceededException($"An image of the PDF file takes more than {maxBytes} bytes.");
         work.Charge(size);
         return new byte[size];
     }
@@ -220,7 +220,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
         {
             JpegDecoder.Decode(bytes, request, sink, cancellationToken);
         }
-        catch (FileFormatException failure) when (failure is not ImageLimitExceededException && sink.Rows > 0)
+        catch (FileFormatException failure) when (failure is not LimitExceededException && sink.Rows > 0)
         {
             // What was read before the damage is shown.
         }

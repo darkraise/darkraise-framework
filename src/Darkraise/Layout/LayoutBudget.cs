@@ -84,6 +84,12 @@ internal sealed class LayoutBudget
         return text;
     }
 
+    // How many more things of a size fit with the lines.
+    internal int LineRoom(int bytes) => (int)Math.Clamp(_lines / bytes, 0, int.MaxValue);
+
+    // As if there were no room left for lines.
+    internal void CutLines() => AreLinesCut = true;
+
     // Counts what a box's lines, tracks or fragments keep; negative for those a later layout of the box replaces.
     internal void TakeLines(long bytes)
     {

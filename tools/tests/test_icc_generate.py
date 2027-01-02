@@ -260,7 +260,7 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(b"abst", self.profile("cases/malformed/abstract-lab.icc")[12:16])
         for entry in document["malformed"]:
             self.assertIn(entry["exception"],
-                          ("MalformedFileException", "UnsupportedFormatException", "ImageLimitExceededException"))
+                          ("MalformedFileException", "UnsupportedFormatException", "LimitExceededException"))
             self.assertTrue(os.path.isfile(os.path.join(CORPUS, *entry["file"].split("/"))), entry["file"])
 
         listed = {case[key] for case in cases for key in ("source", "target", "samples", "expected")}

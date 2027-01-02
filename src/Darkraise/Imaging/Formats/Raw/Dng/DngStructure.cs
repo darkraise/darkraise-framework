@@ -24,7 +24,7 @@ internal sealed record DngStructure(
 {
     /// <exception cref="UnsupportedFormatException">The file asks for something the decoder does not do.</exception>
     /// <exception cref="MalformedFileException">The file is cut short or contradicts itself.</exception>
-    /// <exception cref="ImageLimitExceededException">A declared size passes a limit.</exception>
+    /// <exception cref="LimitExceededException">A declared size passes a limit.</exception>
     public static DngStructure Read(IByteSource source, RawDecodeContext context)
     {
         DngFile file = DngFile.Open(source, context);

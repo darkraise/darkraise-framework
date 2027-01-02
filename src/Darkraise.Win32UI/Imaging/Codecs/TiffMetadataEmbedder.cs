@@ -91,12 +91,7 @@ internal static class TiffMetadataEmbedder
             return output.ToArray();
         }
         catch (Exception e)
-            when (e
-                    is MalformedFileException
-                        or ImageLimitExceededException
-                        or UnsupportedFormatException
-                        or NotSupportedException
-            )
+            when (e is MalformedFileException or LimitExceededException or UnsupportedFormatException or NotSupportedException)
         {
             return tiff;
         }
@@ -110,7 +105,7 @@ internal static class TiffMetadataEmbedder
         {
             exif = MetadataReader.Parse(new ImageMetadata(Exif: block)).Exif;
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             return false;
         }

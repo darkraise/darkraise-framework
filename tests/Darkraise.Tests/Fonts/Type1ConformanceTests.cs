@@ -50,7 +50,7 @@ public sealed class Type1ConformanceTests
     {
         (FontFace face, JsonElement reading) = Load(id);
         using IByteSource source = ByteSource.FromMemory(FontCorpus.Read(FontCorpus.Case(id).File));
-        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        FontInfo info = Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token));
 
         Assert.Equal("Type1", reading.GetProperty("format").GetString());
         Assert.Equal((FontFormat.Type1, FontFormat.Type1), (face.Format, info.Format));

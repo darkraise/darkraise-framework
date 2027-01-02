@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Logical sides in vertical boxes</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { height: 150px; margin-bottom: 6px; background: #eee; }
+  section > * { background: #ccd; }
+</style>
+</head>
+<body>
+  <section style="writing-mode: vertical-rl; direction: ltr"><div style="margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="writing-mode: horizontal-tb; margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="text-orientation: upright; margin-inline-start: auto; inline-size: 40px"></div><div style="position: relative; inset-inline-start: 4px; inset-block-end: 3px; block-size: 20px; max-inline-size: 30px"></div></section>
+  <section style="writing-mode: vertical-rl; direction: rtl"><div style="margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="writing-mode: horizontal-tb; margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="text-orientation: upright; margin-inline-start: auto; inline-size: 40px"></div><div style="position: relative; inset-inline-start: 4px; inset-block-end: 3px; block-size: 20px; max-inline-size: 30px"></div></section>
+  <section style="writing-mode: vertical-lr; direction: ltr"><div style="margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="writing-mode: horizontal-tb; margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="text-orientation: upright; margin-inline-start: auto; inline-size: 40px"></div><div style="position: relative; inset-inline-start: 4px; inset-block-end: 3px; block-size: 20px; max-inline-size: 30px"></div></section>
+  <section style="writing-mode: vertical-lr; direction: rtl"><div style="margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="writing-mode: horizontal-tb; margin-inline-start: 1px; margin-inline-end: 2px; margin-block: 3px 4px; padding-inline: 5px 6px; padding-block-start: 7px; border-block-end: 8px solid; border-inline-start: 9px solid; inline-size: 50px; min-block-size: 40px;">a</div><div style="text-orientation: upright; margin-inline-start: auto; inline-size: 40px"></div><div style="position: relative; inset-inline-start: 4px; inset-block-end: 3px; block-size: 20px; max-inline-size: 30px"></div></section>
+  <section style="-webkit-writing-mode: vertical-rl"><div style="-webkit-margin-start: 4px; margin-block: 9px">a</div></section>
+  <section style="-epub-writing-mode: vertical-lr"><p>a</p><p>a</p><blockquote>a</blockquote></section>
+  <section style="writing-mode: tb-rl"><p>a</p><h1>a</h1><blockquote>a</blockquote></section>
+</body>
+</html>

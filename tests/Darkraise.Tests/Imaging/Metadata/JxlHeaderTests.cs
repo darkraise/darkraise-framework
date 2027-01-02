@@ -168,7 +168,7 @@ public sealed class JxlHeaderTests
             VerificationAssets.Path(Path.Combine("conformance", "metadata", "cases", "jxl-lz77-icc.jxl"))
         );
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             JxlHeader.Read(Codestream(file).AsSpan(), new MetadataLimits { MaxBlockBytes = 4096 }.ToJxl())
         );
     }

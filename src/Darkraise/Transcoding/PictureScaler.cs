@@ -1,7 +1,7 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Resampling;
+using Darkraise.IO;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 
@@ -131,7 +131,7 @@ internal sealed class PictureScaler(int width, int height, int rotation, CicpCol
         int most = (1 << frame.BitDepth) - 1;
         int bands = Math.Clamp(toHeight / LeastRows, 1, threads);
         if ((long)vertical.Stride * toWidth * bands > MostKept)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A picture of {frame.Width} x {frame.Height} pixels has too different a shape from the first ones of the video."
             );
         if (bands == 1)

@@ -1,7 +1,9 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Metadata;
 
 /// <summary>
-/// The sizes a metadata read or rewrite refuses with <see cref="ImageLimitExceededException"/> before allocating for
+/// The sizes a metadata read or rewrite refuses with <see cref="LimitExceededException"/> before allocating for
 /// them. A per-block cap passed in a lenient read drops that block with a warning; a structural cap always throws.
 /// </summary>
 public sealed record MetadataLimits

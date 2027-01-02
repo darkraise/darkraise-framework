@@ -3,6 +3,7 @@ using Darkraise.Graphics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Pdf.Annotations;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Rendering;
@@ -73,7 +74,7 @@ public sealed class PdfPage
 
     /// <summary>Reads the text of the page, which is not kept.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
-    /// <exception cref="ImageLimitExceededException">The page's content or its fonts take more than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">The page's content or its fonts take more than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public PdfPageText GetText(CancellationToken cancellationToken = default)
@@ -87,7 +88,7 @@ public sealed class PdfPage
     /// are found by <see cref="PdfDocument.GetForm"/>.
     /// </summary>
     /// <param name="cancellationToken">Stops the reading.</param>
-    /// <exception cref="ImageLimitExceededException">There is more than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the limits allow.</exception>
     /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
     public IReadOnlyList<PdfAnnotation> GetAnnotations(CancellationToken cancellationToken = default)
     {
@@ -99,7 +100,7 @@ public sealed class PdfPage
     /// <param name="options">How large, and what of it; null for <see cref="PdfRenderOptions.Default"/>.</param>
     /// <param name="cancellationToken">Stops the drawing.</param>
     /// <returns>A picture of <see cref="PixelFormat.Rgba8"/>.</returns>
-    /// <exception cref="ImageLimitExceededException">The picture would be larger, or take more, than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">The picture would be larger, or take more, than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The drawing was stopped.</exception>
     public PixelBuffer Render(PdfRenderOptions? options = null, CancellationToken cancellationToken = default)
@@ -108,13 +109,13 @@ public sealed class PdfPage
         double width = Math.Ceiling(Width * options.Scale),
             height = Math.Ceiling(Height * options.Scale);
         if (width * height > options.MaxPixels)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The picture would have {width}x{height} pixels; the limit is {options.MaxPixels}."
             );
         PixelBuffer picture = PixelBuffer.Allocate(Math.Max(1, (int)width), Math.Max(1, (int)height), PixelFormat.Rgba8);
         try
         {
-            var canvas = new Canvas(picture, default, options.Graphics, cancellationToken);
+            var canvas = new Canvas(picture, default, options.Limits, cancellationToken);
             if (options.Background is { } background)
                 canvas.FillClip(new SolidPaint(background));
             // The page fills whole pixels, as far as it is stretched for that.
@@ -135,7 +136,7 @@ public sealed class PdfPage
     /// <param name="canvas">The canvas, whose clip, opacity, blend and mask hold for the page as a whole.</param>
     /// <param name="options">What of it to draw; its scale, background and limits are the canvas's matter.</param>
     /// <param name="cancellationToken">Stops the drawing.</param>
-    /// <exception cref="ImageLimitExceededException">The page takes more than the limits allow.</exception>
+    /// <exception cref="LimitExceededException">The page takes more than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
     /// <exception cref="OperationCanceledException">The drawing was stopped.</exception>
     public void Render(Canvas canvas, PdfRenderOptions? options = null, CancellationToken cancellationToken = default)

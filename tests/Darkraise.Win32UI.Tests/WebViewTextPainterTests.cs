@@ -322,4 +322,142 @@ public sealed class WebViewTextPainterTests
         Assert.Equal("a  b\uFFFD", shape.Text);
         Assert.Equal([5f, 0f, 3f, 5f, 5f], shape.Clusters.Select(c => c.Advance));
     }
+
+    private static TextRunItem Run(string text, float[] advances, TextRunContext? context)
+    {
+        FontHandle font = Measurer().ResolveFont(new FontQuery(["WebBox"], 16));
+        return new TextRunItem(null, text, font, 10, 50, advances, new DisplayColor(0, 0, 0, 1)) { Context = context };
+    }
+
+    private static RecordingDrawingContext PaintRuns(params DisplayItem[] items)
+    {
+        IWebTextMeasurer measurer = Measurer();
+        measurer.ResolveFont(new FontQuery(["WebBox"], 16));
+        var context = new RecordingDrawingContext();
+        using var painter = new DisplayListPainter(measurer);
+        painter.Paint(context, new DisplayList(items, [], 400, 300), null, new WebPaintOptions());
+        return context;
+    }
+
+    [Fact]
+    public void A_page_from_right_to_left_has_its_runs_shaped_in_their_context()
+    {
+        using var page = new Page("<p dir=rtl style='margin:0;font-size:20px'>\u05D0\u05D1 (ab)</p>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        TextRunItem[] runs = [.. page.List.Items.OfType<TextRunItem>()];
+        Assert.Contains(runs, run => run.Context is { IsRightToLeft: true });
+        Assert.Contains(runs, run => run.Context is null);
+        Assert.Equal(runs.Select(run => (run.Text, run.Context)), context.Shapes.Select(shape => (shape.Text, shape.Context)));
+        Assert.Equal(runs.Select(run => run.X), context.ShapedDraws.Select(draw => draw.X));
+    }
+
+    [Fact]
+    public void A_run_is_kept_for_its_context_alone()
+    {
+        var right = new TextRunContext { IsRightToLeft = true };
+        float[] advances = [16, 16];
+
+        RecordingDrawingContext context = PaintRuns(
+            Run("()", advances, null),
+            Run("()", advances, right),
+            Run("()", advances, right with { After = "\u0628" }),
+            Run("()", advances, right with { Before = "" }),
+            Run("()", advances, null)
+        );
+
+        Assert.Equal([null, right, right with { After = "\u0628" }], context.Shapes.Select(shape => shape.Context));
+        Assert.Equal(5, context.ShapedDraws.Count);
+    }
+
+    // The outlines, which a line under the text is cut around, are kept as the shapes are.
+    [Fact]
+    public void A_line_is_cut_around_the_letters_of_its_runs_context()
+    {
+        var measurer = new ContextOutlines(Measurer());
+        measurer.ResolveFont(new FontQuery(["WebBox"], 16));
+        DecorationItem Line(TextRunContext? context) =>
+            new(null, new DisplayRect(10, 52, 32, 2), DecorationLineStyle.Solid, Rgb(0, 0, 255))
+            {
+                SkippedInk = Run("()", [16, 16], context),
+            };
+        var right = new TextRunContext { IsRightToLeft = true };
+        using var painter = new DisplayListPainter(measurer);
+
+        painter.Paint(
+            new RecordingDrawingContext(),
+            new DisplayList([Line(null), Line(right), Line(null), Line(right)], [], 400, 300),
+            null,
+            new WebPaintOptions()
+        );
+
+        Assert.Equal([null, right], measurer.Asked);
+    }
+
+    private sealed class ContextOutlines(IWebTextMeasurer inner) : IWebTextMeasurer
+    {
+        internal List<TextRunContext?> Asked { get; } = [];
+
+        public FontHandle ResolveFont(FontQuery query) => inner.ResolveFont(query);
+
+        public FontLineMetrics GetMetrics(FontHandle font) => inner.GetMetrics(font);
+
+        public WebTextFont FontOf(FontHandle font) => inner.FontOf(font);
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+            inner.MeasureRun(font, text, caretOffsets, out metrics);
+
+        public bool TryWriteOutline(
+            FontHandle font,
+            string text,
+            TextRunContext? context,
+            IReadOnlyList<float> advances,
+            IGlyphOutlineSink sink
+        )
+        {
+            Asked.Add(context);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void The_pieces_of_a_long_run_from_right_to_left_follow_from_its_right_end()
+    {
+        string text = new string('\u0628', ShapedText.MaximumTextLength) + "\u062A\u062B\u062C";
+        var whole = new TextRunContext
+        {
+            IsRightToLeft = true,
+            Before = "\u062D",
+            After = "\u062E",
+        };
+
+        RecordingDrawingContext context = PaintRuns(Run(text, [.. Enumerable.Repeat(0.05f, text.Length)], whole));
+
+        Assert.Equal([ShapedText.MaximumTextLength, 3], context.Shapes.Select(shape => shape.Text.Length));
+        Near(10 + 0.15f, context.ShapedDraws[0].X);
+        Near(10, context.ShapedDraws[1].X);
+        // Each piece goes on in the other one.
+        Assert.Equal(
+            [whole with { After = "\u062A\u062B\u062C" }, whole with { Before = "\u0628\u0628\u0628\u0628\u0628" }],
+            context.Shapes.Select(shape => shape.Context)
+        );
+    }
+
+    // The first letter begins at the right edge, which the advances make together, a negative one at the end too.
+    [Fact]
+    public void A_run_from_right_to_left_ends_at_the_right_of_its_advances()
+    {
+        var right = new TextRunContext { IsRightToLeft = true };
+
+        RecordingDrawingContext context = PaintRuns(
+            Run("\u05D0\u0001\u202C\u05D1", [5, 5, 5, 5], right),
+            Run("\u05D0\u05D1", [10, -4], right)
+        );
+
+        Assert.Equal("\u05D0\u200B\u200B\u05D1", context.Shapes[0].Text);
+        Near(10, context.ShapedDraws[0].X);
+        Assert.Equal([10f, 0], context.Shapes[1].Clusters.Select(cluster => cluster.Advance));
+        Near(6, context.ShapedDraws[1].X);
+    }
 }

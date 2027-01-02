@@ -1,5 +1,4 @@
 using System.Text;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.IO;
@@ -221,7 +220,7 @@ public sealed class JpegMetadataTests
         try
         {
             byte[] file = File(s => s.App(1, Concat(Ascii(XmpSignature), new byte[101])));
-            Assert.Throws<ImageLimitExceededException>(() => Read(file, limits));
+            Assert.Throws<LimitExceededException>(() => Read(file, limits));
         }
         finally
         {
@@ -230,7 +229,7 @@ public sealed class JpegMetadataTests
         Assert.InRange(largest, 1, 100);
 
         Assert.Equal(100, Read(File(s => s.App(1, Concat(Ascii(XmpSignature), new byte[100]))), limits).Metadata.Xmp!.Length);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Read(File(s => s.App(1, Exif(new byte[60])).App(1, Concat(Ascii(XmpSignature), new byte[41]))), limits)
         );
         Assert.Null(Read(File(s => s.App(5, new byte[1_000])), limits).Metadata.Xmp);

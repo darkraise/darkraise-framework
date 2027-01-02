@@ -1,0 +1,23 @@
+{
+  "page": "units/vertical/root-lr.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[40,10,447.78,760]},
+    {"path":"/html[1]/body[1]","box":[44,11,441.78,756]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[70.44,16,32,746],"lines":1},
+    {"path":"/html[1]/body[1]/p[1]","box":[123.88,16,48,746],"lines":3},
+    {"path":"/html[1]/body[1]/div[1]","box":[187.88,16,14.91,387.91]},
+    {"path":"/html[1]/body[1]/p[2]","box":[218.78,16,16,746],"lines":1},
+    {"path":"/html[1]/body[1]/p[2]/i[1]","box":[218.78,80.02,16,32.02],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[250.78,16,200,32],"lines":2},
+    {"path":"/html[1]/body[1]/div[3]","box":[10,20,30,40]},
+    {"path":"/html[1]/body[1]/div[4]","box":[450.78,16,30,40]},
+    {"path":"/html[1]/body[1]/div[5]","box":[460.78,36,30,746],"lines":1}
+  ],
+  "probes": []
+}

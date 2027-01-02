@@ -68,7 +68,7 @@ public sealed class AvifMalformedTests
             codec.DecodeFrames(source, new DecodeRequest { Limits = limits }, new NullFrames(), CancellationToken.None);
         }
         catch (Exception e)
-            when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            when (e is MalformedFileException or UnsupportedFormatException or LimitExceededException
                 && e is not CodecFaultException
             ) { }
         catch (Exception e)

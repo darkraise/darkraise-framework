@@ -65,12 +65,14 @@ public static class JxlDecodeTarget
         "src/Darkraise/Imaging/Pixels/PixelConverter.Vector.cs",
         "src/Darkraise/Imaging/Pixels/PixelFormat.cs",
         "src/Darkraise/Imaging/Pixels/SampleDepth.cs",
+        "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
         "src/Darkraise/Imaging/Pixels/SimdOps.cs",
         "src/Darkraise/Imaging/Pixels/SimdSupport.cs",
         "src/Darkraise/IO/AllocationHook.cs",
         "src/Darkraise/IO/ByteSource.cs",
         "src/Darkraise/IO/IByteSource.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 

@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // What the codestream header says. ImageMetadataBitRange is the ImageMetadata bundle's bits from the codestream's first
@@ -110,7 +112,7 @@ internal static class JxlHeader
         ulong encodedSize = reader.ReadU64();
         if (encodedSize > (ulong)limits.MaxMetadataBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG XL ICC stream declares {encodedSize} bytes, more than the {limits.MaxMetadataBytes}-byte block limit."
             );
         }
@@ -124,7 +126,7 @@ internal static class JxlHeader
             {
                 if (bytes > limits.MaxMetadataBytes - codeBytes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The JPEG XL ICC stream's histograms need {codeBytes + bytes} bytes, more than the {limits.MaxMetadataBytes}-byte block limit."
                     );
                 }

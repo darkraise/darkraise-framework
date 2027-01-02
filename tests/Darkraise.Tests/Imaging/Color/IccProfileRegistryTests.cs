@@ -71,8 +71,8 @@ public sealed class IccProfileRegistryTests
         using var engine = new ColorEngine();
         byte[] bytes = IccTestProfiles.SRgb();
 
-        var first = ColorEngine.LoadProfile(bytes);
-        var second = ColorEngine.LoadProfile(bytes.ToArray()); // a distinct array, same content
+        var first = ColorProfile.Read(bytes);
+        var second = ColorProfile.Read(bytes.ToArray()); // a distinct array, same content
 
         Assert.Equal(first.Id, second.Id);
         Assert.NotEqual(first.Description, first.Id.Name); // the id is not the display name

@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using Darkraise.Archives.Compression;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Reading;
 
@@ -22,7 +23,7 @@ internal sealed class WorkBudget(long max, CancellationToken cancellationToken =
 
     internal void ThrowIfCancelled() => _cancellationToken.ThrowIfCancellationRequested();
 
-    internal ImageLimitExceededException Exceeded() => new($"More than {max} bytes would have to be decoded for one entry.");
+    internal LimitExceededException Exceeded() => new($"More than {max} bytes would have to be decoded for one entry.");
 }
 
 /// <summary>What one decoder gives to the next one, which may take any amount of it without giving anything.</summary>

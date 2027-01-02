@@ -39,12 +39,12 @@ public sealed class CssGrammarTests
     [Theory]
     [InlineData("margin", "1px 2px", "margin-top=1px margin-right=2px margin-bottom=1px margin-left=2px")]
     [InlineData("padding", "1px 2px 3px", "padding-top=1px padding-right=2px padding-bottom=3px padding-left=2px")]
-    [InlineData("margin-inline", "auto", "margin-left=auto margin-right=auto")]
-    [InlineData("margin-block-start", "1em", "margin-top=1em")]
-    [InlineData("inline-size", "50%", "width=50%")]
+    [InlineData("margin-inline", "auto", "margin-inline-start=auto margin-inline-end=auto")]
+    [InlineData("margin-block-start", "1em", "margin-block-start=1em")]
+    [InlineData("inline-size", "50%", "inline-size=50%")]
     [InlineData("inset", "0 auto", "top=0px right=auto bottom=0px left=auto")]
     [InlineData("border-top", "dashed 2px", "border-top-width=2px border-top-style=dashed border-top-color=currentcolor")]
-    [InlineData("border-inline-width", "1px 3px", "border-left-width=1px border-right-width=3px")]
+    [InlineData("border-inline-width", "1px 3px", "border-inline-start-width=1px border-inline-end-width=3px")]
     [InlineData(
         "border-radius",
         "10px 20px / 5px",
@@ -176,11 +176,11 @@ public sealed class CssGrammarTests
         Assert.Equal(status, Parse(property, value).Status.ToString());
 
     [Fact]
-    public void The_logical_properties_are_the_physical_ones()
+    public void An_old_name_is_the_property_it_is_of()
     {
-        Assert.Same(CssProperties.Find("margin-left"), CssProperties.Find("margin-inline-start"));
-        Assert.Same(CssProperties.Find("border-bottom-right-radius"), CssProperties.Find("border-end-end-radius"));
         Assert.Same(CssProperties.Find("overflow-wrap"), CssProperties.Find("word-wrap"));
+        Assert.Same(CssProperties.Find("margin-inline-start"), CssProperties.Find("-webkit-margin-start"));
+        Assert.Same(CssProperties.Find("border-block-end"), CssProperties.Find("-webkit-border-after"));
     }
 
     private static CssParsedDeclaration Parse(string property, string value) =>

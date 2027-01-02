@@ -4,10 +4,13 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
+using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
@@ -239,13 +242,7 @@ internal static class JxlImageOutput
 
             default:
             {
-                int ditherRow = (y % 8) * 8;
-                for (int i = 0; i < input.Length; i++)
-                {
-                    float dithered = (input[i] * 255f) + Dither[ditherRow + ((x0 + i) % 8)];
-                    row[(i * channels) + c] = (byte)Rounded(dithered, 255f);
-                }
-
+                WriteBytes(input, row[c..], channels, x0, y);
                 break;
             }
         }
@@ -272,6 +269,46 @@ internal static class JxlImageOutput
         image.Find(JxlExtraChannelType.Black) is not null && image.ColorEncoding.ColorSpace != JxlColorSpace.Gray;
 
     private static PixelFormat Cmyk(SampleType sample) => new(ColorModel.Cmyk, sample, inverted: true);
+
+    // One channel as dithered bytes, channels apart.
+    internal static void WriteBytes(ReadOnlySpan<float> input, Span<byte> output, int channels, int x0, int y)
+    {
+        Span<float> dither = stackalloc float[8];
+        for (int i = 0; i < 8; i++)
+            dither[i] = Dither[((y % 8) * 8) + ((x0 + i) % 8)];
+        int done = JxlSimd.Width == SimdWidth.Scalar ? 0 : WriteBytesV128(input, output, channels, dither);
+        for (int i = done; i < input.Length; i++)
+            output[i * channels] = (byte)Rounded((input[i] * 255f) + dither[i % 8], 255f);
+    }
+
+    // Eight samples at a time; returns how many were written.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int WriteBytesV128(ReadOnlySpan<float> input, Span<byte> output, int channels, ReadOnlySpan<float> dither)
+    {
+        Vector128<float> low = Vector128.Create(dither),
+            high = Vector128.Create(dither[4..]);
+        int i = 0;
+        for (; i + 8 <= input.Length; i += 8)
+        {
+            Vector128<int> first = RoundedLanes((Vector128.Create(input[i..]) * 255f) + low),
+                second = RoundedLanes((Vector128.Create(input[(i + 4)..]) * 255f) + high);
+            Vector128<short> words = Vector128.Narrow(first, second);
+            ulong bytes = Vector128.Narrow(words.AsUInt16(), words.AsUInt16()).AsUInt64().ToScalar();
+            Span<byte> target = output.Slice(i * channels, (7 * channels) + 1);
+            for (int k = 0; k < target.Length; k += channels)
+            {
+                target[k] = (byte)bytes;
+                bytes >>= 8;
+            }
+        }
+
+        return i;
+    }
+
+    private static Vector128<int> RoundedLanes(Vector128<float> values) =>
+        Vector128.ConvertToInt32(
+            Vector128.Round(Vector128.Min(Vector128.Max(values, Vector128<float>.Zero), Vector128.Create(255f)))
+        );
 
     private static int Rounded(float value, float max) => (int)MathF.Round(Math.Min(Math.Max(value, 0f), max));
 

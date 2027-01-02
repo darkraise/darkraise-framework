@@ -17,7 +17,7 @@ public sealed class WebPDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     // The generated seeds of the store, the slowest inputs the limits admit; every other seed is a conformance/webp case.

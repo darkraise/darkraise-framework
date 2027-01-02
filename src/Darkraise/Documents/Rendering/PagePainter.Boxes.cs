@@ -402,6 +402,12 @@ internal sealed partial class PagePainter
                     paint
                 );
                 break;
+            case MarkerShape.DisclosureClosedLeft:
+                _surface.Fill(
+                    Polygon((r.Right, r.Y), (r.Right - r.Width * 0.86f, r.Y + r.Height / 2), (r.Right, r.Bottom)),
+                    paint
+                );
+                break;
             default:
                 _surface.Fill(Polygon((r.X, r.Y), (r.X + r.Width * 0.86f, r.Y + r.Height / 2), (r.X, r.Bottom)), paint);
                 break;
@@ -451,11 +457,14 @@ internal sealed partial class PagePainter
                     _surface.Fill(GraphicsPath.Ellipse(ToRect(Grown(square, -size * 0.2f))), PaintOf(accent));
                 break;
             case FormFieldKind.Range:
-                Bar(r with { Y = r.Y + r.Height / 2 - 4, Height = 8 }, field.Value, accent);
-                _surface.Fill(GraphicsPath.Ellipse(ToRect(FormFieldItem.RangeThumb(r, field.Value))), PaintOf(accent));
+                Bar(r with { Y = r.Y + r.Height / 2 - 4, Height = 8 }, field.Value, accent, field.IsRightToLeft);
+                _surface.Fill(
+                    GraphicsPath.Ellipse(ToRect(FormFieldItem.RangeThumb(r, field.Value, field.IsRightToLeft))),
+                    PaintOf(accent)
+                );
                 break;
             case FormFieldKind.Progress:
-                Bar(r with { Y = r.Y + r.Height / 4, Height = r.Height / 2 }, field.Value, accent);
+                Bar(r with { Y = r.Y + r.Height / 4, Height = r.Height / 2 }, field.Value, accent, field.IsRightToLeft);
                 break;
             case FormFieldKind.Meter:
                 Bar(
@@ -470,13 +479,15 @@ internal sealed partial class PagePainter
                         GaugeLevel.Optimum => new DisplayColor(0.06f, 0.49f, 0.06f, 1),
                         GaugeLevel.Suboptimum => new DisplayColor(1, 0.73f, 0, 1),
                         _ => new DisplayColor(0.85f, 0.23f, 0, 1),
-                    }
+                    },
+                    field.IsRightToLeft
                 );
                 break;
             case FormFieldKind.Select:
                 float middle = r.Y + r.Height / 2;
+                float arrow = field.IsRightToLeft ? r.X + 4 : r.Right - 12;
                 _surface.Stroke(
-                    Lines([(r.Right - 12, middle - 2), (r.Right - 8, middle + 2), (r.Right - 4, middle - 2)]).ToPath(),
+                    Lines([(arrow, middle - 2), (arrow + 4, middle + 2), (arrow + 8, middle - 2)]).ToPath(),
                     new Stroke(1.5),
                     PaintOf(field.Accent)
                 );
@@ -496,7 +507,7 @@ internal sealed partial class PagePainter
         (float, float) At(float x, float y) => (square.X + size * x, square.Y + size * y);
     }
 
-    private void Bar(DisplayRect r, float value, DisplayColor color)
+    private void Bar(DisplayRect r, float value, DisplayColor color, bool isRightToLeft)
     {
         if (r.IsEmpty)
             return;
@@ -505,7 +516,7 @@ internal sealed partial class PagePainter
         if (filled <= 0)
             return;
         _surface.Save();
-        _surface.Clip(GraphicsPath.Rectangle(ToRect(r with { Width = filled })));
+        _surface.Clip(GraphicsPath.Rectangle(ToRect(r with { X = isRightToLeft ? r.Right - filled : r.X, Width = filled })));
         Round(r, r.Height / 2, color, color);
         _surface.Restore();
     }

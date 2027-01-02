@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Filters;
 using Darkraise.Pdf.Objects;
@@ -102,10 +103,10 @@ public sealed class PdfFilterTests
         string bomb = Encoding.Latin1.GetString(Deflate(new byte[2_000_000]));
 
         Assert.Throws<UnsupportedFormatException>(() => Decode("/Filter/Foo", ""));
-        Assert.Throws<ImageLimitExceededException>(() => Decode("/Filter/Fl", bomb, 1_000_000));
-        Assert.Throws<ImageLimitExceededException>(() => Decode($"/Filter[{string.Concat(Enumerable.Repeat("/AHx", 33))}]", ""));
+        Assert.Throws<LimitExceededException>(() => Decode("/Filter/Fl", bomb, 1_000_000));
+        Assert.Throws<LimitExceededException>(() => Decode($"/Filter[{string.Concat(Enumerable.Repeat("/AHx", 33))}]", ""));
         Assert.Throws<MalformedFileException>(() => Decode("/Filter/Fl/DecodeParms<</Predictor 2/Columns 0>>", bomb));
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode("/Filter/Fl/DecodeParms<</Predictor 12/Colors 32/BitsPerComponent 16/Columns 2000000000>>", bomb)
         );
     }

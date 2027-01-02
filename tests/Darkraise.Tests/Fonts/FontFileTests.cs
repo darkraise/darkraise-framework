@@ -15,7 +15,7 @@ public sealed class FontFileTests
     public void The_font_keeps_its_own_copy()
     {
         byte[] data = new SfntBuilder().Set("GSUB", [1, 2, 3]).Build();
-        FontFile font = FontFile.Load(data, cancellationToken: Token);
+        FontFile font = FontFile.Read(data, cancellationToken: Token);
 
         Array.Clear(data);
 
@@ -49,19 +49,19 @@ public sealed class FontFileTests
     public async Task The_file_cap_holds_before_the_buffer_is_requested(bool seekable)
     {
         byte[] font = new SfntBuilder().Build();
-        var exact = new FontLoadOptions { Limits = new FontLimits { MaxFileBytes = font.Length } };
-        var tight = new FontLoadOptions { Limits = new FontLimits { MaxFileBytes = font.Length - 1 } };
+        var exact = new FontReadOptions { Limits = new FontLimits { MaxFileBytes = font.Length } };
+        var tight = new FontReadOptions { Limits = new FontLimits { MaxFileBytes = font.Length - 1 } };
         Assert.Single((await FontFile.ReadAsync(Open(), exact, Token)).Faces);
-        Assert.Single(FontFile.Load(font, exact, Token).Faces);
+        Assert.Single(FontFile.Read(font, exact, Token).Faces);
 
         var requested = new List<long>();
         AllocationHook.Requested = requested.Add;
         try
         {
-            await Assert.ThrowsAsync<ImageLimitExceededException>(() => FontFile.ReadAsync(Open(), tight, Token));
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, tight, Token));
+            await Assert.ThrowsAsync<LimitExceededException>(() => FontFile.ReadAsync(Open(), tight, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Read(font, tight, Token));
             using IByteSource source = ByteSource.FromMemory(font);
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.ReadInfo(source, tight, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.ReadInfo(source, tight, Token));
         }
         finally
         {
@@ -79,10 +79,10 @@ public sealed class FontFileTests
     {
         byte[] font = new SfntBuilder().Set("name", Names((3, 1, 0x0409, 1, Utf16("Family")))).Build();
 
-        Assert.Single(FontFile.Load(font, Limits(24), Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, Limits(23), Token));
+        Assert.Single(FontFile.Read(font, Limits(24), Token).Faces);
+        Assert.Throws<LimitExceededException>(() => FontFile.Read(font, Limits(23), Token));
 
-        static FontLoadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
+        static FontReadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class FontFileTests
     [InlineData("GIF89a and more bytes")]
     public void Data_that_is_no_font_is_unsupported(string text)
     {
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.Load(Encoding.ASCII.GetBytes(text)));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.Read(Encoding.ASCII.GetBytes(text)));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class FontFileTests
         var cancelled = new CancellationToken(canceled: true);
         using IByteSource source = ByteSource.FromMemory(font);
 
-        Assert.Throws<OperationCanceledException>(() => FontFile.Load(font, cancellationToken: cancelled));
+        Assert.Throws<OperationCanceledException>(() => FontFile.Read(font, cancellationToken: cancelled));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             FontFile.ReadAsync(new MemoryStream(font), cancellationToken: cancelled)
         );
@@ -143,7 +143,7 @@ public sealed class FontFileTests
         byte[] font = new SfntBuilder().Set("name", names).BuildCollection(50);
         using var source = new CountingSource(font);
 
-        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontLoadOptions(), Token);
+        IReadOnlyList<FontInfo> infos = FontFile.ReadInfo(source, new FontReadOptions(), Token);
 
         Assert.Equal(50, infos.Count);
         Assert.InRange(source.BytesRead, names.Length, font.Length);
@@ -154,7 +154,7 @@ public sealed class FontFileTests
     {
         using var source = new CountingSource(new SfntBuilder().Build(), missing: 60);
 
-        Assert.Throws<MalformedFileException>(() => FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.ReadInfo(source, new FontReadOptions(), Token));
     }
 
     private sealed class ForwardStream(Stream inner) : Stream

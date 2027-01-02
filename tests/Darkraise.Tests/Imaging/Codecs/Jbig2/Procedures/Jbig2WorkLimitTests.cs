@@ -43,7 +43,7 @@ public sealed class Jbig2WorkLimitTests
         ThreeSymbolDictionary(work);
 
         Assert.Equal(expected, work.Spent);
-        Assert.Throws<ImageLimitExceededException>(() => ThreeSymbolDictionary(Work(expected - 1)));
+        Assert.Throws<LimitExceededException>(() => ThreeSymbolDictionary(Work(expected - 1)));
     }
 
     // The identifiers' 35 run codes and 3 lengths with a table each, 3 instances, the region, and the two rows of each of
@@ -58,7 +58,7 @@ public sealed class Jbig2WorkLimitTests
         Jbig2Procedures.Text(TextParameters(symbols, 3), ThreeInstances(), work);
 
         Assert.Equal(expected, work.Spent);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Jbig2Procedures.Text(TextParameters(symbols, 3), ThreeInstances(), Work(expected - 1))
         );
     }
@@ -101,7 +101,7 @@ public sealed class Jbig2WorkLimitTests
             Jbig2Work work = Work(expected);
             decode(work);
             Assert.Equal(expected, work.Spent);
-            Assert.Throws<ImageLimitExceededException>(() => decode(Work(expected - 1)));
+            Assert.Throws<LimitExceededException>(() => decode(Work(expected - 1)));
         }
     }
 
@@ -118,7 +118,7 @@ public sealed class Jbig2WorkLimitTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Jbig2Walker.DecodePage(file));
+            Assert.Throws<LimitExceededException>(() => Jbig2Walker.DecodePage(file));
         }
         finally
         {
@@ -264,7 +264,7 @@ public sealed class Jbig2WorkLimitTests
     {
         IReadOnlyList<Jbig2Bitmap> symbols = ThreeSymbolDictionary(Work()).Exported;
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Jbig2Procedures.Text(TextParameters(symbols, uint.MaxValue), ThreeInstances(), Work(1 << 30))
         );
     }
@@ -300,7 +300,7 @@ public sealed class Jbig2WorkLimitTests
         }
 
         Assert.Equal(rows, seen);
-        Assert.Throws<ImageLimitExceededException>(() => Decode(cost));
+        Assert.Throws<LimitExceededException>(() => Decode(cost));
 
         void Decode(long units) =>
             Jbig2Document
@@ -316,7 +316,7 @@ public sealed class Jbig2WorkLimitTests
     {
         byte[] file = Jbig2Walker.ReadCase(id);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Jbig2Walker.DecodePage(file, new DecodeLimits { MaxDecompressedBytes = 1 << 26 })
         );
     }
@@ -339,7 +339,7 @@ public sealed class Jbig2WorkLimitTests
         var many = new Jbig2Work(new DecodeLimits { MaxPixels = 9 }, TestContext.Current.CancellationToken);
 
         Assert.Equal(3, ThreeSymbolDictionary(wide).Exported.Count);
-        Assert.Throws<ImageLimitExceededException>(() => ThreeSymbolDictionary(many));
+        Assert.Throws<LimitExceededException>(() => ThreeSymbolDictionary(many));
     }
 
     // 17 patterns of 4 pixels are coded as one bitmap 68 wide, on a page 61 wide.
@@ -349,7 +349,7 @@ public sealed class Jbig2WorkLimitTests
         byte[] file = Jbig2Walker.ReadCase("halftone-t0-4x4");
 
         Assert.Equal(61, Jbig2Walker.DecodePage(file, new DecodeLimits { MaxWidth = 61 }).Width);
-        Assert.Throws<ImageLimitExceededException>(() => Jbig2Walker.DecodePage(file, new DecodeLimits { MaxWidth = 60 }));
+        Assert.Throws<LimitExceededException>(() => Jbig2Walker.DecodePage(file, new DecodeLimits { MaxWidth = 60 }));
     }
 
     [Fact]
@@ -522,7 +522,7 @@ public sealed class Jbig2WorkLimitTests
         walker.Body = body;
         walker.Work = Work(1 << 22);
         Exception? exception = Record.Exception(() => walker.Decode(segment));
-        Assert.True(exception is null or MalformedFileException or ImageLimitExceededException, $"{change}: {exception}");
+        Assert.True(exception is null or MalformedFileException or LimitExceededException, $"{change}: {exception}");
     }
 
     private static long Cost(string id)
@@ -542,7 +542,7 @@ public sealed class Jbig2WorkLimitTests
     {
         byte[] file = Jbig2Walker.ReadCase(id);
         Jbig2Walker.DecodePage(file, new DecodeLimits { MaxDecompressedBytes = cost });
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Jbig2Walker.DecodePage(file, new DecodeLimits { MaxDecompressedBytes = cost - 1 })
         );
     }

@@ -5,7 +5,7 @@ namespace Darkraise.Layout.Text;
 
 /// <summary>
 /// A font that a page brought along (<c>@font-face</c>), at one size. Its file is never given to the system: a painter asks it
-/// for the glyphs of a run (<see cref="Place"/>) and for the outline of each (<see cref="WriteGlyph"/>), which has what makes
+/// for the glyphs of a run (<see cref="Place(string, TextRunContext?, IReadOnlyList{float})"/>) and for the outline of each (<see cref="WriteGlyph"/>), which has what makes
 /// the font bold or slanted where its family has no such face. Used on the page's thread.
 /// </summary>
 public abstract class PageTextFont
@@ -28,7 +28,14 @@ public abstract class PageTextFont
     /// <param name="text">The run's text.</param>
     /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
     /// <returns>The glyphs, from the start of the run's baseline; empty when the font cannot set the text after all.</returns>
-    public abstract IReadOnlyList<PageGlyph> Place(string text, IReadOnlyList<float> advances);
+    public IReadOnlyList<PageGlyph> Place(string text, IReadOnlyList<float> advances) => Place(text, null, advances);
+
+    /// <summary>Gives the glyphs of a run as in its paragraph where they are painted, from left to right.</summary>
+    /// <param name="text">The run's text, in the order it is read.</param>
+    /// <param name="context">The run's <see cref="TextRunItem.Context"/>; null for a run from left to right on its own.</param>
+    /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
+    /// <returns>The glyphs, from the left end of the run's baseline; empty when the font cannot set the text after all.</returns>
+    public abstract IReadOnlyList<PageGlyph> Place(string text, TextRunContext? context, IReadOnlyList<float> advances);
 
     /// <summary>Writes the outline of a glyph, of an em of 1 with y pointing down, to be filled by the nonzero rule.</summary>
     /// <param name="glyph">The glyph's number.</param>
@@ -67,20 +74,39 @@ public abstract class PageTextFont
     /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
     /// <param name="sink">Receives the outlines; those past two million points, which no line of a real font has, are left out.</param>
     public void WriteOutline(string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
-        WriteOutline(text, advances, sink, 0, MostPoints);
+        WriteOutline(text, null, advances, sink);
+
+    /// <summary>
+    /// Writes the outlines of a whole run as in its paragraph, in CSS pixels from the left end of its baseline, with y pointing
+    /// down.
+    /// </summary>
+    /// <param name="text">The run's text, in the order it is read.</param>
+    /// <param name="context">The run's <see cref="TextRunItem.Context"/>; null for a run from left to right on its own.</param>
+    /// <param name="advances">How far each UTF-16 unit of the text advances.</param>
+    /// <param name="sink">Receives the outlines; those past two million points, which no line of a real font has, are left out.</param>
+    public void WriteOutline(string text, TextRunContext? context, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        WriteOutline(text, context, advances, sink, 0, 0, MostPoints);
 
     // A font may give each of its glyphs as many points as one may have.
     internal const int MostPoints = 1 << 21;
 
     /// <summary>Writes the outlines until they have a number of points, and gives how many they have.</summary>
-    internal int WriteOutline(string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink, float left, int most)
+    internal int WriteOutline(
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink,
+        float left,
+        float top,
+        int most
+    )
     {
         int points = 0;
-        foreach (PageGlyph glyph in Place(text, advances))
+        foreach (PageGlyph glyph in Place(text, context, advances))
         {
             if (points >= most)
                 break;
-            var placed = new PlacedGlyphSink(sink, Size, left + glyph.X, glyph.Y);
+            var placed = new PlacedGlyphSink(sink, Size, left + glyph.X, top + glyph.Y, glyph.IsUpright);
             WriteGlyph(glyph.Glyph, placed);
             points += placed.Points;
         }
@@ -92,7 +118,12 @@ public abstract class PageTextFont
 /// <param name="Glyph">The glyph's number in the font.</param>
 /// <param name="X">How far right of the run's start its origin is, in CSS pixels.</param>
 /// <param name="Y">How far below the baseline it is, in CSS pixels.</param>
-public readonly record struct PageGlyph(ushort Glyph, float X, float Y);
+public readonly record struct PageGlyph(ushort Glyph, float X, float Y)
+{
+    // Whether it stands upright on a line that is turned to the right, and so is turned back about its origin. Only a run in
+    // TextRunContext.Upright has such glyphs.
+    internal bool IsUpright { get; init; }
+}
 
 /// <summary>Text drawn as pixels, which are stretched over a place: rows top down, BGRA, premultiplied.</summary>
 /// <param name="Bounds">Where it is drawn, in CSS pixels.</param>
@@ -101,41 +132,46 @@ public readonly record struct PageGlyph(ushort Glyph, float X, float Y);
 /// <param name="Pixels">Four bytes per pixel: blue, green, red and alpha, the colours multiplied by alpha.</param>
 public readonly record struct PageTextPicture(DisplayRect Bounds, int Width, int Height, byte[] Pixels);
 
-/// <summary>Scales an outline and moves it to its place.</summary>
-internal sealed class PlacedGlyphSink(IGlyphOutlineSink sink, float scale, float left, float top) : IGlyphOutlineSink
+/// <summary>Scales an outline and moves it to its place, turned to the left where it is that of an upright letter.</summary>
+internal sealed class PlacedGlyphSink(IGlyphOutlineSink sink, float scale, float left, float top, bool isTurned = false)
+    : IGlyphOutlineSink
 {
     internal int Points { get; private set; }
 
     public void MoveTo(float x, float y)
     {
         Points++;
-        sink.MoveTo(left + x * scale, top + y * scale);
+        sink.MoveTo(X(x, y), Y(x, y));
     }
 
     public void LineTo(float x, float y)
     {
         Points++;
-        sink.LineTo(left + x * scale, top + y * scale);
+        sink.LineTo(X(x, y), Y(x, y));
     }
 
     public void QuadraticTo(float controlX, float controlY, float x, float y)
     {
         Points += 2;
-        sink.QuadraticTo(left + controlX * scale, top + controlY * scale, left + x * scale, top + y * scale);
+        sink.QuadraticTo(X(controlX, controlY), Y(controlX, controlY), X(x, y), Y(x, y));
     }
 
     public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y)
     {
         Points += 3;
         sink.CubicTo(
-            left + control1X * scale,
-            top + control1Y * scale,
-            left + control2X * scale,
-            top + control2Y * scale,
-            left + x * scale,
-            top + y * scale
+            X(control1X, control1Y),
+            Y(control1X, control1Y),
+            X(control2X, control2Y),
+            Y(control2X, control2Y),
+            X(x, y),
+            Y(x, y)
         );
     }
+
+    private float X(float x, float y) => left + (isTurned ? y : x) * scale;
+
+    private float Y(float x, float y) => top + (isTurned ? -x : y) * scale;
 
     public void Close() => sink.Close();
 }
@@ -169,6 +205,6 @@ internal interface IPageTextMeasurer : ITextMeasurer
     /// <summary>The host's font for a handle of either kind.</summary>
     FontHandle HostFontOf(FontHandle font);
 
-    /// <summary>The parts of a run by the fonts that show them, in order and without a gap.</summary>
+    /// <summary>The parts of a run by the fonts that show them, in the order of the text and without a gap.</summary>
     IReadOnlyList<TextPart> PartsOf(FontHandle font, string text);
 }

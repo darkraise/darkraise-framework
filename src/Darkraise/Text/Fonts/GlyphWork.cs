@@ -36,7 +36,7 @@ internal sealed class GlyphWork(FontLimits limits, CancellationToken cancellatio
     {
         if (units > limits.MaxGlyphWork - Done)
         {
-            throw new ImageLimitExceededException($"The glyph takes more than {limits.MaxGlyphWork} steps to outline.");
+            throw new LimitExceededException($"The glyph takes more than {limits.MaxGlyphWork} steps to outline.");
         }
 
         metric?.Charge(units);
@@ -52,7 +52,7 @@ internal sealed class GlyphWork(FontLimits limits, CancellationToken cancellatio
     {
         if (count > limits.MaxPointsPerGlyph)
         {
-            throw new ImageLimitExceededException($"The glyph has {count} points; the limit is {limits.MaxPointsPerGlyph}.");
+            throw new LimitExceededException($"The glyph has {count} points; the limit is {limits.MaxPointsPerGlyph}.");
         }
     }
 }

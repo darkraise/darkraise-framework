@@ -38,7 +38,7 @@ public sealed class LosslessDecodeTests
         var limits = new DecodeLimits { MaxPixels = long.MaxValue, MaxDecompressedBytes = long.MaxValue };
         using var source = ByteSource.FromMemory(Gray(16, 50_000, 50_000, 1, 0, [0]));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new JpegCodec().Decode(source, new DecodeRequest { Limits = limits }, new NativeSink(), CancellationToken.None)
         );
     }

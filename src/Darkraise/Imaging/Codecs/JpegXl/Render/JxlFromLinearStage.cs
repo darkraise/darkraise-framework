@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
@@ -129,6 +130,7 @@ internal static class JxlFromLinearStage
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Run<T>(float[] plane, int i, int end, JxlTransfer transfer, float toPq, float inverseGamma)
         where T : unmanaged, IJxlLane<T>
     {
@@ -151,6 +153,7 @@ internal static class JxlFromLinearStage
     }
 
     // TF_SRGB::EncodedFromDisplay: a rational polynomial of the square root above the linear segment; the sign is kept.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static T Srgb<T>(T x)
         where T : unmanaged, IJxlLane<T>
     {

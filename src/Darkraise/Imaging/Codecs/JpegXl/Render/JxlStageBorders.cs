@@ -34,6 +34,49 @@ internal static class JxlStageBorders
 
     public static long PaddedSize(int width, int height, int border) => (width + (2L * border)) * (height + (2L * border));
 
+    // The rows a filter that writes over its own input takes at a time.
+    public const int BandRows = 32;
+
+    public static long BandSize(int width, int height, int border) => PaddedSize(width, Math.Min(height, BandRows), border);
+
+    // The input of the band that starts at row first, its border included, in a buffer of BandSize samples that the bands
+    // share from the top one down. The rows above the band are written over by now, so they come from the buffer, which
+    // ends with them after the band before.
+    public static void PadBand(float[] plane, int width, int height, int border, int first, float[] padded)
+    {
+        int stride = width + (2 * border);
+        int load = 0;
+        if (first > 0)
+        {
+            padded.AsSpan(BandRows * stride, 2 * border * stride).CopyTo(padded);
+            load = first + border;
+        }
+
+        int end = Math.Min(first + BandRows + border, height);
+        for (int y = load; y < end; y++)
+        {
+            Span<float> row = padded.AsSpan((y - first + border) * stride, stride);
+            ReadOnlySpan<float> source = plane.AsSpan(y * width, width);
+            source.CopyTo(row[border..]);
+            for (int x = 1; x <= border; x++)
+            {
+                row[border - x] = source[Mirror(-x, width)];
+                row[border + width - 1 + x] = source[Mirror(width - 1 + x, width)];
+            }
+        }
+
+        for (int y = first - border; y < 0; y++)
+            CopyRow(y);
+        for (int y = height; y < Math.Min(first + BandRows, height) + border; y++)
+            CopyRow(y);
+
+        void CopyRow(int y)
+        {
+            int source = Mirror(y, height) - first + border;
+            padded.AsSpan(source * stride, stride).CopyTo(padded.AsSpan((y - first + border) * stride));
+        }
+    }
+
     // The same into a plane the caller keeps, of PaddedSize samples or more.
     public static void Pad(float[] plane, int width, int height, int border, float[] padded)
     {

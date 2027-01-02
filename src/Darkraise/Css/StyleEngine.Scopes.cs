@@ -525,7 +525,7 @@ public sealed partial class StyleEngine
         for (HtmlElement? at = element; at is not null; at = FlatTree.Parent(at))
             around.Push(at);
         ComputedStyle style = _aroundUnshown ??= Finish(
-            new CascadedValues(MatchedRules.None),
+            new CascadedValues(default, MatchedRules.None),
             null,
             isRoot: false,
             CssPseudoElement.None

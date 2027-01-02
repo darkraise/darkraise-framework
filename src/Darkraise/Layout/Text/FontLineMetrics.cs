@@ -41,4 +41,17 @@ public readonly record struct FontLineMetrics
 
     /// <summary>The strikeout line's thickness.</summary>
     public float StrikeoutThickness { get; init; }
+
+    // The ascent and the descent in whole pixels, as lines have them.
+    internal (float Ascent, float Descent) Whole => (FontInfo.Rounded(Ascent, 1), FontInfo.Rounded(Descent, 1));
+
+    // How far below the baseline the middle of the letters is, on which upright ones stand: mostly above it.
+    internal float Middle
+    {
+        get
+        {
+            (float ascent, float descent) = Whole;
+            return MathF.Ceiling((ascent + descent) / 2) - ascent;
+        }
+    }
 }

@@ -30,10 +30,10 @@ internal sealed class ZipReader : ArchiveReader
         _options = options;
         (long at, long size, long count, byte[] comment) = FindList();
         if (count > options.MaxEntries)
-            throw new ImageLimitExceededException($"The archive has {count} entries, and {options.MaxEntries} are allowed.");
+            throw new LimitExceededException($"The archive has {count} entries, and {options.MaxEntries} are allowed.");
         if (size > options.MaxHeaderBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The list of the archive has {size} bytes, and {options.MaxHeaderBytes} are allowed."
             );
         }
@@ -214,7 +214,7 @@ internal sealed class ZipReader : ArchiveReader
             cancellationToken.ThrowIfCancellationRequested();
             // The number at the end of the file starts at 0 again behind 65,535 when a program knows no better.
             if (entries.Count == _options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             int system = reader.UInt16() >> 8;
             reader.Take(2);
             int flags = reader.UInt16(),

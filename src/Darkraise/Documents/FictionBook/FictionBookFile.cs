@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 
 namespace Darkraise.Documents.FictionBook;
@@ -75,7 +76,7 @@ public sealed class FictionBookFile : IBook
             cancellationToken.ThrowIfCancellationRequested();
             bytes.Write(buffer, 0, count);
             if (bytes.Length > options.MaxBytes)
-                throw new ImageLimitExceededException($"The book has more than {options.MaxBytes} bytes.");
+                throw new LimitExceededException($"The book has more than {options.MaxBytes} bytes.");
         }
 
         return Read(bytes.ToArray(), options, cancellationToken);

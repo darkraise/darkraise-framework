@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes without content, isolates at the ends and kept spaces</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  b { border-left: 2px solid; }
+  .pre { white-space: pre; }
+  .embed { unicode-bidi: embed; }
+  .over { unicode-bidi: bidi-override; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><b dir="ltr"></b>x</div>
+  <div dir="rtl"><b dir="ltr"></b>x</div>
+  <div dir="ltr"><b dir="rtl"></b>אב</div>
+  <div dir="rtl"><b dir="rtl"></b>אב</div>
+  <div dir="ltr">x<b dir="rtl"></b></div>
+  <div dir="rtl">x<b dir="rtl"></b></div>
+  <div dir="ltr">אב<b dir="ltr"></b></div>
+  <div dir="rtl">אב<b dir="ltr"></b></div>
+  <div dir="ltr">אב <b class="embed"></b> 12</div>
+  <div dir="rtl">אב <b class="embed"></b> 12</div>
+  <div dir="ltr">אב<b class="over"></b> cd</div>
+  <div dir="rtl">אב<b class="over"></b> cd</div>
+  <div dir="ltr"><b dir="ltr">x</b>אב</div>
+  <div dir="rtl"><b dir="ltr">x</b>אב</div>
+  <div dir="ltr"><b dir="rtl">x</b>y</div>
+  <div dir="rtl"><b dir="rtl">x</b>y</div>
+  <div dir="ltr"><b dir="ltr">ab</b><b dir="rtl">אב</b></div>
+  <div dir="rtl"><b dir="ltr">ab</b><b dir="rtl">אב</b></div>
+  <div dir="ltr"><b class="embed"></b>אב</div>
+  <div dir="rtl"><b class="embed"></b>אב</div>
+  <div dir="ltr">אב <b><i></i></b>cd</div>
+  <div dir="rtl">אב <b><i></i></b>cd</div>
+  <div dir="ltr" class="pre"><span>אב </span></div>
+  <div dir="rtl" class="pre"><span>אב </span></div>
+  <div dir="ltr" class="pre"><span>ab </span></div>
+  <div dir="rtl" class="pre"><span>ab </span></div>
+  <div dir="ltr" class="pre"><span>אב cd </span></div>
+  <div dir="rtl" class="pre"><span>אב cd </span></div>
+</body>
+</html>

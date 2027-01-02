@@ -40,18 +40,10 @@ internal static partial class JpegIdct
 
     public static void Islow8x8(ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers, Span<byte> output, int stride)
     {
-        switch (Width)
-        {
-            case SimdWidth.V256:
-                Islow8x8V256(coefficients, multipliers, output, stride);
-                break;
-            case SimdWidth.V128:
-                Islow8x8V128(coefficients, multipliers, output, stride);
-                break;
-            default:
-                Islow8x8Scalar(coefficients, multipliers, output, stride);
-                break;
-        }
+        if (Width == SimdWidth.Scalar)
+            Islow8x8Scalar(coefficients, multipliers, output, stride);
+        else
+            Islow8x8V128(coefficients, multipliers, output, stride);
     }
 
     public static void Islow8x8Scalar(

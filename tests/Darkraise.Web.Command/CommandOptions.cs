@@ -6,20 +6,23 @@ namespace Darkraise.Web.Command;
 internal enum OutputKind
 {
     Boxes,
+    Lines,
     Text,
     Markdown,
     Report,
     Picture,
     Value,
+    Sections,
 }
 
 // The command line, read; Problem says what is wrong with it.
 internal sealed record CommandOptions
 {
     internal const string Usage =
-        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]\n"
+        "usage: darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]\n"
         + "                         [--no-page-fonts|--linux-lines] [--replay DIR] [--picture-height N] [--also OUTPUT=FILE]...\n"
-        + "                         boxes|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch";
+        + "                         boxes|lines|text|markdown|report|picture|--eval SCRIPT  PAGE.html|ADDRESS|--batch\n"
+        + "       darkraise-webpage --to DIR sections BOOK";
 
     private const int MaxSide = 32_767;
 
@@ -52,6 +55,11 @@ internal sealed record CommandOptions
     // Further outputs of the same page, each with its file.
     internal List<(OutputKind Kind, string File)> Also { get; } = [];
 
+    // Where the sections of a book are written to.
+    internal string? Folder { get; private set; }
+
+    internal bool IsShaped { get; private set; }
+
     internal int Width { get; private set; } = 1280;
 
     internal int Height { get; private set; } = 800;
@@ -81,6 +89,7 @@ internal sealed record CommandOptions
                     or "--replay"
                     or "--picture-height"
                     or "--also"
+                    or "--to"
             )
             {
                 if (++i == args.Count)
@@ -94,6 +103,8 @@ internal sealed record CommandOptions
                 options.LoadsFonts = false;
             else if (name == "--linux-lines")
                 options.HasLinuxLines = true;
+            else if (name == "--shaped")
+                options.IsShaped = true;
             else if (name.StartsWith('-'))
                 options.Problem = $"unknown option {name}";
             else if (options.Kind is null && KindOf(name) is { } kind)
@@ -108,6 +119,8 @@ internal sealed record CommandOptions
                 options.Kind is null ? "no output is chosen"
                 : options.IsBatch == options.Page is not null ? "give one page, or --batch"
                 : options.IsBatch && options.Also.Count > 0 ? "--also needs one page"
+                : options.Kind == OutputKind.Sections != options.Folder is not null ? "sections and --to go together"
+                : options.Kind == OutputKind.Sections && options.IsBatch ? "sections takes one book, and no --batch"
                 : null;
         return options;
     }
@@ -116,10 +129,12 @@ internal sealed record CommandOptions
         name switch
         {
             "boxes" => OutputKind.Boxes,
+            "lines" => OutputKind.Lines,
             "text" => OutputKind.Text,
             "markdown" => OutputKind.Markdown,
             "report" => OutputKind.Report,
             "picture" => OutputKind.Picture,
+            "sections" => OutputKind.Sections,
             _ => null,
         };
 
@@ -157,7 +172,12 @@ internal sealed record CommandOptions
                 return true;
             case "--also":
                 int equals = value.IndexOf('=', StringComparison.Ordinal);
-                if (equals < 0 || equals == value.Length - 1 || KindOf(value[..equals]) is not { } also)
+                if (
+                    equals < 0
+                    || equals == value.Length - 1
+                    || KindOf(value[..equals]) is not { } also
+                    || also == OutputKind.Sections
+                )
                     return false;
                 Also.Add((also, value[(equals + 1)..]));
                 return true;
@@ -172,6 +192,9 @@ internal sealed record CommandOptions
                 }
                 (Kind, Script) = (OutputKind.Value, value);
                 return true;
+            case "--to":
+                Folder = value;
+                return value.Length > 0;
             default:
                 Fonts = value;
                 return value.Length > 0;

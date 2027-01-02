@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
@@ -40,6 +41,22 @@ public sealed class BufferSinkTests
             Assert.Equal(rows.AsSpan(r * stride, stride).ToArray(), buffer.GetRow(0, r).ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADirectDecodeThatFailed_LeavesNoOldBytes(bool finished)
+    {
+        using var sink = new BufferSink();
+        var header = new ImageHeader(new SizeI(4, 2), PixelFormat.Rgb8, 1, null, new RectI(0, 0, 4, 2));
+        sink.BeginDirect(header).Span.Fill(7);
+        if (finished)
+            sink.EndDirect();
+
+        using PixelBuffer buffer = sink.TakeBuffer();
+
+        Assert.Equal(-1, buffer.GetPlane(0).Span.IndexOfAnyExcept(finished ? (byte)7 : (byte)0));
+    }
+
     [Fact]
     public void APlaneOverArrayMaxLength_IsRefusedBeforeAllocating()
     {
@@ -50,7 +67,7 @@ public sealed class BufferSinkTests
             using var sink = new BufferSink();
             var header = new ImageHeader(new SizeI(65535, 65535), PixelFormat.RgbaFloat, 1, null, new RectI(0, 0, 65535, 65535));
 
-            Assert.Throws<ImageLimitExceededException>(() => sink.Begin(header));
+            Assert.Throws<LimitExceededException>(() => sink.Begin(header));
             Assert.Empty(acquired);
         }
         finally

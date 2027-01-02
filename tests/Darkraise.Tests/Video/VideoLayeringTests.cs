@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Darkraise.Video;
 using Xunit;
 
@@ -12,7 +13,7 @@ public sealed class VideoLayeringTests
     [
         typeof(FileFormatException),
         typeof(MalformedFileException),
-        typeof(ImageLimitExceededException),
+        typeof(LimitExceededException),
         typeof(UnsupportedFormatException),
         typeof(ImagingException),
     ];

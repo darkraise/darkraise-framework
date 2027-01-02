@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing;
 
@@ -11,7 +12,7 @@ public static class ConformanceManifestCheck
     [
         nameof(MalformedFileException),
         nameof(UnsupportedFormatException),
-        nameof(ImageLimitExceededException),
+        nameof(LimitExceededException),
     ];
 
     public static IReadOnlyList<string> Check(string verificationRoot, string repositoryRoot)

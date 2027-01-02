@@ -88,8 +88,24 @@ internal static class WebTextMeasurers
         public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
             inner.MeasureRun(Entry(font).Inner, text, caretOffsets, out metrics);
 
+        public void MeasureRun(
+            FontHandle font,
+            ReadOnlySpan<char> text,
+            TextRunContext? context,
+            Span<float> caretOffsets,
+            out FontLineMetrics metrics
+        ) => inner.MeasureRun(Entry(font).Inner, text, context, caretOffsets, out metrics);
+
         public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
             inner.TryWriteOutline(Entry(font).Inner, text, advances, sink);
+
+        public bool TryWriteOutline(
+            FontHandle font,
+            string text,
+            TextRunContext? context,
+            IReadOnlyList<float> advances,
+            IGlyphOutlineSink sink
+        ) => inner.TryWriteOutline(Entry(font).Inner, text, context, advances, sink);
 
         public bool HasCharacter(string family, int codePoint) => inner.HasCharacter(family, codePoint);
 

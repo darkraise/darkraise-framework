@@ -41,7 +41,7 @@ public sealed class HostileKindleTests
     {
         byte[][] records = [IndexHead(10, s_oneTag), .. Enumerable.Repeat(IndexEntries(30_000, [0, 0]), 10)];
 
-        Assert.Throws<ImageLimitExceededException>(() => new MobiIndex(Database(records), 0, 0, Encoding.UTF8));
+        Assert.Throws<LimitExceededException>(() => new MobiIndex(Database(records), 0, 0, Encoding.UTF8));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class HostileKindleTests
         );
 
         Assert.Equal(60_000, index.Text(0)!.Length);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
         {
             for (int i = 0; i < 300; i++)
                 index.Text(0);
@@ -86,7 +86,7 @@ public sealed class HostileKindleTests
         );
         var body = new XElement(source.Name.Namespace + "body");
 
-        Assert.Throws<ImageLimitExceededException>(() => new MobiMarkup(_ => null, _ => null).Fill(body, source));
+        Assert.Throws<LimitExceededException>(() => new MobiMarkup(_ => null, _ => null).Fill(body, source));
     }
 
     [Fact]

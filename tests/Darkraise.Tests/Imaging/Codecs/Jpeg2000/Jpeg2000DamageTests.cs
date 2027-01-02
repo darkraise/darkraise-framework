@@ -326,7 +326,7 @@ public class Jpeg2000DamageTests
         );
 
         Assert.Equal(4096, rows);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Jpeg2000Decoder.DecodeComponents(
                 ByteSource.FromMemory(file),
                 new ComponentRequest(),
@@ -353,8 +353,8 @@ public class Jpeg2000DamageTests
         Request([.. Enumerable.Range(1, 32)]);
 
         Assert.Equal(64, rows);
-        Assert.Throws<ImageLimitExceededException>(() => Request(null));
-        Assert.Throws<ImageLimitExceededException>(() => Request(null, new RectI(0, 0, 1, 64)));
+        Assert.Throws<LimitExceededException>(() => Request(null));
+        Assert.Throws<LimitExceededException>(() => Request(null, new RectI(0, 0, 1, 64)));
         Assert.Equal(64, rows);
 
         void Request(IReadOnlyList<int>? components, RectI? area = null) =>
@@ -387,7 +387,7 @@ public class Jpeg2000DamageTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Jpeg2000Decoder.DecodeComponents(
                     ByteSource.FromMemory(file),
                     new ComponentRequest(),

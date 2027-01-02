@@ -1,11 +1,13 @@
 using System.Runtime.InteropServices;
+using Darkraise.Css.Cascade;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Css.Selectors;
 
 /// <summary>
 /// The positions <c>:nth-*()</c> reads, counted once per parent while the document and the element states stay as they
-/// are, where walking the siblings of every element would cost the square of a long list.
+/// are, where walking the siblings of every element would cost the square of a long list. The directions that texts give
+/// (<c>:dir()</c>) are kept with them, for the same reason.
 /// </summary>
 internal sealed class SiblingIndexes
 {
@@ -17,11 +19,25 @@ internal sealed class SiblingIndexes
 
     private readonly Dictionary<HtmlNode, Family> _families = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(HtmlNode Parent, ComplexSelector[] Of), Cursor> _cursors = [];
+    private readonly Dictionary<HtmlElement, bool> _directions = new(ReferenceEqualityComparer.Instance);
 
     internal void Clear()
     {
         _families.Clear();
         _cursors.Clear();
+        _directions.Clear();
+    }
+
+    /// <summary>Whether the text of an element whose direction follows it starts from right to left.</summary>
+    internal bool IsRightToLeft(HtmlElement element, ISelectorMeter? meter)
+    {
+        if (!_directions.TryGetValue(element, out bool isRightToLeft))
+        {
+            isRightToLeft = ElementDirection.IsRightToLeft(element, meter);
+            meter?.Allocate(PlaceBytes);
+            _directions[element] = isRightToLeft;
+        }
+        return isRightToLeft;
     }
 
     /// <summary>The element's 1-based index among the siblings the kind counts, from the end for the last kinds.</summary>

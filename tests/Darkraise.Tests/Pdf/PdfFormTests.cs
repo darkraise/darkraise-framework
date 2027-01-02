@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Forms;
 using Darkraise.Pdf.Objects;
@@ -33,7 +34,7 @@ public sealed class PdfFormTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxStructureBytes = 1 << 22 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.GetForm());
+        Assert.Throws<LimitExceededException>(() => document.GetForm());
     }
 
     private static readonly byte[] s_form = PdfFiles.Write(

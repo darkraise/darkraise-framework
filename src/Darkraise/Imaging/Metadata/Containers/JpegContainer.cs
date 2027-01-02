@@ -361,7 +361,7 @@ internal sealed class JpegContainer : IMetadataContainer
 
             if (found.Count >= options.Limits.MaxItems)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG file holds more than {options.Limits.MaxItems} pictures, over the MaxItems limit."
                 );
             }
@@ -595,7 +595,7 @@ internal sealed class JpegContainer : IMetadataContainer
 
         if (block.Length > MaxSegmentBody - ExifSignature.Length)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The EXIF block takes {block.Length} bytes, more than the {MaxSegmentBody - ExifSignature.Length} one JPEG APP1 segment holds."
             );
         }
@@ -675,7 +675,7 @@ internal sealed class JpegContainer : IMetadataContainer
         var (main, chunks, _) = ExtendedXmp.Split(change.Value!);
         if (main.Length > ExtendedXmp.MaxMainBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The main XMP packet takes {main.Length} bytes after moving every property it can to extended XMP, more than the {ExtendedXmp.MaxMainBytes} one JPEG APP1 segment holds."
             );
         }
@@ -697,7 +697,7 @@ internal sealed class JpegContainer : IMetadataContainer
         int count = (int)((profile.LongLength + MaxIccChunk - 1) / MaxIccChunk);
         if (count > 255)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ICC profile takes {profile.Length} bytes, {count} JPEG APP2 chunks; at most 255 chunks can be counted."
             );
         }
@@ -734,7 +734,7 @@ internal sealed class JpegContainer : IMetadataContainer
         {
             Dropped(
                 $"they take {total} bytes, past MaxBlockBytes ({options.Limits.MaxBlockBytes})",
-                nameof(ImageLimitExceededException)
+                nameof(LimitExceededException)
             );
         }
         else if (photoshop.Count > 0)
@@ -826,7 +826,7 @@ internal sealed class JpegContainer : IMetadataContainer
         {
             if (value is < 0 or > uint.MaxValue)
             {
-                throw new ImageLimitExceededException($"An MP entry of the MPF segment at {offset} would point past 32 bits.");
+                throw new LimitExceededException($"An MP entry of the MPF segment at {offset} would point past 32 bits.");
             }
 
             if (little)
@@ -1014,7 +1014,7 @@ internal sealed class JpegContainer : IMetadataContainer
 
                 if (segments.Count >= options.Limits.MaxBoxes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The JPEG holds more than {options.Limits.MaxBoxes} segments before its image data, over the MaxBoxes limit."
                     );
                 }

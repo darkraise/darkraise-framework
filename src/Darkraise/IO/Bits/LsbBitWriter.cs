@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 
 namespace Darkraise.IO.Bits;
 
@@ -22,12 +23,13 @@ internal sealed class LsbBitWriter(IBufferWriter<byte> output)
             return;
         _accumulator |= (ulong)(value & (uint)((1UL << n) - 1)) << _bits;
         _bits += n;
-        while (_bits >= 8)
-        {
-            Emit((byte)_accumulator);
-            _accumulator >>= 8;
-            _bits -= 8;
-        }
+        int bytes = _bits >> 3;
+        if (_staged + sizeof(ulong) > StageSize)
+            Drain();
+        BinaryPrimitives.WriteUInt64LittleEndian(_stage.AsSpan(_staged), _accumulator);
+        _staged += bytes;
+        _accumulator >>= bytes << 3;
+        _bits &= 7;
     }
 
     public void PadToByte(bool ones)
@@ -44,13 +46,6 @@ internal sealed class LsbBitWriter(IBufferWriter<byte> output)
         if (_bits != 0)
             throw new InvalidOperationException("Pad to a byte boundary before flushing the bit writer.");
         Drain();
-    }
-
-    private void Emit(byte value)
-    {
-        _stage[_staged++] = value;
-        if (_staged == StageSize)
-            Drain();
     }
 
     private void Drain()

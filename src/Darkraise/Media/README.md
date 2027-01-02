@@ -14,7 +14,7 @@ decoder takes. It references `Darkraise.IO` and the failures of files, and nothi
 | ADTS | `.aac` | yes | no |
 
 ```csharp
-using MediaReader reader = MediaReader.OpenFile("film.mkv");
+using MediaReader reader = MediaReader.Open("film.mkv");
 foreach (MediaTrack track in reader.Tracks)
     Console.WriteLine($"{track.Index}: {track.Codec} {track.Width}x{track.Height} {track.SampleRate} {track.Language}");
 
@@ -26,7 +26,7 @@ while (reader.TryRead(out MediaPacket packet))
 Into another container, without a change of quality:
 
 ```csharp
-using MediaReader reader = MediaReader.OpenFile("film.mkv");
+using MediaReader reader = MediaReader.Open("film.mkv");
 using MediaWriter writer = MediaWriter.CreateFile("film.mp4");
 IReadOnlyList<MediaTrack> left = writer.CopyFrom(reader);  // what MP4 cannot hold, such as SubRip
 writer.Finish();                                           // without it the file is not whole
@@ -83,7 +83,7 @@ found. MP4 has a table of all packets, Matroska mostly one of its key pictures; 
 DASH. Nothing is decoded or encoded again; any web server can send the files.
 
 ```csharp
-using MediaReader large = MediaReader.OpenFile("film-1080.mp4"), small = MediaReader.OpenFile("film-360.mp4");
+using MediaReader large = MediaReader.Open("film-1080.mp4"), small = MediaReader.Open("film-360.mp4");
 StreamPackage package = StreamPackager.Write([large, small], "wwwroot/film");
 Console.WriteLine($"{package.HlsFile} {package.DashFile} {package.Duration}");  // main.m3u8 main.mpd
 ```
@@ -108,7 +108,7 @@ transport streams hears what an encoder of sound adds at the start. Live streams
 ## Limits
 
 `MediaLimits` bounds what a file may ask for: the number of tracks, the bytes of a packet (also when it is unpacked), and those of the
-tables. More is an `ImageLimitExceededException`; a damaged file is a `MalformedFileException`, or ends early where what is
+tables. More is a `LimitExceededException`; a damaged file is a `MalformedFileException`, or ends early where what is
 left can still be used.
 
 Not done:

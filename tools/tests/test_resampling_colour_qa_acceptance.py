@@ -108,7 +108,7 @@ RENAMES = (
     ("PixelLayout.Bgra8Straight", "PixelFormat.Bgra8"),
     ("PixelLayout.Bgra16Straight", "PixelFormat.Bgra16"),
     ("Resampler.Resample(", "TileResampler.Resample("),
-    ("IccProfileReader.Read(", "ColorProfile.Parse("),
+    ("IccProfileReader.Read(", "ColorProfile.Read("),
     ("no call into Resampler,", "no call into TileResampler,"),
 )
 

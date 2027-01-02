@@ -1,9 +1,11 @@
+using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
-// One shaped piece of a run and where it starts from the run's left edge.
+// One shaped piece of a run and where its left edge is from the run's.
 internal readonly record struct TextPiece(ShapedText Text, float Offset)
 {
     // From the start of the run's baseline.
@@ -20,9 +22,16 @@ internal readonly record struct TextPiece(ShapedText Text, float Offset)
     // Shapes a run in pieces of at most ShapedText.MaximumTextLength units, split between clusters: one cluster per
     // Unicode scalar (the shaper merges them into its own), characters it refuses drawn as spaces (controls and line
     // separators) or U+FFFD (a lone surrogate), and a negative advance (negative letter spacing) carried into the next.
-    internal static TextPiece[] Shape(string text, IReadOnlyList<float> advances, Func<string, TextCluster[], ShapedText> shape)
+    // In a run with a context the refused characters are those it was measured with, and a run from right to left has its first
+    // piece at its right end.
+    internal static TextPiece[] Shape(
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        Func<string, TextCluster[], TextRunContext?, ShapedText> shape
+    )
     {
-        char[] chars = text.ToCharArray();
+        char[] chars = (context is null ? text : DirectedText.Plain(text)).ToCharArray();
         var clusters = new List<TextCluster>(chars.Length);
         float carry = 0;
         for (int i = 0; i < chars.Length; )
@@ -42,6 +51,10 @@ internal readonly record struct TextPiece(ShapedText Text, float Offset)
             clusters.Add(new TextCluster(i, length, Math.Clamp(advance, 0, MaxWidth)) { KeepsShape = true });
             i += length;
         }
+        float end = carry;
+        if (context is { IsRightToLeft: true })
+            foreach (TextCluster cluster in clusters)
+                end += cluster.Advance;
         var chunks = new List<TextPiece>();
         int first = 0;
         float offset = 0;
@@ -63,10 +76,27 @@ internal readonly record struct TextPiece(ShapedText Text, float Offset)
             for (int k = first; k < last; k++)
                 piece[k - first] = clusters[k] with { Utf16Start = clusters[k].Utf16Start - start };
             int units = clusters[last - 1].Utf16Start + clusters[last - 1].Utf16Length - start;
-            chunks.Add(new TextPiece(shape(new string(chars, start, units), piece), offset));
+            float left = context is { IsRightToLeft: true } ? end - (offset + width) : offset;
+            chunks.Add(new TextPiece(shape(new string(chars, start, units), piece, Around(chars, start, units, context)), left));
             offset += width;
             first = last;
         }
         return [.. chunks];
+    }
+
+    // As far as a shaper looks for a letter to join, past the marks between.
+    private const int MostAround = 5;
+
+    // The context of a piece: at a border within the run, the run itself goes on.
+    private static TextRunContext? Around(char[] run, int start, int length, TextRunContext? context)
+    {
+        int end = start + length;
+        if (context is null || (start == 0 && end == run.Length))
+            return context;
+        return context with
+        {
+            Before = start == 0 ? context.Before : new string(run, Math.Max(0, start - MostAround), Math.Min(start, MostAround)),
+            After = end == run.Length ? context.After : new string(run, end, Math.Min(run.Length - end, MostAround)),
+        };
     }
 }

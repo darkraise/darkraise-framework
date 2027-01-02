@@ -10,6 +10,9 @@ internal sealed partial class Av1BlockSearch
 {
     private const int MostListed = 3;
 
+    // How much worse a way can be at first sight than the best one, and is still tried.
+    private const double MovedLimit = 1.06;
+
     private readonly Way[] _ways = new Way[96];
     private readonly ushort[] _made = new ushort[64 * Stride + 64];
 
@@ -174,7 +177,7 @@ internal sealed partial class Av1BlockSearch
             ref Way way = ref _ways[least];
             if (i == 0)
                 _leastMoved = way.Estimate;
-            else if (way.Estimate > 1.15 * _leastMoved)
+            else if (way.Estimate > MovedLimit * _leastMoved)
                 break;
             Take(way, _tried);
             if (_shared.Depth.HasFilters && way.IsMixed)
@@ -404,7 +407,8 @@ internal sealed partial class Av1BlockSearch
             if (cost >= best)
                 break;
             (best, bestTransform) = (cost, transform);
-            if (transform == TxSize.Tx4x4)
+            // Smaller transforms have nothing to add where none has any value.
+            if (transform == TxSize.Tx4x4 || weight.Rate == 0)
                 break;
             transform = TxSizes.Sub(transform);
         }

@@ -30,7 +30,8 @@ internal static class ColumnLayout
     // Where a box in the flow was before it was cut, and where the box is now.
     private readonly record struct Place(float OldX, float OldY, float X, float Y);
 
-    private readonly record struct Grid(float Height, float Pitch)
+    // Start: where the first column is. From right to left that is the right end of the flow, and the pitch is negative.
+    private readonly record struct Grid(float Height, float Pitch, float Start)
     {
         internal int At(float y) => Math.Max(0, (int)Math.Min(PageStack.MaxPages, (y + Paginator.Slack) / Height));
     }
@@ -125,9 +126,14 @@ internal static class ColumnLayout
         }
         context.ColumnDepth--;
 
-        var grid = new Grid(tall, width + gap);
+        var grid = flow.Flow.IsRightToLeft ? new Grid(tall, -(width + gap), room - width) : new Grid(tall, width + gap, 0);
         MoveChildren(flow, new Place(0, 0, 0, 0), 0, grid, context);
         flow.Width = room;
+        // One from right to left took what its one column leaves for its left margin.
+        flow.Margin = flow.Margin with
+        {
+            Left = 0,
+        };
         flow.Height = tall;
         flow.FlowColumns = (cut.Used, width, gap);
         return default;
@@ -174,7 +180,7 @@ internal static class ColumnLayout
         {
             float place = parent.OldY + box.StaticY;
             int at = grid.At(place);
-            box.StaticX += parent.OldX - parent.X + at * grid.Pitch;
+            box.StaticX += parent.OldX + grid.Start - parent.X + at * grid.Pitch;
             box.StaticY = place - at * grid.Height - parent.Y;
             return;
         }
@@ -184,7 +190,9 @@ internal static class ColumnLayout
         int first = grid.At(y);
         // The space below a table's last row takes no column of its own.
         float spacing = box.Table is { } table ? table.SpacingY : 0;
-        int last = Paginator.IsWhole(box) ? first : Math.Max(first, grid.At(bottom - spacing - 2 * Paginator.Slack));
+        int last = Paginator.IsWhole(box, WritingMode.Horizontal)
+            ? first
+            : Math.Max(first, grid.At(bottom - spacing - 2 * Paginator.Slack));
         if (last > first)
         {
             context.Step(last - first);
@@ -196,7 +204,10 @@ internal static class ColumnLayout
                 last = first;
             }
         }
-        box.X = x + first * grid.Pitch - parent.X;
+        // The leftmost column that the box is in.
+        int leftmost = grid.Pitch < 0 ? last : first;
+        float left = x + grid.Start + leftmost * grid.Pitch;
+        box.X = left - parent.X;
         if (first == last)
         {
             box.Y = y - first * grid.Height - parent.Y;
@@ -210,33 +221,36 @@ internal static class ColumnLayout
             float from = Math.Max(0, top);
             slices.Add(
                 new ColumnSlice(
-                    new LayoutRect((i - first) * grid.Pitch, from, box.Width, Math.Min(grid.Height, top + box.Height) - from),
+                    new LayoutRect((i - leftmost) * grid.Pitch, from, box.Width, Math.Min(grid.Height, top + box.Height) - from),
                     top,
                     new LayoutRect(0, 0, box.Width, box.Height)
                 )
             );
         }
         box.Slices = slices;
-        box.Width += (last - first) * grid.Pitch;
+        box.Width += (last - first) * Math.Abs(grid.Pitch);
         box.Height = grid.Height;
-        MoveChildren(box, new Place(x, y, x + first * grid.Pitch, 0), first, grid, context);
+        MoveChildren(box, new Place(x, y, left, 0), first, grid, context);
     }
 
     // The children of a box that starts in the first of its columns.
     private static void MoveChildren(LayoutBox box, in Place place, int first, in Grid grid, LayoutContext context)
     {
         if (box.Marker is { } marker)
+        {
+            marker.X += place.OldX + grid.Start + first * grid.Pitch - place.X;
             marker.Y += place.OldY - first * grid.Height - place.Y;
+        }
         if (box.ChildrenInline && box.Lines is { Count: > 0 } lines)
         {
-            MoveLines(box, lines, place, first, grid, context);
+            MoveLines(box, lines, place, grid, context);
             return;
         }
         foreach (LayoutBox child in box.Children)
             Move(child, place, grid, context);
     }
 
-    private static void MoveLines(LayoutBox box, List<LineBox> lines, Place place, int first, Grid grid, LayoutContext context)
+    private static void MoveLines(LayoutBox box, List<LineBox> lines, Place place, Grid grid, LayoutContext context)
     {
         context.Step(lines.Count);
         float[] ends = [.. lines.Select(line => line.Top + line.Height)];
@@ -245,7 +259,10 @@ internal static class ColumnLayout
         {
             LineBox line = lines[i];
             int at = grid.At(place.OldY + line.Top);
-            (float dx, float dy) = shifts[i] = ((at - first) * grid.Pitch, place.OldY - at * grid.Height - place.Y);
+            (float dx, float dy) = shifts[i] = (
+                place.OldX + grid.Start + at * grid.Pitch - place.X,
+                place.OldY - at * grid.Height - place.Y
+            );
             line.Top += dy;
             line.Baseline += dy;
             line.Left += dx;
@@ -261,6 +278,8 @@ internal static class ColumnLayout
                 context.Step(1);
                 if (child.IsFloat || child.IsOutOfFlow || child.Kind == BoxKind.Block)
                     Move(child, place, grid, context);
+                else if (child.IsAnnotation)
+                    Paginator.MoveAnnotation(child, ShiftAt, default, Paginator.Slack);
                 else if (child.Kind == BoxKind.Atomic)
                 {
                     (float dx, float dy) = ShiftAt(child.Y + child.Height / 2);

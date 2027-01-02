@@ -336,7 +336,7 @@ public sealed class MediaAudioTests
             read = new float[Often / 10];
         for (int i = 0; i < sweep.Length; i++)
             sweep[i] = 0.4f * (float)Math.Sin(Math.Tau * (200 + 40.0 * i / Often) * i / Often);
-        byte[] file = Encode(new AudioClip(sweep, 1, Often), kind);
+        byte[] file = Encode(new AudioClip(Often, 1, sweep), kind);
         AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault();
         using AudioStream whole = decoders.Open(ByteSource.FromMemory(file), Path.GetExtension(kind));
         float[] all = ReadAll(whole);
@@ -489,7 +489,7 @@ public sealed class MediaAudioTests
         float[] samples = new float[channels * frames];
         for (int i = 0; i < samples.Length; i++)
             samples[i] = 0.4f * MathF.Sin(MathF.Tau * (200 + 150 * (i % channels)) * (i / channels) / Rate);
-        return new AudioClip(samples, channels, Rate);
+        return new AudioClip(Rate, channels, samples);
     }
 
     private static byte[] Encode(AudioClip clip, string kind)

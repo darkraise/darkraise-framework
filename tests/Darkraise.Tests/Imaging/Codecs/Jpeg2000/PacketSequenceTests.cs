@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Tests.Codecs.Jpeg2000;
 
@@ -206,7 +207,7 @@ public class PacketSequenceTests
         var sequence = new PacketSequence(header, coding, layout, budget);
         Assert.Equal(192, budget.Held);
         Assert.Equal(192, sequence.ChargedBytes);
-        Assert.Throws<ImageLimitExceededException>(() => new PacketSequence(header, coding, layout, budget));
+        Assert.Throws<LimitExceededException>(() => new PacketSequence(header, coding, layout, budget));
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         long count = 0;

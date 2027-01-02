@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -317,8 +318,8 @@ public sealed class Jbig2SegmentParametersTests
     {
         Assert.Throws<MalformedFileException>(() => Decode(0, 1));
         Assert.Throws<MalformedFileException>(() => Decode(1, 0));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(uint.MaxValue, 1));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(1, uint.MaxValue));
+        Assert.Throws<LimitExceededException>(() => Decode(uint.MaxValue, 1));
+        Assert.Throws<LimitExceededException>(() => Decode(1, uint.MaxValue));
         Decode(1, 1);
 
         static void Decode(uint width, uint height) =>

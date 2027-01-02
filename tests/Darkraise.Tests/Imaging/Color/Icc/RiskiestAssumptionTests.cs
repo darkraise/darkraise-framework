@@ -63,7 +63,7 @@ public sealed class RiskiestAssumptionTests
         Assert.Equal(4, recorded.Count);
         Apply(Corpus.Value.Availability(profile));
 
-        var cmyk = ColorProfile.Parse(IccCorpus.ReadFile(profile));
+        var cmyk = ColorProfile.Read(IccCorpus.ReadFile(profile));
         foreach (var (intent, expected) in recorded)
         {
             var (x, y, z) = IccBlackPoint.Detect(cmyk, intent);
@@ -101,8 +101,8 @@ public sealed class RiskiestAssumptionTests
 
     private static IccPipeline Link(IccCase row)
     {
-        var source = ColorProfile.Parse(IccCorpus.ReadFile(row.Source));
-        var target = ColorProfile.Parse(IccCorpus.ReadFile(row.Target));
+        var source = ColorProfile.Read(IccCorpus.ReadFile(row.Source));
+        var target = ColorProfile.Read(IccCorpus.ReadFile(row.Target));
         return IccLink.Build(source, target, row.Intent, row.BlackPointCompensation);
     }
 

@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Content;
 
@@ -59,7 +59,7 @@ internal ref struct PageTextReader
     private static (string Text, int[] Places) Decode(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length > MaxTextBytes)
-            throw new ImageLimitExceededException("The text of a page of the DjVu file is too long.");
+            throw new LimitExceededException("The text of a page of the DjVu file is too long.");
         var text = new StringBuilder(bytes.Length);
         int[] places = new int[bytes.Length + 1];
         for (int i = 0; i < bytes.Length; )

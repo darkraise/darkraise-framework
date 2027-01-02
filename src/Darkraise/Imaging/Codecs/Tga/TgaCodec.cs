@@ -86,7 +86,7 @@ public sealed class TgaCodec : IImageCodec
     /// <returns>The size, the pixel format <see cref="Decode"/> delivers, and the warning of a file cut short.</returns>
     /// <exception cref="MalformedFileException">The header is cut, a size is zero, a field is outside a TGA's values, or the colour map is cut.</exception>
     /// <exception cref="UnsupportedFormatException">The image type is 32 or 33, or the rows are interleaved.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The declared size passes <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -109,7 +109,7 @@ public sealed class TgaCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame is not 0.</exception>
     /// <exception cref="MalformedFileException">The header is cut, a size is zero, a field is outside a TGA's values, or the colour map is cut.</exception>
     /// <exception cref="UnsupportedFormatException">The image type is 32 or 33, or the rows are interleaved.</exception>
-    /// <exception cref="ImageLimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The declared size, or the bytes delivered, pass the request's limits.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -121,7 +121,7 @@ public sealed class TgaCodec : IImageCodec
         TgaHeader tga = ReadHeader(source, request.Limits);
         long limit = request.Limits.MaxDecompressedBytes;
         if ((long)tga.Width * tga.Height > limit / tga.OutputBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The TGA decodes to {tga.OutputBytes} bytes for each of its {tga.Width}x{tga.Height} pixels; the limit is {limit} bytes."
             );
         // The attributes type comes first: it decides the alpha of 32-bit map entries too.

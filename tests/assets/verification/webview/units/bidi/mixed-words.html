@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Words of both directions on one line</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  span { background: #eee; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><span>ab</span> <span>אבג</span> <span>cde</span></div>
+  <div dir="rtl"><span>ab</span> <span>אבג</span> <span>cde</span></div>
+  <div dir="ltr"><span>אבג</span> <span>ab</span> <span>גד</span></div>
+  <div dir="rtl"><span>אבג</span> <span>ab</span> <span>גד</span></div>
+  <div dir="ltr"><span>ab</span> <span>אבג</span> <span>דה</span> <span>cde</span> <span>fg</span></div>
+  <div dir="rtl"><span>ab</span> <span>אבג</span> <span>דה</span> <span>cde</span> <span>fg</span></div>
+  <div dir="ltr"><span>אבג</span> <span>ab</span> <span>cde</span> <span>גד</span> <span>הו</span></div>
+  <div dir="rtl"><span>אבג</span> <span>ab</span> <span>cde</span> <span>גד</span> <span>הו</span></div>
+  <div dir="ltr"><span>ab</span> <span>אבג,</span> <span>דה.</span> <span>cde</span></div>
+  <div dir="rtl"><span>ab</span> <span>אבג,</span> <span>דה.</span> <span>cde</span></div>
+  <div dir="ltr"><span>אבג?</span> <span>ab!</span> <span>גדה</span></div>
+  <div dir="rtl"><span>אבג?</span> <span>ab!</span> <span>גדה</span></div>
+  <div dir="ltr"><span>סלאם</span> <span>سلام</span> <span>ab</span> <span>مدرسة</span></div>
+  <div dir="rtl"><span>סלאם</span> <span>سلام</span> <span>ab</span> <span>مدرسة</span></div>
+  <div dir="ltr"><span>שָׁלוֹם</span> <span>מֻחַמָּד</span> <span>ab</span></div>
+  <div dir="rtl"><span>שָׁלוֹם</span> <span>מֻחַמָּד</span> <span>ab</span></div>
+  <div dir="ltr"><span>ab-אבג</span> <span>cd/גד</span></div>
+  <div dir="rtl"><span>ab-אבג</span> <span>cd/גד</span></div>
+  <div dir="ltr">ab <b>אב</b><i>גדה</i><u>cd</u> <s>e</s><s>וז</s></div>
+  <div dir="rtl">ab <b>אב</b><i>גדה</i><u>cd</u> <s>e</s><s>וז</s></div>
+</body>
+</html>

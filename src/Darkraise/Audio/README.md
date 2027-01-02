@@ -222,9 +222,10 @@ Checked against mutagen and FFmpeg (`tests/assets/verification/conformance/audio
 
 ## Clips, edits and loudness
 
-`AudioClip` holds a whole sound in memory (interleaved floats, its rate and channels); `AudioClip.Read(stream)` and
-`ReadFile(decoders, path)` make one, `OpenStream()` reads it back as an `AudioStream` (for `AudioPlayer` or
-`WaveformPeaks`). A clip never changes: `AudioEdits` returns new ones, so a clip can be an undo step.
+`AudioClip` holds a whole sound in memory (its rate, its channels and interleaved floats); `AudioClip.Read(stream)`,
+`AudioClip.Read(decoders, path)` and `new AudioClip(sampleRate, channels, samples)` make one, `OpenStream()` reads it back as an
+`AudioStream` (for `AudioPlayer` or `WaveformPeaks`). A clip never changes: `AudioEdits` returns new ones, so a clip can be
+an undo step.
 
 - `Trim(clip, start, end)`, `SoundBounds(clip, thresholdDb, padding)` (the sound without the silence around it),
   `Fade(clip, inFrames, outFrames, curve)` (linear, equal power or exponential), `Amplify(clip, dB)`, `ToMono`.

@@ -140,22 +140,23 @@ internal sealed class Av1StreamWriter
         return ObuWriter.Write(ObuType.SequenceHeader, w.ToArray());
     }
 
-    /// <summary>Begins with a picture, whose edges are not smoothed yet.</summary>
+    /// <summary>Begins with a picture, whose edges are not smoothed yet, and which later ones can need.</summary>
     internal FrameHeader Begin(Av1FramePlan plan)
     {
-        byte[] data = WriteFrame(plan, new int[4], null, 1);
+        byte[] data = WriteFrame(plan, new int[4], null, 1, !plan.IsKey && CanSkipModes(plan));
         if (plan.IsKey && plan.IsShown)
             Array.Clear(_state.ValidForReferencing);
-        return FrameHeaderReader.Read(data, Sequence, _state, 0, 0, true, out _);
+        FrameHeader header = FrameHeaderReader.Read(data, Sequence, _state, 0, 0, true, out _);
+        _state.Refresh(header, Sequence);
+        return header;
     }
 
-    /// <summary>Ends with a picture, which others can need from now on.</summary>
+    /// <summary>Ends with a picture. Others may have begun since.</summary>
     internal byte[] End(Av1FramePlan plan, FrameHeader header, CdefParams? directions, IReadOnlyList<byte[]> tiles)
     {
         int bytes = FrameHeaderWriter.TileSizeBytes(tiles);
-        byte[] data = FrameHeaderWriter.WriteFrameObu(WriteFrame(plan, header.LoopFilterLevel, directions, bytes), tiles, bytes);
-        _state.Refresh(header, Sequence);
-        return data;
+        byte[] frame = WriteFrame(plan, header.LoopFilterLevel, directions, bytes, header.SkipModePresent);
+        return FrameHeaderWriter.WriteFrameObu(frame, tiles, bytes);
     }
 
     /// <summary>Writes that a picture that was kept is to be shown.</summary>
@@ -168,7 +169,7 @@ internal sealed class Av1StreamWriter
         return ObuWriter.Write(ObuType.FrameHeader, w.ToArray());
     }
 
-    private byte[] WriteFrame(Av1FramePlan plan, int[] levels, CdefParams? directions, int tileSizeBytes)
+    private byte[] WriteFrame(Av1FramePlan plan, int[] levels, CdefParams? directions, int tileSizeBytes, bool canSkipModes)
     {
         var w = new BitWriter();
         w.WriteBit(false); // show_existing_frame
@@ -224,7 +225,7 @@ internal sealed class Av1StreamWriter
         if (!plan.IsKey)
         {
             w.WriteBit(true); // reference_select
-            if (CanSkipModes(plan))
+            if (canSkipModes)
                 w.WriteBit(true); // skip_mode_present
         }
 

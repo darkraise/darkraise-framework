@@ -4,7 +4,7 @@ Reads font files: what a font is called, its style, its metrics, its character m
 It needs only .NET and `Darkraise.IO`, runs on every platform and works with NativeAOT.
 
 ```csharp
-FontFile font = FontFile.Load(File.ReadAllBytes(path));
+FontFile font = FontFile.Read(File.ReadAllBytes(path));
 FontFace face = font.Faces[0];
 string title = $"{face.Names.Family} {face.Names.Subfamily}, weight {face.Style.WeightClass}";
 
@@ -38,7 +38,7 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   `Darkraise.Graphics.Text.GlyphPainter` draws; they are not in the public API. A damaged one of these tables is left out with
   a warning.
 - CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
-  `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
+  `new FontReadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
   style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.
 - Type1 fonts: PFA, PFB and the streams PDF embeds in `FontFile`, whose `Length1` and `Length2` are not needed. Their
   names, style and metrics come from the font's dictionary too. Multiple Master and CID-keyed Type1 fonts are refused with
@@ -166,7 +166,7 @@ file, and refuses programs that calculate or build an accented letter from two o
 
 ## Loading
 
-- `FontFile.Load` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
+- `FontFile.Read` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
   own. A loaded font never changes, so any number of threads may use it, and nothing needs disposing.
 - `FontFile.ReadInfoAsync` is for listing many fonts: it reads each face's format, names, style and variation axes and
   fetches only the table directory and the tables those come from. A WOFF2 font is one compressed stream, which is unpacked
@@ -182,14 +182,14 @@ file, and refuses programs that calculate or build an accented letter from two o
   `loca`, the dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can
   do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings`
   names it. Of a `cmap` with a damaged subtable the others stay, and of a `post` with damaged glyph names the rest stays.
-- `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
-  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep
+- `FontReadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
+  font past a cap fails with `LimitExceededException` before memory is allocated for it. It also caps how deep
   the components and subroutines of a glyph and the procedures of a Type1 font nest, the points of a glyph and the
   steps one outline may take.
 - After a load, only three members throw because of what the font holds, since glyphs are read when asked for:
   `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone. Away
   from a variable font's default, every member that takes a glyph can: what `HVAR` and `VVAR` do not say is read from it.
-  They throw `MalformedFileException` for a damaged glyph and `ImageLimitExceededException` for one past a cap. Such a
+  They throw `MalformedFileException` for a damaged glyph and `LimitExceededException` for one past a cap. Such a
   glyph sends nothing, and the font's other glyphs still work.
 - The advances of a font that stands alone are read with the font, and so are a Type1 font's side bearings. A damaged
   glyph of a CFF font has its dictionary's default advance, and one of a Type1 font 0 for both.

@@ -106,6 +106,7 @@ public static class IcoDecodeTarget
                 "src/Darkraise/IO/AllocationHook.cs",
                 "src/Darkraise/IO/Crc32.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/IcoDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
@@ -122,7 +123,7 @@ public static class IcoDecodeTarget
             "ico-decode.dict",
             false,
             (input, context) => Run(input, context, createIcon, createCursor),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     // Built per run, never in a static initializer: under a campaign, instrumented code may run only once the

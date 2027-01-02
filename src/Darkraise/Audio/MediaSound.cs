@@ -67,7 +67,7 @@ internal sealed class MediaSound : IDisposable
         {
             return MediaReader.Open(source, new MediaReadOptions { Limits = LimitsOf(limits) }, cancellationToken);
         }
-        catch (ImageLimitExceededException exceeded)
+        catch (LimitExceededException exceeded)
         {
             throw new AudioLimitExceededException(exceeded.Message);
         }
@@ -150,7 +150,7 @@ internal sealed class MediaSound : IDisposable
         {
             return _reader.TryRead(out packet, cancellationToken);
         }
-        catch (ImageLimitExceededException exceeded)
+        catch (LimitExceededException exceeded)
         {
             throw new AudioLimitExceededException(exceeded.Message);
         }

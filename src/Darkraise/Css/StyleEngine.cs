@@ -106,7 +106,7 @@ public sealed partial class StyleEngine : IDisposable
 
     // The style attribute and the presentational hints, which are the element's own style alone.
     private static readonly HashSet<string> HintAttributes = new(
-        [.. SvgPaintAttributes, .. LegacyHints.OwnAttributes, "style", "hidden", "width", "height", "align", "clear"],
+        [.. SvgPaintAttributes, .. LegacyHints.OwnAttributes, "style", "hidden", "width", "height", "align", "clear", "dir"],
         StringComparer.OrdinalIgnoreCase
     );
 
@@ -487,7 +487,7 @@ public sealed partial class StyleEngine : IDisposable
         if (!_styles.TryGetValue(element, out ElementStyle? data))
             return HasShadowTrees && !_halted && pseudo == CssPseudoElement.None
                 ? StyleOfUnshown(element)
-                : Finish(new CascadedValues(MatchedRules.None), null, isRoot: false, pseudo);
+                : Finish(new CascadedValues(default, MatchedRules.None), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
         if (pseudo == CssPseudoElement.Highlight)
@@ -498,7 +498,7 @@ public sealed partial class StyleEngine : IDisposable
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
             data.Pseudo[pseudo] = style =
                 _halted && !StylesPseudoElements
-                    ? Finish(new CascadedValues(MatchedRules.None), data.Style, isRoot: false, pseudo)
+                    ? Finish(new CascadedValues(data.Style.Flow, MatchedRules.None), data.Style, isRoot: false, pseudo)
                     : ComputePseudo(element, pseudo, data, before: null);
         return style;
     }
@@ -988,16 +988,16 @@ public sealed partial class StyleEngine : IDisposable
         Dictionary<CssProperty, MotionValue>? animated = motion.AnimatedValues(
             moving,
             basis,
-            frame => Finish(Cascade(made, frame, null, null), made.Parent, isRoot, pseudo),
+            frame => Finish(Cascade(basis.Flow, made, frame, null, null), made.Parent, isRoot, pseudo),
             Context.Meter
         );
         ComputedStyle style = animated is null
             ? basis
-            : Finish(Cascade(input, null, animated, null), input.Parent, isRoot, pseudo);
+            : Finish(Cascade(basis.Flow, input, null, animated, null), input.Parent, isRoot, pseudo);
         if (before is not null && (transits || moving.Transitions.Count > 0))
             motion.SetTransitions(moving, before, style, animated, Context.Meter);
         if (motion.TransitionValues(moving, style, Context.Meter) is { } passing)
-            style = Finish(Cascade(input, null, animated, passing), input.Parent, isRoot, pseudo);
+            style = Finish(Cascade(basis.Flow, input, null, animated, passing), input.Parent, isRoot, pseudo);
         motion.Settle(moving);
         // What the button of a file input inherits moves as well.
         if (basis.FileButton is not null && !ReferenceEquals(style, basis))
@@ -1006,6 +1006,7 @@ public sealed partial class StyleEngine : IDisposable
     }
 
     private CascadedValues Cascade(
+        StyleFlow flow,
         in CascadeInput input,
         DeclarationBlock? frame,
         Dictionary<CssProperty, MotionValue>? animated,
@@ -1013,7 +1014,7 @@ public sealed partial class StyleEngine : IDisposable
     )
     {
         Context.Meter?.Step(StepsPerElement);
-        var cascaded = new CascadedValues(input.Matched, input.Hints, input.Inline, Context.Meter);
+        var cascaded = new CascadedValues(flow, input.Matched, input.Hints, input.Inline, Context.Meter);
         cascaded.ApplyNormal();
         if (frame is not null)
             cascaded.ApplyAnimation(frame);
@@ -1174,7 +1175,7 @@ public sealed partial class StyleEngine : IDisposable
         Context.Meter?.Step(StepsPerElement);
         ReadAttribute(element, "class");
         MatchedRules matched = Match(element, CssPseudoElement.None, Around(element), parent);
-        DeclarationBlock? hints = PresentationalHints(element);
+        DeclarationBlock? hints = PresentationalHints(element, parent?.Flow ?? default);
         DeclarationBlock? inline = InlineStyle(element);
         input = new CascadeInput(matched, hints, inline, parent);
 
@@ -1218,7 +1219,7 @@ public sealed partial class StyleEngine : IDisposable
         var key = new ShareKey(elementStyle, matched, pseudo, _units);
         if (!_shared.TryGetValue(key, out ComputedStyle? style))
             _shared[key] = style = Finish(
-                Cascade(element, matched, hints: null, inline: null, elementStyle),
+                Cascade(element, matched, hints: null, inline: null, elementStyle, pseudo),
                 elementStyle,
                 isRoot: false,
                 pseudo
@@ -1231,7 +1232,7 @@ public sealed partial class StyleEngine : IDisposable
         if (_hidden is not null)
             return _hidden;
         _styleIssues.AddOnce(CssIssueKind.StyleSize, "", default);
-        var cascaded = new CascadedValues(MatchedRules.None);
+        var cascaded = new CascadedValues(default, MatchedRules.None);
         cascaded.Slots[Display.Id] = new CascadeSlot { Value = CssKeyword.Of("none") };
         return _hidden = Finish(cascaded, null, isRoot, CssPseudoElement.None);
     }
@@ -1292,14 +1293,63 @@ public sealed partial class StyleEngine : IDisposable
         MatchedRules matched,
         DeclarationBlock? hints,
         DeclarationBlock? inline,
-        ComputedStyle? parent
+        ComputedStyle? parent,
+        CssPseudoElement pseudo = CssPseudoElement.None
     )
     {
-        var cascaded = new CascadedValues(matched, hints, inline, Context.Meter);
-        cascaded.ApplyNormal();
-        ApplyAnimations(element, cascaded, parent);
-        cascaded.ApplyImportant();
-        return cascaded;
+        StyleFlow flow = parent?.Flow ?? default;
+        CascadedValues cascaded = CascadeIn(flow);
+        // A first letter runs as the text it is in, whatever its rules say.
+        if (pseudo == CssPseudoElement.FirstLetter)
+            return cascaded;
+        // In a vertical flow the display says it too: what keeps its content horizontal leaves that flow.
+        if (
+            !flow.IsVertical
+            && hints is not { SetsFlow: true }
+            && inline is not { SetsFlow: true }
+            && !Array.Exists(matched.Rules, static rule => rule.Block.SetsFlow)
+        )
+            return cascaded;
+        StyleFlow own = FlowOf(cascaded, parent);
+        if (own == flow)
+            return cascaded;
+        cascaded.Release();
+        Context.Meter?.Step(StepsPerElement + (hints?.ValueCount ?? 0) + (inline?.ValueCount ?? 0));
+        foreach (CascadeRule rule in matched.Rules)
+            Context.Meter?.Step(1 + rule.Block.ValueCount);
+        return CascadeIn(own);
+
+        CascadedValues CascadeIn(StyleFlow flow)
+        {
+            var cascaded = new CascadedValues(flow, matched, hints, inline, Context.Meter);
+            cascaded.ApplyNormal();
+            ApplyAnimations(element, cascaded, parent);
+            cascaded.ApplyImportant();
+            return cascaded;
+        }
+    }
+
+    // The flow an element's own declarations give it (CSS Logical 1 §4), whichever flow they were applied in: what sets it is
+    // no logical property.
+    private StyleFlow FlowOf(CascadedValues cascaded, ComputedStyle? parent)
+    {
+        Dictionary<CascadeDeclaration, CssParsedDeclaration?>? substituted = null;
+        VarResolver variables = Variables(cascaded, parent);
+        StyleFlow around = parent?.Flow ?? default;
+        CssValue? direction = Cascaded(FlowProperties.Direction);
+        CssValue? mode = Cascaded(FlowProperties.WritingMode);
+        bool isRightToLeft = IsInherited(direction) ? around.IsRightToLeft : direction is CssKeyword { Name: "rtl" };
+        WritingMode used = IsInherited(mode) ? around.Mode : FlowProperties.ModeOf(mode);
+        if (used != WritingMode.Horizontal)
+        {
+            UsesVertical = true;
+            if (!_allowsVertical || FlowProperties.KeepsHorizontal(Cascaded(FlowProperties.Display)))
+                used = WritingMode.Horizontal;
+        }
+        return new StyleFlow(isRightToLeft, used);
+
+        CssValue? Cascaded(CssProperty property) => cascaded.Resolve(property.Id, variables, ref substituted, _styleIssues);
+        static bool IsInherited(CssValue? value) => value is null or CssKeyword { Name: "inherit" or "unset" };
     }
 
     // D3: a finite animation that fills forwards shows its last keyframe's declarations; any other shows the base style.
@@ -1378,6 +1428,31 @@ public sealed partial class StyleEngine : IDisposable
             _ => [value],
         };
 
+    // Whether any style made so far has another flow than from left to right: without one no box needs to know its flow.
+    internal bool HasFlow { get; private set; }
+
+    // Whether a style so far asked for a vertical flow, also one that was given a horizontal one.
+    internal bool UsesVertical { get; private set; }
+
+    private bool _allowsVertical = true;
+
+    // False for a host that cannot set text vertically: every writing-mode is then computed to horizontal-tb, so that the
+    // logical properties agree with what is laid out.
+    internal bool AllowsVertical
+    {
+        get => _allowsVertical;
+        set
+        {
+            if (_allowsVertical == value)
+                return;
+            _allowsVertical = value;
+            if (!UsesVertical)
+                return;
+            _allDirty = true;
+            _pending = StyleImpact.Layout;
+        }
+    }
+
     private ComputedStyle Finish(CascadedValues cascaded, ComputedStyle? parent, bool isRoot, CssPseudoElement pseudo)
     {
         VarResolver resolver = Variables(cascaded, parent);
@@ -1394,7 +1469,8 @@ public sealed partial class StyleEngine : IDisposable
             Context.Meter,
             _units,
             _inheritedByRule,
-            Fonts
+            Fonts,
+            cascaded.Flow.IsVertical
         );
         ComputedStyle style = StyleComputer.Compute(
             cascaded,
@@ -1406,6 +1482,7 @@ public sealed partial class StyleEngine : IDisposable
             environment,
             _styleIssues
         );
+        HasFlow |= !style.Flow.IsDefault;
         cascaded.Release();
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
@@ -1416,8 +1493,9 @@ public sealed partial class StyleEngine : IDisposable
     // The style of a box inside another that has no element: what is inherited, and the initial values.
     internal ComputedStyle Inheriting(ComputedStyle parent) =>
         _inheriting.GetValue(
-            parent,
-            _ => Finish(new CascadedValues(MatchedRules.None), parent, isRoot: false, CssPseudoElement.None)
+            parent.Physical,
+            physical =>
+                Finish(new CascadedValues(physical.Flow, MatchedRules.None), physical, isRoot: false, CssPseudoElement.None)
         );
 
     private readonly ConditionalWeakTable<ComputedStyle, ComputedStyle> _inheriting = [];
@@ -1452,10 +1530,14 @@ public sealed partial class StyleEngine : IDisposable
 
     // HTML §15.4.3: width and height on images, media, tables and cells map to the dimension properties, and an
     // image's pair to its aspect ratio.
-    private DeclarationBlock? PresentationalHints(HtmlElement element)
+    private DeclarationBlock? PresentationalHints(HtmlElement element, StyleFlow around)
     {
         string css =
-            DimensionHints(element) + FloatHints(element) + SvgPaintHints(element) + LegacyHints.Of(element, ReadAttribute);
+            DimensionHints(element)
+            + FloatHints(element)
+            + SvgPaintHints(element)
+            + LegacyHints.Of(element, ReadAttribute)
+            + DirectionHint(element, around);
         if (css.Length == 0)
             return null;
         return AttributeBlock(
@@ -1537,6 +1619,62 @@ public sealed partial class StyleEngine : IDisposable
             "right" => "float: right;",
             _ => "",
         };
+    }
+
+    // HTML §15.3.6. A hint and not a rule of the sheet, which would be tried on every element.
+    private string DirectionHint(HtmlElement element, StyleFlow around)
+    {
+        DirectionState state = ElementDirection.StateOf(element);
+        if (state == DirectionState.None)
+            return "";
+        bool isRightToLeft = state == DirectionState.RightToLeft;
+        if (state == DirectionState.Auto)
+        {
+            _hasAutoDirection = true;
+            isRightToLeft = ElementDirection.IsRightToLeft(element, Context.Meter);
+        }
+        // What it inherits anyway needs no hint, which would keep it from sharing a style.
+        return isRightToLeft == around.IsRightToLeft ? ""
+            : isRightToLeft ? "direction: rtl;"
+            : "direction: ltr;";
+    }
+
+    // Whether an element took its direction from its text, so that a change of the text may change it.
+    private bool _hasAutoDirection;
+
+    // The element that takes its direction from what a node holds, for a change in it (HTML §3.2.6.4). The meter can end the
+    // script here, so this comes after everything else a change marks.
+    private void MarkAutoDirection(HtmlNode? changed)
+    {
+        if (IsAllDirty || changed is null || !_hasAutoDirection && !TellsDirections(changed))
+            return;
+        int steps = 0;
+        for (HtmlNode? at = changed; at is HtmlElement element; at = element.ParentNode)
+        {
+            steps++;
+            if (ElementDirection.StateOf(element) == DirectionState.Auto)
+                MarkDirection(element);
+            if (ElementDirection.IsSkipped(element))
+                break;
+        }
+        Context.Meter?.Step(steps);
+    }
+
+    // :dir() may tell what is in the element by its direction, and what is around it or beside it.
+    private void MarkDirection(HtmlElement element)
+    {
+        if (TellsDirections(element))
+            MarkStates(element);
+        else
+            _dirty.Add(element);
+    }
+
+    private bool TellsDirections(HtmlNode node)
+    {
+        foreach (SelectorFeatures features in FeaturesFor(node))
+            if (features.IsState("dir"))
+                return true;
+        return false;
     }
 
     // SVG lengths in user units are CSS pixels: stroke-width="2" is 2px.
@@ -1971,6 +2109,7 @@ public sealed partial class StyleEngine : IDisposable
         else
             _allDirty = true;
         MarkSlots(child, parent);
+        MarkAutoDirection(parent);
     }
 
     // A slot that came or went shows other children of its host.
@@ -2027,6 +2166,7 @@ public sealed partial class StyleEngine : IDisposable
         else
             _allDirty = true;
         MarkSlots(child, parent);
+        MarkAutoDirection(parent);
     }
 
     // An element taken out of the document is no longer hovered, active, focused or targeted. The element it was taken out of
@@ -2113,6 +2253,15 @@ public sealed partial class StyleEngine : IDisposable
         if (HasShadowTrees && Reslots(element, name) is { } tree)
             MarkReslotted(tree);
         MarkAttribute(element, name, oldValue, value);
+        if (
+            !IsAllDirty
+            && element.LocalName == "input"
+            && name.Equals("value", StringComparison.OrdinalIgnoreCase)
+            && ElementDirection.StateOf(element) == DirectionState.Auto
+        )
+            MarkDirection(element);
+        if (name.Equals("dir", StringComparison.OrdinalIgnoreCase))
+            MarkAutoDirection(element.ParentNode);
     }
 
     // The shadow tree in which an attribute says which slot shows an element, or what a slot shows.
@@ -2163,6 +2312,7 @@ public sealed partial class StyleEngine : IDisposable
             MarkText(parent);
         Raise(StyleImpact.Layout);
         Touch(parent.ShadowRoot?.SlotOf(node) ?? parent);
+        MarkAutoDirection(parent);
     }
 
     private static bool TouchesSheets(HtmlNode parent, HtmlNode child) =>

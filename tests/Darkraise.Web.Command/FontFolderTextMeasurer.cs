@@ -76,7 +76,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         {
             try
             {
-                return new FontFileTextMeasurer(FontFile.Load(File.ReadAllBytes(path)).Faces[index]);
+                return new FontFileTextMeasurer(FontFile.Read(File.ReadAllBytes(path)).Faces[index]);
             }
             catch (Exception e) when (IsUnreadable(e))
             {
@@ -147,10 +147,24 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         return measurer.GetMetrics(own);
     }
 
-    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+        MeasureRun(font, text, null, caretOffsets, out metrics);
+
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
     {
         (FontFileTextMeasurer measurer, FontHandle own, FontHandle cut) = _fonts[font.Value];
-        measurer.MeasureRun(cut, text, caretOffsets, out _);
+        if (context is { IsUpright: true })
+        {
+            measurer.MeasureRun(own, text, context, caretOffsets, out metrics);
+            return;
+        }
+        measurer.MeasureRun(cut, text, context, caretOffsets, out _);
         metrics = measurer.GetMetrics(own);
         float size = MathF.Floor(_names[font.Value].Asked.Size * 64);
         float before = 0;
@@ -183,10 +197,21 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
                 or (>= '\uF900' and <= '\uFAFF')
                 or (>= '\uFF00' and <= '\uFF60');
 
-    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
+    bool ITextMeasurer.ShapesVertically => true;
+
+    public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink) =>
+        TryWriteOutline(font, text, null, advances, sink);
+
+    public bool TryWriteOutline(
+        FontHandle font,
+        string text,
+        TextRunContext? context,
+        IReadOnlyList<float> advances,
+        IGlyphOutlineSink sink
+    )
     {
         (FontFileTextMeasurer measurer, FontHandle own, _) = _fonts[font.Value];
-        return measurer.TryWriteOutline(own, text, advances, sink);
+        return measurer.TryWriteOutline(own, text, context, advances, sink);
     }
 
     private static List<string> FilesOf(string folder)

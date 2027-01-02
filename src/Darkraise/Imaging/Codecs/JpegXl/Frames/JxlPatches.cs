@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 
@@ -290,7 +291,7 @@ internal sealed class JxlPatches
         long End(int index) => _positions[index].Y + _refPositions[_positions[index].RefIndex].YSize;
     }
 
-    private static ImageLimitExceededException TooMany(long count, long limit) =>
+    private static LimitExceededException TooMany(long count, long limit) =>
         new($"A JPEG XL patch dictionary holds {count} entries where the frame admits {limit}.");
 
     // PatchReferencePosition: a rectangle of a reference slot.

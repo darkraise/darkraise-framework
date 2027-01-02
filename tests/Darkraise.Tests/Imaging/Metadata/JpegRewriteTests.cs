@@ -121,7 +121,7 @@ public sealed class JpegRewriteTests
         using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
         var edit = new MetadataEdit().SetExifEntry(ExifIfdKind.Exif, ExifTags.UserComment, 7, 70_000, new byte[70_000]);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(source, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 
@@ -359,7 +359,7 @@ public sealed class JpegRewriteTests
         using var output = new MemoryStream();
         using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(
                 source,
                 output,

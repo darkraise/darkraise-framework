@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floats and what stands beside them from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section { height: 60px; }
+  b { display: block; width: 50px; height: 20px; background: #ccd; }
+  .s { float: inline-start; }
+  .e { float: inline-end; }
+  .lt { float: left; }
+  .rt { float: right; }
+  p { margin: 0; height: 10px; background: #dcc; }
+  .bfc { overflow: hidden; }
+</style>
+</head>
+<body>
+  <section class="r"><b class="s"></b><b class="s" style="width: 30px; height: 40px"></b><b class="e"></b><b class="e" style="width: 200px"></b></section>
+  <section class="r"><b class="lt"></b><b class="rt"></b><p style="clear: inline-start"></p><b class="lt"></b><p style="clear: inline-end"></p></section>
+  <section class="r"><b class="s"></b><b class="e" style="height: 30px"></b><p class="bfc" style="width: 100px"></p><p class="bfc" style="width: 100px; margin: 0 auto"></p><p class="bfc" style="margin: 0 60px 0 70px"></p></section>
+  <section class="r"><b class="s"></b><b class="e" style="height: 30px"></b><p class="bfc" style="width: 220px"></p><p class="bfc" style="width: 100px; margin-right: 80px"></p></section>
+  <section class="r"><b class="s"></b><p class="bfc" style="width: 100px; margin-right: auto"></p><p class="bfc" style="width: 100px; margin-left: auto; margin-right: 10px"></p></section>
+  <section class="r"><b class="lt"></b><p class="bfc" style="width: 100px; margin-right: 20px"></p><p class="bfc" style="width: 251.5px"></p><p class="bfc" style="width: 260px"></p></section>
+  <section class="r"><div class="l"><b class="s"></b><b class="e"></b><p style="clear: inline-start"></p></div><b class="s" style="width: 20px"></b></section>
+  <section class="r"><b class="s" style="margin: 2px 5px 3px 7px"></b><b class="s" style="width: 320px"></b><b class="e" style="width: 320px"></b></section>
+  <section class="r" style="height: auto; display: flow-root"><p style="width: 200px"><b class="s"></b><b class="e"></b></p><p class="bfc" style="width: 120px; justify-self: left"></p><p class="bfc" style="width: 120px; justify-self: center"></p></section>
+  <section class="r"><div style="width: 8px"><b class="s"></b><p class="bfc" style="width: 0"></p><p class="bfc"></p></div></section>
+  <section class="r" style="width: auto; float: left; height: auto"><b class="s"></b><b class="e"></b><p style="width: 20px" class="bfc"></p></section>
+</body>
+</html>

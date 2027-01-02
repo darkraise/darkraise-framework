@@ -28,7 +28,7 @@ internal sealed record VendorPicture(int Width, int Height, RawFrameFacts Facts)
     }
 
     /// <summary>The size of the crop, for <see cref="IRawFormatReader.ReadSize"/>.</summary>
-    /// <exception cref="ImageLimitExceededException">The stored picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The stored picture passes a limit.</exception>
     public SizeI Size(DecodeLimits limits)
     {
         limits.CheckImage(Width, Height);
@@ -45,7 +45,7 @@ internal sealed record VendorPicture(int Width, int Height, RawFrameFacts Facts)
     /// <param name="context">The decode.</param>
     /// <param name="fill">Writes every row.</param>
     /// <exception cref="MalformedFileException">The stream is outside the file or too short.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture, or a window beside it, passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture, or a window beside it, passes a limit.</exception>
     public RawFrame Decode(
         IByteSource source,
         RawStream stream,
@@ -67,7 +67,7 @@ internal sealed record VendorPicture(int Width, int Height, RawFrameFacts Facts)
 
     /// <summary>Rents a frame of one channel and reads its uncompressed samples.</summary>
     /// <exception cref="MalformedFileException">The file holds fewer than half of the rows.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public RawFrame Decode(IByteSource source, PackedLayout layout, RawDecodeContext context)
     {
         // PackedSamples takes a file with half of the rows.

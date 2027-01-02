@@ -172,13 +172,13 @@ public sealed class HeifMetaTests
             FullBox("infe", 2, 0, U16(2), U16(0), Ascii("hvc1"), Str("")),
             FullBox("infe", 2, 0, U16(3), U16(0), Ascii("hvc1"), Str(""))
         );
-        var items = Assert.Throws<ImageLimitExceededException>(() => Read(Meta(threeItems), Limits with { MaxChainLength = 2 }));
+        var items = Assert.Throws<LimitExceededException>(() => Read(Meta(threeItems), Limits with { MaxChainLength = 2 }));
         Assert.Contains("box 'iinf'", items.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxChainLength cap of 2", items.Message, StringComparison.Ordinal);
 
         byte[] alias = [.. Box("mdat", Bytes(32)), .. Meta(oneItem, Iloc(0, 0, (0, 0), (0, 0), (0, 0)))];
         HeifMeta aliased = Read(alias, Limits with { MaxTotalBytes = 2 * alias.Length });
-        var total = Assert.Throws<ImageLimitExceededException>(() => aliased.ReadItemData(aliased.Items[0]));
+        var total = Assert.Throws<LimitExceededException>(() => aliased.ReadItemData(aliased.Items[0]));
         Assert.Contains("over the MaxTotalBytes cap", total.Message, StringComparison.Ordinal);
 
         byte[] past = [.. Box("mdat", Bytes(32)), .. Meta(oneItem, Iloc(0, 0, (1_000_000, 4)))];
@@ -273,7 +273,7 @@ public sealed class HeifMetaTests
 
         // Only a kept payload is weighed: the 40-byte box no codec needs passes the cap of the largest kept one, 34 bytes.
         Assert.Equal(6, Read(meta, Limits with { MaxItemBytes = 34 }).Items[0].Properties.Count);
-        var kept = Assert.Throws<ImageLimitExceededException>(() => Read(meta, Limits with { MaxItemBytes = 33 }));
+        var kept = Assert.Throws<LimitExceededException>(() => Read(meta, Limits with { MaxItemBytes = 33 }));
         Assert.Contains("box 'auxC'", kept.Message, StringComparison.Ordinal);
         Assert.Contains("declares 34 payload bytes, over the MaxItemBytes cap of 33", kept.Message, StringComparison.Ordinal);
     }
@@ -284,7 +284,7 @@ public sealed class HeifMetaTests
         byte[] iinf = FullBox("iinf", 0, 0, U16(1), FullBox("infe", 2, 0, U16(1), U16(0), Ascii("av01"), Str("")));
         byte[] file = [.. Box("mdat", Bytes(32)), .. Meta(iinf, IlocV1(1, (8, 10), (12, 10)))];
 
-        var item = Assert.Throws<ImageLimitExceededException>(() =>
+        var item = Assert.Throws<LimitExceededException>(() =>
         {
             HeifMeta heif = Read(file, Limits with { MaxItemBytes = 19 });
             heif.ReadItemData(heif.Items[0]);
@@ -295,7 +295,7 @@ public sealed class HeifMetaTests
         HeifMeta capped = Read(file, Limits with { MaxInputBytes = 50 });
         Assert.Equal([.. file[8..18], .. file[12..22]], capped.ReadItemData(capped.Items[0]));
         Assert.Equal(20, capped.ReadItemData(capped.Items[0]).Length);
-        var total = Assert.Throws<ImageLimitExceededException>(() => capped.ReadItemData(capped.Items[0]));
+        var total = Assert.Throws<LimitExceededException>(() => capped.ReadItemData(capped.Items[0]));
         Assert.Contains(
             "declares 20 bytes with 40 item bytes already read, over the MaxInputBytes cap of 50",
             total.Message,

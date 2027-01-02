@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Correction;
 
@@ -24,7 +25,7 @@ internal static class RawLinearizer
     /// The stored corrections leave nothing of the active area, a correction does not fit the picture it gets, or a white
     /// level is not above the black levels as they are rounded here.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The corrections of one list hold more than the limits allow, or touch more samples than <see cref="MostPasses"/> allows.
     /// </exception>
     public static RawPicture Linearize(RawFrame frame, RawDecodeContext context)
@@ -52,7 +53,7 @@ internal static class RawLinearizer
     /// What the decode holds before the first correction runs: the whole buffer behind <paramref name="picture"/>, which is
     /// <see cref="BufferBytes"/> after <see cref="Linearize"/>, and what the caller keeps beside it.
     /// </param>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The corrections and <paramref name="heldBytes"/> together pass MaxDecompressedBytes, or the corrections touch more
     /// samples than <see cref="MostPasses"/> allows.
     /// </exception>
@@ -99,7 +100,7 @@ internal static class RawLinearizer
             bytes += extra;
             if (bytes > limits.MaxDecompressedBytes || extra > Array.MaxLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The corrections of a {picture.Width}x{picture.Height} picture need {bytes} bytes with what the decode holds already; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
                 );
             }
@@ -112,7 +113,7 @@ internal static class RawLinearizer
             };
             if (touched > mostTouched)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The {corrections.Count} corrections of a {picture.Width}x{picture.Height} picture touch more than {mostTouched} samples, {MostPasses} times the MaxPixels limit."
                 );
             }
@@ -247,7 +248,7 @@ internal static class RawLinearizer
             long bytes = (_patternRows + 1L) * _length * sizeof(double);
             if (bytes > Math.Min(limits.MaxDecompressedBytes - heldBytes, Array.MaxLength))
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The levels of a picture {picture.Width} pixels wide need {bytes} bytes beside the {heldBytes} the decode holds; the MaxDecompressedBytes limit is {limits.MaxDecompressedBytes}."
                 );
             }

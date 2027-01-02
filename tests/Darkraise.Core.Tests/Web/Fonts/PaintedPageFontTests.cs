@@ -53,6 +53,43 @@ public sealed class PaintedPageFontTests
         Assert.Equal("5 -70 195 0", whole.ToString());
     }
 
+    [Fact]
+    public void Glyphs_of_a_run_from_right_to_left_lie_in_the_order_of_the_eye()
+    {
+        TestFont font = new TestFont().With("\u05D0", 600).With("\u05D1", 400);
+        TextRunItem run = Assert.Single(Painted("direction:rtl;letter-spacing:10px", "\u05D0\u05D1", font).Cast<TextRunItem>());
+
+        Assert.Equal([70, 50], run.Advances);
+        Assert.Equal([new PageGlyph(2, 0, 0), new PageGlyph(1, 50, 0)], run.PageFont!.Place(run.Text, run.Context, run.Advances));
+        var whole = new Bounds();
+        run.PageFont.WriteOutline(run.Text, run.Context, run.Advances, whole);
+        Assert.Equal("5 -70 105 0", whole.ToString());
+    }
+
+    // Their places count along the line, and each has its middle where the line has its own.
+    [Fact]
+    public void Upright_glyphs_follow_each_other_along_the_line()
+    {
+        TextRunItem run = Assert.Single(Painted("writing-mode:vertical-rl;text-orientation:upright", "ab").Cast<TextRunItem>());
+
+        Assert.True(run.Context!.IsUpright);
+        Assert.Equal([100, 100], run.Advances);
+        IReadOnlyList<PageGlyph> glyphs = run.PageFont!.Place(run.Text, run.Context, run.Advances);
+        Assert.Equal([2, 3], glyphs.Select(glyph => (int)glyph.Glyph));
+        Assert.All(glyphs, glyph => Assert.True(glyph.IsUpright));
+        Assert.Equal(glyphs[0].Y, glyphs[1].Y);
+        Assert.Equal(100, glyphs[1].X - glyphs[0].X);
+    }
+
+    [Fact]
+    public void Sideways_text_is_set_as_on_a_line_across()
+    {
+        TextRunItem run = Assert.Single(Painted("writing-mode:vertical-rl", "ab").Cast<TextRunItem>());
+
+        Assert.Equal([60, 60], run.Advances);
+        Assert.Equal([new PageGlyph(2, 0, 0), new PageGlyph(3, 60, 0)], run.PageFont!.Place(run.Text, run.Context, run.Advances));
+    }
+
     // Chrome's own: a pen of a part of the size that is 1/24 at 9 px and 1/32 from 36 px on, and a slant of a quarter.
     [Theory]
     [InlineData("font-weight:700", "0.034 -0.716 0.566 0.016")]

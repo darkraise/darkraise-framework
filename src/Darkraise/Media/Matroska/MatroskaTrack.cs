@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media.Codecs;
 
 namespace Darkraise.Media.Matroska;
@@ -330,7 +331,7 @@ internal sealed class MatroskaTrack
         }
     }
 
-    internal static ImageLimitExceededException TooLong(MediaLimits limits) =>
+    internal static LimitExceededException TooLong(MediaLimits limits) =>
         new($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
 
     private static byte[] Inflate(ReadOnlyMemory<byte> data, MediaLimits limits, long most)

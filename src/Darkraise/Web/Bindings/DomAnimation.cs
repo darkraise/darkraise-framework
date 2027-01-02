@@ -1,3 +1,4 @@
+using Darkraise.Css;
 using Darkraise.Css.Cascade;
 using Darkraise.Css.Motion;
 using Darkraise.Css.Selectors;
@@ -380,7 +381,8 @@ internal sealed class DomAnimation : ListenerTarget
     {
         if (Effect is not { Target: { } target, Pseudo: CssPseudoElement.None } effect)
             return;
-        _dom.Commit(target, effect.Keyframes.TracksOf(DomBindings.Meter).Select(track => track.Property));
+        StyleFlow flow = _dom.Page.StyleOf(target, null)?.Flow ?? default;
+        _dom.Commit(target, effect.Keyframes.TracksOf(flow, DomBindings.Meter).Select(track => track.Property));
     }
 
     public void SetRate(double rate)
@@ -494,8 +496,9 @@ internal sealed class DomAnimation : ListenerTarget
             || over.Pseudo != effect.Pseudo
         )
             return false;
-        IReadOnlyList<(CssProperty Property, int[] Frames)> covered = effect.Keyframes.TracksOf(DomBindings.Meter);
-        IReadOnlyList<(CssProperty Property, int[] Frames)> covering = over.Keyframes.TracksOf(DomBindings.Meter);
+        StyleFlow flow = _dom.Page.Styles.StyleOf(target)?.Flow ?? default;
+        IReadOnlyList<(CssProperty Property, int[] Frames)> covered = effect.Keyframes.TracksOf(flow, DomBindings.Meter);
+        IReadOnlyList<(CssProperty Property, int[] Frames)> covering = over.Keyframes.TracksOf(flow, DomBindings.Meter);
         Heap.Step(covered.Count * covering.Count);
         return covered.All(track => covering.Any(other => other.Property == track.Property));
     }

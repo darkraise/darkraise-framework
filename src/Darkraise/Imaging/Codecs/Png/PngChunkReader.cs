@@ -23,7 +23,7 @@ internal readonly record struct PngHeader(int Width, int Height, int BitDepth, P
     {
         long bytes = (((long)width * Channels * BitDepth) + 7) / 8;
         if (bytes >= Array.MaxLength)
-            throw new ImageLimitExceededException($"A {width}-pixel PNG row needs {bytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"A {width}-pixel PNG row needs {bytes} bytes, more than one buffer can hold.");
         return (int)bytes;
     }
 }
@@ -670,7 +670,7 @@ internal static partial class PngChunkReader
         // when it keeps nothing.
         public void Settle(long stored, long? kept) => Charged += kept is { } k ? Math.Max(0, k - stored) : -stored;
 
-        public ImageLimitExceededException Over(long total, string chunk) =>
+        public LimitExceededException Over(long total, string chunk) =>
             new(
                 $"The PNG {chunk} chunk brings the file's metadata to at least {total.ToString(CultureInfo.InvariantCulture)} "
                     + $"bytes; the limit is {maxMetadataBytes.ToString(CultureInfo.InvariantCulture)}."

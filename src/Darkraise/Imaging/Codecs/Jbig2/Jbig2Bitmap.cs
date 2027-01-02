@@ -37,7 +37,7 @@ internal sealed class Jbig2Bitmap
         ArgumentOutOfRangeException.ThrowIfNegative(height);
         if (width > MaxWidth)
         {
-            throw new ImageLimitExceededException($"A JBIG2 bitmap is {width} pixels wide; none may pass {MaxWidth}.");
+            throw new LimitExceededException($"A JBIG2 bitmap is {width} pixels wide; none may pass {MaxWidth}.");
         }
 
         Width = width;
@@ -45,7 +45,7 @@ internal sealed class Jbig2Bitmap
         Stride = (int)((width + 7L) >> 3);
         if ((long)Stride * height > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"A JBIG2 bitmap of {width} by {height} pixels does not fit in memory.");
+            throw new LimitExceededException($"A JBIG2 bitmap of {width} by {height} pixels does not fit in memory.");
         }
 
         Data = AllocationHook.Allocate<byte>((long)Stride * height);

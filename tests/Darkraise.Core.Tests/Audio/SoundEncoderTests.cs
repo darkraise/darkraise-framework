@@ -338,7 +338,7 @@ public sealed class SoundEncoderTests
         int size = 0;
         foreach (float quality in (float[])[0, .3f, .6f, 1])
         {
-            byte[] file = VorbisEncoder.Encode(new AudioClip(samples, 2, 48_000), new VorbisEncoderOptions { Quality = quality });
+            byte[] file = VorbisEncoder.Encode(new AudioClip(48_000, 2, samples), new VorbisEncoderOptions { Quality = quality });
             double distance = Distance(samples, Read(file).Samples, 2, 0);
             Assert.True(distance > before + 2 && file.Length > size, $"{quality}: {distance} dB, {file.Length} bytes");
             (before, size) = (distance, file.Length);
@@ -450,6 +450,6 @@ public sealed class SoundEncoderTests
         int count;
         while ((count = stream.Read(part)) > 0)
             samples.AddRange(part.AsSpan(0, count * stream.Info.Channels));
-        return new AudioClip([.. samples], stream.Info.Channels, stream.Info.SampleRate);
+        return new AudioClip(stream.Info.SampleRate, stream.Info.Channels, [.. samples]);
     }
 }

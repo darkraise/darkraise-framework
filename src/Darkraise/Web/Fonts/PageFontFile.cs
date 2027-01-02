@@ -57,7 +57,7 @@ internal sealed class PageFontFile
                 MaxPointsPerGlyph = 20_000,
                 MaxGlyphWork = 200_000,
             };
-            FontFile file = FontFile.Load(bytes, new FontLoadOptions { Limits = limits }, late.Token);
+            FontFile file = FontFile.Read(bytes, new FontReadOptions { Limits = limits }, late.Token);
             FontFace face = file.Faces[0];
             if (!face.HasHorizontalMetrics)
                 return (null, "The font does not say how wide its glyphs are.");

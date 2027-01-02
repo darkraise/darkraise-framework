@@ -109,7 +109,7 @@ public sealed class ServingMemoryTests
             );
             return true;
         }
-        catch (ImageLimitExceededException)
+        catch (LimitExceededException)
         {
             return false;
         }

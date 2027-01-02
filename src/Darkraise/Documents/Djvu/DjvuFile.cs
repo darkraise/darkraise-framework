@@ -133,7 +133,7 @@ internal sealed class DjvuFile : IDisposable
                     if (!read.Add(other))
                         continue;
                     if (depth == MaxDepth || read.Count > MaxIncluded)
-                        throw new ImageLimitExceededException("A page of the DjVu file is made of too many components.");
+                        throw new LimitExceededException("A page of the DjVu file is made of too many components.");
                     Read(other, depth + 1);
                 }
             }
@@ -162,7 +162,7 @@ internal sealed class DjvuFile : IDisposable
         : form.SequenceEqual("THUM"u8) ? DjvuComponentKind.Thumbnails
         : DjvuComponentKind.Shared;
 
-    private static ImageLimitExceededException TooManyParts() => new("A page of the DjVu file has too many parts.");
+    private static LimitExceededException TooManyParts() => new("A page of the DjVu file has too many parts.");
 
     /// <summary>Lists the parts of a component alone.</summary>
     internal List<DjvuPart> ReadOwnParts(DjvuComponent component)
@@ -179,7 +179,7 @@ internal sealed class DjvuFile : IDisposable
         using (file)
         {
             if (file.Length > _options.MaxPartBytes)
-                throw new ImageLimitExceededException($"The file \"{component.Name}\" of the DjVu document is too large.");
+                throw new LimitExceededException($"The file \"{component.Name}\" of the DjVu document is too large.");
             byte[] data = new byte[file.Length];
             int length = ReadUpTo(file, 0, data);
             IByteSource copy = ByteSource.FromMemory(data.AsMemory(0, length));
@@ -206,7 +206,7 @@ internal sealed class DjvuFile : IDisposable
             if (name != "FORM")
             {
                 if (length > _options.MaxPartBytes)
-                    throw new ImageLimitExceededException($"A part of the DjVu file has {length} bytes.");
+                    throw new LimitExceededException($"A part of the DjVu file has {length} bytes.");
                 parts.Add(new DjvuPart(name, source, at + 8, (int)length));
             }
 

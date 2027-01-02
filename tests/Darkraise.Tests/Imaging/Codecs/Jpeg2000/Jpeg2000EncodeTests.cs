@@ -157,7 +157,7 @@ public class Jpeg2000EncodeTests
 
         byte[] file = Encode(picture);
 
-        Assert.Throws<ImageLimitExceededException>(() => Decode(file, PixelFormat.Gray8));
+        Assert.Throws<LimitExceededException>(() => Decode(file, PixelFormat.Gray8));
         using var sink = new BufferSink();
         Codec.Decode(
             ByteSource.FromMemory(file),

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.IO;
 using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
@@ -206,7 +207,7 @@ internal static class TiffMetadataReader
 
             if (size > uint.MaxValue || size > Array.MaxLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF's EXIF block would take {size} bytes, more than one array and 32-bit offsets can hold."
                 );
             }
@@ -271,7 +272,7 @@ internal static class TiffMetadataReader
             {
                 return reader.ReadIfd(offset);
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException)
             {
                 Ignore($"{what}: {e.Message}");
                 return null;
@@ -334,7 +335,7 @@ internal static class TiffMetadataReader
         {
             if (bytes > limits.MaxMetadataBytes - _charged)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF's {what} brings its metadata to {_charged + bytes} bytes; the MaxMetadataBytes limit is {limits.MaxMetadataBytes}."
                 );
             }

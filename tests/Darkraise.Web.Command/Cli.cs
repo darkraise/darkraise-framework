@@ -1,8 +1,10 @@
 using Darkraise.Css;
+using Darkraise.Documents.Rendering;
 using Darkraise.Layout;
 using Darkraise.Layout.Text;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
+using Darkraise.Text.FontCollections;
 
 namespace Darkraise.Web.Command;
 
@@ -29,7 +31,9 @@ internal static class Cli
             errors.Write($"darkraise-webpage: {options.Problem}\n{CommandOptions.Usage}\n");
             return BadArguments;
         }
-        if (FontFolderTextMeasurer.Open(options.Fonts) is not { } measurer)
+        if (options.Folder is { } sections)
+            return SectionFiles.Write(options.Page!, sections, output, errors);
+        if (MeasurerOf(options) is not { } measurer)
         {
             errors.Write("darkraise-webpage: no font that can be read; name a folder with --fonts\n");
             return BadArguments;
@@ -58,10 +62,21 @@ internal static class Cli
         return worst;
     }
 
+    // Null when there is no font that can be read.
+    private static ITextMeasurer? MeasurerOf(CommandOptions options)
+    {
+        if (!options.IsShaped)
+            return FontFolderTextMeasurer.Open(options.Fonts);
+        FontCollection fonts = options.Fonts is { } folder
+            ? new FontCollectionBuilder().AddFolder(folder).Build()
+            : FontCollection.System;
+        return fonts.Fonts.Count > 0 ? new ShapedTextMeasurer(fonts) : null;
+    }
+
     private static int Show(
         string path,
         CommandOptions options,
-        FontFolderTextMeasurer measurer,
+        ITextMeasurer measurer,
         RecordedNetwork? network,
         TextWriter writer,
         TextWriter errors
@@ -81,6 +96,7 @@ internal static class Cli
                 ScriptConsole = network is null ? null : (level, message) => Note(level.ToString(), message),
                 WallClock = () => host.WallClock,
                 RandomNumbers = network is null ? null : RecordedRandom.Numbers,
+                LineBreaker = options.IsShaped ? UnicodeLineBreaker.Instance : SimpleLineBreaker.Instance,
                 KeepsScriptEngine = options.Kind == OutputKind.Value,
                 Media = new CssMedia
                 {
@@ -138,8 +154,8 @@ internal static class Cli
                 PictureWriter.Write(page, host, measurer, options.PictureHeight, to);
             else if (page is { Document: { } document, Layout: { } layout })
             {
-                if (kind == OutputKind.Boxes)
-                    BoxList.Write(document, layout, output);
+                if (kind is OutputKind.Boxes or OutputKind.Lines)
+                    BoxList.Write(document, layout, kind == OutputKind.Lines, output);
                 else
                     new PageTextWriter(layout, kind == OutputKind.Markdown, output).Write();
             }

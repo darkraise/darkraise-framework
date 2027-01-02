@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Darkraise.Tests.Web.Architecture;
 
-// D1: Darkraise.Layout references only the BCL, Darkraise.Css, Darkraise.Text.Html and Darkraise.Text.Fonts.
+// D1: Darkraise.Layout references only the BCL, Darkraise.Css, Darkraise.Text.Html, Darkraise.Text.Fonts and Darkraise.Text.Unicode.
 public sealed class LayoutLayeringTests
 {
     private const string Layout = "Darkraise.Layout";
@@ -15,6 +15,7 @@ public sealed class LayoutLayeringTests
         "Darkraise.Css",
         "Darkraise.Text.Html",
         "Darkraise.Text.Fonts",
+        "Darkraise.Text.Unicode",
         "System",
         "Microsoft",
         "<",
@@ -23,7 +24,7 @@ public sealed class LayoutLayeringTests
     private static readonly HashSet<string?> AllowedTypes = ["Darkraise.Text.Shaping.UnicodeFunctions"];
 
     [Fact]
-    public void Layout_references_only_the_bcl_css_html_and_fonts()
+    public void Layout_references_only_the_bcl_css_html_fonts_and_unicode()
     {
         Type[] module = [.. typeof(DisplayList).Assembly.GetTypes().Where(type => In(type.Namespace, Layout))];
         Assert.NotEmpty(module);

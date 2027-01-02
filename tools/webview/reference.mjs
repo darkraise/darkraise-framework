@@ -61,7 +61,7 @@ export function comparedPages() {
   return pages;
 }
 
-// --- The box font's coverage, read from its format 12 cmap ---------------------------------------------------------
+// --- A font's coverage, read from its format 12 cmap or its format 4 one ------------------------------------------
 
 export function fontCoverage(data) {
   const numTables = data.readUInt16BE(4);
@@ -70,10 +70,9 @@ export function fontCoverage(data) {
     const rec = 12 + 16 * i;
     if (data.toString("latin1", rec, rec + 4) === "cmap") cmap = data.readUInt32BE(rec + 8);
   }
-  if (cmap < 0) throw new Error("WebBox.ttf has no cmap");
-  const count = data.readUInt16BE(cmap + 2);
-  for (let i = 0; i < count; i++) {
-    const offset = cmap + data.readUInt32BE(cmap + 4 + 8 * i + 4);
+  if (cmap < 0) throw new Error("the font has no cmap");
+  const tables = Array.from({ length: data.readUInt16BE(cmap + 2) }, (_, i) => cmap + data.readUInt32BE(cmap + 4 + 8 * i + 4));
+  for (const offset of tables) {
     if (data.readUInt16BE(offset) !== 12) continue;
     const groups = [];
     const n = data.readUInt32BE(offset + 12);
@@ -83,7 +82,22 @@ export function fontCoverage(data) {
     }
     return (cp) => groups.some(([lo, hi]) => cp >= lo && cp <= hi);
   }
-  throw new Error("WebBox.ttf has no format 12 cmap");
+  for (const offset of tables) {
+    if (data.readUInt16BE(offset) !== 4) continue;
+    const segments = data.readUInt16BE(offset + 6) / 2;
+    const at = (column, i) => data.readUInt16BE(offset + 14 + 2 * segments * column + (column > 0 ? 2 : 0) + 2 * i);
+    return (cp) => {
+      for (let i = 0; i < segments; i++) {
+        if (cp > at(0, i)) continue;
+        const start = at(1, i), delta = at(2, i), range = at(3, i);
+        if (cp < start) return false;
+        if (range === 0) return ((cp + delta) & 0xffff) !== 0;
+        return data.readUInt16BE(offset + 16 + 6 * segments + 2 * i + range + 2 * (cp - start)) !== 0;
+      }
+      return false;
+    };
+  }
+  throw new Error("the font has no format 12 or 4 cmap");
 }
 
 // --- PNG decoding, for the probes (8-bit RGB or RGBA, not interlaced: what Chrome's screenshots are) -----------------
@@ -245,13 +259,14 @@ const COLLECT = `(() => {
     const item = { path, box };
     if (box && !NO_LINES.has(el.tagName) && el.namespaceURI === 'http://www.w3.org/1999/xhtml') {
       const tops = new Set();
+      const isVertical = getComputedStyle(el).writingMode !== 'horizontal-tb';
       let bearing = false;
       for (const child of el.childNodes) {
         if (child.nodeType !== Node.TEXT_NODE || child.data.trim() === '') continue;
         bearing = true;
         const range = document.createRange();
         range.selectNodeContents(child);
-        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.add(Math.round(r.top * 4));
+        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.add(Math.round((isVertical ? r.left : r.top) * 4));
       }
       if (bearing) item.lines = tops.size;
     }

@@ -349,7 +349,7 @@ internal sealed class PngContainer : IMetadataContainer
 
                 if (chunks.Count >= options.Limits.MaxBoxes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The PNG holds more than {options.Limits.MaxBoxes} chunks, over the MaxBoxes limit."
                     );
                 }

@@ -158,7 +158,7 @@ internal sealed class SevenZipReader : ArchiveReader
     private int HeaderSize(long size) =>
         size <= _options.MaxHeaderBytes
             ? (int)size
-            : throw new ImageLimitExceededException(
+            : throw new LimitExceededException(
                 $"The list of the archive has {size} bytes, and {_options.MaxHeaderBytes} are allowed."
             );
 

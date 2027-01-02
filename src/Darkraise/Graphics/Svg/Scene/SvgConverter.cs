@@ -160,7 +160,7 @@ internal sealed partial class SvgConverter
         _work.AddElement();
         SvgWork.CheckStack();
         if (++_depth > MaxDepth)
-            throw new Imaging.ImageLimitExceededException(
+            throw new Darkraise.IO.LimitExceededException(
                 $"The SVG document's elements refer to each other more than {MaxDepth} deep."
             );
     }

@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // VP8LTransformColor, VP8LCollectColorRedTransforms, VP8LCollectColorBlueTransforms,
 // VP8LSubtractGreenFromBlueAndRed) and the VP8LPredictors of src/dsp/lossless.c. VP8LOptimizeSampling is
 // Vp8LEncoder.OptimizeSampling.
-internal static class Vp8LPredictorEncoder
+internal static partial class Vp8LPredictorEncoder
 {
     private const int HistoSize = 4 * 256;
     private const long SpatialPredictorBias = 15L << Vp8LEntropy.Log2PrecisionBits;
@@ -25,7 +25,7 @@ internal static class Vp8LPredictorEncoder
 
     private static ReadOnlySpan<sbyte> GreenRedToBlueDeltas => [16, 16, 8, 4, 2, 2, 2];
 
-    private readonly record struct Multipliers(byte GreenToRed, byte GreenToBlue, byte RedToBlue);
+    internal readonly record struct Multipliers(byte GreenToRed, byte GreenToBlue, byte RedToBlue);
 
     // VP8LResidualImage. argb (width * height) becomes the residuals; image receives the predictor sub-image. Sizes, as
     // vp8l_enc.c's AllocateTransformBuffer allocates them: argbScratch at least (width + 1) * 2 words (libwebp adds
@@ -276,27 +276,42 @@ internal static class Vp8LPredictorEncoder
         };
 
     // VP8LPredictorsSub[mode] (PredictorSub<mode>_C): the input pixels start at s[inPos], the row above at s[upperPos].
-    private static void PredictorSub(int mode, ReadOnlySpan<uint> s, int inPos, int upperPos, int numPixels, Span<uint> output)
+    internal static void PredictorSub(int mode, ReadOnlySpan<uint> s, int inPos, int upperPos, int numPixels, Span<uint> output)
     {
-        for (int x = 0; x < numPixels; ++x)
+        int done = Vp8Dsp.Vectors ? PredictorSubV128(mode, s, inPos, upperPos, numPixels, output) : 0;
+        for (int x = done; x < numPixels; ++x)
         {
             output[x] = SubPixels(s[inPos + x], Predict(mode, s, inPos + x - 1, upperPos + x));
         }
     }
 
     // PredictionCostBias: exp_val has a scaling factor of 1/100, the decay of 1/10.
-    private static long PredictionCostBias(ReadOnlySpan<uint> counts, ulong weight0, ulong expVal)
+    private static long PredictionCostBias(ReadOnlySpan<uint> counts, ulong weight0, ReadOnlySpan<ulong> expValues)
+    {
+        counts = counts[..256];
+        ulong bits = (weight0 * counts[0]) << Vp8LEntropy.Log2PrecisionBits;
+        for (int i = 1; i < expValues.Length; ++i)
+            bits += (expValues[i] * (counts[i] + counts[256 - i]) + 50) / 100;
+        return -(long)((bits + 5) / 10);
+    }
+
+    private static readonly ulong[] SpatialExpValues = ExpValues(94);
+    private static readonly ulong[] CrossColorExpValues = ExpValues(240);
+
+    // exp_val at each of the significant symbols, from 1.
+    private static ulong[] ExpValues(ulong expVal)
     {
         const int SignificantSymbols = 256 >> 4;
         const ulong ExpDecayFactor = 6;
-        ulong bits = (weight0 * counts[0]) << Vp8LEntropy.Log2PrecisionBits;
+        var values = new ulong[SignificantSymbols];
         expVal <<= Vp8LEntropy.Log2PrecisionBits;
         for (int i = 1; i < SignificantSymbols; ++i)
         {
-            bits += (ulong)Vp8LEntropy.DivRound((long)(expVal * (counts[i] + counts[256 - i])), 100);
+            values[i] = expVal;
             expVal = (ulong)Vp8LEntropy.DivRound((long)(ExpDecayFactor * expVal), 10);
         }
-        return -Vp8LEntropy.DivRound((long)bits, 10);
+
+        return values;
     }
 
     private static long PredictionCostSpatialHistogram(
@@ -310,8 +325,7 @@ internal static class Vp8LPredictorEncoder
         long retval = 0;
         for (int i = 0; i < 4; ++i)
         {
-            const ulong ExpValue = 94;
-            retval += PredictionCostBias(tile.Slice(i * 256, 256), 1, ExpValue);
+            retval += PredictionCostBias(tile.Slice(i * 256, 256), 1, SpatialExpValues);
             retval += (long)Vp8LEntropy.CombinedShannonEntropy(tile.Slice(i * 256, 256), accumulated.Slice(i * 256, 256));
         }
         if (mode == leftMode)
@@ -371,7 +385,8 @@ internal static class Vp8LPredictorEncoder
         Span<uint> output
     )
     {
-        if (exact)
+        // Most tiles have no transparent pixel, and are predicted as if exact.
+        if (exact || !AnyTransparent(scratch.Slice(current + xStart, xEnd - xStart)))
         {
             PredictBatch(mode, xStart, y, xEnd - xStart, scratch, current, upper, output);
             return;
@@ -404,6 +419,14 @@ internal static class Vp8LPredictorEncoder
             }
             output[x - xStart] = residual;
         }
+    }
+
+    private static bool AnyTransparent(ReadOnlySpan<uint> pixels)
+    {
+        foreach (uint pixel in pixels)
+            if (pixel <= ~MaskAlpha)
+                return true;
+        return false;
     }
 
     private static int HistoOffset(int subsamplingIndex, int mode) => (subsamplingIndex * NumPredModes + mode) * HistoSize;
@@ -771,10 +794,7 @@ internal static class Vp8LPredictorEncoder
         for (int row = 0; row < tileHeight; ++row)
         {
             CheckRow(firstRow + row, row == 0, cancellationToken);
-            for (int x = 0; x < tileWidth; ++x)
-            {
-                ++histo[TransformColorRed((byte)greenToRed, argb[start + x])];
-            }
+            CountTransformed(argb.Slice(start, tileWidth), new Multipliers((byte)greenToRed, 0, 0), red: true, histo);
             start += stride;
         }
     }
@@ -796,18 +816,27 @@ internal static class Vp8LPredictorEncoder
         for (int row = 0; row < tileHeight; ++row)
         {
             CheckRow(firstRow + row, row == 0, cancellationToken);
-            for (int x = 0; x < tileWidth; ++x)
-            {
-                ++histo[TransformColorBlue((byte)greenToBlue, (byte)redToBlue, argb[start + x])];
-            }
+            CountTransformed(
+                argb.Slice(start, tileWidth),
+                new Multipliers(0, (byte)greenToBlue, (byte)redToBlue),
+                red: false,
+                histo
+            );
             start += stride;
         }
     }
 
+    // Counts the red or the blue of pixels after their colour transform.
+    internal static void CountTransformed(ReadOnlySpan<uint> pixels, Multipliers m, bool red, Span<uint> histo)
+    {
+        int done = Vp8Dsp.Vectors ? CountTransformedV128(pixels, m, red, histo) : 0;
+        foreach (uint argb in pixels[done..])
+            ++histo[red ? TransformColorRed(m.GreenToRed, argb) : TransformColorBlue(m.GreenToBlue, m.RedToBlue, argb)];
+    }
+
     private static long PredictionCostCrossColor(ReadOnlySpan<uint> accumulated, ReadOnlySpan<uint> counts)
     {
-        const ulong ExpValue = 240;
-        return (long)Vp8LEntropy.CombinedShannonEntropy(counts, accumulated) + PredictionCostBias(counts, 3, ExpValue);
+        return (long)Vp8LEntropy.CombinedShannonEntropy(counts, accumulated) + PredictionCostBias(counts, 3, CrossColorExpValues);
     }
 
     // The tile of GetBestColorTransformForTile: argb[Start] is its top-left pixel, FirstRow its image row.

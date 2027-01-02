@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // Also ports src/enc/backward_references_cost_enc.c (the cost-based trace) and the encode side of
@@ -155,7 +157,46 @@ internal sealed class Vp8LHashChain
         return Vp8LEntropy.VectorMismatch(argb[start1..], argb[start2..], maxLimit);
     }
 
+    // The last position of each hash. Emptying the table takes longer than a small picture does, so it is kept for the next one, which
+    // counts its positions from where this one's end: what is below that is empty.
+    private sealed class FirstIndexes
+    {
+        private static FirstIndexes? s_kept;
+
+        private readonly int[] _last = new int[HashSize];
+        private int _from = 1;
+
+        internal static FirstIndexes Rent(int size)
+        {
+            FirstIndexes first = Interlocked.Exchange(ref s_kept, null) ?? new FirstIndexes();
+            if (first._from > int.MaxValue - size)
+            {
+                Array.Clear(first._last);
+                first._from = 1;
+            }
+
+            return first;
+        }
+
+        internal void Return(int size)
+        {
+            _from += size;
+            s_kept = this;
+        }
+
+        // Gives the position that came last for a hash, or -1, and puts another in its place.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal int Exchange(uint hash, int position)
+        {
+            ref int last = ref _last[hash];
+            int before = Math.Max(last - _from, -1);
+            last = _from + position;
+            return before;
+        }
+    }
+
     // VP8LHashChainFill: the best match at every pixel.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Fill(
         int quality,
         ReadOnlySpan<uint> argb,
@@ -178,8 +219,7 @@ internal sealed class Vp8LHashChain
             return;
         }
 
-        int[] hashToFirstIndex = new int[HashSize];
-        Array.Fill(hashToFirstIndex, -1);
+        FirstIndexes first = FirstIndexes.Rent(size);
         var cadence = new Vp8LPixelCadence();
         bool argbComp = argb[0] == argb[1];
         for (pos = 0; pos < size - 2; )
@@ -208,20 +248,21 @@ internal sealed class Vp8LHashChain
                 {
                     uint tmp1 = len--;
                     hashCode = GetPixPairHash64(tmp0, tmp1);
-                    chain[pos] = hashToFirstIndex[hashCode];
-                    hashToFirstIndex[hashCode] = pos++;
+                    chain[pos] = first.Exchange(hashCode, pos);
+                    pos++;
                 }
                 argbComp = false;
             }
             else
             {
                 hashCode = GetPixPairHash64(argb[pos], argb[pos + 1]);
-                chain[pos] = hashToFirstIndex[hashCode];
-                hashToFirstIndex[hashCode] = pos++;
+                chain[pos] = first.Exchange(hashCode, pos);
+                pos++;
                 argbComp = argbCompNext;
             }
         }
-        chain[pos] = hashToFirstIndex[GetPixPairHash64(argb[pos], argb[pos + 1])];
+        chain[pos] = first.Exchange(GetPixPairHash64(argb[pos], argb[pos + 1]), pos);
+        first.Return(size);
 
         // The right-most pixel matches nothing to its right (length 0), the left-most nothing to its left (offset 0).
         OffsetLength[0] = OffsetLength[size - 1] = 0;

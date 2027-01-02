@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -43,10 +44,10 @@ public sealed class Jbig2KeptDictionaryTests
                 "02000000",
                 "03000000",
                 "MalformedFileException: JBIG2 segment 4 is damaged.",
-                "ImageLimitExceededException: The JBIG2 page costs more than 1000000 bytes of decoding.",
+                "LimitExceededException: The JBIG2 page costs more than 1000000 bytes of decoding.",
                 "01030000",
                 "03010000",
-                "ImageLimitExceededException: The JBIG2 page costs more than 1000000 bytes of decoding.",
+                "LimitExceededException: The JBIG2 page costs more than 1000000 bytes of decoding.",
                 "MalformedFileException: JBIG2 segment 4 is damaged.",
             ],
             alone
@@ -118,7 +119,7 @@ public sealed class Jbig2KeptDictionaryTests
         byte[] file = TwoPagesOfRepeats();
         Assert.Equal([null, null, null], Failures(cost));
         Assert.Equal(
-            [typeof(ImageLimitExceededException), typeof(ImageLimitExceededException), typeof(ImageLimitExceededException)],
+            [typeof(LimitExceededException), typeof(LimitExceededException), typeof(LimitExceededException)],
             Failures(cost - 1)
         );
 
@@ -152,7 +153,7 @@ public sealed class Jbig2KeptDictionaryTests
     {
         Jbig2Document document = Open(Pages, new DecodeLimits { MaxDecompressedBytes = Budget });
         Assert.Throws<MalformedFileException>(() => document.Decode(3, Procedures(), CancellationToken.None));
-        Assert.Throws<ImageLimitExceededException>(() => document.Decode(4, Procedures(), CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => document.Decode(4, Procedures(), CancellationToken.None));
         Assert.Equal(0, document.SharedUnits);
 
         document = Open(

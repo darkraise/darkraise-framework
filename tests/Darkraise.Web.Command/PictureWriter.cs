@@ -24,14 +24,14 @@ internal sealed class PictureWriter
     private readonly TextWriter _output;
     private readonly DisplayList _list;
     private readonly WebImageStore? _images;
-    private readonly FontFolderTextMeasurer _measurer;
+    private readonly ITextMeasurer _measurer;
     private readonly int _height;
     private readonly Dictionary<long, int> _pictures = [];
     private readonly Stack<bool> _groups = [];
     private int _names;
     private int _transforms;
 
-    private PictureWriter(TextWriter output, DisplayList list, WebImageStore? images, FontFolderTextMeasurer measurer, int height)
+    private PictureWriter(TextWriter output, DisplayList list, WebImageStore? images, ITextMeasurer measurer, int height)
     {
         _output = output;
         _list = list;
@@ -40,7 +40,7 @@ internal sealed class PictureWriter
         _height = height;
     }
 
-    internal static void Write(WebPage page, CommandHost host, FontFolderTextMeasurer measurer, int height, TextWriter output)
+    internal static void Write(WebPage page, CommandHost host, ITextMeasurer measurer, int height, TextWriter output)
     {
         page.PaintsWhole = true;
         int down = 0;
@@ -143,12 +143,8 @@ internal sealed class PictureWriter
             case PushOpacityItem opacity:
                 Open($"opacity:{Number(opacity.Opacity)}");
                 break;
-            case PushTransformItem { Transform: var m }:
-                Open(
-                    $"transform-origin:0 0;transform:matrix({Number(m.M11, 6)},{Number(m.M12, 6)},{Number(m.M21, 6)},"
-                        + $"{Number(m.M22, 6)},{Number(m.M31)},{Number(m.M32)})",
-                    isTransform: true
-                );
+            case PushTransformItem transform:
+                Open($"transform-origin:0 0;transform:{Matrix(transform.Transform)}", isTransform: true);
                 break;
             case PushLayerItem layer:
                 Open(layer);
@@ -178,14 +174,25 @@ internal sealed class PictureWriter
     {
         int name = ++_names;
         _output.Write($"<svg><clipPath id=\"n{name}\">");
+        // A clipPath holds no groups: each shape of vertical text turns by itself.
+        string turn = "";
         foreach (DisplayItem shape in clip.Shapes)
-            if (shape is TextRunItem run)
-                _output.Write(Text(run, isClip: true));
+            if (shape is PushTransformItem turned)
+                turn = Matrix(turned.Transform) + " ";
+            else if (shape is PopItem)
+                turn = "";
+            else if (shape is TextRunItem run)
+                _output.Write(Text(run, isClip: true, turn));
             else if (shape is DecorationItem { Bounds: var b })
-                _output.Write($"<path d=\"{Outline(b, default)}\"/>");
+                _output.Write(
+                    $"<path{(turn.Length > 0 ? $" transform=\"{turn.TrimEnd()}\"" : "")} d=\"{Outline(b, default)}\"/>"
+                );
         _output.Write("</clipPath></svg>");
         Open($"clip-path:url(#n{name})", " class=m");
     }
+
+    private static string Matrix(Matrix3x2 m) =>
+        $"matrix({Number(m.M11, 6)},{Number(m.M12, 6)},{Number(m.M21, 6)},{Number(m.M22, 6)},{Number(m.M31)},{Number(m.M32)})";
 
     private void Open(PushLayerItem layer)
     {
@@ -414,13 +421,9 @@ internal sealed class PictureWriter
 
     // Text and the parts of controls.
 
-    private string Text(TextRunItem run, bool isClip = false)
+    private string Text(TextRunItem run, bool isClip = false, string turn = "")
     {
-        (string family, FontQuery asked) = _measurer.NameOf(run.Font);
-        string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
-        string families = string.Join(',', asked.Families.Prepend(family).Select(Family).Where(name => name.Length > 0));
-        string font = $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};";
-        string style = (run.PageFont is null ? font : "") + $"fill:{Color(run.Color)}";
+        string style = $"fill:{Color(run.Color)}";
         if (run.Shadows.Count > 0)
             style +=
                 ";filter:"
@@ -432,16 +435,38 @@ internal sealed class PictureWriter
                 );
         if (run.PageFont is { } own)
         {
-            string place = $"transform=\"translate({Number(run.X)} {Number(run.Baseline)})\"";
-            IReadOnlyList<PageGlyph> glyphs = isClip ? [] : own.Place(run.Text, run.Advances);
+            string place = $"transform=\"{turn}translate({Number(run.X)} {Number(run.Baseline)})\"";
+            IReadOnlyList<PageGlyph> glyphs = isClip ? [] : own.Place(run.Text, run.Context, run.Advances);
             if (glyphs.Any(glyph => own.IsPicture(glyph.Glyph)))
                 return $"<g {place} style=\"{style}\" opacity=\"{Number(run.Color.A, 3)}\">{Pictures(own, glyphs, run.Color)}</g>";
             var outline = new OutlineText();
-            own.WriteOutline(run.Text, run.Advances, outline);
+            own.WriteOutline(run.Text, run.Context, run.Advances, outline);
             return $"<path {place} d=\"{outline}\" style=\"{style}\"/>";
         }
-        return $"<text x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\" textLength=\"{Number(run.Width)}\" style=\"{style}\">"
-            + $"{Shown(run.Text)}</text>";
+        if (_measurer is not FontFolderTextMeasurer named)
+        {
+            var outline = new OutlineText();
+            _measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, outline);
+            return $"<path transform=\"{turn}translate({Number(run.X)} {Number(run.Baseline)})\" d=\"{outline}\" style=\"{style}\"/>";
+        }
+        (string family, FontQuery asked) = named.NameOf(run.Font);
+        string slant = asked.Slant == FontSlant.Normal ? "" : "italic ";
+        string families = string.Join(',', asked.Families.Prepend(family).Select(Family).Where(name => name.Length > 0));
+        style = $"font:{slant}{Number(Math.Clamp(asked.Weight, 1, 1000))} {Px(asked.Size)} {families};" + style;
+        string turned = turn.Length > 0 ? $"transform=\"{turn.TrimEnd()}\" " : "";
+        string at = $"{turned}x=\"{Number(run.X)}\" y=\"{Number(run.Baseline)}\"";
+        if (run.Context is { IsUpright: true })
+        {
+            at =
+                $"transform=\"{turn}translate({Number(run.X)} {Number(run.Baseline + named.GetMetrics(run.Font).Middle)}) rotate(-90)\"";
+            style += ";writing-mode:vertical-rl;text-orientation:upright";
+        }
+        else if (run.Context is { IsRightToLeft: true })
+        {
+            at = $"{turned}x=\"{Number(run.X + run.Width)}\" y=\"{Number(run.Baseline)}\"";
+            style += ";direction:rtl;unicode-bidi:bidi-override";
+        }
+        return $"<text {at} textLength=\"{Number(run.Width)}\" style=\"{style}\">{Shown(run.Text)}</text>";
     }
 
     // A run that has colour glyphs, all of it as pixels.
@@ -453,7 +478,8 @@ internal sealed class PictureWriter
             if (font.DrawGlyph(glyph.Glyph, scale, color) is { Bounds: var at } picture)
                 images.Append(
                     CultureInfo.InvariantCulture,
-                    $"<image x=\"{Number(glyph.X + at.X)}\" y=\"{Number(glyph.Y + at.Y)}\" width=\"{Number(at.Width)}\" "
+                    $"<image transform=\"translate({Number(glyph.X)} {Number(glyph.Y)}){(glyph.IsUpright ? " rotate(-90)" : "")}\" "
+                        + $"x=\"{Number(at.X)}\" y=\"{Number(at.Y)}\" width=\"{Number(at.Width)}\" "
                         + $"height=\"{Number(at.Height)}\" href=\"data:image/png;base64,{Png(picture.Pixels, picture.Width, picture.Height, 4 * picture.Width)}\"/>"
                 );
         return images.ToString();
@@ -518,6 +544,7 @@ internal sealed class PictureWriter
                 MarkerShape.Circle => $"border-radius:50%;border:1px solid {Color(marker.Color)}",
                 MarkerShape.Square => $"background:{Color(marker.Color)}",
                 MarkerShape.DisclosureOpen => $"background:{Color(marker.Color)};clip-path:polygon(0 15%,100% 15%,50% 85%)",
+                MarkerShape.DisclosureClosedLeft => $"background:{Color(marker.Color)};clip-path:polygon(85% 0,15% 50%,85% 100%)",
                 _ => $"background:{Color(marker.Color)};clip-path:polygon(15% 0,85% 50%,15% 100%)",
             }
         );
@@ -548,22 +575,38 @@ internal sealed class PictureWriter
                 break;
             case FormFieldKind.Range:
                 float middle = at.Y + at.Height / 2;
-                DisplayRect thumb = FormFieldItem.RangeThumb(at, field.Value);
+                DisplayRect thumb = FormFieldItem.RangeThumb(at, field.Value, field.IsRightToLeft);
                 Box(
                     new DisplayRect(at.X, middle - 4, at.Width, 8),
                     default,
                     "background:#efefef;border:1px solid #b2b2b2;border-radius:4px"
                 );
-                Box(new DisplayRect(at.X, middle - 4, thumb.X + 8 - at.X, 8), default, $"background:{accent};border-radius:4px");
+                float filled = thumb.X + 8;
+                Box(
+                    field.IsRightToLeft
+                        ? new DisplayRect(filled, middle - 4, at.Right - filled, 8)
+                        : new DisplayRect(at.X, middle - 4, filled - at.X, 8),
+                    default,
+                    $"background:{accent};border-radius:4px"
+                );
                 Box(thumb, default, $"background:{accent};border-radius:50%");
                 break;
             case FormFieldKind.Progress or FormFieldKind.Meter:
                 Box(at, default, "background:#efefef;border:1px solid #b2b2b2;border-radius:4px");
-                Box(at with { Width = at.Width * field.Value }, default, $"background:{accent};border-radius:4px");
+                float done = at.Width * field.Value;
+                Box(
+                    at with
+                    {
+                        X = field.IsRightToLeft ? at.Right - done : at.X,
+                        Width = done,
+                    },
+                    default,
+                    $"background:{accent};border-radius:4px"
+                );
                 break;
             case FormFieldKind.Select:
                 Box(
-                    new DisplayRect(at.Right - 14, at.Y + at.Height / 2 - 3, 10, 6),
+                    new DisplayRect(field.IsRightToLeft ? at.X + 4 : at.Right - 14, at.Y + at.Height / 2 - 3, 10, 6),
                     default,
                     $"background:{(field.UsesDarkScheme ? "#fff" : "#000")};clip-path:polygon(0 0,50% 100%,100% 0,100% 25%,50% 100%,0 25%)"
                 );

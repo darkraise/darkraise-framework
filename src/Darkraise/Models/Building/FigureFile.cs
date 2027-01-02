@@ -96,10 +96,9 @@ public sealed class FigureFile
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= BuildLimits.Default;
-        string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         using IByteSource source = ByteSource.FromFile(path);
         byte[] file = ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file");
-        return Read(file, name => ByteSource.FromFile(Path.Combine(folder, name)), limits, cancellationToken);
+        return Read(file, ReferenceSet.Beside(path), limits, cancellationToken);
     }
 
     /// <summary>Reads a parts file from its bytes; the files it names come from <paramref name="open"/>.</summary>

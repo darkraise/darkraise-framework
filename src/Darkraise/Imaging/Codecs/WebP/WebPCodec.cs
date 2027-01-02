@@ -143,9 +143,9 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         DecodeLimits limits = request.Limits;
         long canvasBytes = (long)file.CanvasWidth * file.CanvasHeight * 4;
         if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The WebP canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The WebP canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         if (canvasBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The WebP canvas needs {canvasBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 
@@ -158,23 +158,37 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
             },
             cancellationToken
         );
-        var compositor = new WebPCompositor(
-            file,
-            AllocationHook.Allocate<byte>(canvasBytes),
-            index => HasAlpha(source, file.Frames[index]),
-            cancellationToken
-        );
+        // The first frame, which nothing is under, is decoded on the canvas when it covers it.
+        WebPFrameRecord first = file.Frames[0];
+        bool firstCovers = first is { X: 0, Y: 0 } && first.Width == file.CanvasWidth && first.Height == file.CanvasHeight;
+        if (
+            firstCovers
+            && !file.IsAnimation
+            && extent == canvasRect
+            && sink is OneFrameSink one
+            && ConvertingSink.Direct(one.Sink, PixelFormat.Rgba8, CanvasDelivery.Formats, out PixelFormat format) is { } direct
+        )
+        {
+            WebPCheckpoints.Check(WebPCheckpoint.Frame, 0, cancellationToken);
+            Charge(0, (int)canvasBytes);
+            var size = new SizeI(file.CanvasWidth, file.CanvasHeight);
+            var header = new ImageHeader(size, format, file.Orientation, file.Icc, extent);
+            DecodeFrame(source, payloads, first, direct.BeginDirect(header).Span, format, limits, charged, cancellationToken);
+            direct.EndDirect();
+            return Describe(file);
+        }
+
+        byte[] canvas = CodecBuffers.Rent((int)canvasBytes);
+        if (!firstCovers)
+            canvas.AsSpan(0, (int)canvasBytes).Clear();
+        var compositor = new WebPCompositor(file, canvas, index => HasAlpha(source, file.Frames[index]), cancellationToken);
         byte[]? frameBuffer = null;
         var warnings = new List<DecodeWarning>();
         for (int index = 0; index <= lastFrame; index++)
         {
             WebPFrameRecord frame = file.Frames[index];
             int frameBytes = frame.Width * frame.Height * 4;
-            charged += frameBytes;
-            if (charged > limits.MaxDecompressedBytes)
-                throw new ImageLimitExceededException(
-                    $"The WebP canvas and frames 0 to {index} need {charged} bytes; the limit is {limits.MaxDecompressedBytes}."
-                );
+            Charge(index, frameBytes);
             compositor.Prepare(index);
             IPixelSink? output = null;
             if (index >= request.Frame)
@@ -187,13 +201,14 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                     break;
             }
 
-            if (frameBuffer is null || frameBuffer.Length < frameBytes)
+            bool onCanvas = index == 0 && firstCovers;
+            if (!onCanvas && (frameBuffer is null || frameBuffer.Length < frameBytes))
                 frameBuffer = AllocationHook.Allocate<byte>(frameBytes);
-            Span<byte> rgba = frameBuffer.AsSpan(0, frameBytes);
+            Span<byte> rgba = (onCanvas ? canvas : frameBuffer).AsSpan(0, frameBytes);
             bool drawn = true;
             try
             {
-                DecodeFrame(source, payloads, frame, rgba, limits, charged, cancellationToken);
+                DecodeFrame(source, payloads, frame, rgba, PixelFormat.Rgba8, limits, charged, cancellationToken);
             }
             catch (MalformedFileException error) when (index > 0)
             {
@@ -204,7 +219,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 drawn = false;
             }
 
-            if (drawn)
+            if (drawn && !onCanvas)
                 compositor.Draw(index, rgba);
             if (output is not null)
                 CanvasDelivery.Deliver(
@@ -219,23 +234,33 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 );
         }
 
+        CodecBuffers.Return(canvas);
         ImageInfo info = Describe(file);
         return warnings.Count == 0 ? info : info with { Warnings = [.. file.Warnings, .. warnings] };
+
+        void Charge(int index, int frameBytes)
+        {
+            charged += frameBytes;
+            if (charged > limits.MaxDecompressedBytes)
+                throw new LimitExceededException(
+                    $"The WebP canvas and frames 0 to {index} need {charged} bytes; the limit is {limits.MaxDecompressedBytes}."
+                );
+        }
     }
 
-    // One frame's bitstreams into rgba (Width x Height Rgba8, tight), rows the bitstream does not reach transparent
+    // One frame's bitstreams into rgba (Width x Height of format, tight), rows the bitstream does not reach transparent
     // black. charged holds the canvas and the rectangles so far; the frame's working buffers are charged on a copy.
     private static void DecodeFrame(
         IByteSource source,
         RiffReader payloads,
         WebPFrameRecord frame,
         Span<byte> rgba,
+        PixelFormat format,
         DecodeLimits limits,
         long charged,
         CancellationToken cancellationToken
     )
     {
-        rgba.Clear();
         if (frame.Lossless)
         {
             // idec_dec.c DecodeVP8LHeader: a cut VP8L payload below an eighth of its declared size yields no picture.
@@ -257,9 +282,9 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 cancellationToken,
                 out _
             );
-            // 0xAARRGGBB words are B, G, R, A in memory: swap blue and red.
-            for (int at = 0; at < rgba.Length; at += 4)
-                (rgba[at], rgba[at + 2]) = (rgba[at + 2], rgba[at]);
+            // 0xAARRGGBB words are B, G, R, A in memory.
+            if (format != PixelFormat.Bgra8)
+                Swap(rgba, frame, PixelFormat.Bgra8, format);
             return;
         }
 
@@ -290,16 +315,19 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         vp8.DecodeRgba(rgba, stride, cancellationToken);
         charged += vp8.YuvPlaneBytes;
         int rows = vp8.RowsAvailable;
+        rgba[(rows * stride)..].Clear();
+        if (format != PixelFormat.Rgba8)
+            Swap(rgba, frame, PixelFormat.Rgba8, format);
         if (frame.AlphaOffset < 0)
             return;
 
         long planeBytes = (long)frame.Width * frame.Height;
         if (charged + planeBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ALPH plane needs {planeBytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += planeBytes;
-        byte[] plane = AllocationHook.Allocate<byte>(planeBytes);
+        byte[] plane = CodecBuffers.Rent(checked((int)planeBytes));
         byte[] alph = payloads.ReadData(new RiffChunk(AlphId, frame.AlphaOffset, frame.AlphaSize));
         WebPAlphaDecoder.Decode(
             alph,
@@ -322,7 +350,12 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         if (yuvRows > alphaRows)
             throw new MalformedFileException($"The ALPH chunk at byte {frame.AlphaOffset - 8} does not decode.");
         WebPAlphaDecoder.Merge(plane, frame.Width, Math.Min(rows, alphaRows), rgba, stride);
+        CodecBuffers.Return(plane);
     }
+
+    // In place: both formats have four bytes a pixel, and a conversion reads each before it writes it.
+    private static void Swap(Span<byte> pixels, WebPFrameRecord frame, PixelFormat from, PixelFormat to) =>
+        PixelConverter.ConvertRows(from, pixels, frame.Width * 4, to, pixels, frame.Width * 4, frame.Width, frame.Height);
 
     // The demuxer's has_alpha (demux.c StoreFrame, SetFrameInfo): an ALPH chunk, or a VP8L header's alpha hint.
     private static bool HasAlpha(IByteSource source, WebPFrameRecord frame)
@@ -345,7 +378,9 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
     // Decode delivers only the requested frame, the one frame the decoder begins.
     private sealed class OneFrameSink(IPixelSink sink) : IFrameSink
     {
-        public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
+        public IPixelSink Sink { get; } = sink;
+
+        public IPixelSink BeginFrame(int index, TimeSpan delay) => Sink;
     }
 
     /// <inheritdoc />

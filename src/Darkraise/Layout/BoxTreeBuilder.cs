@@ -44,6 +44,10 @@ internal sealed class BoxTreeBuilder(
     // The slots the spanning cells of the document's tables cover so far.
     private long _spanArea;
     private ItemScope _around;
+    private int _annotationsAround;
+
+    // The root's style and the flow of the page, once a style has one.
+    private (ComputedStyle? Style, StyleFlow Flow) _page;
 
     // The boxes the last layout had for the elements in the one being built; null where there are none to take over.
     private Dictionary<HtmlElement, LayoutBox>? _last;
@@ -55,9 +59,13 @@ internal sealed class BoxTreeBuilder(
     private int _countedIn = int.MaxValue;
     private int _reports;
 
-    // Boxes were taken over, or may be by the next layout, that are not what a new tree has: the content did not fit, or a counter
-    // that the lists built before it were not known to matter to was read.
+    // Boxes were taken over, or may be by the next layout, that are not what a new tree has: the content did not fit, a counter
+    // that the lists built before it were not known to matter to was read, or the boxes have flows.
     internal bool IsMisled { get; private set; }
+
+    // Whether a box may have another flow than from left to right. Such a page is laid out anew each time: what a box was laid out
+    // for does not say which way its container runs, nor in which frame its numbers are.
+    internal bool HasFlows => styles.HasFlow || styles.UsesVertical;
 
     // Whether the document writes the numbers of list items by a counter, which every list then counts on.
     internal bool ReadsListItems => _generated?.ReadsListItems ?? readsListItems;
@@ -68,6 +76,9 @@ internal sealed class BoxTreeBuilder(
     // whose clips, transforms and stacking do not reach them.
     internal IReadOnlyList<LayoutBox> TopLayer => _top;
 
+    // Whether a box of the page lays its content out vertically, and the boxes have the styles of their frames.
+    internal bool IsVertical { get; private set; }
+
     internal LayoutBox? Build(HtmlDocument document)
     {
         styles.Update();
@@ -76,13 +87,23 @@ internal sealed class BoxTreeBuilder(
         if (style.Keyword(BoxStyles.Display) == "none")
             return null;
         var box = new LayoutBox(BoxKind.Block, style, root);
+        if (styles.HasFlow)
+            _page = (style, box.Flow = BoxFlows.OfPage(styles, root, style));
         Generated.Count(root, style);
         _last = reuse?.OfRoot(_budget);
         AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
         Fix(box);
         if (_top.Count > 0)
             OrderTopLayer();
-        IsMisled |= _budget.IsContentCut || ReadsListItems && !readsListItems;
+        if (styles.HasFlow)
+        {
+            var flows = new BoxFlows(_budget, Report);
+            flows.Assign(box, _top);
+            IsVertical = flows.IsVertical;
+        }
+        if (styles is { AllowsVertical: false, UsesVertical: true })
+            Report(LayoutIssueKind.WritingMode, "text of this page");
+        IsMisled |= _budget.IsContentCut || ReadsListItems && !readsListItems || HasFlows;
         return box;
     }
 
@@ -128,10 +149,7 @@ internal sealed class BoxTreeBuilder(
         LayoutBudget budget
     )
     {
-        bool isApart =
-            kind == BoxKind.Atomic
-            || style.FloatSide() != FloatSides.None
-            || style.Keyword(BoxStyles.Position) is "absolute" or "fixed";
+        bool isApart = kind == BoxKind.Atomic || style.Floats() || style.Keyword(BoxStyles.Position) is "absolute" or "fixed";
         IReadOnlyList<ComputedStyle> start = isApart ? [] : outer;
         return style.HasTextDecoration() && budget.TakeContent(8L * start.Count) ? [.. start, style] : start;
     }
@@ -450,7 +468,9 @@ internal sealed class BoxTreeBuilder(
         Dictionary<HtmlElement, LayoutBox>? beside = _last;
         (_around, _last) = (around.Inside(box), last is null ? null : LayoutReuse.InsideOf(last, _budget));
         _letter = LetterIn(box, element);
+        _annotationsAround += box.IsAnnotation ? 1 : 0;
         AddChildren(element, style, box, Propagate(decorations, style, box.Kind), depth);
+        _annotationsAround -= box.IsAnnotation ? 1 : 0;
         EndLetter(letter, box);
         (_around, _last, _letter) = (around, beside, letter);
         into.HoldsFloats |= box.HoldsFloats;
@@ -490,22 +510,27 @@ internal sealed class BoxTreeBuilder(
     {
         string name = element.LocalName;
         bool button = name == "button" || isLabelled;
+        bool isAnnotation = IsAnnotation(display, into);
         // A legend is a block and a fieldset at least an inline block, whatever their display (HTML §15.3.13).
         BoxKind kind =
             name == "legend"
                 ? BoxKind.Block
-                : KindOf(display, atomic: button || name == "fieldset" || replaced != ReplacedKind.None);
+                : KindOf(display, atomic: button || isAnnotation || name == "fieldset" || replaced != ReplacedKind.None);
         return new LayoutBox(kind, style, element)
         {
             // A button's content is laid out in a box of its own, so a table display gives it no grid.
             Part = replaced == ReplacedKind.None && !button ? PartOf(display) : TablePart.None,
             Replaced = replaced,
             IsButton = button,
+            IsAnnotation = isAnnotation,
             IsOutOfFlow = IsOutOfFlow(style),
             IsFloat = IsFloat(style, into),
             IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
         };
     }
+
+    private bool IsAnnotation(string display, LayoutBox into) =>
+        display == "ruby-text" && into.IsRuby && _annotationsAround < LayoutLimits.MaxAnnotationDepth;
 
     // Gives a box its legend, its table parts and what hides its content, once what is in it is there.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -579,6 +604,7 @@ internal sealed class BoxTreeBuilder(
                 depth,
                 _around.InFlow,
                 _around.Positioned,
+                _annotationsAround,
                 decorations,
                 _budget.ContentTaken - mark.Content,
                 _spanArea - mark.SpanArea
@@ -606,6 +632,8 @@ internal sealed class BoxTreeBuilder(
             || !ReferenceEquals(box.Style, style)
             || depth > built.Depth
             || (built.IsInFlowItem, built.IsPositionedItem) != (_around.InFlow, _around.Positioned)
+            || built.AnnotationsAround != _annotationsAround
+            || box.IsAnnotation != IsAnnotation(style.Keyword(BoxStyles.Display), into)
             || box.IsInItem != _around.OfItem(box, into)
             || box.IsFloat != IsFloat(style, into)
             || !built.HasDecorations(decorations)
@@ -626,7 +654,7 @@ internal sealed class BoxTreeBuilder(
         (built.IsTaken, box.IsTakenOver) = (true, true);
         // What the box it was in gave it.
         (box.Justify, box.ItemArea) = (null, null);
-        box.SetStaticPosition(default, StaticEdge.Start, StaticEdge.Start);
+        box.SetStaticPosition(default, StaticEdge.Start, StaticEdge.Start, isRightToLeft: false);
         if (!into.Style.IsFlexContainer() && !into.Style.IsGridContainer())
             box.Item = null;
         into.Children.Add(box);
@@ -732,6 +760,8 @@ internal sealed class BoxTreeBuilder(
                 JustifyChildren(box);
             if (box.HasColumns)
                 PartColumns(box);
+            else if (box.AsksForVerticalColumns)
+                Report(LayoutIssueKind.WritingMode, "columns");
         }
     }
 
@@ -784,6 +814,7 @@ internal sealed class BoxTreeBuilder(
         {
             "-webkit-center" => StaticEdge.Center,
             "-webkit-right" => StaticEdge.End,
+            "-webkit-left" when box.Style.Flow.IsRightToLeft => StaticEdge.Start,
             _ => null,
         };
         foreach (LayoutBox child in box.Children)
@@ -797,23 +828,34 @@ internal sealed class BoxTreeBuilder(
             if (value.StartsWith("legacy", StringComparison.Ordinal))
                 value = value.Length > 7 ? value[7..] : "";
             if (value is "" or "normal" or "auto")
-                child.Justify = text is { } edge ? new Justification(edge, IsSafe: true, FitsContent: false) : null;
+                child.Justify = text is { } edge
+                    ? new Justification(edge, IsSafe: true, FitsContent: false, Basis: EdgeBasis.Physical)
+                    : null;
             else if (value == "stretch")
                 child.Justify = new Justification(StaticEdge.Start, IsSafe: true, FitsContent: false, Stretches: true);
             else
             {
                 bool safe = value.StartsWith("safe ", StringComparison.Ordinal);
-                child.Justify = new Justification(EdgeOf(value[(value.LastIndexOf(' ') + 1)..]), safe, FitsContent: true);
+                string position = value[(value.LastIndexOf(' ') + 1)..];
+                child.Justify = new Justification(EdgeOf(position), safe, FitsContent: true, Basis: BasisOf(position));
             }
         }
     }
 
-    private static StaticEdge EdgeOf(string position) =>
+    internal static StaticEdge EdgeOf(string position) =>
         position switch
         {
             "center" => StaticEdge.Center,
             "end" or "self-end" or "flex-end" or "right" => StaticEdge.End,
             _ => StaticEdge.Start,
+        };
+
+    internal static EdgeBasis BasisOf(string position) =>
+        position switch
+        {
+            "left" or "right" => EdgeBasis.Physical,
+            "self-start" or "self-end" => EdgeBasis.Own,
+            _ => EdgeBasis.Container,
         };
 
     private static TablePart PartOf(string display) =>
@@ -837,6 +879,8 @@ internal sealed class BoxTreeBuilder(
         if (columns.Count > 0)
             table.Children.RemoveAll(IsColumn);
         FixParts(table, TablePart.RowGroup);
+        // Its borders ask for the flow before the walk over the finished tree.
+        table.Flow = ReferenceEquals(table.Style, _page.Style) ? _page.Flow : table.Style.Flow;
         table.Table = TableLayout.Build(table, Report, ref _spanArea, _budget, columns);
     }
 
@@ -967,8 +1011,7 @@ internal sealed class BoxTreeBuilder(
     private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
 
     // Items of a flex or grid container do not float.
-    private static bool IsFloat(ComputedStyle style, LayoutBox into) =>
-        style.FloatSide() != FloatSides.None && !into.Style.BlockifiesChildren;
+    private static bool IsFloat(ComputedStyle style, LayoutBox into) => style.Floats() && !into.Style.BlockifiesChildren;
 
     // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
     private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
@@ -1049,7 +1092,7 @@ internal sealed class BoxTreeBuilder(
     private static BoxKind KindOf(string display, bool atomic) =>
         display switch
         {
-            "inline" => atomic ? BoxKind.Atomic : BoxKind.Inline,
+            "inline" or "ruby" or "ruby-text" => atomic ? BoxKind.Atomic : BoxKind.Inline,
             "inline-block" or "inline-flex" or "inline-grid" or "inline-table" or "-webkit-inline-box" => BoxKind.Atomic,
             _ => BoxKind.Block,
         };

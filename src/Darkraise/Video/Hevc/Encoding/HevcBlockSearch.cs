@@ -164,8 +164,20 @@ internal sealed partial class HevcBlockSearch
         double least = double.MaxValue;
         if (_shared.References is not null)
             least = SearchMoved(x, y, log2);
-        if (log2 <= LargestTransform && least > 0)
+        if (log2 <= LargestTransform && least > 0 && MayComeFromWithin(log2))
             SearchWithin(x, y, log2, least);
+    }
+
+    // Other pictures that leave nothing to add are hardly beaten, and what no other picture is made from can be a little worse.
+    private bool MayComeFromWithin(int log2)
+    {
+        if (_shared.References is null)
+            return true;
+        const double FewBits = 1 / 8.0;
+        Found best = _best[Largest - log2];
+        int samples = 1 << 2 * log2;
+        return HevcBlockSyntax.HasValues(best.Values, 0, samples / 16)
+            && (_shared.IsReference || best.Cost > FewBits * samples * _price);
     }
 
     private int UnitOf(int x, int y) => (y >> 2) * _maps.UnitsWide + (x >> 2);

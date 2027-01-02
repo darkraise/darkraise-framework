@@ -16,6 +16,7 @@ internal static class TrueTypeSubsetter
 {
     private const int GlyphHeaderBytes = 10;
     private const int ArgumentsAreWords = 0x0001;
+    private const int ArgumentsAreOffsets = 0x0002;
     private const int HasScale = 0x0008;
     private const int HasMoreComponents = 0x0020;
     private const int HasXAndYScale = 0x0040;
@@ -44,7 +45,7 @@ internal static class TrueTypeSubsetter
         }
         else
         {
-            CopyGlyphs(face.TrueType!, face.GlyphCount, set, glyphs, ends, work);
+            CopyGlyphs(font, face, set, glyphs, ends, limits, work);
             foreach (uint tag in (ReadOnlySpan<uint>)[ControlValues, FontProgram, ControlValueProgram])
             {
                 if (face.TryGetTable(tag, out ReadOnlyMemory<byte> program))
@@ -99,19 +100,31 @@ internal static class TrueTypeSubsetter
 
     // Adds the parts of composite glyphs to the set while it goes through it.
     private static void CopyGlyphs(
-        TrueTypeGlyphs source,
-        int sourceCount,
+        FontInstance font,
+        SfntFace face,
         GlyphSet set,
         SubsetWriter glyphs,
         List<int> ends,
+        byte[] limits,
         MetricWork work
     )
     {
+        TrueTypeGlyphs source = face.TrueType!;
+        int mostParts = 0;
         for (int i = 0; i < set.Glyphs.Count; i++)
         {
             work.Charge(1);
             ushort glyphId = set.Glyphs[i];
             int start = glyphs.Length;
+            if (set.GetComposed(i) is { } composed)
+            {
+                work.Charge(composed.Parts.Length);
+                mostParts = Math.Max(mostParts, Compose(font, face, composed, set, glyphs));
+                glyphs.Align(2);
+                ends.Add(glyphs.Length);
+                continue;
+            }
+
             ReadOnlySpan<byte> data = source.GetData(glyphId).Span;
             glyphs.Write(data);
             if (data.Length >= 2 && BinaryPrimitives.ReadInt16BigEndian(data) < 0)
@@ -119,7 +132,7 @@ internal static class TrueTypeSubsetter
                 byte[] composite = data.ToArray();
                 try
                 {
-                    Renumber(composite, sourceCount, set);
+                    Renumber(composite, face.GlyphCount, set);
                 }
                 catch (MalformedFileException e)
                 {
@@ -133,6 +146,69 @@ internal static class TrueTypeSubsetter
             glyphs.Align(2);
             ends.Add(glyphs.Length);
         }
+
+        if (mostParts > 0)
+            RaiseLimits(limits, mostParts);
+    }
+
+    // Writes a composite glyph and returns how many parts it has: those that are blank are left out.
+    private static int Compose(FontInstance font, SfntFace face, ComposedGlyph composed, GlyphSet set, SubsetWriter glyphs)
+    {
+        var parts = new List<(ushort Id, int X, int Y)>();
+        int left = short.MaxValue,
+            bottom = short.MaxValue,
+            right = short.MinValue,
+            top = short.MinValue;
+        foreach (GlyphPart part in composed.Parts)
+        {
+            ReadOnlySpan<byte> data = face.TrueType!.GetData(part.GlyphId).Span;
+            if (data.Length < GlyphHeaderBytes)
+                continue;
+            int own = Side(data, 2),
+                x = part.X;
+            // A glyph is drawn from its side bearing on, and a part where its points are.
+            if (HasBearing(face, part.GlyphId))
+                x += Round(font.GetLeftSideBearing(part.GlyphId)) - own;
+            parts.Add((set.Add(part.GlyphId), x, part.Y));
+            (left, bottom) = (Math.Min(left, own + x), Math.Min(bottom, Side(data, 4) + part.Y));
+            (right, top) = (Math.Max(right, Side(data, 6) + x), Math.Max(top, Side(data, 8) + part.Y));
+        }
+
+        if (parts.Count == 0)
+            return 0;
+        glyphs.WriteUInt16(-1);
+        foreach (int side in (ReadOnlySpan<int>)[left, bottom, right, top])
+            glyphs.WriteUInt16(Math.Clamp(side, short.MinValue, short.MaxValue));
+        for (int i = 0; i < parts.Count; i++)
+        {
+            glyphs.WriteUInt16(ArgumentsAreWords | ArgumentsAreOffsets | (i + 1 < parts.Count ? HasMoreComponents : 0));
+            glyphs.WriteUInt16(parts[i].Id);
+            glyphs.WriteUInt16(parts[i].X);
+            glyphs.WriteUInt16(parts[i].Y);
+        }
+
+        return parts.Count;
+
+        static int Side(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadInt16BigEndian(data[at..]);
+    }
+
+    // What the font says its largest glyphs take, which one composed of so many of them may take for each.
+    private static void RaiseLimits(byte[] limits, int parts)
+    {
+        const int Points = 6,
+            Contours = 8,
+            CompositePoints = 10,
+            CompositeContours = 12,
+            Components = 28,
+            Depth = 30;
+        Raise(CompositePoints, parts * Math.Max(Read(Points), Read(CompositePoints)));
+        Raise(CompositeContours, parts * Math.Max(Read(Contours), Read(CompositeContours)));
+        Raise(Components, parts);
+        Raise(Depth, Read(Depth) + 1);
+
+        int Read(int at) => BinaryPrimitives.ReadUInt16BigEndian(limits.AsSpan(at));
+        void Raise(int at, int value) =>
+            BinaryPrimitives.WriteUInt16BigEndian(limits.AsSpan(at), (ushort)Math.Clamp(value, Read(at), ushort.MaxValue));
     }
 
     private static void Renumber(byte[] composite, int sourceCount, GlyphSet set)
@@ -169,10 +245,10 @@ internal static class TrueTypeSubsetter
     {
         int points = 0,
             contours = 0;
-        foreach (ushort glyphId in set.Glyphs)
+        for (int i = 0; i < set.Glyphs.Count; i++)
         {
             var outline = new TrueTypeOutlineWriter();
-            font.GetOutline(glyphId, outline, work);
+            set.SendOutline(font, i, outline, work);
             outline.Write(glyphs);
             glyphs.Align(2);
             ends.Add(glyphs.Length);
@@ -200,12 +276,13 @@ internal static class TrueTypeSubsetter
     )
     {
         IReadOnlyList<ushort> glyphs = set.Glyphs;
-        int[] advances = [.. glyphs.Select(glyph => Math.Clamp(Round(font.GetAdvanceWidth(glyph, work)), 0, ushort.MaxValue))];
+        int[] advances =
+        [
+            .. glyphs.Select((_, id) => Math.Clamp(Round(set.GetAdvanceWidth(font, id, work)), 0, ushort.MaxValue)),
+        ];
         int full = advances.Length;
         while (full > 1 && advances[full - 2] == advances[^1])
             full--;
-        int pairs = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(34)),
-            held = face.HasHorizontalMetrics && face.TryGetTable(SfntTag.Hmtx, out ReadOnlyMemory<byte> table) ? table.Length : 0;
         BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(34), (ushort)full);
         var metrics = new SubsetWriter();
         for (int i = 0; i < advances.Length; i++)
@@ -214,7 +291,7 @@ internal static class TrueTypeSubsetter
                 metrics.WriteUInt16(advances[i]);
             int start = i == 0 ? 0 : ends[i - 1];
             // A glyph written from its outline is drawn where it is written, and so is one whose side bearing the font lacks.
-            bool hasBearing = !isVaried && 2L * (Math.Min(pairs, glyphs[i] + 1) + glyphs[i] + 1) <= held;
+            bool hasBearing = !isVaried && set.GetComposed(i) is null && HasBearing(face, glyphs[i]);
             metrics.WriteUInt16(
                 hasBearing ? Round(font.GetLeftSideBearing(glyphs[i]))
                 : ends[i] - start >= GlyphHeaderBytes ? BinaryPrimitives.ReadInt16BigEndian(outlines[(start + 2)..])
@@ -223,6 +300,19 @@ internal static class TrueTypeSubsetter
         }
 
         return metrics.ToArray();
+    }
+
+    private static bool HasBearing(SfntFace face, int glyphId)
+    {
+        const int PairsAt = 34;
+        if (
+            !face.HasHorizontalMetrics
+            || !face.TryGetTable(SfntTag.Hmtx, out ReadOnlyMemory<byte> table)
+            || !face.TryGetTable(SfntTag.Hhea, out ReadOnlyMemory<byte> header)
+        )
+            return false;
+        int pairs = header.Length >= PairsAt + 2 ? BinaryPrimitives.ReadUInt16BigEndian(header.Span[PairsAt..]) : 0;
+        return 2L * (Math.Min(pairs, glyphId + 1) + glyphId + 1) <= table.Length;
     }
 
     private static int Round(float value) => (int)MathF.Round(value, MidpointRounding.AwayFromZero);

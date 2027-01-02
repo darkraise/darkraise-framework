@@ -569,7 +569,7 @@ public sealed partial class LayoutReuseTests
     [Fact]
     public void It_does_with_shadow_trees_and_what_their_slots_show() => Compare(hasTrees: true);
 
-    private static void Compare(bool hasTrees)
+    private static void Compare(bool hasTrees, bool turns = false)
     {
         int seeds = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS"), out int asked) ? asked : 60;
         int first = int.TryParse(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_FIRST"), out int from) ? from : 0;
@@ -595,7 +595,7 @@ public sealed partial class LayoutReuseTests
                 string before = Written(page.Document.Body!);
                 for (int i = random.Next(1, 3); i > 0; i--)
                 {
-                    log.Add(Change(page, random));
+                    log.Add(turns && random.Next(3) == 0 ? Turn(page, random) : Change(page, random));
                     if (random.Next(4) == 0 && page.Restyle())
                         log.Add("restyled");
                 }
@@ -642,7 +642,7 @@ public sealed partial class LayoutReuseTests
             failures.Count == 0,
             $"{failures.Count} of {seeds}: {string.Join('\n', failures.Take(Environment.GetEnvironmentVariable("DARKRAISE_LAYOUT_SEEDS") is null ? 4 : 40))}"
         );
-        Assert.True(taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
+        Assert.True(turns || taken < all * 2 / 3, $"{taken} of {all} boxes were laid out again");
     }
 
     [Fact]

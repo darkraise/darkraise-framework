@@ -342,14 +342,14 @@ internal sealed class LosslessJpegReader : IDisposable
         long samples = (long)rowSamples * Height;
         if (samples > maxSamples)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A lossless JPEG frame of {width}x{height} with {components} components holds {samples} samples; its place takes {maxSamples}."
             );
         }
 
         if (_ownsBuffers && rowSamples * sizeof(ushort) > maxRowBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A row of a lossless JPEG frame takes {rowSamples * sizeof(ushort)} bytes; the limit leaves {maxRowBytes}."
             );
         }
@@ -635,7 +635,7 @@ internal sealed class LosslessJpegReader : IDisposable
         _bytesLeft -= read;
         return _bytesLeft >= 0
             ? true
-            : throw new ImageLimitExceededException(
+            : throw new LimitExceededException(
                 $"A lossless JPEG stream is longer than the {_context.Limits.MaxInputBytes} bytes a decode may read."
             );
     }

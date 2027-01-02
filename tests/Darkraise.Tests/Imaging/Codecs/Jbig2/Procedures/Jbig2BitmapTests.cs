@@ -1,5 +1,5 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures;
 
@@ -74,8 +74,8 @@ public sealed class Jbig2BitmapTests
     public void A_width_whose_last_64_pixels_pass_an_int_is_refused()
     {
         Assert.Equal(2_147_483_584, new Jbig2Bitmap(2_147_483_584, 0).Width);
-        Assert.Throws<ImageLimitExceededException>(() => new Jbig2Bitmap(2_147_483_585, 0));
-        Assert.Throws<ImageLimitExceededException>(() => new Jbig2Bitmap(int.MaxValue, 1));
+        Assert.Throws<LimitExceededException>(() => new Jbig2Bitmap(2_147_483_585, 0));
+        Assert.Throws<LimitExceededException>(() => new Jbig2Bitmap(int.MaxValue, 1));
     }
 
     [Theory]

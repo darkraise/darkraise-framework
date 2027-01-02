@@ -289,7 +289,7 @@ public sealed class ServingPipelineAcceptanceTests
         PixelBuffer? converted = null;
         if (toProfile is not null)
         {
-            ColorProfile from = decoded.IccProfile is { } icc ? ColorProfile.Parse(icc) : ColorProfile.SRgb;
+            ColorProfile from = decoded.IccProfile is { } icc ? ColorProfile.Read(icc) : ColorProfile.SRgb;
             ColorTransform transform = ColorTransform.Create(from, resized.Format, toProfile, resized.Format);
             converted = PixelBuffer.Allocate(resized.Width, resized.Height, resized.Format);
             int rowBytes = resized.Width * resized.Format.BytesPerPixel(0);
@@ -648,7 +648,7 @@ public sealed class ServingPipelineAcceptanceTests
         return b;
     }
 
-    [Fact(DisplayName = "A6: sources declaring 60000x40000 throw ImageLimitExceededException fast and allocate no pixel buffer")]
+    [Fact(DisplayName = "A6: sources declaring 60000x40000 throw LimitExceededException fast and allocate no pixel buffer")]
     public void A6_declared_dimensions_are_refused_without_allocation()
     {
         foreach (
@@ -668,7 +668,7 @@ public sealed class ServingPipelineAcceptanceTests
             var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                Assert.Throws<ImageLimitExceededException>(() =>
+                Assert.Throws<LimitExceededException>(() =>
                     Serve(header, new ServeRequest { Outputs = [Out("webp", 100, 100, destination)] })
                 );
             }
@@ -683,7 +683,7 @@ public sealed class ServingPipelineAcceptanceTests
 
         // The request's own limits are the ones applied.
         byte[] small = Gradient("png", 64, 64, PixelFormat.Rgb8);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Serve(
                 small,
                 new ServeRequest
@@ -708,7 +708,7 @@ public sealed class ServingPipelineAcceptanceTests
                 Outputs = [Out("png", 2000, 2000, destination, ResizeMode.Exact)],
                 MemoryBudget = 1_048_576,
             };
-            var ex = Assert.Throws<ImageLimitExceededException>(() => Serve(source, request, registry));
+            var ex = Assert.Throws<LimitExceededException>(() => Serve(source, request, registry));
             Assert.Equal(0, spy.DecodeCalls);
             Assert.Equal(0, spy.DecodeFramesCalls);
             Assert.Equal(0, destination.Length);
@@ -795,7 +795,7 @@ public sealed class ServingPipelineAcceptanceTests
         using PixelBuffer decoded = Decode(source);
         using PixelBuffer actual = Decode(png.ToArray());
         Assert.Equal((decoded.Width, decoded.Height), (actual.Width, actual.Height));
-        ColorProfile from = ColorProfile.Parse(info.IccProfile!);
+        ColorProfile from = ColorProfile.Read(info.IccProfile!);
         ColorTransform transform = ColorTransform.Create(from, decoded.Format, ColorProfile.SRgb, decoded.Format);
         int rowBytes = decoded.Width * decoded.Format.BytesPerPixel(0);
         var expected = new byte[rowBytes];
@@ -1039,7 +1039,7 @@ public sealed class ServingPipelineAcceptanceTests
         for (int y = 0; y < 4000; y++)
             big.GetRow(0, y).Clear();
         byte[] huge = Encode("png", big, new PngEncoderOptions());
-        var refusal = Assert.Throws<ImageLimitExceededException>(() =>
+        var refusal = Assert.Throws<LimitExceededException>(() =>
             Serve(huge, new ServeRequest { Outputs = [Out("webp", 16, 16, new MemoryStream())], MemoryBudget = 4_194_304 })
         );
         Assert.Contains("4194304", refusal.Message);
@@ -1096,7 +1096,7 @@ public sealed class ServingPipelineAcceptanceTests
         byte[] source = Gradient("png", 64, 48, PixelFormat.Rgb8);
         CodecRegistry registry = Spied("png", out SpyCodec spy);
         var webp = new MemoryStream();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Serve(
                 source,
                 new ServeRequest
@@ -1310,7 +1310,7 @@ public sealed class ServingPipelineAcceptanceTests
 
         // A 300-frame animated WebP of full 1024x576 frames is refused at the default budget.
         byte[] huge = AnimatedWebPHeader(1024, 576, 300);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Serve(huge, new ServeRequest { Outputs = [Out("webp", 1024, 1024, new MemoryStream()) with { Animate = true }] })
         );
     }
@@ -2418,7 +2418,7 @@ public sealed class ServingPipelineAcceptanceTests
                     || t == "Darkraise.Imaging.Codecs"
                     || t.StartsWith("Darkraise.Imaging.Codecs.Avif", StringComparison.Ordinal)
                     || t
-                        is "Darkraise.Imaging.ImageLimitExceededException"
+                        is "Darkraise.IO.LimitExceededException"
                             or "Darkraise.Imaging.FileFormatException"
                             or "Darkraise.Imaging.MalformedFileException"
                             or "Darkraise.Imaging.UnsupportedFormatException"
@@ -2565,7 +2565,7 @@ public sealed class ServingPipelineAcceptanceTests
     }
 
     [Fact(
-        DisplayName = "A11: an encode failure after another output encoded writes no destination; A13: an output past its cap throws ImageLimitExceededException naming it"
+        DisplayName = "A11: an encode failure after another output encoded writes no destination; A13: an output past its cap throws LimitExceededException naming it"
     )]
     public void A11_A13_encode_failure_writes_nothing_and_names_the_output()
     {
@@ -2577,7 +2577,7 @@ public sealed class ServingPipelineAcceptanceTests
             .Build();
         var first = new WatchStream();
         var second = new WatchStream();
-        var ex = Assert.Throws<ImageLimitExceededException>(() =>
+        var ex = Assert.Throws<LimitExceededException>(() =>
             Serve(source, new ServeRequest { Outputs = [Out("webp", 32, 32, first), Out("png", 32, 32, second)] }, registry)
         );
         Assert.Contains("1", ex.Message, StringComparison.Ordinal);

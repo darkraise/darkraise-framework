@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Images in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  body { text-orientation: sideways; }
+  img { background: #cdc; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 160px"><img src="../../assets/icons/potion-a.png" alt="" style="display: block"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; margin: auto"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; margin: 0 auto 0 5px; width: 40px"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; height: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-height: 10px"></section>
+  <section class="lr" style="height: 160px"><img src="../../assets/icons/potion-a.png" alt="" style="display: block"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; margin: auto"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; margin: 0 auto 0 5px; width: 40px"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; height: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-height: 10px"></section>
+  <section class="v" style="height: 120px; width: 300px"><img src="../../assets/icons/potion-a.png" alt="" style="width: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="height: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-width: 10%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-width: 100%; height: 90px"></section>
+  <section class="lr" style="height: 120px; width: 300px"><img src="../../assets/icons/potion-a.png" alt="" style="width: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="height: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-width: 10%"><img src="../../assets/icons/potion-a.png" alt="" style="display: block; max-width: 100%; height: 90px"></section>
+  <section class="v"><div><img src="../../assets/icons/potion-a.png" alt="" style="max-width: 100%"></div><div><img src="../../assets/icons/potion-a.png" alt="" style="width: 50%"></div><div style="height: 100px"><img src="../../assets/icons/potion-a.png" alt="" style="max-height: 50%"></div><div style="height: 100px"><img src="../../assets/icons/potion-a.png" alt="" style="height: 100%"></div></section>
+  <section class="lr"><div><img src="../../assets/icons/potion-a.png" alt="" style="max-width: 100%"></div><div><img src="../../assets/icons/potion-a.png" alt="" style="width: 50%"></div><div style="height: 100px"><img src="../../assets/icons/potion-a.png" alt="" style="max-height: 50%"></div><div style="height: 100px"><img src="../../assets/icons/potion-a.png" alt="" style="height: 100%"></div></section>
+  <section><div class="v"><img src="../../assets/icons/potion-a.png" alt="" style="max-width: 100%"></div><div class="lr" style="height: 100px; width: 50%"><img src="../../assets/icons/potion-a.png" alt="" style="max-width: 100%; max-height: 100%"></div></section>
+  <section class="v" style="height: 130px"><svg viewBox="0 0 20 10" style="display: block; width: 50px"></svg><div style="aspect-ratio: 2; width: 30px"></div></section>
+</body>
+</html>

@@ -109,7 +109,7 @@ internal sealed class AvifImage
 
         if (chosen.Colour.Samples.SampleCount > budget.Limits.MaxFrames)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The image sequence has {chosen.Colour.Samples.SampleCount} frames; the limit is {budget.Limits.MaxFrames}."
             );
         }
@@ -460,14 +460,14 @@ internal sealed class AvifImage
         DecodeLimits limits = _budget.Limits;
         if (sample.Size > limits.MaxItemBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"track {track.Id}'s sample {index} declares {sample.Size} bytes, over the MaxItemBytes cap of {limits.MaxItemBytes}."
             );
         }
 
         if (sample.Size > limits.MaxInputBytes - _inputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"track {track.Id}'s sample {index} brings the bytes read to {_inputBytes + sample.Size}, over the MaxInputBytes cap of {limits.MaxInputBytes}."
             );
         }

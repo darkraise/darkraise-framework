@@ -64,14 +64,16 @@ internal static class FloatLayout
     private static void NotePlace(LayoutBox child, FloatSpace.Level level, float width)
     {
         LayoutBox box = level.Box;
-        float x = box.ContentLeft;
+        (float left, float right) = (box.ContentLeft, box.ContentLeft + width);
         if (child.Style.OriginallyInline)
         {
-            (float left, float cut) = TakenBeside(level, width);
-            x += left + InlineLayout.EmptyLineStart(box.Style, width - cut);
+            (float taken, float cut) = TakenBeside(level, width);
+            // Floats that leave nothing have a line from right to left begin at their left end, as they have a box (RoomOf).
+            float free = box.Flow.IsRightToLeft ? Math.Max(0, width - cut) : width - cut;
+            left = right = left + (taken + InlineLayout.EmptyLineStart(box.Style, free));
         }
         float y = level.Top is { } top ? level.Space.Edge + level.Space.Strut.Value - top : box.ContentTop;
-        Positioning.NoteStatic(child, x, y, width);
+        Positioning.NoteStatic(child, left, right, y, box.Flow.IsRightToLeft);
     }
 
     // How much of a container's width floats take at its left, and in all, where the flow is.
@@ -99,7 +101,7 @@ internal static class FloatLayout
     internal static void LayoutChild(LayoutBox child, FloatSpace.Level level, float width, float? height, LayoutContext context)
     {
         FloatSpace space = level.Space;
-        FloatSides sides = child.IsAnonymous ? FloatSides.None : child.Style.ClearedSides();
+        FloatSides sides = child.IsAnonymous ? FloatSides.None : child.ClearedSides;
         bool isParted = space.Part(sides);
         if (StandsBeside(child))
         {
@@ -142,7 +144,7 @@ internal static class FloatLayout
         FloatSpace space = level.Space;
         float margin = child.IsAnonymous || isParted ? 0 : child.Style.Margin(0, width) ?? 0;
         // The container keeps its own place where only its child goes below floats.
-        float cleared = child.IsAnonymous ? float.NegativeInfinity : space.Bottom(child.Style.ClearedSides());
+        float cleared = child.IsAnonymous ? float.NegativeInfinity : space.Bottom(child.ClearedSides);
         float y;
         float? laidOut = null;
         if (space.HasUnresolved)
@@ -197,7 +199,12 @@ internal static class FloatLayout
             Room room = RoomOf(child, width, left, right, from, to);
             if (!isWhole)
             {
+                BoxEdges margin = child.Margin;
                 float taken = BlockLayout.WidthIn(child, width, height, room.Width, context);
+                // Its left margin is what this room leaves it, which is not that of the layout it may keep.
+                if (child.OuterFlow.IsRightToLeft)
+                    child.Margin = margin;
+                // In a container without a width only floats at its left have it go below them, whatever its direction (Chrome).
                 if (taken > room.Free + InlineLayout.Epsilon && (width > 0 || from > left) && space.NextBottom(y) is { } next)
                 {
                     if (onlyHere)
@@ -225,6 +232,12 @@ internal static class FloatLayout
     {
         if (isWhole)
             child.X = left + child.Margin.Left + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, width));
+        else if (child.OuterFlow.IsRightToLeft)
+            child.X =
+                room.End
+                - child.Width
+                - (!child.IsAnonymous && child.Style.Margin(1, width) is null ? child.Margin.Right : 0)
+                + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, room.Width));
         else
             child.X =
                 room.Start
@@ -232,8 +245,9 @@ internal static class FloatLayout
                 + (child.Justify is null ? 0 : BlockLayout.JustifyOffset(child, room.Width));
     }
 
-    // Where a box starts beside floats, how wide it may be, and that with its margins, which it takes them from again.
-    private readonly record struct Room(float Start, float Free, float Width);
+    // Where a box starts beside floats and ends at most, how wide it may be, and that with its margins, which it takes them
+    // from again.
+    private readonly record struct Room(float Start, float End, float Free, float Width);
 
     // Margins count from the container's edges, not from the floats, which lie on them.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -243,8 +257,10 @@ internal static class FloatLayout
         float before = child.IsAnonymous ? 0 : style.Margin(3, width) ?? 0;
         float behind = child.IsAnonymous ? 0 : style.Margin(1, width) ?? 0;
         float start = Math.Max(from, left + Math.Max(0, before));
-        float end = Math.Min(to, right - Math.Max(0, behind));
-        return new Room(start, Math.Max(from, to) - start, Math.Max(0, Math.Max(0, end - start) + before + behind));
+        // Floats that leave nothing leave it at their left, from right to left too.
+        float end = Math.Min(child.OuterFlow.IsRightToLeft ? Math.Max(from, to) : to, right - Math.Max(0, behind));
+        float free = child.OuterFlow.IsRightToLeft ? end - from : Math.Max(from, to) - start;
+        return new Room(start, end, free, Math.Max(0, Math.Max(0, end - start) + before + behind));
     }
 
     // The min-content and max-content widths of block-level children among floats: floats and what stands beside them add up
@@ -260,7 +276,7 @@ internal static class FloatLayout
         {
             if (child.IsOutOfFlow || child.HidesContent)
                 continue;
-            FloatSides cleared = child.IsAnonymous ? FloatSides.None : child.Style.ClearedSides();
+            FloatSides cleared = child.IsAnonymous ? FloatSides.None : child.ClearedSides;
             if (cleared != FloatSides.None)
             {
                 max = Math.Max(max, left + right);
@@ -273,7 +289,7 @@ internal static class FloatLayout
             min = Math.Max(min, childMin);
             if (child.IsFloat)
             {
-                if (child.Style.FloatSide() == FloatSides.Left)
+                if (child.FloatSide == FloatSides.Left)
                     left += Math.Max(0, childMax);
                 else
                     right += Math.Max(0, childMax);

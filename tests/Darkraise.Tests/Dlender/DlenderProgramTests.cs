@@ -227,6 +227,20 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Build_refuses_a_picture_of_the_network()
+    {
+        const string Named = """
+            { "dlender": 1, "parts": [ { "name": "a", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 9, 1]] } ], "views": {
+              "metresPerDot": 0.01, "groundRow": 200, "front": { "picture": "//server/share/front.png", "centre": 50 } } }
+            """;
+
+        (int code, JsonElement answer) = Run("build", Write("named.json", Named), "--out", In("out"));
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("a file on this computer", answer.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void What_is_not_measured_is_said_with_its_reason()
     {
         string coloured = WriteColoured("right.glb");

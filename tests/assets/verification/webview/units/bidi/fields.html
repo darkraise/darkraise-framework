@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fields as blocks from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section > * { display: block; }
+  .w > * { width: 120px; }
+</style>
+</head>
+<body>
+  <section class="r"><input><button>ab</button><select><option>ab</option></select><textarea></textarea></section>
+  <section class="r w"><input><button>ab</button><select><option>ab</option></select><textarea></textarea><progress></progress><meter></meter><input type="range"></section>
+  <section class="r w"><input style="margin: 0 auto"><button style="margin-right: 13px">ab</button><button style="justify-self: left">ab</button><textarea style="margin-right: auto"></textarea></section>
+  <section class="r"><img alt="" src="../../assets/icons/potion-a.png" style="width: 40px; height: 20px"><img alt="" src="../../assets/icons/potion-a.png" style="width: 41px; height: 20px; margin: 0 auto"></section>
+  <section class="r" style="display: flex"><input style="width: 80px"><button>ab</button><select style="width: 60px"><option>ab</option></select></section>
+  <section class="r" style="display: grid; grid-template-columns: 90px 1fr; justify-items: end"><input style="width: 80px"><button>ab</button></section>
+</body>
+</html>

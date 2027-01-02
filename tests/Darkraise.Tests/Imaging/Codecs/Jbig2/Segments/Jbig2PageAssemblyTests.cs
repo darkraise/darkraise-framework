@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jbig2;
+using Darkraise.IO;
 using Xunit;
 using static Darkraise.Imaging.Tests.Codecs.Jbig2.Jbig2TestStream;
 
@@ -202,9 +203,7 @@ public sealed class Jbig2PageAssemblyTests
         Open(file, new DecodeLimits { MaxDecompressedBytes = cost })
             .Decode(0, new Jbig2StandIn().Procedures, CancellationToken.None);
         Jbig2Document tooSmall = Open(file, new DecodeLimits { MaxDecompressedBytes = cost - 1 });
-        Assert.Throws<ImageLimitExceededException>(() =>
-            tooSmall.Decode(0, new Jbig2StandIn().Procedures, CancellationToken.None)
-        );
+        Assert.Throws<LimitExceededException>(() => tooSmall.Decode(0, new Jbig2StandIn().Procedures, CancellationToken.None));
     }
 
     private static byte[] Page(uint width, uint height, byte flags = 0x40) => PageInformation(0, 1, width, height, flags);

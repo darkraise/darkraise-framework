@@ -105,7 +105,7 @@ internal static class Jbig2GenericDecoder
     {
         if (width > Array.MaxLength / 4)
         {
-            throw new ImageLimitExceededException($"A row of {width} pixels is too wide for JBIG2's MMR coding.");
+            throw new LimitExceededException($"A row of {width} pixels is too wide for JBIG2's MMR coding.");
         }
 
         int runs = (int)Math.Min((2L * width) + 64, (8L * data.Length) + SpareRuns);
@@ -129,7 +129,7 @@ internal static class Jbig2GenericDecoder
     {
         if (width > int.MaxValue || width * height > work.Limits.MaxPixels)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A JBIG2 dictionary codes {width} by {height} pixels as one bitmap; the limit is {work.Limits.MaxPixels} pixels."
             );
         }

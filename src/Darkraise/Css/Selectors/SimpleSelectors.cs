@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Darkraise.Css.Cascade;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Css.Selectors;
@@ -448,22 +449,26 @@ internal sealed class LanguageSelector(string language) : SimpleSelector
     }
 }
 
-/// <summary><c>:dir()</c>: the nearest <c>dir</c> attribute, left to right without one and for <c>auto</c>.</summary>
+/// <summary><c>:dir()</c>: the direction that the markup and the text give (HTML §3.2.6.4), whatever the style says.</summary>
 internal sealed class DirectionSelector(string direction) : SimpleSelector
 {
-    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor)
+    internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
+        (IsRightToLeft(element, context) ? "rtl" : "ltr").Equals(direction, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRightToLeft(HtmlElement element, SelectorContext context)
     {
-        string found = "ltr";
         for (HtmlElement? e = element; e is not null; e = Around(e))
         {
             context.Meter?.Step(1);
-            if (e.GetAttributeValue("dir")?.ToLowerInvariant() is ("ltr" or "rtl" or "auto") and var named)
-            {
-                found = named == "rtl" ? named : "ltr";
-                break;
-            }
+            DirectionState state = ElementDirection.StateOf(e);
+            if (state == DirectionState.Auto)
+                return context.Siblings is { } kept
+                    ? kept.IsRightToLeft(e, context.Meter)
+                    : ElementDirection.IsRightToLeft(e, context.Meter);
+            if (state != DirectionState.None)
+                return state == DirectionState.RightToLeft;
         }
-        return found.Equals(direction, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 
     internal override void Write(StringBuilder builder)

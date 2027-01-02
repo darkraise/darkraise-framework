@@ -24,7 +24,7 @@ internal sealed class MediaSource(IByteSource source, MediaLimits limits)
     {
         _indexBytes += bytes;
         if (_indexBytes > limits.MaxIndexBytes)
-            throw new ImageLimitExceededException($"The tables of the media file take more than {limits.MaxIndexBytes} bytes.");
+            throw new LimitExceededException($"The tables of the media file take more than {limits.MaxIndexBytes} bytes.");
     }
 
     /// <summary>Reads a part that is kept.</summary>
@@ -39,7 +39,7 @@ internal sealed class MediaSource(IByteSource source, MediaLimits limits)
     internal byte[] ReadPacket(long offset, long length)
     {
         if (length > limits.MaxPacketBytes)
-            throw new ImageLimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
+            throw new LimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
         Check(offset, length, "a packet");
         return ReadAll(offset, length);
     }
@@ -50,7 +50,7 @@ internal sealed class MediaSource(IByteSource source, MediaLimits limits)
         if (length > WindowBytes)
             return ReadPacket(offset, length);
         if (length > limits.MaxPacketBytes)
-            throw new ImageLimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
+            throw new LimitExceededException($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
         Check(offset, length, "a packet");
         var data = new byte[length];
         if (ReadNear(offset, data) != data.Length)

@@ -607,7 +607,7 @@ public class MediaOddFilesTests
         (file[at + 6], file[at + 7]) = (0, 1);
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(at + 8), 1_000_000);
 
-        Assert.Throws<Darkraise.Imaging.ImageLimitExceededException>(() => ReadAll(file));
+        Assert.Throws<Darkraise.IO.LimitExceededException>(() => ReadAll(file));
     }
 
     [Fact]

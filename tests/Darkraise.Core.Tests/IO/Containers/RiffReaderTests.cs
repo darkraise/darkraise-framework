@@ -110,7 +110,7 @@ public sealed class RiffReaderTests
 
         RiffReader small = Open(file, Limits with { MaxValueBytes = 8 });
         RiffChunk vp8 = small.Chunks().Single();
-        var capped = Assert.Throws<ImageLimitExceededException>(() => small.ReadData(vp8));
+        var capped = Assert.Throws<LimitExceededException>(() => small.ReadData(vp8));
         Assert.Contains("chunk 'VP8 '", capped.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxValueBytes cap of 8", capped.Message, StringComparison.Ordinal);
         var span = new byte[11];
@@ -130,7 +130,7 @@ public sealed class RiffReaderTests
         RiffChunk level0 = deep.Chunks().Single();
         RiffChunk level1 = deep.ChunksIn(level0.DataOffset, level0.Size).Single();
         RiffChunk level2 = deep.ChunksIn(level1.DataOffset, level1.Size).Single();
-        var nesting = Assert.Throws<ImageLimitExceededException>(() => deep.ChunksIn(level2.DataOffset, level2.Size).ToList());
+        var nesting = Assert.Throws<LimitExceededException>(() => deep.ChunksIn(level2.DataOffset, level2.Size).ToList());
         Assert.Contains("over the MaxNestingDepth cap of 2", nesting.Message, StringComparison.Ordinal);
 
         var many = new RiffFile();
@@ -141,7 +141,7 @@ public sealed class RiffReaderTests
         Assert.Equal(3, atCap.Chunks().Count());
         Assert.Equal(3, atCap.Chunks().Count());
         RiffReader counted = Open(manyFile, Limits with { MaxEntries = 2 });
-        var entries = Assert.Throws<ImageLimitExceededException>(() => counted.Chunks().ToList());
+        var entries = Assert.Throws<LimitExceededException>(() => counted.Chunks().ToList());
         Assert.Contains($"chunk 'JUNK' at {many.Expected[2].DataOffset - 8}", entries.Message, StringComparison.Ordinal);
         Assert.Contains("over the MaxEntries cap of 2", entries.Message, StringComparison.Ordinal);
 

@@ -646,10 +646,10 @@ public sealed class DdsCodecTests
     {
         byte[] file = DdsFixture.Dx10(R8Unorm, 100, 10, new byte[1000]);
 
-        AssertIdentifyThrows<ImageLimitExceededException>(file, new DecodeLimits { MaxWidth = 99 });
-        AssertIdentifyThrows<ImageLimitExceededException>(file, new DecodeLimits { MaxHeight = 9 });
-        AssertIdentifyThrows<ImageLimitExceededException>(file, new DecodeLimits { MaxPixels = 999 });
-        AssertIdentifyThrows<ImageLimitExceededException>(file, new DecodeLimits { MaxInputBytes = file.Length - 1 });
+        AssertIdentifyThrows<LimitExceededException>(file, new DecodeLimits { MaxWidth = 99 });
+        AssertIdentifyThrows<LimitExceededException>(file, new DecodeLimits { MaxHeight = 9 });
+        AssertIdentifyThrows<LimitExceededException>(file, new DecodeLimits { MaxPixels = 999 });
+        AssertIdentifyThrows<LimitExceededException>(file, new DecodeLimits { MaxInputBytes = file.Length - 1 });
     }
 
     private static readonly DecodeLimits Unlimited = new()
@@ -680,7 +680,7 @@ public sealed class DdsCodecTests
         using var source = new HeaderThenZeros(DdsFixture.Dx10(dxgi, Width, 1, []), (long)Width * bytesPerPixelRow);
 
         Assert.Equal(Width, Codec.Identify(source, Unlimited, CancellationToken.None).Width);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(source, new DecodeRequest { Limits = Unlimited }, new NullSink(), CancellationToken.None)
         );
     }
@@ -711,9 +711,9 @@ public sealed class DdsCodecTests
     [Fact]
     public void Limits_refuse_too_many_sub_images()
     {
-        AssertIdentifyThrows<ImageLimitExceededException>(MipChain(), new DecodeLimits { MaxFrames = 4 }, "5 sub-images");
-        AssertIdentifyThrows<ImageLimitExceededException>(CubeArray(), new DecodeLimits { MaxFrames = 1 }, "2 array items");
-        AssertIdentifyThrows<ImageLimitExceededException>(VolumeFile(), new DecodeLimits { MaxFrames = 3 }, "4 slices");
+        AssertIdentifyThrows<LimitExceededException>(MipChain(), new DecodeLimits { MaxFrames = 4 }, "5 sub-images");
+        AssertIdentifyThrows<LimitExceededException>(CubeArray(), new DecodeLimits { MaxFrames = 1 }, "2 array items");
+        AssertIdentifyThrows<LimitExceededException>(VolumeFile(), new DecodeLimits { MaxFrames = 3 }, "4 slices");
         using var source = ByteSource.FromMemory(MipChain());
         Assert.Equal(5, Codec.Identify(source, new DecodeLimits { MaxFrames = 5 }, CancellationToken.None).FrameCount);
     }
@@ -727,7 +727,7 @@ public sealed class DdsCodecTests
         using var sink = new BufferSink();
 
         Assert.Equal(1, Codec.Identify(source, limits, CancellationToken.None).FrameCount);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(source, new DecodeRequest { Limits = limits }, sink, CancellationToken.None)
         );
     }

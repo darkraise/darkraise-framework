@@ -175,7 +175,7 @@ public sealed class SimpleFormatsCrossTests
         {
             call();
         }
-        catch (Exception ex) when (ex is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException) { }
+        catch (Exception ex) when (ex is MalformedFileException or UnsupportedFormatException or LimitExceededException) { }
     }
 
     [Theory]

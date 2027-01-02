@@ -136,7 +136,7 @@ public sealed class VideoReaderTests
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, options)!;
 
         Assert.True(decoder.TryDecode(packets[0]));
-        Assert.Throws<ImageLimitExceededException>(() => decoder.TryDecode(packets[1] with { Data = new byte[most + 1] }));
+        Assert.Throws<LimitExceededException>(() => decoder.TryDecode(packets[1] with { Data = new byte[most + 1] }));
         Assert.False(decoder.TryDecode(packets[1]));
         Assert.True(decoder.TryDecode(packets[GroupLength]));
     }
@@ -267,7 +267,7 @@ public sealed class VideoReaderTests
         foreach (VideoDecodeOptions options in (VideoDecodeOptions[])[pixels, bytes])
         {
             using VideoReader reader = VideoReader.Open(ByteSource.FromMemory(sample.File), options);
-            Assert.Throws<ImageLimitExceededException>(() => reader.TryRead(out _));
+            Assert.Throws<LimitExceededException>(() => reader.TryRead(out _));
         }
     }
 

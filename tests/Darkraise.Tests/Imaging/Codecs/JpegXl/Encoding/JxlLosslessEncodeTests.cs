@@ -226,7 +226,7 @@ public sealed class JxlLosslessEncodeTests
             using var output = new MemoryStream();
             using IByteSource source = ByteSource.FromMemory(jpeg);
 
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.TryRecompressJpeg(source, output, null, limits, CancellationToken.None)
             );
             Assert.Equal(0, output.Length);

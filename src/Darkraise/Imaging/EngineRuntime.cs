@@ -40,6 +40,8 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// <summary>The camera raw decoder: the host's own (D-IM12), or <see cref="Formats.Raw.RawDecoder"/> when it supplied none.</summary>
     public Formats.Raw.IRawDecoder RawDecoder { get; }
 
+    internal Formats.Dfp.DevelopSourceFiles DevelopSources { get; }
+
     public string ApplicationName { get; }
 
     /// <summary>The image codecs documents open, place and export through.</summary>
@@ -66,6 +68,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         ApplicationName = options.ApplicationName ?? ImagingProcess.ApplicationName;
         ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder ?? new Formats.Raw.RawDecoder();
+        DevelopSources = new Formats.Dfp.DevelopSourceFiles(options.CheckNetworkDevelopSources);
         Codecs = options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault();
         WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;

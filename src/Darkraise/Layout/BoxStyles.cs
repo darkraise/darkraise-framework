@@ -35,6 +35,8 @@ internal static class BoxStyles
     internal static readonly CssProperty TextWrapMode = P("text-wrap-mode");
     internal static readonly CssProperty TextWrapStyle = P("text-wrap-style");
     internal static readonly CssProperty TextAlign = P("text-align");
+    internal static readonly CssProperty RubyAlign = P("ruby-align");
+    internal static readonly CssProperty RubyPosition = P("ruby-position");
     internal static readonly CssProperty TextIndent = P("text-indent");
     internal static readonly CssProperty TextTransform = P("text-transform");
     internal static readonly CssProperty LetterSpacing = P("letter-spacing");
@@ -135,32 +137,41 @@ internal static class BoxStyles
         };
     }
 
-    // The side a box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
-    internal static FloatSides FloatSide(this ComputedStyle style) =>
+    // The side a box of the style floats to in a container of a flow: a box's own is LayoutBox.FloatSide.
+    internal static FloatSides FloatSide(this ComputedStyle style, StyleFlow container) =>
         style.Keyword(Float) switch
         {
-            "left" or "inline-start" => FloatSides.Left,
-            "right" or "inline-end" => FloatSides.Right,
+            "left" => FloatSides.Left,
+            "right" => FloatSides.Right,
+            "inline-start" => container.IsRightToLeft ? FloatSides.Right : FloatSides.Left,
+            "inline-end" => container.IsRightToLeft ? FloatSides.Left : FloatSides.Right,
             _ => FloatSides.None,
         };
 
-    // The floats a box goes below.
-    internal static FloatSides ClearedSides(this ComputedStyle style) =>
+    // The floats a box of the style goes below in a container of a flow: a box's own are LayoutBox.ClearedSides.
+    internal static FloatSides ClearedSides(this ComputedStyle style, StyleFlow container) =>
         style.Keyword(Clear) switch
         {
-            "left" or "inline-start" => FloatSides.Left,
-            "right" or "inline-end" => FloatSides.Right,
+            "left" => FloatSides.Left,
+            "right" => FloatSides.Right,
             "both" => FloatSides.Both,
+            "inline-start" => container.IsRightToLeft ? FloatSides.Right : FloatSides.Left,
+            "inline-end" => container.IsRightToLeft ? FloatSides.Left : FloatSides.Right,
             _ => FloatSides.None,
         };
+
+    // Whether a style floats a box to either side, whatever its container's flow.
+    internal static bool Floats(this ComputedStyle style) => style.Keyword(Float) is not ("none" or "");
 
     // How much of a line's free width lies before a form field's text.
     internal static float FieldAlign(this ComputedStyle style) =>
         style.Keyword(TextAlign) switch
         {
             "center" or "-webkit-center" => 0.5f,
-            "right" or "end" or "-webkit-right" => 1,
-            _ => 0,
+            "right" or "-webkit-right" => 1,
+            "left" or "-webkit-left" => 0,
+            "end" => style.Flow.IsRightToLeft ? 0 : 1,
+            _ => style.Flow.IsRightToLeft ? 1 : 0,
         };
 
     // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.
@@ -217,11 +228,11 @@ internal static class BoxStyles
     internal static bool HasPercentShift(this ComputedStyle style) =>
         style.PositionScheme() == "relative" && (style.HasPercent(Insets[0]) || style.HasPercent(Insets[2]));
 
-    // Whether a percentage of a grid's height sizes one of its rows.
     // subgrid, perhaps with names for the lines.
     internal static bool IsSubgrid(this ComputedStyle style, CssProperty template) =>
         style.Get(template) is CssValueList { Items: [CssKeyword { Name: "subgrid" }, ..] };
 
+    // Whether a percentage of a grid's height sizes one of its rows.
     internal static bool HasPercentRow(this ComputedStyle style) =>
         HoldsPercent(style.Get(GridTemplateRows)) || HoldsPercent(style.Get(GridAutoRows));
 
@@ -278,7 +289,11 @@ internal static class BoxStyles
         {
             double width = w.Resolve(style.Lengths, 0);
             double height = h.Resolve(style.Lengths, 0);
-            return width > 0 && height > 0 ? width / height : null;
+            // One no size can be multiplied with says as little as one of 0.
+            float ratioOfSides = (float)(width / height);
+            return width > 0 && height > 0 && float.IsNormal(ratioOfSides) && float.IsNormal(1 / ratioOfSides)
+                ? width / height
+                : null;
         }
         return null;
     }

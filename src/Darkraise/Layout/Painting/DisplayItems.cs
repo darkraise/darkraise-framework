@@ -1,6 +1,7 @@
 using System.Numerics;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Layout.Painting;
 
@@ -266,6 +267,12 @@ public sealed class ImageItem : DisplayItem
     /// </summary>
     public string? AltText { get; init; }
 
+    /// <summary>
+    /// Whether the element's text runs from right to left: a broken image then has its icon at the right, and
+    /// <see cref="AltText"/> begins beside it.
+    /// </summary>
+    public bool IsRightToLeft { get; init; }
+
     /// <summary>The element's font, for <see cref="AltText"/>.</summary>
     public FontHandle AltFont { get; init; }
 
@@ -274,6 +281,42 @@ public sealed class ImageItem : DisplayItem
 
     /// <summary>The element's text colour, for <see cref="AltText"/>.</summary>
     public DisplayColor AltColor { get; init; }
+
+    /// <summary>
+    /// <see cref="AltText"/> as the runs it is drawn as, from the left: it begins at <paramref name="left"/>, or ends at
+    /// <paramref name="right"/> when it runs from right to left.
+    /// </summary>
+    /// <param name="measurer">The page's.</param>
+    /// <param name="left">The left edge of the room for it.</param>
+    /// <param name="right">The right edge.</param>
+    public IReadOnlyList<TextRunItem> GetAltRuns(ITextMeasurer measurer, float left, float right)
+    {
+        ArgumentNullException.ThrowIfNull(measurer);
+        if (AltText is not { Length: > 0 } text)
+            return [];
+        long steps = 0;
+        BidiRun[] parts = FieldRuns.Resolve(text, IsRightToLeft, ref steps) ?? [new BidiRun(0, text.Length, 0)];
+        JoiningText? joining = parts is [{ Level: 0 }] ? null : new JoiningText(text, []);
+        var runs = new List<TextRunItem>(parts.Length);
+        float x = left;
+        foreach (BidiRun part in parts)
+        {
+            string shown = text.Substring(part.Start, part.Length);
+            TextRunContext? context = joining?.ContextOf(part.Start, part.Length, part.IsRightToLeft);
+            float[] carets = new float[shown.Length + 1],
+                advances = new float[shown.Length];
+            if (context is null)
+                measurer.MeasureRun(AltFont, shown, carets, out _);
+            else
+                measurer.MeasureRun(AltFont, shown, context, carets, out _);
+            for (int i = 0; i < advances.Length; i++)
+                advances[i] = carets[i + 1] - carets[i];
+            runs.Add(new TextRunItem(Element, shown, AltFont, x, AltBaseline, advances, AltColor) { Context = context });
+            x += carets[^1];
+        }
+
+        return IsRightToLeft ? [.. runs.Select(run => run.At(run.X + right - x))] : runs;
+    }
 }
 
 /// <summary>One shadow of <c>text-shadow</c>.</summary>
@@ -286,7 +329,8 @@ public readonly record struct TextShadow(float OffsetX, float OffsetY, float Blu
 /// <summary>
 /// A run of text in one font and colour, set left to right from <see cref="X"/> on <see cref="Baseline"/>: each UTF-16
 /// unit advances by its <see cref="Advances"/> entry (letter and word spacing and justification included; a unit inside
-/// a cluster advances by zero). Its shadows are drawn first, the last one lowest.
+/// a cluster advances by zero). With a <see cref="Context"/> from right to left the first unit is the rightmost one, and the
+/// others follow to its left. Its shadows are drawn first, the last one lowest.
 /// </summary>
 public sealed class TextRunItem : DisplayItem
 {
@@ -331,13 +375,19 @@ public sealed class TextRunItem : DisplayItem
     /// </summary>
     public IReadOnlyList<TextRunItem> Parts { get; init; } = [];
 
-    /// <summary>The run's left edge.</summary>
+    /// <summary>
+    /// The run's direction and the letters around it that it joins, to be shaped with; null for a run from left to right on its
+    /// own.
+    /// </summary>
+    public TextRunContext? Context { get; init; }
+
+    /// <summary>The run's left edge, whatever its direction.</summary>
     public float X { get; }
 
     /// <summary>The baseline's y.</summary>
     public float Baseline { get; }
 
-    /// <summary>Each UTF-16 unit's advance; as many as the text has units.</summary>
+    /// <summary>Each UTF-16 unit's advance, in the order of the text; as many as the text has units.</summary>
     public IReadOnlyList<float> Advances => _advances;
 
     /// <summary>The text colour.</summary>
@@ -357,24 +407,30 @@ public sealed class TextRunItem : DisplayItem
 
     internal float LineBottom { get; init; }
 
-    internal TextRunItem With(DisplayColor color, IReadOnlyList<TextShadow>? shadows = null) =>
-        new(Element, Text, Font, X, Baseline, _advances, color)
+    internal TextRunItem With(DisplayColor color, IReadOnlyList<TextShadow>? shadows = null) => With(X, color, shadows);
+
+    internal TextRunItem At(float x) => With(x, Color, null);
+
+    private TextRunItem With(float x, DisplayColor color, IReadOnlyList<TextShadow>? shadows) =>
+        new(Element, Text, Font, x, Baseline, _advances, color)
         {
             Shadows = shadows ?? Shadows,
             PageFont = PageFont,
             Parts = Parts,
+            Context = Context,
             Node = Node,
             Offsets = Offsets,
             LineTop = LineTop,
             LineBottom = LineBottom,
         };
 
-    internal TextRunItem In(FontHandle font, PageTextFont? pageFont, IReadOnlyList<TextRunItem>? parts = null) =>
-        font == Font && pageFont is null && parts is null
+    internal TextRunItem In(FontHandle font, PageTextFont? pageFont, IReadOnlyList<TextRunItem>? parts = null, float down = 0) =>
+        font == Font && pageFont is null && parts is null && down == 0
             ? this
-            : new TextRunItem(Element, Text, font, X, Baseline, _advances, Color)
+            : new TextRunItem(Element, Text, font, X, Baseline + down, _advances, Color)
             {
                 Shadows = Shadows,
+                Context = Context,
                 PageFont = pageFont,
                 Parts = parts ?? [],
                 Node = Node,
@@ -383,7 +439,7 @@ public sealed class TextRunItem : DisplayItem
                 LineBottom = LineBottom,
             };
 
-    // The run from one of its characters, which stands at x, to another.
+    // The run from one of its characters to another, which has its left edge at x.
     internal TextRunItem Part(int from, int to, float x)
     {
         if (from == 0 && to == Text.Length)
@@ -392,6 +448,7 @@ public sealed class TextRunItem : DisplayItem
         {
             Shadows = Shadows,
             PageFont = PageFont,
+            Context = TextRunContext.OfPart(Context, Text, from, to - from),
             Node = Node,
             Offsets = Offsets?[from..to],
             LineTop = LineTop,
@@ -460,6 +517,9 @@ public enum MarkerShape
 
     /// <summary>A filled triangle pointing right: a closed <c>details</c> element's summary.</summary>
     DisclosureClosed,
+
+    /// <summary>A filled triangle pointing left: that summary in a page from right to left.</summary>
+    DisclosureClosedLeft,
 }
 
 /// <summary>A list marker's symbol, filling or stroking the shape inscribed in <see cref="Bounds"/>.</summary>
@@ -549,6 +609,12 @@ public sealed class FormFieldItem : DisplayItem
     public bool IsDisabled { get; init; }
 
     /// <summary>
+    /// Whether the control runs from right to left: a range, a progress bar and a meter then start at their right end, and a
+    /// select's arrow is at its left.
+    /// </summary>
+    public bool IsRightToLeft { get; init; }
+
+    /// <summary>
     /// Where a range's thumb, a progress bar's or a meter's fill stands, from 0 at the start to 1 at the end; 0 for other
     /// controls.
     /// </summary>
@@ -574,20 +640,24 @@ public sealed class FormFieldItem : DisplayItem
     /// </summary>
     /// <param name="bounds">The control's <see cref="Bounds"/>.</param>
     /// <param name="value">The control's <see cref="Value"/>.</param>
+    /// <param name="isRightToLeft">Whether the range starts at its right end (<see cref="IsRightToLeft"/>).</param>
     /// <returns>The thumb's box.</returns>
-    public static DisplayRect RangeThumb(DisplayRect bounds, float value) =>
+    public static DisplayRect RangeThumb(DisplayRect bounds, float value, bool isRightToLeft = false) =>
         new(
-            bounds.X + Math.Clamp(value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
+            bounds.X + Math.Clamp(isRightToLeft ? 1 - value : value, 0, 1) * Math.Max(0, bounds.Width - RangeThumbSize),
             bounds.Y + (bounds.Height - RangeThumbSize) / 2,
             RangeThumbSize,
             RangeThumbSize
         );
 
     // The value of a range whose thumb has its centre at a place.
-    internal static double RangeValueAt(DisplayRect bounds, double x)
+    internal static double RangeValueAt(DisplayRect bounds, double x, bool isRightToLeft)
     {
         double way = bounds.Width - RangeThumbSize;
-        return way > 0 ? Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1) : 0;
+        if (way <= 0)
+            return 0;
+        double at = Math.Clamp((x - bounds.X - RangeThumbSize / 2) / way, 0, 1);
+        return isRightToLeft ? 1 - at : at;
     }
 }
 
@@ -616,7 +686,10 @@ public sealed class PushTextClipItem : DisplayItem
     /// <summary>The box of the background.</summary>
     public DisplayRect Bounds { get; }
 
-    /// <summary>The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later.</summary>
+    /// <summary>
+    /// The <see cref="TextRunItem"/>s and <see cref="DecorationItem"/>s inside the box, which the list draws later; those of vertical
+    /// text between the <see cref="PushTransformItem"/> that turns them and its <see cref="PopItem"/>.
+    /// </summary>
     public IReadOnlyList<DisplayItem> Shapes { get; }
 }
 

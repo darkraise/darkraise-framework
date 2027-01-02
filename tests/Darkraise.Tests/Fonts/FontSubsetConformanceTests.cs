@@ -54,7 +54,7 @@ public sealed class FontSubsetConformanceTests
         bool isTrueType = font.Face.Format == FontFormat.TrueType;
         Assert.Equal(isTrueType ? FontSubsetFormat.TrueType : FontSubsetFormat.Cff, subset.Format);
         FontFace read = FontFile
-            .Load(subset.Data, new FontLoadOptions { Format = isTrueType ? null : FontFormat.Cff }, Token)
+            .Read(subset.Data, new FontReadOptions { Format = isTrueType ? null : FontFormat.Cff }, Token)
             .Faces[0];
         Assert.Empty(read.Warnings);
         Assert.Equal(subset.Glyphs.Count, read.GlyphCount);

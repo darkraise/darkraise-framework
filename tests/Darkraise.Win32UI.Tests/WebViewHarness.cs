@@ -15,7 +15,7 @@ internal sealed class WebViewHarness : IDisposable
     internal const string Sheet = "<style>* { font-family: WebBox; } body { margin: 0; }</style>";
 
     private static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
+        FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
     );
 
     internal WebViewHarness(int width = 400, int height = 300)

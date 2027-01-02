@@ -100,7 +100,7 @@ public sealed class CffConformanceTests
             }
 
             // The programs repeat the widths hmtx gives.
-            float[] widths = font.ReadWidths(new LoadContext(FontLimits.Default, Token));
+            IEnumerable<float> widths = glyphs.Select(glyph => font.ReadWidth(glyph, long.MaxValue, out _));
             Assert.Equal(
                 reading.GetProperty("locations")[0].GetProperty("advances").EnumerateArray().Select(width => width.GetSingle()),
                 widths
@@ -115,7 +115,7 @@ public sealed class CffConformanceTests
         (FontFace face, CffFont font, JsonElement reading) = Faces(id).Single();
         using IByteSource source = ByteSource.FromMemory(FontCorpus.Read(FontCorpus.Case(id).File));
         FontInfo info = Assert.Single(
-            FontFile.ReadInfo(source, new FontLoadOptions { Format = FontFormat.Cff }, CancellationToken.None)
+            FontFile.ReadInfo(source, new FontReadOptions { Format = FontFormat.Cff }, CancellationToken.None)
         );
 
         Assert.Equal(FontFormat.Cff, face.Format);

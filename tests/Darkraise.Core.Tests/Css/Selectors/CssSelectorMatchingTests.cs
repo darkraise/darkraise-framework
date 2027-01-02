@@ -69,6 +69,23 @@ public sealed class CssSelectorMatchingTests
         Assert.Equal(expected, Ids(document, selector, SelectorContext.None));
     }
 
+    // As Chrome 150 matches them, א being a letter from right to left.
+    [Theory]
+    [InlineData("<p id=a dir=auto>א<b id=b>x</b><i id=c dir=ltr></i></p>", "a b")]
+    [InlineData("<div dir=rtl><bdi id=a>x<b id=b></b></bdi><bdi id=c>א</bdi><bdi id=d></bdi></div>", "c")]
+    [InlineData("<bdi id=a dir=foo>א</bdi><p id=b dir=auto>12</p>", "a")]
+    [InlineData(
+        "<div dir=rtl><input id=a type=tel><input id=b type=TEL dir=foo><input id=c><input id=d type=tel dir=auto value=א><input id=e dir=auto value=x><textarea id=f dir=auto>א</textarea></div>",
+        "c d f"
+    )]
+    [InlineData("<div dir=rtl><svg id=a><g id=b dir=ltr></g></svg></div><svg id=c dir=rtl><g id=d></g></svg>", "a b")]
+    public void A_direction_is_that_of_the_text_where_the_markup_leaves_it_to_the_text(string html, string rightToLeft)
+    {
+        HtmlDocument document = HtmlDocument.Parse("<!doctype html>" + html);
+        Assert.Equal(rightToLeft, Ids(document, "[id]:dir(rtl)", SelectorContext.None));
+        Assert.Equal(rightToLeft, Ids(document, "[id]:not(:dir(ltr))", new SelectorContext()));
+    }
+
     [Fact]
     public void A_runtime_checkedness_replaces_the_markups_for_checkable_elements_only()
     {

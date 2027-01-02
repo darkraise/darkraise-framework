@@ -912,7 +912,7 @@ class Generator:
                 f.write(data)
             kind = "warning" if "warning" in expect else {"MalformedFileException": "malformed",
                                                           "UnsupportedFormatException": "unsupported",
-                                                          "ImageLimitExceededException": "limit"}[expect["exception"]]
+                                                          "LimitExceededException": "limit"}[expect["exception"]]
             stage = "load" if "warning" in expect else expect["stage"]
             entry = {"id": f"malformed-{case_id}", "file": rel, "class": "malformed",
                      "features": sorted({f"malformed-{kind}", f"malformed-stage-{stage}"}), "expect": expect}
@@ -2306,7 +2306,7 @@ def malformed_list(generator):
         ("truncated-header", "small-sans-ttf", truncated_header, load("MalformedFileException")),
         ("unknown-signature", "small-sans-ttf", unknown_signature, load("UnsupportedFormatException")),
         ("directory-truncated", "small-sans-ttf", directory_truncated, load("MalformedFileException")),
-        ("too-many-tables", "small-sans-ttf", too_many_tables, load("ImageLimitExceededException")),
+        ("too-many-tables", "small-sans-ttf", too_many_tables, load("LimitExceededException")),
         ("table-past-end", "small-sans-ttf", table_past_end, load("MalformedFileException")),
         ("missing-head", "small-sans-ttf", missing("head"), load("MalformedFileException")),
         ("missing-maxp", "small-sans-ttf", missing("maxp"), load("MalformedFileException")),
@@ -2315,7 +2315,7 @@ def malformed_list(generator):
         ("glyph-points-overrun", "small-sans-ttf", glyph_points_overrun, glyph("MalformedFileException", a_gid)),
         ("composite-cycle", "synth-composite", composite_cycle,
          glyph("MalformedFileException", composite_order.index("offset"))),
-        ("composite-depth", None, composite_depth, glyph("ImageLimitExceededException", 18)),
+        ("composite-depth", None, composite_depth, glyph("LimitExceededException", 18)),
         ("name-count-past-end", "small-sans-ttf", table_garbled("name", 2, 0x7FFF), warning("name")),
         ("post-index-past-end", "small-sans-ttf", post_bad, warning("post")),
         ("os2-short", "small-sans-ttf", table_short("OS/2", 10, "small-sans-ttf"), warning("OS/2")),
@@ -2330,7 +2330,7 @@ def malformed_list(generator):
          glyph("MalformedFileException", 1)),
         ("cff-subr-recursion", None,
          cff_font({"loop": [500, 0, 0, "rmoveto", -107, "callsubr", "endchar"]}, subrs=[[-107, "callsubr", "return"]]),
-         glyph("ImageLimitExceededException", 1)),
+         glyph("LimitExceededException", 1)),
         ("type1-eexec-truncated", "small-heros-pfa", type1_eexec_truncated, load("MalformedFileException")),
         ("type1-multiple-master", "small-heros-pfa", type1_multiple_master, load("UnsupportedFormatException")),
         ("type1-cid-keyed", None, type1_cid, load("UnsupportedFormatException")),
@@ -2340,7 +2340,7 @@ def malformed_list(generator):
         ("woff2-bad-brotli", "small-sans-woff2", woff2_bad_brotli, load("MalformedFileException")),
         ("woff2-compressed-length-short", "small-sans-woff2", woff2_compressed_short, load("MalformedFileException")),
         ("ttc-offset-past-end", "small-sans-serif-ttc", ttc_offset_past_end, load("MalformedFileException")),
-        ("ttc-too-many-faces", "small-sans-serif-ttc", ttc_too_many_faces, load("ImageLimitExceededException")),
+        ("ttc-too-many-faces", "small-sans-serif-ttc", ttc_too_many_faces, load("LimitExceededException")),
     ]
 
 

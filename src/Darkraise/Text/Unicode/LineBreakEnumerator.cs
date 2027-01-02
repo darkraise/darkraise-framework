@@ -10,6 +10,9 @@ public ref struct LineBreakEnumerator
 {
     private readonly ReadOnlySpan<char> _text;
     private readonly CancellationToken _cancellationToken;
+
+    // Whether a small kana or a prolonged sound mark (class CJ) may start a line, as every ideograph may.
+    private readonly bool _breaksBeforeSmallKana;
     private int _nextCheck;
     private bool _started;
     private bool _done;
@@ -34,9 +37,10 @@ public ref struct LineBreakEnumerator
     private Unit _queue2;
     private int _queued;
 
-    internal LineBreakEnumerator(ReadOnlySpan<char> text, CancellationToken cancellationToken)
+    internal LineBreakEnumerator(ReadOnlySpan<char> text, CancellationToken cancellationToken, bool breaksBeforeSmallKana = false)
     {
         _text = text;
+        _breaksBeforeSmallKana = breaksBeforeSmallKana;
         _cancellationToken = cancellationToken;
         _nextCheck = 4096;
         Current = default;
@@ -540,11 +544,11 @@ public ref struct LineBreakEnumerator
     }
 
     // LB1's default resolution.
-    private static LineBreakClass Resolve(LineBreakClass type, int codePoint) =>
+    private readonly LineBreakClass Resolve(LineBreakClass type, int codePoint) =>
         type switch
         {
             LineBreakClass.AI or LineBreakClass.SG or LineBreakClass.XX => LineBreakClass.AL,
-            LineBreakClass.CJ => LineBreakClass.NS,
+            LineBreakClass.CJ => _breaksBeforeSmallKana ? LineBreakClass.ID : LineBreakClass.NS,
             LineBreakClass.SA => UnicodeProperties.GetGeneralCategory(codePoint) is GeneralCategory.Mn or GeneralCategory.Mc
                 ? LineBreakClass.CM
                 : LineBreakClass.AL,

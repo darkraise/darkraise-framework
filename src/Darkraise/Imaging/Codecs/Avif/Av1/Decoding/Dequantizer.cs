@@ -4,9 +4,12 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
@@ -112,6 +115,14 @@ internal sealed partial class Dequantizer
         ReadOnlySpan<byte> matrix = Matrix(block.SegmentId, plane, txSize, txType);
         ReadOnlySpan<short> scan = TxSizes.Scan(txSize, txType);
         int shift = TxSizes.Scale(txSize);
+        // A block with many levels is scaled whole, four at a time, one with few along its scan.
+        if (matrix.IsEmpty && eob * 8 > area)
+        {
+            Scale(levels[..area], dequantized, ac, shift, _minimum, _maximum);
+            dequantized[0] = Scaled(levels[0], dc, shift, _minimum, _maximum);
+            return;
+        }
+
         for (int c = 0; c < eob; c++)
         {
             int pos = scan[c];
@@ -121,9 +132,43 @@ internal sealed partial class Dequantizer
             int step = pos == 0 ? dc : ac;
             if (!matrix.IsEmpty)
                 step = (matrix[pos] * step + (1 << (QmBits - 1))) >> QmBits;
-            int level = Math.Abs(signed) & 0xFFFFF;
-            int value = (int)((long)level * step & 0xFFFFFF) >> shift;
-            dequantized[pos] = Math.Clamp(signed < 0 ? -value : value, _minimum, _maximum);
+            dequantized[pos] = Scaled(signed, step, shift, _minimum, _maximum);
+        }
+    }
+
+    private static int Scaled(int signed, int step, int shift, int minimum, int maximum)
+    {
+        int level = Math.Abs(signed) & 0xFFFFF;
+        int value = (int)((long)level * step & 0xFFFFFF) >> shift;
+        return Math.Clamp(signed < 0 ? -value : value, minimum, maximum);
+    }
+
+    // Scaled of every level at one step. A coded area is a multiple of 16.
+    internal static void Scale(ReadOnlySpan<int> levels, Span<int> output, int step, int shift, int minimum, int maximum)
+    {
+        if (Av1Simd.Width != SimdWidth.Scalar)
+        {
+            ScaleV128(levels, output, step, shift, minimum, maximum);
+            return;
+        }
+
+        for (int i = 0; i < levels.Length; i++)
+            output[i] = Scaled(levels[i], step, shift, minimum, maximum);
+    }
+
+    // The low 32 bits of a product hold the 24 that are kept.
+    private static void ScaleV128(ReadOnlySpan<int> levels, Span<int> output, int step, int shift, int minimum, int maximum)
+    {
+        Vector128<int> steps = Vector128.Create(step);
+        Vector128<int> low = Vector128.Create(minimum);
+        Vector128<int> high = Vector128.Create(maximum);
+        for (int i = 0; i < levels.Length; i += 4)
+        {
+            Vector128<int> signed = Vector128.Create(levels.Slice(i, 4));
+            Vector128<int> sign = signed >> 31;
+            Vector128<int> level = ((signed ^ sign) - sign) & Vector128.Create(0xFFFFF);
+            Vector128<int> value = ((level * steps) & Vector128.Create(0xFFFFFF)) >> shift;
+            Vector128.Min(Vector128.Max((value ^ sign) - sign, low), high).CopyTo(output.Slice(i, 4));
         }
     }
 

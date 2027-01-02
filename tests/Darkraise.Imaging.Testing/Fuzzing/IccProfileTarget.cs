@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
@@ -38,7 +39,7 @@ public static class IccProfileTarget
     internal static Action<string, int>? RunHook;
 
     public static FuzzTarget Target { get; } =
-        TargetFor(static (bytes, limits, token) => ColorProfile.Parse(bytes, limits, token));
+        TargetFor(static (bytes, limits, token) => ColorProfile.Read(bytes, limits, token));
 
     internal static FuzzTarget TargetFor(Func<ReadOnlyMemory<byte>, ColorProfileLimits, CancellationToken, ColorProfile> parse) =>
         new(
@@ -61,6 +62,7 @@ public static class IccProfileTarget
                 "src/Darkraise/Imaging/Pixels/ChromaSubsampling.cs",
                 "src/Darkraise/Imaging/Pixels/PixelFormat.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/IccProfileTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
@@ -76,7 +78,7 @@ public static class IccProfileTarget
             "icc-profile.dict",
             false,
             (input, context) => Run(input, context, parse),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     private static void Run(

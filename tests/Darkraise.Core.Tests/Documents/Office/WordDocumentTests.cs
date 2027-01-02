@@ -245,6 +245,61 @@ public sealed class WordDocumentTests
         Assert.EndsWith("<ol>\n<li>e</li>\n<li>f</li>\n</ol>\n", document.ToHtml());
     }
 
+    // In HTML a block takes the direction of what it stands in, and in the document only its own.
+    [Fact]
+    public void Lists_and_tables_from_right_to_left_say_so()
+    {
+        const string Right = "<w:bidi/>";
+        static string Item(int level, string text, string look = "") =>
+            P($"<w:r><w:t>{text}</w:t></w:r>", $"<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"1\"/></w:numPr>{look}");
+        static string Table(string settings, string cells) => $"<w:tbl><w:tblPr>{settings}</w:tblPr><w:tr>{cells}</w:tr></w:tbl>";
+        static string Cell(string content) => $"<w:tc>{content}</w:tc>";
+        using WordDocument document = Open(
+            Item(0, "a", Right)
+                + Item(0, "b")
+                + Item(1, "c")
+                + Item(1, "d", Right)
+                + Table("<w:bidiVisual/>", Cell(P(R("e"), Right)) + Cell(P(R("f")) + Table("", Cell(P(R("g"), Right)))))
+                + Table("<w:bidiVisual w:val=\"0\"/>", Cell(P(R("h")))),
+            Relate("word/document.xml", ("numbering", "numbering.xml")),
+            (
+                "word/numbering.xml",
+                $"<w:numbering {Word}><w:abstractNum w:abstractNumId=\"0\"/>"
+                    + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"
+            )
+        );
+
+        string html = document.ToHtml().Replace("\n", "");
+
+        Assert.Equal(
+            "<ol dir=\"rtl\"><li>a</li><li dir=\"ltr\">b<ol><li>c</li><li dir=\"rtl\">d</li></ol></li></ol>"
+                + "<table dir=\"rtl\"><tr><td><p>e</p></td><td><p dir=\"ltr\">f</p><table dir=\"ltr\"><tr><td>"
+                + "<p dir=\"rtl\">g</p></td></tr></table></td></tr></table><table><tr><td><p>h</p></td></tr></table>",
+            html
+        );
+        using WordDocument again = WordDocument.Open(Source(Save(document.Save)));
+        Assert.Equal(html, again.ToHtml().Replace("\n", ""));
+    }
+
+    [Fact]
+    public void Notes_from_right_to_left_have_their_numbers_at_the_right()
+    {
+        using var document = new WordDocument();
+        foreach (bool isRightToLeft in new[] { true, false })
+        {
+            var note = new WordNote(WordNoteKind.Footnote);
+            note.Blocks.Add(new WordParagraph("n") { IsRightToLeft = isRightToLeft });
+            var paragraph = new WordParagraph("a");
+            paragraph.Inlines.Add(new WordNoteMark(note));
+            document.Blocks.Add(paragraph);
+        }
+
+        string html = document.ToHtml().Replace("\n", "");
+
+        Assert.Contains("<ol dir=\"rtl\"><li id=\"note-1\"><p>n</p>", html);
+        Assert.Contains("<li id=\"note-2\" dir=\"ltr\"><p>n</p>", html);
+    }
+
     [Fact]
     public void A_paragraph_without_a_style_has_the_usual_one()
     {

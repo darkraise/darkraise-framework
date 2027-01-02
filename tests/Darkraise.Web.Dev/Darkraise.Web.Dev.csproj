@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- src/Darkraise/Web, Layout and Scripting and their tests, with those of Css and the model of Darkraise Browser with its, in one small program, built against a Darkraise.dll
+  <!-- src/Darkraise/Web, Layout and Scripting and the two folders of Documents that use them (Rendering, Conversion) and their tests, with those of Css and the model of Darkraise Browser with its, in one small program, built against a Darkraise.dll
        without them: the quick check of a change to the web renderer (tools/web-check.sh, which also sees to that DLL). It takes the
        place of nothing: the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
   <PropertyGroup>
@@ -27,10 +27,13 @@
     <EmbeddedResource Include="../../src/Darkraise/Web/Networking/public_suffixes.bin" LogicalName="Darkraise.Web.Networking.public_suffixes.bin" />
     <Compile Include="../../src/Darkraise/Layout/**/*.cs" LinkBase="module/Layout" />
     <Compile Include="../../src/Darkraise/Scripting/**/*.cs" LinkBase="module/Scripting" />
+    <Compile Include="../../src/Darkraise/Documents/Rendering/**/*.cs" LinkBase="module/Documents/Rendering" />
+    <Compile Include="../../src/Darkraise/Documents/Conversion/**/*.cs" LinkBase="module/Documents/Conversion" />
     <Compile Include="../Darkraise.Core.Tests/Web/**/*.cs" LinkBase="tests/Web" />
     <Compile Include="../Darkraise.Core.Tests/Css/**/*.cs" LinkBase="tests/Css" />
     <Compile Include="../Darkraise.Core.Tests/Layout/**/*.cs" LinkBase="tests/Layout" />
     <Compile Include="../Darkraise.Core.Tests/Scripting/**/*.cs" LinkBase="tests/Scripting" />
+    <Compile Include="../Darkraise.Core.Tests/Documents/Rendering/**/*.cs" LinkBase="tests/Documents/Rendering" />
     <Compile Include="../Darkraise.Web.Command/*.cs" Exclude="../Darkraise.Web.Command/Program.cs" LinkBase="tests/Web/Command/Tool" />
     <Compile Include="../../samples/Darkraise.Browser/Model/**/*.cs" LinkBase="browser/Model" />
     <Compile Include="../Darkraise.Core.Tests/Browser/**/*.cs" LinkBase="tests/Browser" />

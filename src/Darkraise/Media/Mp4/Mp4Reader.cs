@@ -120,7 +120,7 @@ internal sealed class Mp4Reader : MediaReader
         foreach (IsoBox trak in parts.Where(part => part.TypeName == "trak"))
         {
             if (tracks.Count == limits.MaxTracks)
-                throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
+                throw new LimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
             if (ReadTrack(file, source, trak, (scale, length), tracks.Count) is not { } read)
                 continue;
             tracks.Add(read.Track);

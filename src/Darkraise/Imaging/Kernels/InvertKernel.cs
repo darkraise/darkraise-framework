@@ -3,7 +3,7 @@ using System.Runtime.Intrinsics;
 
 namespace Darkraise.Imaging.Kernels;
 
-public struct InvertKernel : IPixelRowKernel<NoArgs>
+internal struct InvertKernel : IPixelRowKernel<NoArgs>
 {
     public static bool HasV128 => true;
     public static bool HasV256 => true;

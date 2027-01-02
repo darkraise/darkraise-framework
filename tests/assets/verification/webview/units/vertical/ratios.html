@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes sized by their ratio in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; position: relative; }
+  div { background: #ccd; }
+  svg { background: #cdc; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 100px"><svg viewBox="0 0 2 1" style="margin: 10px; padding: 5px"></svg><svg viewBox="0 0 2 1" style="display: block; max-height: 50px"></svg><svg viewBox="0 0 2 1" style="float: left; min-width: 300px"></svg></section>
+  <section class="lr" style="height: 100px"><svg viewBox="0 0 2 1" width="100%"></svg><svg viewBox="0 0 2 1" height="60%"></svg><svg class="h" viewBox="0 0 2 1" style="display: block; max-width: 60px"></svg></section>
+  <section class="v" style="height: 100px; width: 60px"><svg class="h" viewBox="0 0 2 1" style="display: block; margin: 10px"></svg></section>
+  <section class="v"><svg viewBox="0 0 2 1" style="display: block"></svg>aa</section>
+  <section class="v"><svg viewBox="0 0 2 1" width="100%" height="100%"></svg></section>
+  <section class="v" style="height: 100px; width: 600px"><svg viewBox="0 0 2 1" style="position: absolute; top: 30px; margin: 5px"></svg><svg viewBox="0 0 2 1" style="position: absolute; left: 10px; bottom: 50px"></svg></section>
+  <section class="v" style="height: 200px; width: 400px"><div style="position: absolute; aspect-ratio: 1/2">aa bb cc dd ee ff gg hh ii jj</div><div style="position: absolute; aspect-ratio: 1/2; max-width: 40px; left: 0">aa bb</div><div style="position: absolute; aspect-ratio: 3; height: min-content; bottom: 0">aa bb</div></section>
+  <section style="height: 200px; width: 400px"><div class="v" style="position: absolute; aspect-ratio: 1/2; min-width: 60px">aa bb</div><div class="lr" style="position: absolute; aspect-ratio: 1/2; inset: 20px 9px 20px 200px">aa bb</div></section>
+</body>
+</html>

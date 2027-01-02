@@ -1,8 +1,8 @@
 using Darkraise.Graphics.Svg;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
 
 namespace Darkraise.Assets;
 
@@ -43,14 +43,14 @@ public sealed class SvgPreviewProvider(ISvgRasterizer? rasterizer = null) : IAss
     }
 
     /// <summary>The bytes of the SVG file at <paramref name="path"/>, refused past <see cref="SvgDocument.MaxBytes"/>.</summary>
-    /// <exception cref="ImageLimitExceededException">The file is larger than <see cref="SvgDocument.MaxBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">The file is larger than <see cref="SvgDocument.MaxBytes"/>.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
     public static byte[] ReadDocument(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         if (stream.Length > SvgDocument.MaxBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The SVG document is {stream.Length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read."
             );
 

@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class PdfLayeringTests
     [
         typeof(FileFormatException),
         typeof(MalformedFileException),
-        typeof(ImageLimitExceededException),
+        typeof(LimitExceededException),
         typeof(UnsupportedFormatException),
         typeof(ImagingException),
     ];

@@ -97,9 +97,7 @@ internal sealed class OggReader : MediaReader
                 null
             );
         if (source.Length - origin.Offset > mostWalked)
-            throw new ImageLimitExceededException(
-                $"The length of the Ogg file is not looked for in more than {mostWalked} bytes."
-            );
+            throw new LimitExceededException($"The length of the Ogg file is not looked for in more than {mostWalked} bytes.");
         (List<Link> links, TimeSpan end, long stop) = FindLinks(source, tracks, origin, isUniform, cancellationToken);
         return new OggReader(source, tracks, end, origin, links) { _stop = stop };
     }
@@ -150,9 +148,7 @@ internal sealed class OggReader : MediaReader
             _read += read;
             return _read <= most
                 ? read
-                : throw new ImageLimitExceededException(
-                    $"The length of the Ogg file is not looked for in more than {most} bytes."
-                );
+                : throw new LimitExceededException($"The length of the Ogg file is not looked for in more than {most} bytes.");
         }
 
         // The file belongs to whoever opened it.
@@ -566,7 +562,7 @@ internal sealed class OggReader : MediaReader
     private static void CheckCount(int streams, MediaLimits limits)
     {
         if (streams >= limits.MaxTracks)
-            throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
+            throw new LimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
     }
 
     private static bool IsWhole(MediaSource source, OggPage page) =>

@@ -134,7 +134,7 @@ internal sealed partial class DisplayListPainter
             if (!MayMakeText())
                 return null;
             long began = Stopwatch.GetTimestamp();
-            IReadOnlyList<PageGlyph> glyphs = font.Place(run.Text, run.Advances);
+            IReadOnlyList<PageGlyph> glyphs = font.Place(run.Text, run.Context, run.Advances);
             var pieces = new List<PagePiece>();
             for (int start = 0; start < glyphs.Count; )
             {

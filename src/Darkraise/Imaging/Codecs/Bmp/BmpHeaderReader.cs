@@ -34,7 +34,11 @@ internal readonly record struct BmpHeader(
     internal bool HoldsPayload => Encoding is BmpEncoding.Png or BmpEncoding.Jpeg;
 }
 
-internal readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha);
+internal readonly record struct Masks(MaskChannel Red, MaskChannel Green, MaskChannel Blue, MaskChannel Alpha)
+{
+    // Whether a 32-bit value holds the bytes of a Bgra8 pixel, its alpha perhaps absent.
+    internal bool AreBgra => Blue.IsByteAt(0) && Green.IsByteAt(8) && Red.IsByteAt(16) && (Alpha.IsEmpty || Alpha.IsByteAt(24));
+}
 
 // One colour mask: a channel narrower than 8 bits widens by bit replication through a table, a wider one
 // keeps its top 8 bits.
@@ -65,6 +69,8 @@ internal sealed class MaskChannel
     internal bool IsEmpty => _bits == 0;
 
     internal int Bits => _bits;
+
+    internal bool IsByteAt(int shift) => _bits == 8 && _shift == shift;
 
     internal byte Extract(uint value)
     {

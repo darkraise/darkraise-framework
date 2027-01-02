@@ -4,6 +4,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Models;
+using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 
 namespace Darkraise.Tests.Models.Comparing;
@@ -235,6 +236,54 @@ public sealed class ReferenceSetTests
             StringComparison.Ordinal
         );
         Assert.Throws<MalformedFileException>(() => Read($$"""{ "views": {{block}} }"""));
+    }
+
+    [Theory]
+    [InlineData(@"\\\\server\\share\\front.png")]
+    [InlineData("//server/share/front.png")]
+    [InlineData(@"\\\\?\\UNC\\server\\share\\front.png")]
+    public void Read_APictureOrViewsFileOfTheNetwork_IsRefusedAtItsPlace(string path)
+    {
+        const string Part = """{ "name": "a", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 9, 1]] }""";
+        string folder = Directory.CreateTempSubdirectory("reference-set-").FullName;
+        try
+        {
+            string figure = Path.Combine(folder, "figure.json");
+            foreach (string views in (string[])[Views($$""" "picture": "{{path}}", "centre": 50 """), $"\"{path}\""])
+            {
+                File.WriteAllText(figure, $$"""{ "dlender": 1, "views": {{views}}, "parts": [ {{Part}} ] }""");
+                foreach (Action read in (Action[])[() => ReferenceSet.Read(figure), () => FigureFile.Read(figure)])
+                {
+                    string message = Assert.Throws<MalformedFileException>(read).Message;
+                    Assert.Contains("a file on this computer", message, StringComparison.Ordinal);
+                    Assert.Contains("views", message, StringComparison.Ordinal);
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // Two slashes at the front mean nothing to Linux and macOS, so the folder is there to be read.
+    [Fact]
+    public void Read_AFileOnANetworkPath_StillFindsThePicturesBesideIt()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        string folder = Directory.CreateTempSubdirectory("reference-set-").FullName;
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "front.png"), Picture);
+            File.WriteAllText(Path.Combine(folder, "views.json"), Views(Front));
+
+            Assert.Single(ReferenceSet.Read("/" + Path.Combine(folder, "views.json")).Views);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     private static string Views(string front) => $$"""{ "metresPerDot": 0.01, "groundRow": 60, "front": { {{front}} } }""";

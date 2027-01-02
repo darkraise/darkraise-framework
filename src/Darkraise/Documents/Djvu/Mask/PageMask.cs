@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Mask;
 
@@ -34,7 +34,7 @@ internal sealed class PageMask
     {
         _covered += (long)shape.Width * shape.Height;
         if (_covered > MaxCovered)
-            throw new ImageLimitExceededException("The shapes of a page cover too many pixels.");
+            throw new LimitExceededException("The shapes of a page cover too many pixels.");
         long from = Math.Max(left, 0),
             to = Math.Min(left + shape.Width, Width);
         if (from >= to)

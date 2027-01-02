@@ -35,7 +35,15 @@ internal sealed class ScrollableOverflow
                 root.Height + root.Margin.Vertical
             )
         );
-        return measure._initial is { } initial ? area.Union(initial) : area;
+        if (measure._initial is { } initial)
+            area = area.Union(initial);
+        return root.Flow.IsVertical
+            ? area with
+            {
+                Width = root.Flow.StartsAtRight ? viewportWidth - area.X : area.Width,
+                Height = root.Flow.StartsAtBottom ? viewportHeight - area.Y : area.Height,
+            }
+            : area;
     }
 
     // The scrollable size of one box that is no scroll container, as scrollWidth and scrollHeight read it.
@@ -162,6 +170,11 @@ internal sealed class ScrollableOverflow
         double ratio = box.Style.Lengths.DevicePixelRatio;
         box.ScrollWidth = Length(padding.Width, area.Right - padding.X, ratio);
         box.ScrollHeight = Length(padding.Height, area.Bottom - padding.Y, ratio);
+        // What is past the edge its content begins at is not scrolled to, and no more is, yet, what is past a left or a top edge.
+        if (box.Flow.IsVertical && box.Flow.StartsAtRight)
+            box.ScrollWidth = padding.Width;
+        if (box.Flow.StartsAtBottom)
+            box.ScrollHeight = padding.Height;
     }
 
     // The scrollable length of a view whose content ends at an edge. Both are sums of floats: less than half of 1/64 device
@@ -176,12 +189,14 @@ internal sealed class ScrollableOverflow
         if (box.ChildrenInline)
         {
             foreach (LineBox line in box.Lines ?? [])
-                if (line.Height > 0 || line.ContentWidth > 0)
+                if (line.IsVertical && (line.Height > 0 || line.ContentWidth > 0))
+                    result = Join(result, new LayoutRect(x + line.Top, y + line.Left, line.Height, line.ContentWidth));
+                else if (line.Height > 0 || line.ContentWidth > 0)
                     result = Join(result, new LayoutRect(x + line.Left, y + line.Top, line.ContentWidth, line.Height));
             if (box.Inline is { HasFloats: true } content)
                 foreach (InlineItem item in content.Items)
                     if (item.Kind == InlineItemKind.Float)
-                        result = Join(result, MarginBox(item.Box, item.Box.Margin.Right, x, y));
+                        result = Join(result, MarginBox(item.Box, item.Box.Margin, x, y));
             return result;
         }
         foreach (LayoutBox child in box.Children)
@@ -189,17 +204,25 @@ internal sealed class ScrollableOverflow
             if (child.IsOutOfFlow)
                 continue;
             // An over-constrained box's end margin counts as specified, not as the used value that fills the line.
-            float marginRight = child.IsAnonymous ? 0 : child.Style.Margin(1, box.ContentWidth) ?? child.Margin.Right;
-            result = Join(result, MarginBox(child, marginRight, x, y));
+            BoxEdges margin = box.Flow.IsVertical
+                ? child.Margin with
+                {
+                    Bottom = child.IsAnonymous ? 0 : child.Style.Margin(2, box.ContentHeight) ?? child.Margin.Bottom,
+                }
+                : child.Margin with
+                {
+                    Right = child.IsAnonymous ? 0 : child.Style.Margin(1, box.ContentWidth) ?? child.Margin.Right,
+                };
+            result = Join(result, MarginBox(child, margin, x, y));
         }
         return result;
     }
 
-    private static LayoutRect MarginBox(LayoutBox child, float marginRight, float x, float y) =>
+    private static LayoutRect MarginBox(LayoutBox child, BoxEdges margin, float x, float y) =>
         new(
-            x + child.X - child.Margin.Left,
-            y + child.Y - child.Margin.Top,
-            child.Width + child.Margin.Left + marginRight,
-            child.Height + child.Margin.Vertical
+            x + child.X - margin.Left,
+            y + child.Y - margin.Top,
+            child.Width + margin.Left + margin.Right,
+            child.Height + margin.Vertical
         );
 }

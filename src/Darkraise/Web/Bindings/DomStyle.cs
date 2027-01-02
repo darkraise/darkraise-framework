@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
@@ -175,16 +176,11 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
         public string Text { get; } = text;
     }
 
-    // For each longhand, the shorthands a declaration block is written with, the ones that set the most first. The
-    // logical pairs are left out: their longhands are the physical ones, which are mostly set by themselves.
+    // For each longhand, the shorthands a declaration block is written with, the ones that set the most first.
     private static readonly Dictionary<CssProperty, CssProperty[]> Shorthands = CssProperties
         .Names.Select(name => CssProperties.Find(name)!)
         .Distinct()
-        .Where(p =>
-            p.IsShorthand
-            && !p.Name.EndsWith("-block", StringComparison.Ordinal)
-            && !p.Name.Contains("-inline", StringComparison.Ordinal)
-        )
+        .Where(p => p.IsShorthand)
         .SelectMany(p => p.Longhands.Select(longhand => (Longhand: longhand, Shorthand: p)))
         .GroupBy(pair => pair.Longhand)
         .ToDictionary(
@@ -313,9 +309,14 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
             return;
         }
         // Setting what is set already is no change, or an observer of the style that sets it would hear itself for ever.
-        if (set.TrueForAll(entry => Find(entry.Name) is { } known && known.IsSameAs(entry)))
-            return;
         List<Entry> entries = [.. Entries];
+        HashSet<string>? overridden = OverriddenIn(entries, set);
+        if (overridden is null && set.TrueForAll(entry => Find(entry.Name) is { } known && known.IsSameAs(entry)))
+            return;
+        if (overridden is not null)
+            entries.RemoveAll(entry => overridden.Contains(entry.Name));
+        if (CssProperties.Find(name) is { } shorthand)
+            entries.RemoveAll(entry => IsLogicalPart(shorthand, entry));
         // A shorthand with var() sets every longhand it has, so it is kept in the order it was set.
         if (set[0].Shared is not null)
             entries.RemoveAll(entry => set.Exists(e => e.Name == entry.Name));
@@ -331,12 +332,39 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
         Write(entries);
     }
 
+    // CSSOM §6.6.1, "set a CSS declaration": the ones of set that stand before a declaration that may set the same side in the
+    // other form, logical or physical. In place they would not win.
+    private static HashSet<string>? OverriddenIn(List<Entry> entries, List<Entry> set)
+    {
+        HashSet<string>? overridden = null;
+        foreach (Entry entry in set)
+        {
+            if (entry.Property is not { Group: { } group } property)
+                continue;
+            Heap.Step(1 + entries.Count);
+            int at = entries.FindIndex(e => e.Name == entry.Name);
+            if (at >= 0 && entries.FindIndex(at + 1, e => IsOtherForm(e, group, property.IsLogical)) >= 0)
+                (overridden ??= new(StringComparer.Ordinal)).Add(entry.Name);
+        }
+        return overridden;
+    }
+
+    // "all" is made of the physical longhands alone, but leaves nothing of the logical ones either.
+    private static bool IsLogicalPart(CssProperty shorthand, Entry entry) =>
+        shorthand.Name == "all" && entry.Property is { IsLogical: true };
+
+    private static bool IsOtherForm(Entry entry, string group, bool isLogical) =>
+        entry.Property is { } property && property.Group == group && property.IsLogical != isLogical;
+
     private void Remove(string name)
     {
         List<Entry> entries = Entries;
         CssProperty? property = CssProperties.Find(name);
         Heap.Step(entries.Count);
-        bool Removes(Entry entry) => property is null ? entry.Name == name : property.Longhands.Contains(entry.Property!);
+        bool Removes(Entry entry) =>
+            property is null
+                ? entry.Name == name
+                : property.Longhands.Contains(entry.Property!) || IsLogicalPart(property, entry);
         // What is left of a shorthand with var() cannot be written.
         HashSet<Shared?> split = [.. entries.Where(Removes).Select(entry => entry.Shared)];
         split.Remove(null);
@@ -356,17 +384,19 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
     private static string CssTextOf(List<Entry> entries)
     {
         var text = new StringBuilder();
-        var longhands = new Dictionary<CssProperty, Entry>();
+        var longhands = new Dictionary<CssProperty, (Entry Entry, int Index)>();
         var shares = new Dictionary<Shared, int>();
-        foreach (Entry entry in entries)
+        for (int i = 0; i < entries.Count; i++)
         {
+            Entry entry = entries[i];
             if (entry.Property is not null)
-                longhands[entry.Property] = entry;
+                longhands[entry.Property] = (entry, i);
             if (entry.Shared is { } shared)
                 shares[shared] = shares.GetValueOrDefault(shared) + 1;
         }
         var written = new HashSet<CssProperty>();
-        // A shorthand with var() that another declaration took a part of goes before that one.
+        // A shorthand with var() that another declaration took a part of goes before that one, and behind what stood before both.
+        Dictionary<int, List<Entry>>? split = null;
         foreach (Entry entry in entries)
             if (
                 entry.Shared is { } shared
@@ -374,11 +404,18 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
                 && count < shared.Shorthand.Longhands.Count
             )
             {
-                Declare(text, shared.Shorthand.Name, shared.Text, entry.Important);
+                Heap.Step(shared.Shorthand.Longhands.Count);
+                int first = shared.Shorthand.Longhands.Min(longhand =>
+                    longhands.TryGetValue(longhand, out (Entry Entry, int Index) known) ? known.Index : int.MaxValue
+                );
+                (CollectionsMarshal.GetValueRefOrAddDefault(split ??= [], first, out _) ??= []).Add(entry);
                 shares.Remove(shared);
             }
-        foreach (Entry entry in entries)
+        for (int i = 0; i < entries.Count; i++)
         {
+            Entry entry = entries[i];
+            foreach (Entry parted in split?.GetValueOrDefault(i) ?? [])
+                Declare(text, parted.Shared!.Shorthand.Name, parted.Shared.Text, parted.Important);
             Heap.Step();
             if (entry.Shared is { } shared)
             {
@@ -387,7 +424,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
             }
             else if (entry.Property is not { } property)
                 Declare(text, entry.Name, entry.Text, entry.Important);
-            else if (!written.Contains(property) && !DeclareShorthand(text, property, longhands, written))
+            else if (!written.Contains(property) && !DeclareShorthand(text, property, entries, longhands, written))
                 Declare(text, entry.Name, entry.Text, entry.Important);
         }
         return text.ToString();
@@ -396,7 +433,8 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
     private static bool DeclareShorthand(
         StringBuilder text,
         CssProperty property,
-        Dictionary<CssProperty, Entry> longhands,
+        List<Entry> entries,
+        Dictionary<CssProperty, (Entry Entry, int Index)> longhands,
         HashSet<CssProperty> written
     )
     {
@@ -405,13 +443,45 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, StyleHome ho
             if (!shorthand.Longhands.All(longhand => longhands.ContainsKey(longhand) && !written.Contains(longhand)))
                 continue;
             Heap.Step(shorthand.Longhands.Count);
-            string value = TextOf(shorthand, [.. shorthand.Longhands.Select(longhand => longhands[longhand])]);
+            if (IsInterrupted(shorthand, entries, longhands))
+                continue;
+            string value = TextOf(shorthand, [.. shorthand.Longhands.Select(longhand => longhands[longhand].Entry)]);
             if (value.Length == 0)
                 continue;
-            Declare(text, shorthand.Name, value, longhands[property].Important);
+            Declare(text, shorthand.Name, value, longhands[property].Entry.Important);
             written.UnionWith(shorthand.Longhands);
             return true;
         }
+        return false;
+    }
+
+    // Whether a declaration of the other form, logical or physical, stands between the longhands of a shorthand: written
+    // together they would come before it, and one of them that wins now would not.
+    private static bool IsInterrupted(
+        CssProperty shorthand,
+        List<Entry> entries,
+        Dictionary<CssProperty, (Entry Entry, int Index)> longhands
+    )
+    {
+        int first = entries.Count;
+        int last = 0;
+        bool hasSides = false;
+        foreach (CssProperty longhand in shorthand.Longhands)
+        {
+            hasSides |= longhand.Group is not null;
+            int index = longhands[longhand].Index;
+            (first, last) = (Math.Min(first, index), Math.Max(last, index));
+        }
+        if (!hasSides)
+            return false;
+        Heap.Step(1 + last - first);
+        for (int i = first + 1; i < last; i++)
+            if (
+                entries[i].Property is { Group: { } group } other
+                && other.IsLogical != shorthand.Longhands[0].IsLogical
+                && shorthand.Longhands.Any(longhand => longhand.Group == group)
+            )
+                return true;
         return false;
     }
 
@@ -517,12 +587,13 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
         if (CssProperties.Find(name) is not { } property)
             return style.GetPropertyValue(name);
         if (!property.IsShorthand)
-            return CssValueWriter.Write(property, Used(style, property), style);
+            return CssValueWriter.Write(property, Used(style, property.In(style.Flow)), style);
         // Chrome writes the tracks of the template itself here, and the used ones where it has none.
         bool template = property.Name == "grid-template";
         return CssShorthandWriter.Write(
             property,
-            longhand => template && style.Get(longhand) != CssKeyword.None ? style.Get(longhand) : Used(style, longhand),
+            longhand =>
+                template && style.Get(longhand) != CssKeyword.None ? style.Get(longhand) : Used(style, longhand.In(style.Flow)),
             style,
             TextMeter()
         );

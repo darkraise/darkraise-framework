@@ -538,7 +538,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Selection.** Drag, double click (a word), triple click (a paragraph), Shift+click and Ctrl+A select DOM text. A point's
   place in the text is looked for from the element the hit test gives, through its transforms: on its own text, or else on
   the nearest line of its block, column or cell. Beside a line that is its nearer end, above the first line its start and
-  below the last one its end (`TextPlaces`). Shift+click, and a drag with the last press held, extend by words after a double
+  below the last one its end (`TextPlaces`). On an image, the half towards which the text runs where it stands is behind it.
+  Shift+click, and a drag with the last press held, extend by words after a double
   click and by paragraphs after a triple click. A word goes on through inline elements, and a run of Chinese, Japanese or Korean
   letters is one; a paragraph ends at a block, a `br` or a preserved line break, and at its end a double click takes nothing,
   unless the page's text ends there. An element with `user-select: all` is taken whole by one click; `user-select: none` is
@@ -624,6 +625,11 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
   the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
   where another is open is closed.
+- **Keys from right to left.** Without a field editor of the host, the left key goes back by a character in the order of the text
+  and the right key forward, also in a field from right to left, where Chrome goes the way of the arrow. In a range from right to
+  left the left key makes the value smaller, where Chrome makes it larger. Pointers follow what is shown.
+- **Vertical text.** With a measurer that cannot set upright letters, as that of the Win32UI `WebView`, a page with `writing-mode` is
+  laid out horizontally and says so once (`LayoutIssueKind.WritingMode`). Elsewhere the pointer, selection and search follow its lines.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
   the focus to its `autofocus` element, its first focusable one or itself, and keeps the rest of the page from the pointer
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
@@ -725,8 +731,9 @@ A `link` that a script adds or changes has its sheet read, while the sheet befor
 link has the file it names read for those events alone, and shows a style sheet once a script turns it into one.
 Reading geometry lays the page out when it changed. `style` holds the declarations of the `style` attribute as
 longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
-shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
-properties are written as the physical ones they set, and a colour as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
+shorthands put together again where their longhands allow. A property or value outside the subset is reported. A set
+property that a later one of the other form, logical or physical, would hide moves to the end, as in Chrome; unlike there,
+longhands with such a one between them are not put together, for the text would say something else. A colour is written as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
 `oklch()` or `color-mix()`. `getComputedStyle` lays the page out first for an element in a container that rules ask for the size of, gives shorthands too, and the used value of
 `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
 `transform-origin` where the element has a box; an automatic `min-width` or `min-height` is `0px` but on a flex or grid

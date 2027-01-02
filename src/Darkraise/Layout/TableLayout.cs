@@ -925,6 +925,7 @@ internal static class TableLayout
         int count = columns.Length;
         float assignable = Math.Max(0, contentWidth - (count > 0 ? (count + 1) * sx : 0));
         Distribute(columns, 0, count, assignable, grid.DevicePixelRatio);
+        // Each column's distance from the start of the table: its place, but in a table from right to left.
         var left = new float[count + 1];
         left[0] = table.ContentLeft + sx;
         for (int c = 0; c < count; c++)
@@ -935,8 +936,12 @@ internal static class TableLayout
 
         float[] heights = RowHeights(grid, out float?[] baselines, out float[] own, context);
         float[] groups = GrowGroups(grid, heights, own, room, context);
-        float sectionX = table.ContentLeft + (count > 0 ? sx : 0);
+        float before = count > 0 ? sx : 0;
+        float sectionX = table.ContentLeft + before;
         float sectionWidth = Math.Max(0, contentWidth - 2 * sx);
+        bool isRightToLeft = table.Flow.IsRightToLeft;
+        if (isRightToLeft)
+            sectionX = table.ContentLeft + (contentWidth - before - sectionWidth);
         var top = new float[grid.Rows.Count];
         var bottom = new float[grid.Rows.Count];
         float y = gridTop;
@@ -977,8 +982,14 @@ internal static class TableLayout
                 lowest = Math.Max(lowest ?? 0, heights[0] - box.Border.Bottom - box.Padding.Bottom);
             int lastRow = cell.Row + cell.RowSpan - 1;
             float height = top[lastRow] + heights[lastRow] - top[cell.Row];
-            box.X = left[cell.Column] - sectionX;
+            box.X = isRightToLeft ? Mirrored(left[cell.Column]) - box.Width - sectionX : left[cell.Column] - sectionX;
             box.Y = 0;
+            if (box.Crossing is { } crossing)
+            {
+                crossing.FillRow(box, height, Align(box), context);
+                box.Height = height;
+                continue;
+            }
             if (cell.IsFilled)
                 Fill(cell, height, context);
             float content = box.ContentExtent + box.Border.Vertical + box.Padding.Vertical;
@@ -1006,17 +1017,25 @@ internal static class TableLayout
             LayoutBox box = covered.Box;
             box.X = count == 0 ? 0 : left[covered.First] - (covered.First == covered.Last ? sx : 0);
             box.Width = Math.Max(0, left[covered.Last] - sx - left[covered.First]);
+            if (isRightToLeft && count > 0)
+                box.X = Mirrored(box.X) - box.Width;
             (box.Y, box.Height) =
                 heights.Length == 0 ? (0, 0)
                 : covered.First == covered.Last ? (top[0], 0)
                 : (top[0], bottom[^1] - top[0]);
         }
         if (grid.Collapse && heights.Length > 0)
-            (grid.ColumnLines, grid.RowLines, grid.RowTops) = (left, [top[0], .. bottom], top);
+            (grid.ColumnLines, grid.RowLines, grid.RowTops) = (
+                isRightToLeft ? Array.ConvertAll(left, Mirrored) : left,
+                [top[0], .. bottom],
+                top
+            );
         table.ContainerBaseline = heights.Length > 0 && (baselines[0] ?? lowest) is { } first ? top[0] + first : null;
         float used = y - gridTop + (heights.Length > 0 || groups.Length > 0 && count > 0 ? sy : 0);
         // What the groups shared counts the spacing of one without rows, which then takes none.
         return heights.Length > 0 ? Math.Max(used, room) : used;
+
+        float Mirrored(float x) => table.ContentLeft + (contentWidth - (x - table.ContentLeft));
     }
 
     private static string Align(LayoutBox cell)
@@ -1037,7 +1056,8 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         bool asks = AsksForHeight(box, asksForHeight);
-        cell.IsFilled = asks && context.FilledCells < MaxFilledCells && BlockLayout.HoldsPercentHeight(box);
+        cell.IsFilled =
+            asks && box.Crossing is null && context.FilledCells < MaxFilledCells && BlockLayout.HoldsPercentHeight(box);
         context.FilledCells += cell.IsFilled ? 1 : 0;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
         // A column of a fixed table can be narrower than the edges of its cells.
@@ -1050,7 +1070,7 @@ internal static class TableLayout
 
     // As in Chrome a cell without content has none, and one with nothing but out-of-flow boxes has one but does not move to it.
     private static float? BaselineOf(LayoutBox box, LayoutContext context) =>
-        Align(box) != "baseline" ? null
+        box.Crossing is not null || Align(box) != "baseline" ? null
         : BlockLayout.FirstBaseline(box, context) is { } baseline ? baseline
         : box.Children.Count > 0 ? box.ContentTop + box.ContentExtent
         : null;
@@ -1063,7 +1083,7 @@ internal static class TableLayout
     // What scrolls in a percentage of the cell's height does not make the cell higher.
     private static void LeaveOutScrollers(LayoutBox cell, LayoutContext context)
     {
-        if (cell.ChildrenInline)
+        if (cell.ChildrenInline || cell.Crossing is not null)
             return;
         float left = 0;
         foreach (LayoutBox child in cell.Children)
@@ -1360,6 +1380,9 @@ internal static class TableLayout
         private readonly int _columns = grid.ColumnCount;
         private readonly Dictionary<ComputedStyle, Edge[]> _borders = new(ReferenceEqualityComparer.Instance);
 
+        // The sides of boxes that lie before a column and after it.
+        private readonly (int Before, int After) _sides = table.Flow.IsRightToLeft ? (1, 3) : (3, 1);
+
         // Each row's row group, counted from the top, and what rows, row groups and the table give to each line between rows.
         private readonly int[] _groups = new int[grid.Rows.Count];
         private readonly Edge[] _lines = new Edge[grid.Rows.Count + 1];
@@ -1434,31 +1457,40 @@ internal static class TableLayout
                     cell.Row + cell.RowSpan,
                     cell.Column + cell.ColumnSpan
                 );
-                (Edge top, Edge right, Edge bottom, Edge left) = Around(row, column, endRow, endColumn, i);
-                cell.Box.CollapsedBorder = Halves(top, right, bottom, left);
+                (Edge top, Edge after, Edge bottom, Edge before) = Around(row, column, endRow, endColumn, i);
+                cell.Box.CollapsedBorder = Halves(top, after, bottom, before);
                 if (_slots is not null)
                     continue;
                 Add(new CollapsedLine(true, row, column, endColumn, 0, 0, top.Side));
-                Add(new CollapsedLine(false, endColumn, row, endRow, 0, 0, right.Side));
+                Add(new CollapsedLine(false, endColumn, row, endRow, 0, 0, after.Side));
                 Add(new CollapsedLine(true, endRow, column, endColumn, 0, 0, bottom.Side));
-                Add(new CollapsedLine(false, column, row, endRow, 0, 0, left.Side));
+                Add(new CollapsedLine(false, column, row, endRow, 0, 0, before.Side));
             }
-            (Edge tableTop, Edge tableRight, Edge tableBottom, Edge tableLeft) = Around(0, 0, _rows, _columns, -1);
-            table.CollapsedBorder = Halves(tableTop, tableRight, tableBottom, tableLeft);
+            (Edge tableTop, Edge tableAfter, Edge tableBottom, Edge tableBefore) = Around(0, 0, _rows, _columns, -1);
+            table.CollapsedBorder = Halves(tableTop, tableAfter, tableBottom, tableBefore);
             if (_slots is not null)
                 AddLines();
         }
 
-        private static BoxEdges Halves(Edge top, Edge right, Edge bottom, Edge left) =>
-            new(top.Width / 2, right.Width / 2, bottom.Width / 2, left.Width / 2);
+        private BoxEdges Halves(Edge top, Edge after, Edge bottom, Edge before)
+        {
+            (Edge right, Edge left) = _sides.Before == 3 ? (after, before) : (before, after);
+            return new(top.Width / 2, right.Width / 2, bottom.Width / 2, left.Width / 2);
+        }
 
         // The widest edge on each side of the slots from (row, column) to before (endRow, endColumn).
-        private (Edge Top, Edge Right, Edge Bottom, Edge Left) Around(int row, int column, int endRow, int endColumn, int asking)
+        private (Edge Top, Edge After, Edge Bottom, Edge Before) Around(
+            int row,
+            int column,
+            int endRow,
+            int endColumn,
+            int asking
+        )
         {
             Edge top = default,
-                right = default,
+                after = default,
                 bottom = default,
-                left = default;
+                before = default;
             for (int c = column; c < endColumn; c++)
             {
                 top = Widest(top, Horizontal(row, c, asking));
@@ -1466,10 +1498,10 @@ internal static class TableLayout
             }
             for (int r = row; r < endRow; r++)
             {
-                left = Widest(left, Vertical(r, column, asking));
-                right = Widest(right, Vertical(r, endColumn, asking));
+                before = Widest(before, Vertical(r, column, asking));
+                after = Widest(after, Vertical(r, endColumn, asking));
             }
-            return (top, right, bottom, left);
+            return (top, after, bottom, before);
         }
 
         private static Edge Widest(Edge a, Edge b) => b.Width > a.Width ? b : a;
@@ -1652,20 +1684,20 @@ internal static class TableLayout
             return below >= 0 ? Edge.Better(edge, OfCell(below, 0)) : edge;
         }
 
-        // The edge left of a column (the grid's right for column = columns) in row r.
+        // The edge before a column (after the grid for column = columns) in row r.
         private Edge Vertical(int r, int column, int asking)
         {
-            int left = At(r, column - 1, asking);
-            int right = At(r, column, asking);
-            if (left >= 0 && left == right)
+            int before = At(r, column - 1, asking);
+            int after = At(r, column, asking);
+            if (before >= 0 && before == after)
                 return default;
             Edge edge =
-                column == 0 ? Outer(r, 3)
-                : column == _columns ? Outer(r, 1)
+                column == 0 ? Outer(r, _sides.Before)
+                : column == _columns ? Outer(r, _sides.After)
                 : default;
-            if (left >= 0)
-                edge = Edge.Better(edge, OfCell(left, 1));
-            return right >= 0 ? Edge.Better(edge, OfCell(right, 3)) : edge;
+            if (before >= 0)
+                edge = Edge.Better(edge, OfCell(before, _sides.After));
+            return after >= 0 ? Edge.Better(edge, OfCell(after, _sides.Before)) : edge;
         }
 
         // What the rows, row groups and the table meeting at the line above row r give to it.

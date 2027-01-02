@@ -35,9 +35,9 @@ public static class AudioEdits
         start = Math.Clamp(start, 0, clip.FrameCount);
         end = Math.Clamp(end, start, clip.FrameCount);
         return new AudioClip(
-            clip.Samples.Slice(start * clip.Channels, (end - start) * clip.Channels).ToArray(),
+            clip.SampleRate,
             clip.Channels,
-            clip.SampleRate
+            clip.Samples.Slice(start * clip.Channels, (end - start) * clip.Channels).ToArray()
         );
     }
 
@@ -92,7 +92,7 @@ public static class AudioEdits
             Scale(samples, frame, channels, Gain(curve, (frame + 0.5) / fadeIn));
         for (int i = 0; i < fadeOut; i++)
             Scale(samples, frames - 1 - i, channels, Gain(curve, (i + 0.5) / fadeOut));
-        return new AudioClip(samples, channels, clip.SampleRate);
+        return new AudioClip(clip.SampleRate, channels, samples);
     }
 
     /// <summary>Scales every sample by <paramref name="gainDb"/> decibels.</summary>
@@ -106,7 +106,7 @@ public static class AudioEdits
         float[] samples = clip.Samples.ToArray();
         for (int i = 0; i < samples.Length; i++)
             samples[i] *= gain;
-        return new AudioClip(samples, clip.Channels, clip.SampleRate);
+        return new AudioClip(clip.SampleRate, clip.Channels, samples);
     }
 
     /// <summary>
@@ -157,7 +157,7 @@ public static class AudioEdits
                 samples[(frame * channels) + c] *= gain;
         }
 
-        return (new AudioClip(samples, channels, clip.SampleRate), true);
+        return (new AudioClip(clip.SampleRate, channels, samples), true);
     }
 
     /// <summary>
@@ -197,7 +197,7 @@ public static class AudioEdits
             samples[frame] = sum / clip.Channels;
         }
 
-        return new AudioClip(samples, 1, clip.SampleRate);
+        return new AudioClip(clip.SampleRate, 1, samples);
     }
 
     private static void Scale(float[] samples, int frame, int channels, float gain)

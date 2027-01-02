@@ -4,6 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.IO;
 using Darkraise.IO.Compression;
 
@@ -97,6 +100,9 @@ internal sealed class Vp8Decoder
     private const byte BVlPred = 7;
     private const byte BHdPred = 8;
     private const byte BHuPred = 9;
+
+    // A macroblock row and the eight rows the filter held back from the one before.
+    private const int MostRowsAtOnce = 24;
 
     private const int FrameHeaderSize = 10;
 
@@ -236,10 +242,10 @@ internal sealed class Vp8Decoder
     // The full-size YUV planes DecodeRgba sizes: (width x height) luma, two (width + 1) / 2 x (height + 1) / 2 chroma.
     internal long YuvPlaneBytes => (long)Header.Width * Header.Height + 2L * ((Header.Width + 1) / 2) * ((Header.Height + 1) / 2);
 
-    // DecodeRows into full-size planes, then Vp8Upsampler.ToRgba over the rows EmitFancyRGB would have finished: every
-    // row of a complete frame, one less than the luma rows emitted for a cut one (the upsampler's own delay). Afterwards
-    // RowsAvailable is that RGBA row count, libwebp's WebPIDecGetRGB last_y. The planes are checked against the limit
-    // with the total charged when the decoder was built; the caller adds YuvPlaneBytes to its running total.
+    // DecodeRows with each macroblock row's finished rows converted at once, so only they and the row before them are
+    // held: every row of a complete frame, one less than the luma rows emitted for a cut one (the upsampler's own delay).
+    // Afterwards RowsAvailable is that RGBA row count, libwebp's WebPIDecGetRGB last_y. The full planes are still checked
+    // against the limit with the total charged when the decoder was built; the caller adds YuvPlaneBytes to its total.
     internal void DecodeRgba(Span<byte> rgba, int stride, CancellationToken ct)
     {
         long planes = YuvPlaneBytes;
@@ -247,23 +253,39 @@ internal sealed class Vp8Decoder
             _chargedAtConstruction + planes > _limits.MaxDecompressedBytes
             || Header.Width * (long)Header.Height > Array.MaxLength
         )
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The VP8 YUV planes need {planes} bytes beyond the {_chargedAtConstruction} already charged; the limit is {_limits.MaxDecompressedBytes}."
             );
         int width = Header.Width;
         int height = Header.Height;
         int uvWidth = (width + 1) / 2;
-        int uvHeight = (height + 1) / 2;
-        byte[] y = AllocationHook.Allocate<byte>(width * height);
-        byte[] u = AllocationHook.Allocate<byte>(uvWidth * uvHeight);
-        byte[] v = AllocationHook.Allocate<byte>(uvWidth * uvHeight);
-        DecodeRows(y, width, u, v, uvWidth, ct);
-        int rows =
-            RowsAvailable >= height ? height
-            : RowsAvailable > 0 ? RowsAvailable - 1
+        int uvSize = (1 + MostRowsAtOnce / 2) * uvWidth;
+        Span<byte> y = AllocationHook.Allocate<byte>((2 + MostRowsAtOnce) * (long)width);
+        Span<byte> u = AllocationHook.Allocate<byte>(uvSize);
+        Span<byte> v = AllocationHook.Allocate<byte>(uvSize);
+        var frame = new Vp8Frame(Header);
+        int to = 0;
+        for (int mbY = 0; mbY < Header.MacroblockHeight; mbY++)
+        {
+            WebPCheckpoints.Check(WebPCheckpoint.Vp8Row, mbY, ct);
+            if (!ParseNextRow())
+                break;
+            int from = to;
+            frame.ProcessRow(mbY, this, y, width, u, v, uvWidth, from - 2);
+            to = frame.RowsEmitted;
+            if (to == from)
+                continue;
+            Vp8Upsampler.ToRgba(y[width..], u, v, width, height, from, to, rgba, stride);
+            int last = to - from + 1;
+            y.Slice(last * width, width).CopyTo(y[width..]);
+            u.Slice(last / 2 * uvWidth, uvWidth).CopyTo(u);
+            v.Slice(last / 2 * uvWidth, uvWidth).CopyTo(v);
+        }
+
+        RowsAvailable =
+            to >= height ? height
+            : to > 0 ? to - 1
             : 0;
-        Vp8Upsampler.ToRgba(y, width, u, v, uvWidth, width, height, rows, rgba, stride);
-        RowsAvailable = rows;
     }
 
     // libwebp's AllocateMemory sizes with one cache row (no threads) and no alpha plane.
@@ -283,7 +305,7 @@ internal sealed class Vp8Decoder
     private static void Charge(long bytes, DecodeLimits limits, ref long charged)
     {
         if (charged + bytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The VP8 row caches and contexts need {bytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += bytes;
@@ -752,51 +774,68 @@ internal sealed class Vp8Decoder
             : 0u
         );
 
-    // Index of probas[context] of the band holding coefficient position n, for one block type.
-    private static int ProbabilityIndex(int type, int n, int context) =>
-        ((type * Vp8Tables.NumBands + Vp8Tables.Bands[n]) * Vp8Tables.NumContexts + context) * Vp8Tables.NumProbabilities;
+    // Where the probabilities of the band of each coefficient position begin among those of a block type. Position 16 is
+    // read past the last one and never used.
+    private static ReadOnlySpan<byte> BandOffsets =>
+        [0, 33, 66, 99, 198, 132, 165, 198, 198, 198, 198, 198, 198, 198, 198, 231, 0];
 
     // GetCoeffsFast (section 13.2): returns the position of the last non-zero coefficient plus one. Each value is
     // dequantised by dc (position 0) or ac and stored, truncated to 16 bits as libwebp's int16_t store does.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int GetCoeffs(ref Vp8BitReader br, int type, int ctx, int dc, int ac, int n, scoped Span<short> output)
     {
-        ReadOnlySpan<byte> probabilities = Header.CoefficientProbabilities;
-        int p = ProbabilityIndex(type, n, ctx);
+        const int TypeSize = Vp8Tables.NumBands * Vp8Tables.NumContexts * Vp8Tables.NumProbabilities;
+        ref byte first = ref MemoryMarshal.GetReference(Header.CoefficientProbabilities.AsSpan(type * TypeSize, TypeSize));
+        ref BoolDecoder decoder = ref br.Decoder;
+        BoolDecoder.Window window = decoder.Enter();
+        ref byte p = ref Unsafe.Add(ref first, BandOffsets[n] + ctx * Vp8Tables.NumProbabilities);
         for (; n < 16; ++n)
         {
-            if (!br.GetBit(probabilities[p]))
-                return n;
-            while (!br.GetBit(probabilities[p + 1]))
+            if (!window.ReadBool(ref decoder, p))
+                break;
+            while (!window.ReadBool(ref decoder, Unsafe.Add(ref p, 1)))
             {
-                p = ProbabilityIndex(type, ++n, 0);
+                p = ref Unsafe.Add(ref first, BandOffsets[++n]);
                 if (n == 16)
-                    return 16;
+                    goto Done;
             }
-            int v;
-            if (!br.GetBit(probabilities[p + 2]))
+
+            int v = 1;
+            int next = Vp8Tables.NumProbabilities;
+            if (window.ReadBool(ref decoder, Unsafe.Add(ref p, 2)))
             {
-                v = 1;
-                p = ProbabilityIndex(type, n + 1, 1);
+                next = 2 * Vp8Tables.NumProbabilities;
+                if (!window.ReadBool(ref decoder, Unsafe.Add(ref p, 3)))
+                {
+                    v =
+                        !window.ReadBool(ref decoder, Unsafe.Add(ref p, 4)) ? 2
+                        : !window.ReadBool(ref decoder, Unsafe.Add(ref p, 5)) ? 3
+                        : 4;
+                }
+                else
+                {
+                    br.Leave(window);
+                    v = GetLargeValue(ref br, MemoryMarshal.CreateReadOnlySpan(ref p, Vp8Tables.NumProbabilities));
+                    window = decoder.Enter();
+                }
             }
-            else
-            {
-                v = GetLargeValue(ref br, probabilities.Slice(p, Vp8Tables.NumProbabilities));
-                p = ProbabilityIndex(type, n + 1, 2);
-            }
-            output[Vp8Tables.Zigzag[n]] = unchecked((short)(br.GetSigned(v) * (n > 0 ? ac : dc)));
+
+            p = ref Unsafe.Add(ref first, BandOffsets[n + 1] + next);
+            if (window.ReadBool(ref decoder, 128))
+                v = -v;
+            output[Vp8Tables.Zigzag[n]] = unchecked((short)(v * (n > 0 ? ac : dc)));
         }
-        return 16;
+
+        Done:
+        br.Leave(window);
+        return n;
     }
 
-    // GetLargeValue (section 13.2): a coefficient of magnitude 2 or more.
+    // GetLargeValue (section 13.2): a coefficient of magnitude 5 or more.
     private static int GetLargeValue(ref Vp8BitReader br, scoped ReadOnlySpan<byte> p)
     {
         int v;
-        if (!br.GetBit(p[3]))
-        {
-            v = !br.GetBit(p[4]) ? 2 : 3 + (br.GetBit(p[5]) ? 1 : 0);
-        }
-        else if (!br.GetBit(p[6]))
+        if (!br.GetBit(p[6]))
         {
             if (!br.GetBit(p[7]))
             {
@@ -866,6 +905,17 @@ internal sealed class Vp8Decoder
     {
         private BoolDecoder _decoder;
         private readonly long _limit;
+
+        [UnscopedRef]
+        public ref BoolDecoder Decoder => ref _decoder;
+
+        // Takes back what was read from the decoder's window, at least one bit.
+        public void Leave(in BoolDecoder.Window window)
+        {
+            LastReadStart = _decoder.Leave(window);
+            if (LastReadStart > _limit)
+                End = true;
+        }
 
         public Vp8BitReader(ReadOnlySpan<byte> data)
         {

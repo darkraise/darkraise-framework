@@ -58,7 +58,7 @@ internal ref struct Jbig2ArithmeticDecoder
         work.Charge(count);
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"The JBIG2 segment needs {count} arithmetic contexts.");
+            throw new LimitExceededException($"The JBIG2 segment needs {count} arithmetic contexts.");
         }
 
         return AllocationHook.Allocate<byte>(count);
