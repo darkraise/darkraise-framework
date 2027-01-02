@@ -162,7 +162,7 @@ internal sealed partial class DomBindings
             {
                 DomPerformanceEntry entry = EntryThis(self);
                 var json = new JsObject(realm.ObjectPrototype);
-                foreach (string name in new[] { "name", "entryType", "startTime", "duration" })
+                foreach (string name in (ReadOnlySpan<string>)["name", "entryType", "startTime", "duration"])
                     json.Add(name, entry.Get(name), PropertyFlags.Default);
                 if (entry.IsPage)
                     foreach (string name in NavigationTimes.Select(static time => time.Name))

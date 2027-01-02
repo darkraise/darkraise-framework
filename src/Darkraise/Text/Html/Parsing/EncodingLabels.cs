@@ -251,9 +251,9 @@ internal static class EncodingLabels
         private bool Correct(Span<char> chars)
         {
             bool hasUnknown = false;
-            foreach (ref char c in chars)
-                if (c >= firstUnknown && c <= '\uF8FF')
-                    (c, hasUnknown) = ('\uFFFD', true);
+            for (int i = 0; i < chars.Length; i++)
+                if (chars[i] >= firstUnknown && chars[i] <= '\uF8FF')
+                    (chars[i], hasUnknown) = ('\uFFFD', true);
             return hasUnknown;
         }
 

@@ -36,7 +36,7 @@ internal static class CssDescriptors
             "font-stretch" or "font-width" => r => Keyword(r, "auto") ?? Range(r, G.FontStretch),
             "font-display" => G.Keywords("auto block swap fallback optional"),
             "unicode-range" => Characters,
-            "ascent-override" or "descent-override" or "line-gap-override" => r => Keyword(r, "normal") ?? Percentage(r),
+            "ascent-override" or "descent-override" or "line-gap-override" => r => Keyword(r, "normal") ?? (CssValue?)Percentage(r),
             "size-adjust" => Percentage,
             "font-feature-settings" => G.FontFeatureSettings,
             "font-variation-settings" => G.FontVariationSettings,
@@ -49,7 +49,7 @@ internal static class CssDescriptors
         return result is not null && reader.AtEnd ? result : null;
     }
 
-    private static CssValue? Keyword(CssValueReader reader, string name) => CssGrammar.Keyword(reader, name);
+    private static CssKeyword? Keyword(CssValueReader reader, string name) => CssGrammar.Keyword(reader, name);
 
     private static CssNumeric? Percentage(CssValueReader reader) =>
         CssGrammar.Numeric(reader, kind => kind == CssNumericKind.Percentage, nonNegative: true);

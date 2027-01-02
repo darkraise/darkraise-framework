@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -1053,7 +1054,7 @@ public sealed partial class StyleEngine : IDisposable
             if (_forced.Contains(element))
                 descent = Descent.All;
             ComputedStyle style;
-            if (descent != Descent.None || _dirty.Contains(element) || !styles.ContainsKey(element))
+            if (descent != Descent.None || _dirty.Contains(element) || !styles.TryGetValue(element, out ElementStyle? known))
             {
                 bool isRoot = parent is null;
                 _styles.TryGetValue(element, out ElementStyle? old);
@@ -1109,7 +1110,7 @@ public sealed partial class StyleEngine : IDisposable
             }
             else if (_moved.Contains(element))
             {
-                bool passesOn = Move(element, styles[element], parent is null, styles);
+                bool passesOn = Move(element, known, parent is null, styles);
                 style = styles[element].Style;
                 isShown = styles[element].IsShown;
                 if (passesOn)
@@ -1122,8 +1123,8 @@ public sealed partial class StyleEngine : IDisposable
             }
             else
             {
-                style = styles[element].Style;
-                isShown = styles[element].IsShown;
+                style = known.Style;
+                isShown = known.IsShown;
             }
             if (descent == Descent.None && around?.Contains(element) == false)
                 continue;
@@ -1462,6 +1463,8 @@ public sealed partial class StyleEngine : IDisposable
     // The source of a picture whose width and height an img has; null for one that has its own.
     internal Func<HtmlElement, HtmlElement?>? SourceShown { get; init; }
 
+    private static readonly SearchValues<char> DeclarationMarks = SearchValues.Create(";{}!\\\"'");
+
     // A side of an svg is a CSS length, or a number of pixels.
     private static string SvgSide(string property, string? value)
     {
@@ -1469,7 +1472,7 @@ public sealed partial class StyleEngine : IDisposable
             return "";
         value = value.Trim(' ', '\t', '\n', '\f', '\r');
         // Nothing in it may reach the declarations behind it.
-        if (value.AsSpan().IndexOfAny(";{}!\\\"'") >= 0 || value.Count(c => c == '(') > value.Count(c => c == ')'))
+        if (value.AsSpan().ContainsAny(DeclarationMarks) || value.Count(c => c == '(') > value.Count(c => c == ')'))
             return $"{property}: 100%;";
         if (value.LastIndexOf("/*", StringComparison.Ordinal) > value.LastIndexOf("*/", StringComparison.Ordinal))
             value += "*/";

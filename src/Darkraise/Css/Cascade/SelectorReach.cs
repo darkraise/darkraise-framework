@@ -202,7 +202,7 @@ internal sealed class SubjectIndex<T>(StringComparer names)
             compound.OfType<TypeSelector>().FirstOrDefault(type => type.LocalName is not null) is { LocalName: { } name } type
         )
             // Other than an HTML element's, a foreign one's name can be written in another case.
-            bucket = name == name.ToLowerInvariant() && !name.Contains(':') ? BucketOf(_byType, name) : _any;
+            bucket = name.All(c => char.ToLowerInvariant(c) == c) && !name.Contains(':') ? BucketOf(_byType, name) : _any;
         bucket.Add((compound, value));
     }
 

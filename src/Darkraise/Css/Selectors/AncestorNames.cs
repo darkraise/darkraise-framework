@@ -16,7 +16,7 @@ internal readonly record struct AncestorNames(ulong A, ulong B, ulong C, ulong D
         AncestorNames names = With(HashOf(element.LocalName, 1));
         // A foreign element matches a type selector of its written name too.
         if (element.Foreign is not null)
-            names = names.WithAll();
+            names = All;
         if (element.IdText is { } id)
             names = names.With(HashOf(id, 2));
         ReadOnlySpan<char> rest = element.ClassText;
@@ -82,7 +82,7 @@ internal readonly record struct AncestorNames(ulong A, ulong B, ulong C, ulong D
         };
     }
 
-    private AncestorNames WithAll() => new(ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue);
+    private static AncestorNames All => new(ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue);
 
     private static byte HashOf(ReadOnlySpan<char> name, uint kind)
     {

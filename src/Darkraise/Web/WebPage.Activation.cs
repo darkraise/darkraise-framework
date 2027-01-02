@@ -20,7 +20,12 @@ public sealed partial class WebPage
     private static readonly CssProperty[] ScrollPaddings = Sides("scroll-padding-");
 
     private static CssProperty[] Sides(string name) =>
-        [.. new[] { "top", "right", "bottom", "left" }.Select(side => CssProperties.Find(name + side)!)];
+        [
+            CssProperties.Find(name + "top")!,
+            CssProperties.Find(name + "right")!,
+            CssProperties.Find(name + "bottom")!,
+            CssProperties.Find(name + "left")!,
+        ];
 
     private TimeSpan? _activatedAt;
 
