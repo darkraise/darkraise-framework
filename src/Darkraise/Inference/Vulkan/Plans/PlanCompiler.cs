@@ -43,9 +43,15 @@ internal sealed class PlanCompiler
     private const uint GeluFunction = 3;
     private const uint TanhFunction = 4;
     private const uint GeluTanhFunction = 5;
+    private const uint SigmoidFunction = 6;
 
     // Wider heads would not fit into the memory of a group on every card.
     private const int MostHeadWidth = 1024;
+
+    // The delta rule: an invocation has 16 rows of a matrix, and the group may have as many invocations as every driver allows.
+    private const int DeltaPartRows = 16;
+    private const int MostDeltaLanes = 128;
+    private const int MostDeltaWidth = 256;
 
     // A sum of more products of 8-bit numbers could pass 32 bits.
     private const int MostIntegerColumns = int.MaxValue / (127 * 128);
@@ -196,6 +202,12 @@ internal sealed class PlanCompiler
                 break;
             case StoreRows store:
                 AddCopy(store.X, 0, At(store.State), store.X, store: store);
+                break;
+            case Convolve convolve:
+                AddConvolve(convolve);
+                break;
+            case DeltaRule rule:
+                AddDeltaRule(rule);
                 break;
             case Attention attention:
                 AddAttention(attention);
@@ -375,13 +387,13 @@ internal sealed class PlanCompiler
         Place x = At(node.X),
             y = At(result),
             turns = TurnsFor(node);
-        int half = node.HeadWidth / 2,
+        int turned = node.TurnedWidth / 2,
             heads = result.Columns / node.HeadWidth;
         AddCalls(
-            new ShaderVariant("rotate", RowGroup, (uint)half),
+            new ShaderVariant("rotate", RowGroup, (uint)turned, (uint)node.HeadWidth),
             result.Axis!,
             rowsPerGroup: 1,
-            groupsPerRow: GroupsFor(heads * ((half + 3) / 4), RowGroup),
+            groupsPerRow: GroupsFor(heads * ((turned + 3) / 4 + (node.HeadWidth - node.TurnedWidth + 3) / 4), RowGroup),
             workPerRow: 2L * result.Columns,
             [ReadOf(node.X), WriteTo(result)],
             first =>
@@ -406,7 +418,7 @@ internal sealed class PlanCompiler
         );
         if (table is null)
         {
-            uint words = VulkanRows.WordsOf(TensorType.F32, node.HeadWidth);
+            uint words = VulkanRows.WordsOf(TensorType.F32, node.TurnedWidth);
             Place place = new(PlaceKind.Parameters, (ulong)_parameterBytes, words);
             _parameterBytes += RoundUp((long)node.Positions.Rows * words * VulkanRows.WordBytes);
             table = new RotationTable(node.Positions, node.Frequencies, node.Magnitude, place);
@@ -474,6 +486,7 @@ internal sealed class PlanCompiler
             Activation.Swish => SwishFunction,
             Activation.Gelu => GeluFunction,
             Activation.GeluTanh => GeluTanhFunction,
+            Activation.Sigmoid => SigmoidFunction,
             _ => throw new NotSupportedException(
                 $"Product '{node.Name}': the graphics card's backend does not know the activation {node.Activation}."
             ),
@@ -568,6 +581,133 @@ internal sealed class PlanCompiler
         return rounded;
 
         static bool IsGrouped(Product product) => VulkanRows.IsGrouped(product.Weight.Type);
+    }
+
+    private void AddConvolve(Convolve node)
+    {
+        GraphValue result = node.Result!,
+            texts = node.Runs;
+        (int taps, int columns) = (node.Weight.Columns, result.Columns);
+        if (columns % 4 != 0)
+            throw new NotSupportedException(
+                $"Convolve '{node.Name}': the graphics card's backend needs a multiple of 4 columns, not {columns}."
+            );
+        Place x = At(node.X),
+            weight = At(node.Weight),
+            cells = At(node.State),
+            y = At(result);
+        // No cell is read and written in a run, so both calls can work at the same time.
+        int step = StepFor([ReadOf(node.X), WriteTo(node.State), WriteTo(result)]);
+        AddCalls(
+            new ShaderVariant("convolve", RowGroup, (uint)taps, Flag(false)),
+            result.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: GroupsFor(columns, RowGroup * 4),
+            workPerRow: (long)taps * columns,
+            step,
+            Push
+        );
+        AddCalls(
+            new ShaderVariant("convolve", RowGroup, (uint)taps, Flag(true)),
+            texts.Axis!,
+            rowsPerGroup: 1,
+            groupsPerRow: GroupsFor(node.State.Columns, RowGroup * 4),
+            workPerRow: node.State.Columns,
+            step,
+            Push
+        );
+
+        PushConstants Push(uint first) =>
+            new PushConstants()
+                .Add(x)
+                .Add(weight)
+                .Add(cells)
+                .Add(At(texts))
+                .Add(y)
+                .Add(CountOf(texts.Axis!))
+                .Add(first)
+                .Add((uint)columns)
+                .Add(x.Words)
+                .Add(weight.Words)
+                .Add(cells.Words)
+                .Add(y.Words);
+    }
+
+    private void AddDeltaRule(DeltaRule node)
+    {
+        int width = node.Width;
+        if (width % 4 != 0 || width > MostDeltaWidth)
+            throw new NotSupportedException(
+                $"DeltaRule '{node.Name}': the graphics card's backend needs heads of a multiple of 4 columns up to {MostDeltaWidth}, not {width}."
+            );
+        GraphValue result = node.Result!;
+        GraphAxis texts = node.Runs.Axis!;
+        Place q = At(node.Q),
+            k = At(node.K),
+            v = At(node.V),
+            write = At(node.Write),
+            decay = At(node.Decay),
+            cells = At(node.State),
+            y = At(result);
+        int parts = (width + DeltaPartRows - 1) / DeltaPartRows,
+            reads = Math.Min(width / 4, MostDeltaLanes / parts),
+            groupsPerHead = (int)GroupsFor(width / 4, reads);
+        bool areNeighbours = node.Sharing == HeadSharing.Neighbours;
+        ShaderVariant shader = new(
+            "delta_rule",
+            (uint)(parts * reads),
+            (uint)width,
+            (uint)parts,
+            Flag(areNeighbours),
+            (uint)(areNeighbours ? node.ValueHeads / node.KeyHeads : node.KeyHeads)
+        );
+        int step = StepFor([
+            ReadOf(node.Q),
+            ReadOf(node.K),
+            ReadOf(node.V),
+            ReadOf(node.Write),
+            ReadOf(node.Decay),
+            WriteTo(node.State),
+            WriteTo(result),
+        ]);
+
+        // The rows of a text go one after the other, so what is too much for one submission is cut by heads. All texts together
+        // have no more rows than the result.
+        double headWork = 4.0 * width * width * result.Rows;
+        int mostHeads = (int)Math.Clamp(_backend.MostWork / headWork, 1, MostGroups / groupsPerHead);
+        for (int first = 0; first < node.ValueHeads; first += mostHeads)
+        {
+            int firstHead = first,
+                heads = Math.Min(mostHeads, node.ValueHeads - first);
+            AddCalls(
+                shader,
+                texts,
+                rowsPerGroup: 1,
+                groupsPerRow: (uint)(heads * groupsPerHead),
+                workPerRow: (long)(headWork * heads / texts.Capacity) + 1,
+                step,
+                firstText =>
+                    new PushConstants()
+                        .Add(q)
+                        .Add(k)
+                        .Add(v)
+                        .Add(write)
+                        .Add(decay)
+                        .Add(At(node.Rates))
+                        .Add(cells)
+                        .Add(At(node.Runs))
+                        .Add(y)
+                        .Add(firstText)
+                        .Add((uint)firstHead)
+                        .Add(q.Words)
+                        .Add(k.Words)
+                        .Add(v.Words)
+                        .Add(write.Words)
+                        .Add(decay.Words)
+                        .Add(cells.Words)
+                        .Add(y.Words)
+            );
+        }
     }
 
     private void AddAttention(Attention node)
@@ -686,8 +826,6 @@ internal sealed class PlanCompiler
         Func<uint, PushConstants> push
     )
     {
-        if (groupsPerRow > MostGroups)
-            throw new NotSupportedException($"A row of '{axis.Name}' is too long for the graphics card's backend.");
         AddCalls(shader, axis, rowsPerGroup, groupsPerRow, workPerRow, StepFor(accesses), push);
     }
 
@@ -741,6 +879,8 @@ internal sealed class PlanCompiler
         KeyChoice? choice = null
     )
     {
+        if (groupsPerRow > MostGroups)
+            throw new NotSupportedException($"A row of '{axis.Name}' is too long for the graphics card's backend.");
         double groupWork = (double)workPerRow * rowsPerGroup;
         long mostRows = (long)Math.Clamp(_backend.MostWork / groupWork, 1, MostGroups) * rowsPerGroup;
         for (long first = 0; first < axis.Capacity; first += mostRows)
@@ -843,6 +983,7 @@ internal sealed class PlanCompiler
             UnaryKind.Gelu => GeluFunction,
             UnaryKind.Tanh => TanhFunction,
             UnaryKind.GeluTanh => GeluTanhFunction,
+            UnaryKind.Sigmoid => SigmoidFunction,
             _ => throw new NotSupportedException(
                 $"Unary '{node.Name}': the graphics card's backend does not know the function {node.Kind}."
             ),
@@ -868,13 +1009,13 @@ internal sealed class PlanCompiler
         foreach ((int i, GraphNode node) in _graph.Nodes.Index())
         {
             int step = node.Operands.Select(operand => made[operand.Index]).DefaultIfEmpty().Max();
-            var store = node as StoreRows;
-            if (store is not null)
-                step = Math.Max(step, Math.Max(made[store.State.Index], read[store.State.Index]));
+            GraphValue? written = node.Written;
+            if (written is not null)
+                step = Math.Max(step, Math.Max(made[written.Index], read[written.Index]));
             _steps[i] = step;
-            if (store is not null)
-                made[store.State.Index] = step + 1;
-            else if (node.Result is { } result)
+            if (written is not null)
+                made[written.Index] = step + 1;
+            if (node.Result is { } result)
                 made[result.Index] = IsView(node, out _) ? step : step + 1;
             foreach (GraphValue operand in node.Operands)
                 read[operand.Index] = Math.Max(read[operand.Index], step + 1);

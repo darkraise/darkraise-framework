@@ -120,7 +120,7 @@ internal sealed unsafe class CpuPlanBuilder
             case Unary unary:
                 return new UnaryStep(unary, At(unary.X), At(node.Result!));
             case Rotate rotate:
-                nint turns = Reserve(RotateStep.ScratchBytes(rotate.HeadWidth, _threads), index, index);
+                nint turns = Reserve(RotateStep.ScratchBytes(rotate.TurnedWidth, _threads), index, index);
                 return new RotateStep(
                     rotate,
                     At(rotate.X),
@@ -135,6 +135,34 @@ internal sealed unsafe class CpuPlanBuilder
                 return new SelectRowsStep(At(select.X), At(select.Indexes), At(node.Result!));
             case StoreRows store:
                 return new StoreRowsStep(At(store.State), At(store.X), At(store.Targets));
+            case Convolve convolve:
+                nint zeros = Reserve((long)convolve.X.Columns * sizeof(float), index, index);
+                float* taps = ((FloatWeight)WeightOf(convolve.Weight)).RequirePanels();
+                Share(WeightOf(convolve.Weight).Blocks);
+                return new ConvolveStep(
+                    convolve,
+                    At(convolve.X),
+                    taps,
+                    At(convolve.State),
+                    At(convolve.Runs),
+                    zeros,
+                    At(node.Result!)
+                );
+            case DeltaRule rule:
+                nint factors = Reserve((long)rule.Decay.Rows * rule.ValueHeads * sizeof(float), index, index);
+                return new DeltaRuleStep(
+                    rule,
+                    At(rule.Q),
+                    At(rule.K),
+                    At(rule.V),
+                    At(rule.Write),
+                    At(rule.Decay),
+                    At(rule.Rates),
+                    At(rule.State),
+                    At(rule.Runs),
+                    factors,
+                    At(node.Result!)
+                );
             case Attention attention:
                 if (attention.Keys.Type != attention.Values.Type)
                     throw new NotSupportedException(

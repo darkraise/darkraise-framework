@@ -191,6 +191,8 @@ internal sealed class PlainMachine
             SelectRows select => [.. _numbers[select.Indexes].SelectMany(row => Row(select.X, row))],
             SelectLargest select => [.. Read(select.X).Chunk(select.X.Columns).SelectMany(row => Make(select, row))],
             StoreRows store => Make(store),
+            Convolve convolve => Make(convolve),
+            DeltaRule rule => Make(rule),
             Attention attention => Make(attention),
             _ => throw new NotSupportedException(),
         };
@@ -268,6 +270,7 @@ internal sealed class PlainMachine
                         Activation.Swish => Apply(UnaryKind.Swish, y),
                         Activation.Gelu => Apply(UnaryKind.Gelu, y),
                         Activation.GeluTanh => Apply(UnaryKind.GeluTanh, y),
+                        Activation.Sigmoid => Apply(UnaryKind.Sigmoid, y),
                         _ => y,
                     }
                 );
@@ -301,6 +304,7 @@ internal sealed class PlainMachine
             UnaryKind.Swish => x / (1 + Math.Exp(-x)),
             UnaryKind.Gelu => x * (1 + Erf(x / Math.Sqrt(2))) / 2,
             UnaryKind.GeluTanh => x / 2 * (1 + Math.Tanh(Math.Sqrt(2 / Math.PI) * (x + 0.044715 * x * x * x))),
+            UnaryKind.Sigmoid => 1 / (1 + Math.Exp(-x)),
             _ => Math.Tanh(x),
         };
 
@@ -324,12 +328,15 @@ internal sealed class PlainMachine
         float[] x = Read(node.X),
             frequencies = Read(node.Frequencies);
         int[] positions = _numbers[node.Positions];
-        int half = node.HeadWidth / 2;
-        float[] result = new float[x.Length];
+        int half = node.TurnedWidth / 2;
+        float[] result = [.. x];
         for (int i = 0; i < x.Length; i++)
         {
-            int pair = i % half,
-                other = i % node.HeadWidth < half ? i + half : i - half;
+            int column = i % node.HeadWidth;
+            if (column >= node.TurnedWidth)
+                continue;
+            int pair = column % half,
+                other = column < half ? i + half : i - half;
             double angle = positions[i / node.X.Columns] * frequencies[pair];
             double turned = x[i] * Math.Cos(angle) + (other > i ? -1 : 1) * x[other] * Math.Sin(angle);
             result[i] = (float)(turned * node.Magnitude);
@@ -384,6 +391,77 @@ internal sealed class PlainMachine
         }
 
         return [];
+    }
+
+    private float[] Make(Convolve node)
+    {
+        float[] x = Read(node.X),
+            weight = Read(node.Weight),
+            state = States[node.State.Name];
+        int columns = node.X.Columns,
+            taps = node.Weight.Columns,
+            cell = (taps - 1) * columns;
+        float[] result = new float[x.Length];
+        foreach (int[] run in _numbers[node.Runs].Chunk(4))
+        {
+            float[] rows =
+            [
+                .. run[2] < 0 ? new float[cell] : state[(run[2] * cell)..((run[2] + 1) * cell)],
+                .. x[(run[0] * columns)..((run[0] + run[1]) * columns)],
+            ];
+            for (int i = 0; i < run[1] * columns; i++)
+                result[run[0] * columns + i] = (float)
+                    Enumerable.Range(0, taps).Sum(j => (double)weight[i % columns * taps + j] * rows[i + j * columns]);
+            rows[^cell..].CopyTo(state, run[3] * cell);
+        }
+
+        return result;
+    }
+
+    private float[] Make(DeltaRule node)
+    {
+        float[] q = Read(node.Q),
+            k = Read(node.K),
+            v = Read(node.V),
+            write = Read(node.Write),
+            decay = Read(node.Decay),
+            rates = Read(node.Rates),
+            state = States[node.State.Name];
+        int width = node.Width,
+            heads = node.ValueHeads;
+        float[] result = new float[v.Length];
+        double[,] matrix = new double[width, width];
+        foreach (int[] run in _numbers[node.Runs].Chunk(4))
+        {
+            for (int head = 0; head < heads; head++)
+            {
+                int keyHead = node.Sharing == HeadSharing.Alternating ? head % node.KeyHeads : head * node.KeyHeads / heads;
+                for (int i = 0; i < width * width; i++)
+                    matrix[i / width, i % width] = run[2] < 0 ? 0 : state[(run[2] * heads + head) * width * width + i];
+                for (int row = run[0]; row < run[0] + run[1]; row++)
+                {
+                    int key = (row * node.KeyHeads + keyHead) * width,
+                        value = (row * heads + head) * width,
+                        place = row * heads + head;
+                    double factor = Math.Exp(rates[head] * Math.Log(1 + Math.Exp(decay[place])));
+                    for (int c = 0; c < width; c++)
+                    {
+                        double predicted = 0,
+                            answer = 0;
+                        for (int i = 0; i < width; i++)
+                            predicted += (matrix[i, c] *= factor) * k[key + i];
+                        for (int i = 0; i < width; i++)
+                            answer += (matrix[i, c] += k[key + i] * write[place] * (v[value + c] - predicted)) * q[key + i];
+                        result[value + c] = (float)answer;
+                    }
+                }
+
+                for (int i = 0; i < width * width; i++)
+                    state[(run[3] * heads + head) * width * width + i] = (float)matrix[i / width, i % width];
+            }
+        }
+
+        return result;
     }
 
     private float[] Make(Attention node)

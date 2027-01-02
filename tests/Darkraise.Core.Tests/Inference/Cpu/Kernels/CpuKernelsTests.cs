@@ -120,6 +120,10 @@ public sealed unsafe class CpuKernelsTests
             for (int i = 0; i < sums.Length; i++)
                 AssertNear(kernels, sums[i], GeluTanh(sums[i]), results[i], 0, 1e-5);
             Assert.True(results.Zip(exact, (near, far) => Math.Abs(near - far)).Max() > 1e-4);
+
+            Run(kernels, Activation.Sigmoid);
+            for (int i = 0; i < sums.Length; i++)
+                AssertNear(kernels, sums[i], 1 / (1 + Math.Exp(-(double)sums[i])), results[i], 1e-6);
         }
 
         void Run(CpuKernels kernels, Activation activation)

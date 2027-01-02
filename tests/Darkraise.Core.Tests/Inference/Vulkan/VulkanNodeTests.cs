@@ -1,5 +1,6 @@
 using Darkraise.Inference.Compute;
 using Darkraise.Inference.Vulkan.Plans;
+using Darkraise.Tests.Inference.Compute;
 
 namespace Darkraise.Tests.Inference.Vulkan;
 
@@ -48,7 +49,7 @@ public sealed class VulkanNodeTests
         {
             GraphValue weight = model.Weight($"{type}", type, outputs, inputs);
             model.Builder.Output(model.Builder.Product($"{type}", x, weight));
-            foreach (Activation activation in Enum.GetValues<Activation>())
+            foreach (Activation activation in Enum.GetValues<Activation>().Where(each => each != Activation.Sigmoid))
                 model.Builder.Output(model.Builder.Product($"{type} {activation}", x, weight, bias, activation));
         }
 
@@ -70,6 +71,61 @@ public sealed class VulkanNodeTests
         model.Set(x, model.Numbers(inputs, 40));
         model.RunBoth(new AxisCount(axis, 1));
         Assert.Equal(1, model.Plan.Recordings);
+    }
+
+    // Among large sums one that is a little off can be on the other side of zero, where the function jumps from 0 to 1. So it is
+    // compared with what it makes of the card's own sums, which the other tests compare with plain ones.
+    [Theory]
+    [InlineData(3, 67, 30, true, true)]
+    [InlineData(37, 130, 33, true, false)]
+    [InlineData(17, 67, 4099, true, false)]
+    [InlineData(17, 67, 4099, false, true)]
+    [InlineData(70, 35, 5463, true, false)]
+    [InlineData(70, 35, 5463, false, false)]
+    public void Product_WithSigmoid_EqualsTheFunctionOfItsSums(
+        int rows,
+        int inputs,
+        int outputs,
+        bool usesHalves,
+        bool usesIntegers
+    )
+    {
+        using VulkanModel model = new(usesHalves, usesIntegers);
+        GraphAxis axis = model.Builder.Axis("rows", rows);
+        GraphValue x = model.Builder.Input("x", TensorType.F32, axis, inputs);
+        GraphValue bias = model.Weight("bias", TensorType.F32, 1, outputs);
+        List<(GraphValue Sums, GraphValue Bounded)> pairs = [];
+        foreach (TensorType type in WeightTypes)
+        {
+            GraphValue weight = model.Weight($"{type}", type, outputs, inputs);
+            pairs.Add(
+                (
+                    model.Builder.Product($"{type}", x, weight, bias),
+                    model.Builder.Product($"{type} Sigmoid", x, weight, bias, Activation.Sigmoid)
+                )
+            );
+        }
+
+        foreach ((GraphValue sums, GraphValue bounded) in pairs)
+        {
+            model.Builder.Output(sums);
+            model.Builder.Output(bounded);
+        }
+
+        VulkanPlan plan = model.Compile();
+        float[] numbers = model.Numbers(rows * inputs);
+        for (int i = 0; i < inputs; i++)
+            numbers[inputs + i] *= 1e+20f;
+        model.Set(x, numbers);
+        plan.Run([new AxisCount(axis, rows)], TestContext.Current.CancellationToken);
+
+        foreach ((GraphValue sums, GraphValue bounded) in pairs)
+        {
+            float[] from = plan.Read(sums).ToArray(),
+                to = plan.Read(bounded).ToArray();
+            for (int i = 0; i < from.Length; i++)
+                Assert.Equal(1 / (1 + Math.Exp(-(double)from[i])), to[i], 1e-6);
+        }
     }
 
     [Theory]
@@ -347,9 +403,11 @@ public sealed class VulkanNodeTests
     [Theory]
     [InlineData(2, 1)]
     [InlineData(6, 3)]
+    [InlineData(18, 2)]
     [InlineData(34, 2)]
     [InlineData(64, 2)]
     [InlineData(128, 9)]
+    [InlineData(256, 3)]
     public void NormalizeMultiplyUnaryAndRotate_OverViews_EqualPlainLoops(int headWidth, int heads)
     {
         using VulkanModel model = new();
@@ -367,6 +425,7 @@ public sealed class VulkanNodeTests
         GraphValue row = model.Weight("row", TensorType.F32, 1, columns),
             head = model.Weight("head", TensorType.F32, 1, headWidth);
         GraphValue a = builder.Slice("a", x, 0, columns);
+        List<PartlyTurned> partly = [];
         foreach (int start in new[] { aligned, aligned + 1 })
         {
             GraphValue b = builder.Slice($"b from {start}", x, start, columns);
@@ -377,6 +436,7 @@ public sealed class VulkanNodeTests
                 builder.Output(builder.Unary($"{kind} from {start}", b, kind));
             builder.Output(builder.Rotate($"turned from {start}", b, positions, frequencies, headWidth));
             builder.Output(builder.Rotate($"turned and longer from {start}", b, positions, frequencies, headWidth, 1.19f));
+            partly.Add(new PartlyTurned(builder, b, positions, headWidth));
         }
 
         model.Compile();
@@ -384,6 +444,7 @@ public sealed class VulkanNodeTests
         model.Set(positions, 0, 1, 2, 77, 4095, 3, 3, 40_000);
 
         Assert.InRange(model.RunBoth(new AxisCount(rows, 8)), 0, 1e-4f);
+        Assert.All(partly, each => each.RequireSameBits(model.Plan!));
     }
 
     [Fact]

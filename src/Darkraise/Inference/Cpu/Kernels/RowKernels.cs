@@ -608,6 +608,7 @@ internal static unsafe class RowKernels
             UnaryKind.Swish => KernelMath.ActivateV128(x, Activation.Swish),
             UnaryKind.Gelu => KernelMath.ActivateV128(x, Activation.Gelu),
             UnaryKind.GeluTanh => KernelMath.ActivateV128(x, Activation.GeluTanh),
+            UnaryKind.Sigmoid => KernelMath.ActivateV128(x, Activation.Sigmoid),
             _ => KernelMath.TanhV128(x),
         };
 
@@ -618,6 +619,7 @@ internal static unsafe class RowKernels
             UnaryKind.Swish => KernelMath.ActivateV256(x, Activation.Swish),
             UnaryKind.Gelu => KernelMath.ActivateV256(x, Activation.Gelu),
             UnaryKind.GeluTanh => KernelMath.ActivateV256(x, Activation.GeluTanh),
+            UnaryKind.Sigmoid => KernelMath.ActivateV256(x, Activation.Sigmoid),
             _ => KernelMath.TanhV256(x),
         };
 
@@ -628,6 +630,7 @@ internal static unsafe class RowKernels
             UnaryKind.Swish => KernelMath.ActivateV512(x, Activation.Swish),
             UnaryKind.Gelu => KernelMath.ActivateV512(x, Activation.Gelu),
             UnaryKind.GeluTanh => KernelMath.ActivateV512(x, Activation.GeluTanh),
+            UnaryKind.Sigmoid => KernelMath.ActivateV512(x, Activation.Sigmoid),
             _ => KernelMath.TanhV512(x),
         };
 

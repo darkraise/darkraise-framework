@@ -199,6 +199,7 @@ internal static unsafe class ScalarKernels
                 UnaryKind.Swish => Activate(x[i], Activation.Swish),
                 UnaryKind.Gelu => Activate(x[i], Activation.Gelu),
                 UnaryKind.GeluTanh => Activate(x[i], Activation.GeluTanh),
+                UnaryKind.Sigmoid => Activate(x[i], Activation.Sigmoid),
                 _ => MathF.Tanh(x[i]),
             };
         }
@@ -339,6 +340,63 @@ internal static unsafe class ScalarKernels
         return count;
     }
 
+    internal static void Convolve(float** rows, float* panels, int taps, float* result, int columns) =>
+        ConvolveFrom(0, rows, panels, taps, result, columns);
+
+    /// <summary><see cref="Convolve"/> without the columns before the first one.</summary>
+    [MethodImpl(Hot)]
+    internal static void ConvolveFrom(int first, float** rows, float* panels, int taps, float* result, int columns)
+    {
+        for (int c = first; c < columns; c++)
+        {
+            float* weight = panels + (long)(c / PanelRows) * PanelRows * taps + c % PanelRows;
+            float sum = 0;
+            for (int j = 0; j < taps; j++)
+                sum += weight[j * PanelRows] * rows[j][c];
+            result[c] = sum;
+        }
+    }
+
+    [MethodImpl(Hot)]
+    internal static void LearnDeltas(DeltaRows* rows)
+    {
+        ref readonly DeltaRows a = ref *rows;
+        int columns = a.Columns;
+        float* predicted = stackalloc float[DeltaRows.MostColumns],
+            errors = stackalloc float[DeltaRows.MostColumns];
+        float* source = a.Source;
+        for (int row = 0; row < a.Rows; row++)
+        {
+            float* query = a.Queries + (long)row * a.QueryStride,
+                key = a.Keys + (long)row * a.KeyStride,
+                value = a.Values + (long)row * a.ValueStride,
+                result = a.Result + (long)row * a.ResultStride;
+            float factor = a.Factors[(long)row * a.FactorStride],
+                write = a.Writes[(long)row * a.WriteStride];
+            new Span<float>(predicted, columns).Clear();
+            for (int i = 0; i < a.Width; i++)
+            {
+                for (int c = 0; c < columns; c++)
+                    predicted[c] += source[i * columns + c] * key[i];
+            }
+
+            for (int c = 0; c < columns; c++)
+                errors[c] = write * (value[c] - factor * predicted[c]);
+            new Span<float>(result, columns).Clear();
+            for (int i = 0; i < a.Width; i++)
+            {
+                for (int c = 0; c < columns; c++)
+                {
+                    float number = source[i * columns + c] * factor + key[i] * errors[c];
+                    a.Target[i * columns + c] = number;
+                    result[c] += number * query[i];
+                }
+            }
+
+            source = a.Target;
+        }
+    }
+
     [MethodImpl(Hot)]
     private static void Softmax(float* scores, int count)
     {
@@ -364,6 +422,7 @@ internal static unsafe class ScalarKernels
             Activation.Gelu => Gelu(x),
             // (1 + tanh(u)) / 2 is 1 / (1 + e^-2u), in which nothing cancels out.
             Activation.GeluTanh => x / (1 + MathF.Exp(-x * (0.07135482f * x * x + 1.5957691f))),
+            Activation.Sigmoid => 1 / (1 + MathF.Exp(-x)),
             _ => x,
         };
 

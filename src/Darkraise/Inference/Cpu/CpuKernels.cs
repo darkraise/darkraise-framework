@@ -92,6 +92,15 @@ internal sealed unsafe class CpuKernels
     internal required delegate* managed<float*, float*, float*, float*, int, void> Rotate { get; init; }
 
     /// <summary>
+    /// <see cref="Compute.Convolve"/> for one row: for each column of the weight a row, the panels of the weight, its columns, the
+    /// result, and the columns of that.
+    /// </summary>
+    internal required delegate* managed<float**, float*, int, float*, int, void> Convolve { get; init; }
+
+    /// <summary><see cref="Compute.DeltaRule"/> for a text and some columns of a head.</summary>
+    internal required delegate* managed<DeltaRows*, void> LearnDeltas { get; init; }
+
+    /// <summary>
     /// Takes a row out of a panel of bytes: its first 4 bytes, the columns, the scale of the row, the factor, the result.
     /// </summary>
     internal required delegate* managed<sbyte*, int, float, float, float*, void> ReadByteRow { get; init; }
@@ -142,6 +151,8 @@ internal sealed unsafe class CpuKernels
             Multiply = &ScalarKernels.Multiply,
             Apply = &ScalarKernels.Apply,
             Rotate = &ScalarKernels.Rotate,
+            Convolve = &ScalarKernels.Convolve,
+            LearnDeltas = &ScalarKernels.LearnDeltas,
             ReadByteRow = &ScalarKernels.ReadByteRow,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &ScalarKernels.Attend,
@@ -173,6 +184,8 @@ internal sealed unsafe class CpuKernels
             Multiply = &RowKernels.MultiplyV128,
             Apply = &RowKernels.ApplyV128,
             Rotate = &RowKernels.RotateV128,
+            Convolve = &RecurrentKernels.ConvolveV128,
+            LearnDeltas = &RecurrentKernels.LearnDeltasV128,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV128,
@@ -204,6 +217,8 @@ internal sealed unsafe class CpuKernels
             Multiply = &RowKernels.MultiplyV256,
             Apply = &RowKernels.ApplyV256,
             Rotate = &RowKernels.RotateV256,
+            Convolve = &RecurrentKernels.ConvolveV256,
+            LearnDeltas = &RecurrentKernels.LearnDeltasV256,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV256,
@@ -235,6 +250,8 @@ internal sealed unsafe class CpuKernels
             Multiply = &RowKernels.MultiplyV512,
             Apply = &RowKernels.ApplyV512,
             Rotate = &RowKernels.RotateV512,
+            Convolve = &RecurrentKernels.ConvolveV512,
+            LearnDeltas = &RecurrentKernels.LearnDeltasV512,
             ReadByteRow = &RowKernels.ReadByteRowV128,
             ReadFloatRow = &ScalarKernels.ReadFloatRow,
             Attend = &AttentionKernels.AttendV512,

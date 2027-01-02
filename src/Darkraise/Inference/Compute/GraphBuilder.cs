@@ -153,7 +153,8 @@ internal sealed class GraphBuilder
         GraphValue positions,
         GraphValue frequencies,
         int headWidth,
-        float magnitude = 1
+        float magnitude = 1,
+        int? turnedWidth = null
     )
     {
         var node = new Building(this, "Rotate", name);
@@ -162,10 +163,17 @@ internal sealed class GraphBuilder
         node.RequireSameAxis("positions", positions, "x", x);
         if (headWidth <= 0 || headWidth % 2 != 0 || x.Columns % headWidth != 0)
             throw node.Refuse($"x has {x.Columns} columns, which are no heads of {headWidth} with pairs of columns");
-        node.RequireVector("frequencies", frequencies, headWidth / 2);
+        int turned = turnedWidth ?? headWidth;
+        if (turned <= 0 || turned % 2 != 0 || turned > headWidth)
+            throw node.Refuse($"{turned} columns of a head of {headWidth} are no pairs that can be turned");
+        node.RequireVector("frequencies", frequencies, turned / 2);
         node.RequirePositive("magnitude", magnitude);
         return Append(
-            new Rotate(x, positions, frequencies, headWidth, magnitude) { Name = name, Result = MakeResult(name, x, x.Columns) }
+            new Rotate(x, positions, frequencies, headWidth, turned, magnitude)
+            {
+                Name = name,
+                Result = MakeResult(name, x, x.Columns),
+            }
         );
     }
 
@@ -211,6 +219,70 @@ internal sealed class GraphBuilder
         if (x.Columns != state.Columns)
             throw node.Refuse($"x has {x.Columns} columns, but the state {state.Name} has {state.Columns}");
         _nodes.Add(new StoreRows(state, x, targets) { Name = name });
+    }
+
+    /// <inheritdoc cref="Compute.Convolve"/>
+    internal GraphValue Convolve(string name, GraphValue x, GraphValue weight, GraphValue state, GraphValue runs)
+    {
+        var node = new Building(this, "Convolve", name);
+        node.RequireRows("x", x);
+        node.RequireWeight("weight", weight);
+        if (weight.Type != TensorType.F32 || weight.Rows != x.Columns || weight.Columns < 2)
+            throw node.Refuse($"weight must be F32 with {x.Columns} rows of two columns or more, not {weight}");
+        node.RequireCells(state, (weight.Columns - 1L) * x.Columns);
+        node.RequireNumbers("runs", runs, 4);
+        return Append(new Convolve(x, weight, state, runs) { Name = name, Result = MakeResult(name, x, x.Columns) });
+    }
+
+    /// <inheritdoc cref="Compute.DeltaRule"/>
+    internal GraphValue DeltaRule(
+        string name,
+        GraphValue q,
+        GraphValue k,
+        GraphValue v,
+        GraphValue write,
+        GraphValue decay,
+        GraphValue rates,
+        GraphValue state,
+        GraphValue runs,
+        int keyHeads,
+        int valueHeads,
+        int width,
+        HeadSharing sharing
+    )
+    {
+        var node = new Building(this, "DeltaRule", name);
+        if (keyHeads <= 0 || valueHeads <= 0 || width <= 0 || valueHeads % keyHeads != 0)
+            throw node.Refuse($"{valueHeads} heads of values with {width} columns cannot share {keyHeads} heads of keys");
+        if (!Enum.IsDefined(sharing))
+            throw node.Refuse($"the sharing {sharing} is unknown");
+        foreach (
+            (string role, GraphValue value, long columns) in new[]
+            {
+                ("q", q, (long)keyHeads * width),
+                ("k", k, (long)keyHeads * width),
+                ("v", v, (long)valueHeads * width),
+                ("write", write, valueHeads),
+                ("decay", decay, valueHeads),
+            }
+        )
+        {
+            node.RequireRows(role, value);
+            node.RequireSameAxis(role, value, "q", q);
+            if (value.Columns != columns)
+                throw node.Refuse($"{role} has {value.Columns} columns, not {columns}");
+        }
+
+        node.RequireVector("rates", rates, valueHeads);
+        node.RequireCells(state, (long)v.Columns * width);
+        node.RequireNumbers("runs", runs, 4);
+        return Append(
+            new DeltaRule(q, k, v, write, decay, rates, state, runs, keyHeads, valueHeads, width, sharing)
+            {
+                Name = name,
+                Result = MakeResult(name, v, v.Columns),
+            }
+        );
     }
 
     /// <inheritdoc cref="Compute.Attention"/>
@@ -409,6 +481,18 @@ internal sealed class GraphBuilder
             RequireOwn(role, value);
             if (value.Kind is not (GraphValueKind.State or GraphValueKind.Result))
                 throw Refuse($"{role} must be a state or a result, not {value}");
+        }
+
+        internal void RequireCells(GraphValue state, long columns)
+        {
+            RequireOwn("state", state);
+            if (state.Kind != GraphValueKind.State || state.Type != TensorType.F32 || state.Columns != columns)
+                throw Refuse($"state must be an F32 state of {columns} columns, not {state}");
+            foreach (GraphNode other in _graph._nodes)
+            {
+                if (other.Written == state)
+                    throw Refuse($"the cells of {state.Name} are written by '{other.Name}' already");
+            }
         }
 
         internal void RequireNumbers(string role, GraphValue value, int columns)

@@ -105,6 +105,17 @@ public sealed class GraphBuilderTests
         GraphBuilder foreign = new();
         GraphValue stranger = foreign.Input("stranger", TensorType.F32, foreign.Axis("rows", 4), 8);
 
+        GraphValue taps = _builder.Weight(new("taps", TensorType.F32, 8, 4)),
+            one = _builder.Weight(new("one tap", TensorType.F32, 8, 1)),
+            halfTaps = _builder.Weight(new("half taps", TensorType.F16, 8, 4)),
+            cells = _builder.State(new("cells", TensorType.F32, 5, 24)),
+            halfCells = _builder.State(new("half cells", TensorType.F16, 5, 24)),
+            taken = _builder.State(new("taken", TensorType.F32, 5, 24)),
+            matrices = _builder.State(new("matrices", TensorType.F32, 5, 16)),
+            runs = _builder.Input("runs", TensorType.I32, _others, 4),
+            gates = _builder.Slice("gates", _x, 0, 4);
+        _builder.Convolve("first", _x, taps, taken, runs);
+
         (string Start, string Reason, Action Record)[] wrong =
         [
             ("GetRows 'n'", "I32 input with 1 columns", () => _builder.GetRows("n", square, _x)),
@@ -141,6 +152,32 @@ public sealed class GraphBuilderTests
             ("Rotate 'n'", "no heads of 0", () => _builder.Rotate("n", _x, ids, constant, 0)),
             ("Rotate 'n'", "frequencies must be one F32 row of 4", () => _builder.Rotate("n", _x, ids, constant, 8)),
             ("Rotate 'n'", "magnitude", () => _builder.Rotate("n", _x, ids, _builder.Constant("f", 4, new float[4]), 8, 0)),
+            ("Rotate 'n'", "3 columns of a head of 8", () => Turn(3, 1)),
+            ("Rotate 'n'", "0 columns of a head of 8", () => Turn(0, 1)),
+            ("Rotate 'n'", "10 columns of a head of 8", () => Turn(10, 5)),
+            ("Rotate 'n'", "frequencies must be one F32 row of 2", () => Turn(4, 4)),
+            ("Convolve 'n'", "weight must be F32 with 8 rows", () => Convolve(weight: row)),
+            ("Convolve 'n'", "weight must be F32 with 8 rows", () => Convolve(weight: one)),
+            ("Convolve 'n'", "weight must be F32 with 8 rows", () => Convolve(weight: halfTaps)),
+            ("Convolve 'n'", "weight must be a weight", () => Convolve(weight: constant)),
+            ("Convolve 'n'", "F32 state of 24 columns", () => Convolve(state: state)),
+            ("Convolve 'n'", "F32 state of 24 columns", () => Convolve(state: halfCells)),
+            ("Convolve 'n'", "F32 state of 24 columns", () => Convolve(state: _x)),
+            ("Convolve 'n'", "runs must be an I32 input with 4", () => Convolve(runs: ranges)),
+            ("Convolve 'n'", "cells of taken are written by 'first' already", () => Convolve(state: taken)),
+            ("DeltaRule 'n'", "3 heads of values with 2 columns cannot share 2", () => Learn(keyHeads: 2, valueHeads: 3)),
+            ("DeltaRule 'n'", "cannot share 0", () => Learn(keyHeads: 0)),
+            ("DeltaRule 'n'", "with 0 columns", () => Learn(width: 0)),
+            ("DeltaRule 'n'", "sharing 2", () => Learn(sharing: (HeadSharing)2)),
+            ("DeltaRule 'n'", "q has 8 columns, not 4294967296", () => Learn(keyHeads: 65536, valueHeads: 65536, width: 65536)),
+            ("DeltaRule 'n'", "q has 7 columns, not 8", () => Learn(q: narrow)),
+            ("DeltaRule 'n'", "k has the rows others[6]", () => Learn(k: other)),
+            ("DeltaRule 'n'", "v has 7 columns, not 8", () => Learn(v: narrow)),
+            ("DeltaRule 'n'", "write has 8 columns, not 4", () => Learn(write: _x)),
+            ("DeltaRule 'n'", "decay must be an F32 input or a result", () => Learn(decay: ids)),
+            ("DeltaRule 'n'", "rates must be one F32 row of 4", () => Learn(rates: constant)),
+            ("DeltaRule 'n'", "F32 state of 16 columns", () => Learn(state: state)),
+            ("DeltaRule 'n'", "runs must be an I32 input with 4", () => Learn(runs: ids)),
             ("Add 'n'", "8 and 7 columns", () => _builder.Add("n", _x, narrow)),
             ("Add 'n'", "others[6]", () => _builder.Add("n", _x, other)),
             ("Slice 'n'", "8 columns from 1 on", () => _builder.Slice("n", _x, 1, 8)),
@@ -181,7 +218,45 @@ public sealed class GraphBuilderTests
         }
 
         _builder.Output(y);
-        Assert.Equal(["y"], _builder.Build().Nodes.Select(n => n.Name));
+        Assert.Equal(["y", "gates", "first"], _builder.Build().Nodes.Select(n => n.Name));
+
+        void Turn(int columns, int pairs) =>
+            _builder.Rotate("n", _x, ids, _builder.Constant("f", pairs, new float[pairs]), 8, turnedWidth: columns);
+
+        void Convolve(GraphValue? weight = null, GraphValue? state = null, GraphValue? runs = null) =>
+            _builder.Convolve("n", _x, weight ?? taps, state ?? cells, runs ?? Runs());
+
+        void Learn(
+            GraphValue? q = null,
+            GraphValue? k = null,
+            GraphValue? v = null,
+            GraphValue? write = null,
+            GraphValue? decay = null,
+            GraphValue? rates = null,
+            GraphValue? state = null,
+            GraphValue? runs = null,
+            int keyHeads = 4,
+            int valueHeads = 4,
+            int width = 2,
+            HeadSharing sharing = HeadSharing.Neighbours
+        ) =>
+            _builder.DeltaRule(
+                "n",
+                q ?? _x,
+                k ?? _x,
+                v ?? _x,
+                write ?? gates,
+                decay ?? gates,
+                rates ?? _builder.Constant("rates", 4, new float[4]),
+                state ?? matrices,
+                runs ?? Runs(),
+                keyHeads,
+                valueHeads,
+                width,
+                sharing
+            );
+
+        GraphValue Runs() => _builder.Input("runs", TensorType.I32, _others, 4);
 
         void Attend(
             GraphValue? keys = null,

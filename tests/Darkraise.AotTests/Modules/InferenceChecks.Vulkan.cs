@@ -21,6 +21,9 @@ internal static partial class InferenceChecks
         checks.Add(
             new("Inference/Vulkan/Plans", "every block type gives on a graphics card what it gives on the processor", Language)
         );
+        checks.Add(
+            new("Inference/Vulkan/Plans", "a cut text has the same bits in the nodes that keep something of it", Recurrent)
+        );
     }
 
     private static void NoDriver(CheckContext context)
@@ -187,6 +190,95 @@ internal static partial class InferenceChecks
                 }
 
                 plan.Run([new(tokens, rows)], CancellationToken.None);
+                return plan.Read(y).ToArray();
+            }
+        }
+    }
+
+    // A text in one run and in two, on the processor and, where there is one, on a card.
+    private static void Recurrent(CheckContext context)
+    {
+        const int rows = 21,
+            cut = 8,
+            heads = 4,
+            keyHeads = 2,
+            width = 64,
+            taps = 4,
+            keys = keyHeads * width,
+            values = heads * width;
+        GraphBuilder builder = new();
+        GraphAxis tokens = builder.Axis("tokens", rows),
+            texts = builder.Axis("texts", 1);
+        GraphValue x = builder.Input("x", TensorType.F32, tokens, keys + values),
+            runs = builder.Input("runs", TensorType.I32, texts, 4);
+        GraphValue y = builder.Convolve(
+            "convolved",
+            x,
+            builder.Weight(new("taps", TensorType.F32, x.Columns, taps)),
+            builder.State(new("inputs", TensorType.F32, 2, (taps - 1) * x.Columns)),
+            runs
+        );
+        GraphValue key = builder.Normalize(
+                "key",
+                builder.Slice("key", y, 0, keys),
+                builder.Constant("norm", width, Enumerable.Repeat(1 / MathF.Sqrt(width), width).ToArray()),
+                1e-6f,
+                width
+            ),
+            gates = builder.Slice("gates", y, 0, heads);
+        y = builder.DeltaRule(
+            "learned",
+            key,
+            key,
+            builder.Slice("value", y, keys, values),
+            builder.Unary("write", gates, UnaryKind.Sigmoid),
+            gates,
+            builder.Constant("rates", heads, new[] { -0.1f, -0.5f, -1, -2 }),
+            builder.State(new("matrices", TensorType.F32, 2, heads * width * width)),
+            runs,
+            keyHeads,
+            heads,
+            width,
+            HeadSharing.Neighbours
+        );
+        builder.Output(y);
+        ComputeGraph graph = builder.Build();
+        Random random = context.Random(10);
+        float[] numbers = [.. Enumerable.Range(0, rows * x.Columns).Select(_ => random.NextSingle() * 4 - 2)];
+
+        using CpuBackend processor = new(2);
+        float[] expected = RunOn(processor);
+        GpuDevice? usable = GpuDevices.List().FirstOrDefault(card => card.WhyUnusable is null);
+        if (usable is null)
+            return;
+        using VulkanBackend card = VulkanBackend.Open(VulkanLoader.Installed, usable.Name).Data!;
+        RequireNear(context, card, expected, RunOn(card), 1e-3f);
+
+        float[] RunOn(IComputeBackend backend)
+        {
+            WeightRequest request = graph.Weights[0];
+            using IComputePlan plan = backend.Compile(
+                graph,
+                new Dictionary<string, IComputeWeight>
+                {
+                    [request.Name] = backend.LoadWeight(request, new FloatSource(new Random(8), request.Rows, request.Columns)),
+                },
+                graph.States.ToDictionary(state => state.Name, backend.CreateState)
+            );
+            float[] whole = Run(0, rows, -1, 0),
+                before = Run(0, cut, -1, 0),
+                behind = Run(cut, rows - cut, 0, 1);
+            context.Require(
+                whole.AsSpan().SequenceEqual([.. before, .. behind]),
+                $"a cut text has other bits on {backend.GetType().Name}"
+            );
+            return whole;
+
+            float[] Run(int first, int count, int source, int target)
+            {
+                numbers.AsSpan(first * x.Columns, count * x.Columns).CopyTo(plan.Floats(x));
+                new[] { 0, count, source, target }.CopyTo(plan.Integers(runs));
+                plan.Run([new(tokens, count), new(texts, 1)], CancellationToken.None);
                 return plan.Read(y).ToArray();
             }
         }

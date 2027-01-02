@@ -4,6 +4,7 @@ namespace Darkraise.Inference.Compute;
 internal sealed class ComputeGraph
 {
     private readonly IndexRule[] _rules;
+    private readonly RunRule[] _runRules;
 
     internal ComputeGraph(
         IReadOnlyList<GraphAxis> axes,
@@ -27,6 +28,7 @@ internal sealed class ComputeGraph
             .. values.Where(v => v.Kind == GraphValueKind.State).Select(v => new StateRequest(v.Name, v.Type, v.Rows, v.Columns)),
         ];
         _rules = [.. nodes.SelectMany(Rules).Distinct()];
+        _runRules = [.. nodes.SelectMany(RunRules).Distinct()];
     }
 
     internal IReadOnlyList<GraphAxis> Axes { get; }
@@ -122,6 +124,12 @@ internal sealed class ComputeGraph
             else
                 CheckRows(rule.Input, numbers, rule.Lowest, rows);
         }
+
+        foreach (RunRule rule in _runRules)
+        {
+            int texts = rule.Runs.RowsIn(counts);
+            CheckRuns(rule, plan.Integers(rule.Runs)[..(texts * rule.Runs.Columns)], counts[rule.Rows.Index]);
+        }
     }
 
     private static void CheckRows(GraphValue input, ReadOnlySpan<int> numbers, int lowest, int rows)
@@ -152,6 +160,44 @@ internal sealed class ComputeGraph
         {
             if (numbers[i] < 0 || numbers[i] > ranges[2 * i])
                 throw new ArgumentException($"Row {i} of '{input.Name}' is {numbers[i]}, but its first key is {ranges[2 * i]}.");
+        }
+    }
+
+    private static void CheckRuns(RunRule rule, ReadOnlySpan<int> runs, int rows)
+    {
+        int next = 0;
+        for (int i = 0; i < runs.Length; i += 4)
+        {
+            (int first, int count, int source, int target) = (runs[i], runs[i + 1], runs[i + 2], runs[i + 3]);
+            if (first != next || count < 1 || count > rows - first)
+                throw Refuse(i, $"has {count} rows from {first} on, but should follow row {next} of {rows}");
+            if (source < -1 || source >= rule.Cells || target < 0 || target >= rule.Cells)
+                throw Refuse(i, $"reads cell {source} and writes cell {target}, of {rule.Cells}");
+            for (int j = 0; j < runs.Length; j += 4)
+            {
+                if (target == runs[j + 2] || (j < i && target == runs[j + 3]))
+                    throw Refuse(i, $"writes cell {target}, which run {j / 4} uses too");
+            }
+
+            next = first + count;
+        }
+
+        if (next != rows)
+            throw new ArgumentException($"The runs of '{rule.Runs.Name}' end at row {next}, but there are {rows} rows.");
+
+        ArgumentException Refuse(int place, string reason) => new($"Run {place / 4} of '{rule.Runs.Name}' {reason}.");
+    }
+
+    private static IEnumerable<RunRule> RunRules(GraphNode node)
+    {
+        switch (node)
+        {
+            case Convolve convolve:
+                yield return new(convolve.Runs, convolve.X.Axis!, convolve.State.Rows);
+                break;
+            case DeltaRule rule:
+                yield return new(rule.Runs, rule.V.Axis!, rule.State.Rows);
+                break;
         }
     }
 
@@ -188,4 +234,7 @@ internal sealed class ComputeGraph
         bool IsRange,
         GraphValue? Ranges = null
     );
+
+    // The runs have all the rows, and their cells are among so many.
+    private sealed record RunRule(GraphValue Runs, GraphAxis Rows, int Cells);
 }

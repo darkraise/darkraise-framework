@@ -1,0 +1,117 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+// The gated delta rule for some columns of one value head, over all rows of a text in a run. The matrix has a row for each column
+// of a key. An invocation keeps four of its columns in some of its rows, a part, for the whole run. Once for each row of the text
+// the parts add up what the matrix answers to the last row and what it predicts for the next one: so a text has the same bits
+// wherever it is cut.
+layout(constant_id = 1) const uint WIDTH = 128;
+layout(constant_id = 2) const uint PARTS = 8;
+// Side by side they have the same key head, or else the key heads come again and again.
+layout(constant_id = 3) const bool ARE_NEIGHBOURS = true;
+// The value heads of a key head, or the key heads.
+layout(constant_id = 4) const uint SHARED_BY = 1;
+
+layout(push_constant, scalar) uniform Push {
+    Vectors q;
+    Vectors k;
+    Vectors v;
+    Floats write;
+    Floats decay;
+    Floats rates;
+    Vectors cells;
+    Integers runs;
+    Vectors y;
+    uint first;
+    uint first_head;
+    uint q_words;
+    uint k_words;
+    uint v_words;
+    uint write_words;
+    uint decay_words;
+    uint cell_words;
+    uint y_words;
+};
+
+const uint PART_READS = 4;
+const uint READS = WIDTH / 4;
+const uint FOURS = gl_WorkGroupSize.x / PARTS;
+const uint GROUPS = (READS + FOURS - 1) / FOURS;
+
+// What the parts have for the answer and for the prediction. Two rows of the text take turns, so that one barrier is enough.
+shared vec4 answers[2][FOURS][PARTS];
+shared vec4 predictions[2][FOURS][PARTS];
+
+// exp(rate * softplus(x)). The logarithm of 1 + z is the series of 2 atanh(z / (2 + z)), which keeps its digits near zero.
+float factor_of(float x, float rate) {
+    float z = exp(-abs(x)), s = z / (2 + z), t = s * s;
+    float series = 1 + t * (1.0 / 3 + t * (1.0 / 5 + t * (1.0 / 7 + t * (1.0 / 9 + t * (1.0 / 11 + t * (1.0 / 13 + t / 15))))));
+    return exp(rate * (max(x, 0) + 2 * s * series));
+}
+
+void main() {
+    uint run = first + gl_WorkGroupID.y, head = first_head + gl_WorkGroupID.x / GROUPS;
+    uint four = gl_LocalInvocationID.x / PARTS, part = gl_LocalInvocationID.x % PARTS;
+    uint column = gl_WorkGroupID.x % GROUPS * FOURS + four, own_rows = part * PART_READS * 4;
+    bool is_used = column < READS;
+    uint key_head = ARE_NEIGHBOURS ? head / SHARED_BY : head % SHARED_BY;
+    uint text = uint(runs.at[4 * run]), count = uint(runs.at[4 * run + 1]);
+    int source = runs.at[4 * run + 2];
+    uint matrix = head * WIDTH * WIDTH;
+
+    precise vec4 numbers[PART_READS * 4];
+    [[unroll]] for (uint i = 0; i < PART_READS * 4; i++) {
+        numbers[i] = vec4(0);
+        if (is_used && source >= 0 && own_rows + i < WIDTH)
+            numbers[i] = cells.at[(uint(source) * cell_words + matrix + (own_rows + i) * WIDTH) / 4 + column];
+    }
+
+    precise vec4 answer = vec4(0);
+    for (uint t = 0;; t++) {
+        // Behind the last row there is nothing to predict, only its answer is added up.
+        uint row = text + min(t, count - 1), turn = t % 2;
+        vec4 key[PART_READS];
+        precise vec4 prediction = vec4(0);
+        [[unroll]] for (uint i = 0; i < PART_READS; i++) {
+            bool is_there = own_rows / 4 + i < READS;
+            key[i] = is_there ? k.at[(row * k_words + key_head * WIDTH + own_rows) / 4 + i] : vec4(0);
+        }
+        [[unroll]] for (uint i = 0; i < PART_READS * 4; i++)
+            prediction = fma(numbers[i], vec4(key[i / 4][i % 4]), prediction);
+        answers[turn][four][part] = answer;
+        predictions[turn][four][part] = prediction;
+        barrier();
+
+        if (t > 0 && part == 0 && is_used) {
+            precise vec4 sum = vec4(0);
+            [[unroll]] for (uint p = 0; p < PARTS; p++)
+                sum += answers[turn][four][p];
+            y.at[((text + t - 1) * y_words + head * WIDTH) / 4 + column] = sum;
+        }
+        if (t == count)
+            break;
+
+        precise vec4 predicted = vec4(0);
+        [[unroll]] for (uint p = 0; p < PARTS; p++)
+            predicted += predictions[turn][four][p];
+        float factor = factor_of(decay.at[row * decay_words + head], rates.at[head]);
+        vec4 value = is_used ? v.at[(row * v_words + head * WIDTH) / 4 + column] : vec4(0);
+        precise vec4 error = write.at[row * write_words + head] * (value - factor * predicted);
+        answer = vec4(0);
+        [[unroll]] for (uint i = 0; i < PART_READS; i++) {
+            bool is_there = own_rows / 4 + i < READS;
+            vec4 query = is_there ? q.at[(row * q_words + key_head * WIDTH + own_rows) / 4 + i] : vec4(0);
+            [[unroll]] for (uint c = 0; c < 4; c++) {
+                numbers[i * 4 + c] = fma(vec4(key[i][c]), error, numbers[i * 4 + c] * factor);
+                answer = fma(numbers[i * 4 + c], vec4(query[c]), answer);
+            }
+        }
+    }
+
+    uint target = uint(runs.at[4 * run + 3]) * cell_words + matrix;
+    [[unroll]] for (uint i = 0; i < PART_READS * 4; i++) {
+        if (is_used && own_rows + i < WIDTH)
+            cells.at[(target + (own_rows + i) * WIDTH) / 4 + column] = numbers[i];
+    }
+}

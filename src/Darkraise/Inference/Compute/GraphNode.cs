@@ -13,6 +13,9 @@ internal abstract record GraphNode
 
     /// <summary>Everything that the node reads.</summary>
     internal abstract IReadOnlyList<GraphValue> Operands { get; }
+
+    /// <summary>The state that the node writes, which is one of its operands; null for most nodes. Later nodes see the change.</summary>
+    internal virtual GraphValue? Written => null;
 }
 
 internal enum Activation
@@ -28,6 +31,9 @@ internal enum Activation
 
     /// <summary>What comes near to it, <c>x / 2 * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x³)))</c>.</summary>
     GeluTanh,
+
+    /// <summary><c>1 / (1 + exp(-x))</c>, which opens a gate by a part.</summary>
+    Sigmoid,
 }
 
 /// <summary>Rows of a weight or a constant, as F32 and times a factor. The row -1 is zeros.</summary>
@@ -84,6 +90,9 @@ internal enum UnaryKind
 
     /// <inheritdoc cref="Activation.GeluTanh"/>
     GeluTanh,
+
+    /// <inheritdoc cref="Activation.Sigmoid"/>
+    Sigmoid,
 }
 
 /// <summary>A function of each number.</summary>
@@ -93,16 +102,23 @@ internal sealed record Unary(GraphValue X, UnaryKind Kind) : GraphNode
 }
 
 /// <summary>
-/// Rotary positions: in each head the columns <c>i</c> and <c>i + headWidth / 2</c> are a point that is turned by the position of
-/// the row times <c>frequencies[i]</c>.
+/// Rotary positions: in each head the columns <c>i</c> and <c>i + turnedWidth / 2</c> are a point that is turned by the position of
+/// the row times <c>frequencies[i]</c>. What is behind the turned columns stays as it is.
 /// </summary>
 /// <param name="X">The rows of queries or keys.</param>
 /// <param name="Positions">The position of each row.</param>
 /// <param name="Frequencies">One number for each pair of columns; 0 leaves a pair as it is.</param>
 /// <param name="HeadWidth">The columns of one head.</param>
+/// <param name="TurnedWidth">The first columns of each head, which are turned; all of them for most models.</param>
 /// <param name="Magnitude">What the turned points are multiplied with; 1 for most models.</param>
-internal sealed record Rotate(GraphValue X, GraphValue Positions, GraphValue Frequencies, int HeadWidth, float Magnitude)
-    : GraphNode
+internal sealed record Rotate(
+    GraphValue X,
+    GraphValue Positions,
+    GraphValue Frequencies,
+    int HeadWidth,
+    int TurnedWidth,
+    float Magnitude
+) : GraphNode
 {
     internal override IReadOnlyList<GraphValue> Operands => [X, Positions, Frequencies];
 }
@@ -134,12 +150,82 @@ internal sealed record SelectLargest(GraphValue X, int Kept, int Count) : GraphN
 }
 
 /// <summary>
-/// Writes each row into the row of the state that <paramref name="Targets"/> names, no two into the same. It is the only node
-/// that changes anything, and nodes after it see the change.
+/// Writes each row into the row of the state that <paramref name="Targets"/> names, no two into the same. Nodes after it see the
+/// change.
 /// </summary>
 internal sealed record StoreRows(GraphValue State, GraphValue X, GraphValue Targets) : GraphNode
 {
     internal override IReadOnlyList<GraphValue> Operands => [State, X, Targets];
+
+    internal override GraphValue? Written => State;
+}
+
+/// <summary>
+/// A convolution over the rows of each text, for each column alone: <c>y[t, c] = Σ weight[c, j] * x[t - K + 1 + j, c]</c> with
+/// the <c>K</c> columns of the weight. The <c>K - 1</c> rows before a run of rows are in its cell, and the last ones up to its end
+/// go to another.
+/// </summary>
+/// <param name="X">The rows of some texts.</param>
+/// <param name="Weight">F32, <c>[columns of x, K]</c>; the last column is for the row itself.</param>
+/// <param name="State">F32; a row is a cell with the <c>K - 1</c> rows of a text, the oldest first.</param>
+/// <param name="Runs">
+/// For each text four numbers: its first row, how many follow each other from there, the cell to read, or -1 for zeros, and the cell
+/// to write. The runs follow each other and have all rows of <paramref name="X"/>. No cell is written twice, or read and written.
+/// </param>
+internal sealed record Convolve(GraphValue X, GraphValue Weight, GraphValue State, GraphValue Runs) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [X, Weight, State, Runs];
+
+    internal override GraphValue? Written => State;
+}
+
+/// <summary>Which head of the keys a head of the values belongs to, where there are more of these.</summary>
+internal enum HeadSharing
+{
+    /// <summary>Value heads side by side share one: <c>h / (valueHeads / keyHeads)</c>.</summary>
+    Neighbours,
+
+    /// <summary>The key heads come again and again: <c>h % keyHeads</c>.</summary>
+    Alternating,
+}
+
+/// <summary>
+/// The gated delta rule. Each value head keeps a matrix <c>S</c> for a text, with a row for each column of a key and a column for
+/// each column of a value. Row after row it forgets, learns what it did not predict, and answers the query:
+/// <c>S *= exp(rate * softplus(decay))</c>, <c>S += k (write * (v - Sᵀk))ᵀ</c>, <c>y = Sᵀq</c>.
+/// </summary>
+/// <param name="Q">The queries, <c>[rows, keyHeads * width]</c>.</param>
+/// <param name="K">The keys, of the same size.</param>
+/// <param name="V">The values, <c>[rows, valueHeads * width]</c>.</param>
+/// <param name="Write">For each row and value head how much is learned.</param>
+/// <param name="Decay">For each row and value head how much is forgotten, before the softplus.</param>
+/// <param name="Rates">One number for each value head, below zero for one that forgets.</param>
+/// <param name="State">
+/// F32; a row is a cell with the matrices of a text, <c>valueHeads * width²</c> numbers. Their order is a matter of the backend.
+/// </param>
+/// <param name="Runs">As those of <see cref="Convolve"/>.</param>
+/// <param name="KeyHeads">The heads of the queries and keys.</param>
+/// <param name="ValueHeads">The heads of the values, a multiple of the others.</param>
+/// <param name="Width">The columns of one head.</param>
+/// <param name="Sharing">Which value heads have the same key head.</param>
+internal sealed record DeltaRule(
+    GraphValue Q,
+    GraphValue K,
+    GraphValue V,
+    GraphValue Write,
+    GraphValue Decay,
+    GraphValue Rates,
+    GraphValue State,
+    GraphValue Runs,
+    int KeyHeads,
+    int ValueHeads,
+    int Width,
+    HeadSharing Sharing
+) : GraphNode
+{
+    internal override IReadOnlyList<GraphValue> Operands => [Q, K, V, Write, Decay, Rates, State, Runs];
+
+    internal override GraphValue? Written => State;
 }
 
 /// <summary>

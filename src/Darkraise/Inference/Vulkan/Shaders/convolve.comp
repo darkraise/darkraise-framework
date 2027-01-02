@@ -1,0 +1,73 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+// Sums over the last rows of a text, for each column alone, or the rows that the next run of the text needs. The rows before a
+// run are in its cell.
+layout(constant_id = 1) const uint TAPS = 4;
+layout(constant_id = 2) const bool IS_KEPT = false;
+
+// For each text its first row, its rows, the cell to read, or -1 for zeros, and the cell to write.
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Vectors weight;
+    Vectors cells;
+    Integers runs;
+    Vectors y;
+    Integers texts;
+    uint first;
+    uint columns;
+    uint x_words;
+    uint weight_words;
+    uint cell_words;
+    uint y_words;
+};
+
+// Four columns of a row of a text, which counts from the first one of the run.
+vec4 row_at(uint run, int row, uint read) {
+    if (row >= 0)
+        return x.at[uint(runs.at[4 * run] + row) * x_words / 4 + read];
+    int cell = runs.at[4 * run + 2];
+    return cell < 0 ? vec4(0) : cells.at[(uint(cell) * cell_words + uint(row + int(TAPS - 1)) * columns) / 4 + read];
+}
+
+void main() {
+    uint place = first + gl_WorkGroupID.y;
+    if (IS_KEPT) {
+        // A group has some reads of the rows of one text, side by side.
+        uint i = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+        uint kept = i / (columns / 4), read = i % (columns / 4);
+        if (place >= texts.at[0] || kept >= TAPS - 1)
+            return;
+        int row = runs.at[4 * place + 1] - int(TAPS - 1) + int(kept);
+        cells.at[(uint(runs.at[4 * place + 3]) * cell_words + kept * columns) / 4 + read] = row_at(place, row, read);
+        return;
+    }
+
+    uint read = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (read * 4 >= columns || texts.at[0] == 0)
+        return;
+    // The last text that does not begin behind the row.
+    uint run = 0, end = texts.at[0];
+    while (end - run > 1) {
+        uint middle = (run + end) / 2;
+        if (runs.at[4 * middle] <= int(place))
+            run = middle;
+        else
+            end = middle;
+    }
+    int row = int(place) - runs.at[4 * run];
+    if (row >= runs.at[4 * run + 1])
+        return;
+    precise vec4 sum = vec4(0);
+    for (uint j = 0; j < TAPS; j += 4) {
+        vec4 taps[4];
+        [[unroll]] for (uint c = 0; c < 4; c++)
+            taps[c] = weight.at[((read * 4 + c) * weight_words + j) / 4];
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            if (j + i < TAPS)
+                sum = fma(vec4(taps[0][i], taps[1][i], taps[2][i], taps[3][i]), row_at(run, row - int(TAPS - 1 - j - i), read), sum);
+        }
+    }
+    y.at[place * y_words / 4 + read] = sum;
+}

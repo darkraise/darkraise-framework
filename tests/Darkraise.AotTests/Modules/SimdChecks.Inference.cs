@@ -43,6 +43,8 @@ internal static unsafe partial class SimdChecks
         checks.Add(new(InferenceModule, "simd RowKernels.Multiply", InferenceMultiply));
         checks.Add(new(InferenceModule, "simd RowKernels.Apply", InferenceApply));
         checks.Add(new(InferenceModule, "simd RowKernels.Rotate", InferenceRotate));
+        checks.Add(new(InferenceModule, "simd RecurrentKernels.Convolve", InferenceConvolve));
+        checks.Add(new(InferenceModule, "simd RecurrentKernels.LearnDeltas", InferenceLearnDeltas));
         checks.Add(new(InferenceModule, "simd RowKernels.ReadByteRow", InferenceReadByteRow));
         checks.Add(new(InferenceModule, "simd RowKernels.ToHalves", InferenceToHalves));
         checks.Add(new(InferenceModule, "simd AttentionKernels.Attend", c => InferenceAttend(c, halves: false)));
@@ -595,6 +597,7 @@ internal static unsafe partial class SimdChecks
                 Compare(x, kind);
             Compare(InferenceFloats(random, columns, 3e38f), UnaryKind.Swish);
             Compare(InferenceFloats(random, columns, 3e38f), UnaryKind.GeluTanh);
+            Compare(InferenceFloats(random, columns, 80), UnaryKind.Sigmoid);
         }
 
         void Compare(float[] x, UnaryKind kind) =>
@@ -633,6 +636,103 @@ internal static unsafe partial class SimdChecks
                             s = sines
                     )
                         kernels.Rotate(a, c, s, (float*)result, pairs);
+                },
+                floor: 1
+            );
+        }
+    }
+
+    private static void InferenceConvolve(CheckContext context)
+    {
+        Random random = context.Random(820);
+        foreach (int columns in InferenceColumns)
+        foreach (int taps in new[] { 2, 4, 5 })
+        {
+            float[] panels = InferenceFloats(random, (columns + 15) / 16 * 16 * taps, 2),
+                x = InferenceFloats(random, columns * taps, 3);
+            InferenceCompare(
+                context,
+                $"RecurrentKernels.Convolve of {columns} columns and {taps} taps",
+                columns,
+                InferenceTolerance,
+                (kernels, result) =>
+                {
+                    float** rows = stackalloc float*[taps];
+                    fixed (
+                        float* weight = panels,
+                            first = x
+                    )
+                    {
+                        for (int i = 0; i < taps; i++)
+                            rows[i] = first + i * columns;
+                        kernels.Convolve(rows, weight, taps, (float*)result, columns);
+                    }
+                },
+                floor: 1
+            );
+        }
+    }
+
+    private static void InferenceLearnDeltas(CheckContext context)
+    {
+        Random random = context.Random(821);
+        foreach (int columns in new[] { 16, 7 })
+        foreach (int width in new[] { 1, 5, 23, 128 })
+        foreach (int rows in new[] { 1, 2, 9 })
+        foreach (bool staysInPlace in new[] { true, false })
+        {
+            // Strides beyond the numbers, as rows of more heads have.
+            int keyStride = width + 3,
+                valueStride = columns + 2,
+                size = width * columns;
+            float[] keys = InferenceFloats(random, rows * keyStride, 1 / MathF.Sqrt(width)),
+                queries = InferenceFloats(random, rows * keyStride, 1 / MathF.Sqrt(width)),
+                values = InferenceFloats(random, rows * valueStride, 2),
+                writes = [.. InferenceFloats(random, rows, 0.5f).Select(x => x + 0.5f)],
+                factors = [.. InferenceFloats(random, rows, 0.5f).Select(x => x + 0.5f)],
+                before = InferenceFloats(random, size, 1);
+            // The matrix after the rows, and behind it what each row answers.
+            InferenceCompare(
+                context,
+                $"RecurrentKernels.LearnDeltas of {width} by {columns}, {rows} rows, in place: {staysInPlace}",
+                size + rows * valueStride,
+                InferenceTolerance,
+                (kernels, result) =>
+                {
+                    float* target = (float*)result;
+                    fixed (
+                        float* k = keys,
+                            q = queries,
+                            v = values,
+                            w = writes,
+                            f = factors,
+                            matrix = before
+                    )
+                    {
+                        if (staysInPlace)
+                            before.CopyTo(new Span<float>(target, size));
+                        DeltaRows part = new()
+                        {
+                            Source = staysInPlace ? target : matrix,
+                            Target = target,
+                            Rows = rows,
+                            Width = width,
+                            Columns = columns,
+                            Queries = q,
+                            QueryStride = keyStride,
+                            Keys = k,
+                            KeyStride = keyStride,
+                            Values = v,
+                            ValueStride = valueStride,
+                            Writes = w,
+                            WriteStride = 1,
+                            Factors = f,
+                            FactorStride = 1,
+                            Result = target + size,
+                            ResultStride = valueStride,
+                        };
+                        kernels.LearnDeltas(&part);
+                    }
                 },
                 floor: 1
             );

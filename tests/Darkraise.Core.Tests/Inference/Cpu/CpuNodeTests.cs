@@ -153,11 +153,13 @@ public sealed class CpuNodeTests
             builder.Output(builder.Unary($"{kind}", b, kind));
         builder.Output(builder.Rotate("turned", b, positions, frequencies, headWidth));
         builder.Output(builder.Rotate("turned and longer", a, positions, frequencies, headWidth, 1.19f));
+        PartlyTurned partly = new(builder, b, positions, headWidth);
         model.Compile();
         model.Set(x, model.Numbers(8 * (2 * columns + 1)));
         model.Set(positions, 0, 1, 2, 77, 4095, 3, 3, 40_000);
 
         model.RunBoth(new AxisCount(rows, 8));
+        partly.RequireSameBits(model.Plan!);
     }
 
     [Fact]

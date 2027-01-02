@@ -1,10 +1,14 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+
+// The columns of a head.
+layout(constant_id = 2) const uint HEAD = 128;
+#define DISTANCE HEAD
 #include "heads.glsl"
 
-// Turns the points whose coordinates are the two halves of each head. For each row the host gives the cosines of all pairs and
-// then their sines. A part is the half of a head.
+// Turns the points whose coordinates are the two halves of the first columns of each head, and copies the other columns. For each
+// row the host gives the cosines of all pairs and then their sines. A part is one of those halves.
 layout(push_constant, scalar) uniform Push {
     Vectors x;
     Vectors turns;
@@ -17,12 +21,27 @@ layout(push_constant, scalar) uniform Push {
     uint y_words;
 };
 
+const uint COPIED = HEAD - 2 * WIDTH;
+const uint COPIES = (COPIED + 3) / 4;
+
 void main() {
     uint row = first + gl_WorkGroupID.y, i = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
-    uint head = i / READS, read = i % READS, start = head * 2 * WIDTH;
+    uint head = i / (READS + COPIES), read = i % (READS + COPIES), start = head * HEAD;
     if (row >= count.at[0] || head >= heads)
         return;
     uint from = row * x_words + start, to = row * y_words + start, turn = row * turn_words;
+    if (read >= READS) {
+        uint copied = 2 * WIDTH + (read - READS) * 4;
+        if (!ONE_BY_ONE) {
+            y.at[(to + copied) / 4] = x.at[(from + copied) / 4];
+            return;
+        }
+        [[unroll]] for (uint c = copied; c < copied + 4; c++) {
+            if (c < HEAD)
+                Floats(y).at[to + c] = Floats(x).at[from + c];
+        }
+        return;
+    }
     vec4 a = read_part(x, from, read), b = read_part(x, from + WIDTH, read);
     vec4 cosine = read_part(turns, turn, read), sine = read_part(turns, turn + WIDTH, read);
     write_part(y, to, read, a * cosine - b * sine);

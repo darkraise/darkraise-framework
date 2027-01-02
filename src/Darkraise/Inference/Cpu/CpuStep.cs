@@ -328,7 +328,7 @@ internal sealed unsafe class UnaryStep(Unary node, ValuePlace x, ValuePlace resu
     }
 }
 
-/// <summary>Turns the pairs of each head. The cosines and sines of a row are the same for all its heads and made once.</summary>
+/// <summary>Turns the pairs of each head and copies what is behind them. The cosines and sines of a row are the same for all its heads and made once.</summary>
 internal sealed unsafe class RotateStep(
     Rotate node,
     ValuePlace x,
@@ -339,7 +339,7 @@ internal sealed unsafe class RotateStep(
 ) : CpuStep
 {
     /// <summary>Room for the cosines and sines of one row for each thread.</summary>
-    internal static long ScratchBytes(int headWidth, int threads) => (long)threads * Stride(headWidth) * sizeof(float);
+    internal static long ScratchBytes(int turnedWidth, int threads) => (long)threads * Stride(turnedWidth) * sizeof(float);
 
     internal override void Run(CpuPlan plan)
     {
@@ -350,6 +350,7 @@ internal sealed unsafe class RotateStep(
             Positions = (int*)plan.At(positions),
             Frequencies = (float*)plan.At(frequencies),
             HeadWidth = node.HeadWidth,
+            TurnedWidth = node.TurnedWidth,
             Magnitude = node.Magnitude,
             Turns = (float*)plan.At(new ValuePlace(x.Value, scratch, IsScratch: true, x.Stride)),
             Result = (float*)plan.At(result),
@@ -359,14 +360,15 @@ internal sealed unsafe class RotateStep(
         RunRows(plan, plan.Count(result.Value), a.Columns, &Rotate, &a, &a.Chunks);
     }
 
-    private static int Stride(int headWidth) => headWidth + 15 & -16;
+    private static int Stride(int turnedWidth) => turnedWidth + 15 & -16;
 
     private static void Rotate(void* arguments, int chunk, int thread)
     {
         ref readonly Arguments a = ref *(Arguments*)arguments;
-        int pairs = a.HeadWidth / 2,
+        int pairs = a.TurnedWidth / 2,
+            rest = a.HeadWidth - a.TurnedWidth,
             end = a.Chunks.End(chunk);
-        float* cosines = a.Turns + (long)thread * Stride(a.HeadWidth),
+        float* cosines = a.Turns + (long)thread * Stride(a.TurnedWidth),
             sines = cosines + pairs;
         for (int i = a.Chunks.First(chunk); i < end; i++)
         {
@@ -380,7 +382,13 @@ internal sealed unsafe class RotateStep(
             float* source = a.X + (long)i * a.Stride,
                 target = a.Result + (long)i * a.Columns;
             for (int c = 0; c < a.Columns; c += a.HeadWidth)
+            {
                 a.Kernel(source + c, cosines, sines, target + c, pairs);
+                if (rest > 0)
+                    new ReadOnlySpan<float>(source + c + a.TurnedWidth, rest).CopyTo(
+                        new Span<float>(target + c + a.TurnedWidth, rest)
+                    );
+            }
         }
     }
 
@@ -393,6 +401,7 @@ internal sealed unsafe class RotateStep(
         internal int* Positions;
         internal float* Frequencies;
         internal int HeadWidth;
+        internal int TurnedWidth;
         internal float Magnitude;
         internal float* Turns;
         internal float* Result;

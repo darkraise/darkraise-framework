@@ -1,5 +1,5 @@
 // The functions that are applied to single numbers.
-const uint RELU = 1, SWISH = 2, GELU = 3, TANH = 4, GELU_TANH = 5;
+const uint RELU = 1, SWISH = 2, GELU = 3, TANH = 4, GELU_TANH = 5, SIGMOID = 6;
 
 vec4 apply(uint function, vec4 v) {
     switch (function) {
@@ -18,6 +18,8 @@ vec4 apply(uint function, vec4 v) {
     case GELU_TANH:
         // (1 + tanh(u)) / 2 is 1 / (1 + exp(-2u)), in which nothing cancels out.
         return v / (1 + exp(-v * (0.07135482 * v * v + 1.5957691)));
+    case SIGMOID:
+        return 1 / (1 + exp(-v));
     default:
         return v;
     }

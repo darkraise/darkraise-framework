@@ -127,6 +127,7 @@ internal static unsafe class KernelMath
             Activation.Swish => SwishV128(x),
             Activation.Gelu => GeluV128(x),
             Activation.GeluTanh => GeluTanhV128(x),
+            Activation.Sigmoid => GateV128(Vector128<float>.One, x),
             _ => x,
         };
 
@@ -138,6 +139,7 @@ internal static unsafe class KernelMath
             Activation.Swish => SwishV256(x),
             Activation.Gelu => GeluV256(x),
             Activation.GeluTanh => GeluTanhV256(x),
+            Activation.Sigmoid => GateV256(Vector256.Create(1f), x),
             _ => x,
         };
 
@@ -149,6 +151,7 @@ internal static unsafe class KernelMath
             Activation.Swish => SwishV512(x),
             Activation.Gelu => GeluV512(x),
             Activation.GeluTanh => GeluTanhV512(x),
+            Activation.Sigmoid => GateV512(Vector512.Create(1f), x),
             _ => x,
         };
 

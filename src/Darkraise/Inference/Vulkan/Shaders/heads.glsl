@@ -2,8 +2,13 @@
 // where four numbers can be read at once.
 layout(constant_id = 1) const uint WIDTH = 64;
 
+// How far apart the heads begin, for a shader whose parts do not follow each other without gaps.
+#ifndef DISTANCE
+#define DISTANCE 0
+#endif
+
 const uint READS = (WIDTH + 3) / 4;
-const bool ONE_BY_ONE = WIDTH % 4 != 0;
+const bool ONE_BY_ONE = (WIDTH | DISTANCE) % 4 != 0;
 
 // Four columns of a part, with zeros behind its last one.
 vec4 read_part(Vectors rows, uint word, uint read) {
