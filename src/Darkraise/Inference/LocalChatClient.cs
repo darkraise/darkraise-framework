@@ -48,7 +48,7 @@ internal sealed class LocalChatClient(LanguageModel model) : IChatClient
         List<TemplateTool> tools = [];
         ToolRules? rules = null;
         if (error is null && asked.Tools.Count > 0)
-            error = ReadTools(asked, tools, out rules);
+            error = ReadTools(asked, tools, out rules, cancellationToken);
         List<TemplateMessage> messages = [];
         error ??= ReadMessages(request.Messages, asked.System, messages);
         GenerationOptions options = ToOptions(asked, constraint) with { Tools = rules };
@@ -126,7 +126,13 @@ internal sealed class LocalChatClient(LanguageModel model) : IChatClient
     /// <param name="options">The request.</param>
     /// <param name="tools">Gets the tools that the model reads of.</param>
     /// <param name="rules">What holds the calls; null when the model has no way to make one.</param>
-    private LlmError? ReadTools(ChatOptions options, List<TemplateTool> tools, out ToolRules? rules)
+    /// <param name="cancellationToken">Ends the work.</param>
+    private LlmError? ReadTools(
+        ChatOptions options,
+        List<TemplateTool> tools,
+        out ToolRules? rules,
+        CancellationToken cancellationToken
+    )
     {
         rules = null;
         ToolCallForm form = model.ToolForm!.Value;
@@ -166,7 +172,7 @@ internal sealed class LocalChatClient(LanguageModel model) : IChatClient
             bool isRequired = options.ToolChoice is { } choice && choice != ChatToolChoice.Auto;
             rules = new ToolRules(
                 isRequired ? ToolUse.Required : ToolUse.Free,
-                Keep(_grammars, key.ToString(), () => ToolGrammar.Create(form, schemas)),
+                Keep(_grammars, key.ToString(), () => ToolGrammar.Create(form, schemas, cancellationToken)),
                 IsSingle: options.ParallelToolCalls == false
             );
             return null;

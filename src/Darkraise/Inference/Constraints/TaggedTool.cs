@@ -27,17 +27,18 @@ internal sealed class TaggedTool
     // The default encoder writes other scripts as \uXXXX, which costs the model several tokens for each letter.
     private static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private readonly List<(string Name, TaggedParameter Value, bool IsRequired)> _parameters = [];
-    private readonly ToolSchema _tool;
+    private readonly Dictionary<string, TaggedParameter> _parameters = new(StringComparer.Ordinal);
 
     /// <param name="tool">The tool.</param>
+    /// <param name="rules">Get the rules of its parameters.</param>
     /// <param name="loose">Gets what the calls are not held to.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
     /// <exception cref="ArgumentException">
-    /// A parameter has a name that cannot be written in a tag, or a strict tool has a schema that cannot be held.
+    /// A parameter has a name that cannot be written in a tag, a strict tool has a schema that cannot be held, or the grammar
+    /// becomes too large.
     /// </exception>
-    internal TaggedTool(ToolSchema tool, List<string> loose)
+    internal TaggedTool(ToolSchema tool, JsonRules rules, List<string> loose, CancellationToken cancellationToken)
     {
-        _tool = tool;
         foreach (JsonProperty member in tool.Schema.EnumerateObject())
         {
             if (!Known.Contains(member.Name))
@@ -54,17 +55,32 @@ internal sealed class TaggedTool
         }
 
         HashSet<string> required = ReadRequired(properties);
+        SchemaRoot root = new(tool.Schema);
+        JsonSchemaGrammar schema = new(root, rules);
+        int rest = Parameters = rules.AddRule();
         foreach (JsonProperty property in properties)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (property.Name.AsSpan().ContainsAny('>', '\n'))
                 throw new ArgumentException(
                     $"The tool '{tool.Name}' has a parameter whose name holds '>' or a line break, which its model cannot write."
                 );
-            TaggedParameter value = new(new SchemaPart(tool.Schema, property.Value, Below("#/properties", property.Name)));
+            SchemaPart part = new(root, property.Value, Below("#/properties", property.Name));
+            TaggedParameter value = new(part);
             if (value.Problem is { } problem)
                 Report($"The argument '{property.Name}'", problem);
-            _parameters.Add((property.Name, value, required.Contains(property.Name)));
+            _parameters.Add(property.Name, value);
+            // At once, so that a grammar that becomes too large ends the work on a long list.
+            rules.Place = part.Place;
+            int rule = rest;
+            rest = rules.AddRule();
+            int written = value.Write(rules, schema);
+            rules.Add(rule, [.. JsonRules.Literal($"{Parameter}{property.Name}>\n"), JsonRules.Of(written), JsonRules.Of(rest)]);
+            if (!required.Contains(property.Name))
+                rules.Add(rule, JsonRules.Of(rest));
         }
+
+        rules.Add(rest);
 
         void Report(string what, ArgumentException problem)
         {
@@ -99,17 +115,20 @@ internal sealed class TaggedTool
         }
     }
 
-    /// <summary>Adds the rules of a call of one of some tools.</summary>
+    /// <summary>The rule of the parameters in their order, of which those that are not required can be missing.</summary>
+    internal int Parameters { get; }
+
+    /// <summary>Adds the rule of a call.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="tools">The rule of <see cref="NameOf"/> and the parameters, for each tool.</param>
     /// <returns>The rule of what stands between the marks.</returns>
     /// <exception cref="ArgumentException">The grammar becomes too large.</exception>
-    internal static int Write(IEnumerable<TaggedTool> tools, JsonRules rules)
-    {
-        int names = rules.AddRule();
-        foreach (TaggedTool tool in tools)
-            rules.Add(names, [.. JsonRules.Literal($"{tool._tool.Name}>\n"), JsonRules.Of(tool.WriteParameters(rules))]);
+    internal static int WriteCall(JsonRules rules, int tools) =>
         // The arguments are a level of JSON.
-        return rules.Enclosed([.. JsonRules.Literal($"\n{Opening}"), JsonRules.Of(names), .. JsonRules.Literal(Closing)]);
-    }
+        rules.Enclosed([.. JsonRules.Literal($"\n{Opening}"), JsonRules.Of(tools), .. JsonRules.Literal(Closing)]);
+
+    /// <summary>What stands in a call between its beginning and the parameters.</summary>
+    internal static string NameOf(ToolSchema tool) => $"{tool.Name}>\n";
 
     /// <summary>The name of the tool in a call that the grammar held.</summary>
     /// <param name="call">What stands between the marks. Becomes what is behind the name.</param>
@@ -136,7 +155,7 @@ internal sealed class TaggedTool
                 string name = TakeName(ref rest);
                 int length = rest.IndexOf(end);
                 writer.WritePropertyName(name);
-                _parameters.Find(parameter => parameter.Name == name).Value.Read(length == 0 ? [] : rest[1..length], writer);
+                _parameters[name].Read(length == 0 ? [] : rest[1..length], writer);
                 rest = rest[(length + end.Length)..];
             }
 
@@ -152,25 +171,6 @@ internal sealed class TaggedTool
         string name = Encoding.UTF8.GetString(text[..length]);
         text = text[(length + 1)..];
         return name;
-    }
-
-    /// <summary>The parameters in their order, of which those that are not required can be missing.</summary>
-    private int WriteParameters(JsonRules rules)
-    {
-        int next = rules.AddRule();
-        rules.Add(next);
-        for (int i = _parameters.Count - 1; i >= 0; i--)
-        {
-            (string name, TaggedParameter value, bool isRequired) = _parameters[i];
-            int rule = rules.AddRule();
-            int written = value.Write(rules);
-            rules.Add(rule, [.. JsonRules.Literal($"{Parameter}{name}>\n"), JsonRules.Of(written), JsonRules.Of(next)]);
-            if (!isRequired)
-                rules.Add(rule, JsonRules.Of(next));
-            next = rule;
-        }
-
-        return next;
     }
 
     private static string Below(string place, string name) => JsonSchemaGrammar.Below(place, name);

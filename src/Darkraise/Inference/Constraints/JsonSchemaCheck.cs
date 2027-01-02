@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Darkraise.Inference.Constraints;
@@ -8,12 +9,17 @@ namespace Darkraise.Inference.Constraints;
 /// that would take too long does not fit, because branches can name each other many times over.
 /// </summary>
 /// <param name="root">The whole schema, in which references are looked up.</param>
-/// <param name="steps">How many pairs of a value and a schema are looked at.</param>
-internal sealed class JsonSchemaCheck(JsonElement root, int steps)
+/// <param name="steps">How many pairs of a small value and a small schema are looked at; large ones count as several.</param>
+internal sealed class JsonSchemaCheck(SchemaRoot root, int steps)
 {
     private const int MaxDepth = 256;
 
-    private int _steps = steps;
+    // Work is counted in bytes that are looked at. A pair costs some more, and so does an entry of a list; names are only passed.
+    private const int PairCost = 64;
+    private const int EntryCost = 8;
+    private const int PassedBytes = 8;
+
+    private long _work = (long)PairCost * steps;
 
     /// <param name="value">The value, whose texts can all be read.</param>
     /// <param name="schema">The schema.</param>
@@ -23,7 +29,7 @@ internal sealed class JsonSchemaCheck(JsonElement root, int steps)
     {
         if (schema.ValueKind != JsonValueKind.Object)
             return schema.ValueKind != JsonValueKind.False;
-        if (depth == MaxDepth || --_steps < 0)
+        if (depth == MaxDepth || !Spend(PairCost + SizeOf(value) + SizeOf(schema) / PassedBytes))
             return false;
         string[] types = JsonSchemaGrammar.TypesIn(schema);
         if (types.Length > 0 && !Array.Exists(types, type => JsonSchemaGrammar.IsOf(value, type)))
@@ -48,7 +54,7 @@ internal sealed class JsonSchemaCheck(JsonElement root, int steps)
         switch (keyword)
         {
             case "$ref":
-                return !JsonSchemaGrammar.TryRefer(root, rule, out SchemaPart target, out _) || Fits(value, target.Schema, depth);
+                return !root.TryRefer(rule, out SchemaPart target, out _) || Fits(value, target.Schema, depth);
             case "anyOf" or "oneOf" when rule.ValueKind == JsonValueKind.Array:
                 foreach (JsonElement branch in rule.EnumerateArray())
                 {
@@ -62,6 +68,8 @@ internal sealed class JsonSchemaCheck(JsonElement root, int steps)
             case "enum" when rule.ValueKind == JsonValueKind.Array:
                 foreach (JsonElement choice in rule.EnumerateArray())
                 {
+                    if (!Spend(EntryCost + SizeOf(value)))
+                        return false;
                     if (JsonElement.DeepEquals(value, choice))
                         return true;
                 }
@@ -95,8 +103,11 @@ internal sealed class JsonSchemaCheck(JsonElement root, int steps)
         bool hasProperties =
             schema.TryGetProperty("properties", out JsonElement properties) && properties.ValueKind == JsonValueKind.Object;
         bool hasOthers = schema.TryGetProperty("additionalProperties", out JsonElement others);
+        int propertiesCost = hasProperties ? SizeOf(properties) / PassedBytes : 0;
         foreach (JsonProperty member in value.EnumerateObject())
         {
+            if (!Spend(EntryCost + propertiesCost))
+                return false;
             bool isKnown =
                 hasProperties && properties.TryGetProperty(member.Name, out JsonElement rule)
                     ? Fits(member.Value, rule, depth)
@@ -109,12 +120,18 @@ internal sealed class JsonSchemaCheck(JsonElement root, int steps)
             return true;
         foreach (JsonElement name in required.EnumerateArray())
         {
+            if (!Spend(EntryCost + SizeOf(value)))
+                return false;
             if (name.ValueKind == JsonValueKind.String && !value.TryGetProperty(name.GetString()!, out _))
                 return false;
         }
 
         return true;
     }
+
+    private bool Spend(int cost) => (_work -= cost) >= 0;
+
+    private static int SizeOf(JsonElement element) => JsonMarshal.GetRawUtf8Value(element).Length;
 
     private static bool KeepsLimits(JsonElement value, JsonElement schema)
     {

@@ -380,6 +380,61 @@ public sealed class TaggedParametersTests
         AssertSame("""{"b":7}""", grammar.Read(Encoding.UTF8.GetBytes(Call(null, "7", null))).Arguments);
     }
 
+    [Theory]
+    [InlineData("""{"$ref":"#/$defs/kind"}""", "name_7", "\"name_7\"")]
+    [InlineData("""{"anyOf":[{"$ref":"#/$defs/kind"},{"type":"null"}]}""", "None", "null")]
+    [InlineData("""{"type":"array","items":{"$ref":"#/$defs/kind"}}""", "[\"name_7\"]", "[\"name_7\"]")]
+    public void What_parameters_share_counts_once(string schema, string written, string read)
+    {
+        string kinds = string.Join(',', Enumerable.Range(0, 40).Select(i => $"\"name_{i}\""));
+        string properties = string.Join(',', Enumerable.Range(0, 40).Select(i => $"\"p{i}\":{schema}"));
+        string tool = $$$$"""{"type":"object","properties":{{{{{properties}}}}},"$defs":{"kind":{"enum":[{{{{kinds}}}}]}}}""";
+
+        ToolGrammar grammar = ToolGrammar.Create(
+            ToolCallForm.TaggedParameters,
+            [new ToolSchema("t", JsonElement.Parse(tool), IsStrict: true)]
+        );
+
+        string call = $"\n<function=t>\n<parameter=p3>\n{written}{End}<parameter=p39>\n{written}{End}</function>\n";
+        Assert.True(Fits(grammar.Call, call));
+        Assert.False(Fits(grammar.Call, call.Replace("name_7", "name_x").Replace("None", "none")));
+        AssertSame($$"""{"p3":{{read}},"p39":{{read}}}""", grammar.Read(Encoding.UTF8.GetBytes(call)).Arguments);
+    }
+
+    [Fact]
+    public void A_long_chain_of_references_is_followed_soon()
+    {
+        string[] steps = [.. Enumerable.Range(0, 1200).Select(i => $"{{\"$ref\":\"#/$defs/d{i}\"}}")];
+        string definitions = string.Concat(steps.Select((step, i) => $",\"d{i + 1}\":{step}"));
+        string properties = string.Join(',', Enumerable.Range(0, 100).Select(i => $"\"p{i}\":{{\"$ref\":\"#/$defs/any\"}}"));
+        string tool =
+            $$$$"""{"type":"object","properties":{{{{{properties}}}}},"$defs":{"d0":{"type":"integer"}{{{{definitions}}}},"any":{"anyOf":[{{{{string.Join(',', steps)}}}}]}}}""";
+
+        ToolGrammar grammar = ToolGrammar.Create(
+            ToolCallForm.TaggedParameters,
+            [new ToolSchema("t", JsonElement.Parse(tool), IsStrict: true)]
+        );
+
+        Assert.True(Fits(grammar.Call, $"\n<function=t>\n<parameter=p99>\n7{End}</function>\n"));
+        Assert.False(Fits(grammar.Call, $"\n<function=t>\n<parameter=p99>\nx{End}</function>\n"));
+    }
+
+    [Theory]
+    [InlineData("""{"anyOf":[{"enum":[LIST]},{"type":"integer"}]}""", "1")]
+    [InlineData("""{"required":[LIST]}""", "{\"a\":1}")]
+    public void A_value_that_takes_too_long_to_check_stays_text(string item, string written)
+    {
+        string list = string.Join(',', Enumerable.Repeat(written == "1" ? "2" : "\"a\"", 20_000));
+        string schema = $$"""{"type":"array","items":{{item.Replace("LIST", list)}}}""";
+        ToolGrammar grammar = Create(schema, isStrict: false);
+
+        AssertSame($$"""{"b":[{{written}}]}""", Read(written));
+        string many = string.Join(',', Enumerable.Repeat(written, 2_000));
+        Assert.Equal($"[{many}]", JsonElement.Parse(Read(many)).GetProperty("b").GetString());
+
+        string Read(string items) => grammar.Read(Encoding.UTF8.GetBytes(Call(null, $"[{items}]", null))).Arguments;
+    }
+
     private static ToolGrammar Create(string schema, bool isStrict) =>
         ToolGrammar.Create(ToolCallForm.TaggedParameters, [Tool("t", schema, isStrict)]);
 

@@ -46,33 +46,38 @@ internal sealed class TaggedParameter
     private bool IsJson => !IsText && _texts.Count + _formats.Count == 0;
 
     /// <summary>Adds the rule of the value and what stands behind it.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="schema">Adds the parts of the schema to them.</param>
     /// <exception cref="ArgumentException">The grammar becomes too large.</exception>
-    internal int Write(JsonRules rules)
+    internal int Write(JsonRules rules, JsonSchemaGrammar schema)
     {
-        rules.Place = _part.Place;
         // The line break before the value can be the one before the end, because models write an empty text so too.
         if (IsText)
             return rules.TextUpTo(End, known: 1);
-        int rule = rules.AddRule();
         if (IsJson)
         {
-            rules.Add(rule, [JsonRules.Of(JsonSchemaGrammar.Write(_part, rules)), .. JsonRules.Literal(End)]);
+            int rule = rules.AddRule();
+            rules.Add(rule, [JsonRules.Of(schema.Write(_part.Schema, _part.Place)), .. JsonRules.Literal(End)]);
             return rule;
         }
 
+        // Each with its length, because a text can hold any sign.
+        string choices = string.Concat(_texts.Concat(_formats).Select(text => $"{text.Length} {text}"));
+        return rules.Shared($"{_texts.Count} texts {_isNullable} {choices}", rule => WriteChoices(rule, rules));
+    }
+
+    private void WriteChoices(int rule, JsonRules rules)
+    {
         foreach (string text in _texts)
             rules.Add(rule, JsonRules.Literal(text + End));
         if (_texts.Contains(""))
             rules.Add(rule, JsonRules.Literal(End[1..]));
         foreach (string format in _formats)
             rules.Add(rule, [.. rules.PlainFormat(format)!, .. JsonRules.Literal(End)]);
-        if (_isNullable)
-        {
-            foreach (string text in new[] { "null", "None" })
-                rules.Add(rule, JsonRules.Literal(text + End));
-        }
-
-        return rule;
+        if (!_isNullable)
+            return;
+        foreach (string text in new[] { "null", "None" })
+            rules.Add(rule, JsonRules.Literal(text + End));
     }
 
     /// <summary>Writes the value as JSON.</summary>
@@ -179,7 +184,7 @@ internal sealed class TaggedParameter
             string? deciding = schema.ValueKind == JsonValueKind.Object ? JsonSchemaGrammar.DecidingIn(schema) : null;
             string[] types = schema.ValueKind == JsonValueKind.Object ? JsonSchemaGrammar.TypesIn(schema) : [];
             JsonElement rule = deciding is null ? default : schema.GetProperty(deciding);
-            if (deciding == "$ref" && JsonSchemaGrammar.TryRefer(part.Root, rule, out SchemaPart target, out _))
+            if (deciding == "$ref" && part.Root.TryRefer(rule, out SchemaPart target, out _))
                 open.Push(target);
             else if (deciding is "anyOf" or "oneOf" && rule.ValueKind == JsonValueKind.Array)
             {

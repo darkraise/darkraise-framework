@@ -123,6 +123,19 @@ public sealed class ToolGrammarTests
         Assert.InRange(fitting, 300, 5000);
     }
 
+    [Theory]
+    [InlineData("TaggedJson")]
+    [InlineData("TaggedParameters")]
+    public void Who_gives_up_waits_for_no_grammar(string form)
+    {
+        using CancellationTokenSource stop = new();
+        stop.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            ToolGrammar.Create(Enum.Parse<ToolCallForm>(form), [Tool("a", Person)], stop.Token)
+        );
+    }
+
     private static ToolGrammar Create(ToolCallForm form, params ToolSchema[] tools) => ToolGrammar.Create(form, tools);
 
     private static ToolSchema Tool(string name, string schema)

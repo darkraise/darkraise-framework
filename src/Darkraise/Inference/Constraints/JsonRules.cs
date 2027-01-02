@@ -21,6 +21,9 @@ internal sealed partial class JsonRules
     /// <summary>The place in the schema whose rules are written, for a message.</summary>
     internal string Place { get; set; } = "#";
 
+    /// <summary>The tool that the schema belongs to, for a message; null when there is none.</summary>
+    internal string? Tool { get; set; }
+
     /// <summary>Any value.</summary>
     internal int Anything => Shared("anything", rule =>
         {
@@ -95,7 +98,7 @@ internal sealed partial class JsonRules
             throw new ArgumentException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The JSON Schema is too large: with {Place} its grammar has more than {Grammar.MaxElements} elements."
+                    $"The JSON Schema is too large: with {Place}{(Tool is null ? "" : $" of the tool '{Tool}'")} its grammar has more than {Grammar.MaxElements} elements."
                 )
             );
     }
@@ -210,7 +213,7 @@ internal sealed partial class JsonRules
     }
 
     /// <summary>A rule that is written once, when it is first needed. It can lead to itself.</summary>
-    private int Shared(string name, Action<int> write)
+    internal int Shared(string name, Action<int> write)
     {
         if (_shared.TryGetValue(name, out int known))
             return known;

@@ -128,23 +128,48 @@ internal sealed class GrammarBuilder
     {
         int[] levels = new int[_rules.Count];
         levels.AsSpan().Fill(Endless);
-        bool hasChanged = true;
-        while (hasChanged)
+        List<Alternative>?[] users = new List<Alternative>?[_rules.Count];
+        // Rules whose level is known, in rising order, so each is looked at once however long a chain of rules is.
+        Stack<int> now = [];
+        Stack<int> next = [];
+        for (int rule = 0; rule < levels.Length; rule++)
         {
-            hasChanged = false;
-            // A rule mostly leads to later ones, so this order needs few rounds.
-            for (int rule = levels.Length - 1; rule >= 0; rule--)
+            foreach (GrammarElement[] elements in _rules[rule].Alternatives)
             {
-                (bool isContainer, List<GrammarElement[]> alternatives) = _rules[rule];
-                int least = Endless;
-                foreach (GrammarElement[] alternative in alternatives)
-                    least = Math.Min(least, LevelsOf(alternative, isContainer, levels));
-                hasChanged |= least != levels[rule];
-                levels[rule] = least;
+                Alternative alternative = new(rule);
+                foreach (GrammarElement element in elements)
+                {
+                    if (element.Rule < 0)
+                        continue;
+                    alternative.Missing++;
+                    (users[element.Rule] ??= []).Add(alternative);
+                }
+
+                if (alternative.Missing == 0)
+                    Reach(rule);
             }
         }
 
+        for (int level = 0; now.Count + next.Count > 0; level++)
+        {
+            while (now.TryPop(out int rule))
+            {
+                if (levels[rule] != Endless)
+                    continue;
+                levels[rule] = level;
+                foreach (Alternative user in users[rule] ?? [])
+                {
+                    if (--user.Missing == 0)
+                        Reach(user.Rule);
+                }
+            }
+
+            (now, next) = (next, now);
+        }
+
         return levels;
+
+        void Reach(int rule) => (_rules[rule].IsContainer ? next : now).Push(rule);
     }
 
     private static int LevelsOf(GrammarElement[] alternative, bool isContainer, int[] levels)
@@ -157,5 +182,13 @@ internal sealed class GrammarBuilder
         }
 
         return Math.Min(isContainer ? most + 1 : most, Endless);
+    }
+
+    private sealed class Alternative(int rule)
+    {
+        internal int Rule => rule;
+
+        /// <summary>The rules in it whose level is not known.</summary>
+        internal int Missing { get; set; }
     }
 }

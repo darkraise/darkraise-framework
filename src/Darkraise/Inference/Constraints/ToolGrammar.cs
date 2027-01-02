@@ -78,20 +78,27 @@ internal sealed class ToolGrammar
 
     /// <param name="form">How the model writes calls.</param>
     /// <param name="tools">The tools that can be called, at least one.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
     /// <exception cref="ArgumentException">
     /// A strict tool has a schema that is not supported, a name of a parameter cannot be written in the form, or the grammar becomes
     /// too large.
     /// </exception>
-    internal static ToolGrammar Create(ToolCallForm form, IReadOnlyList<ToolSchema> tools)
+    internal static ToolGrammar Create(
+        ToolCallForm form,
+        IReadOnlyList<ToolSchema> tools,
+        CancellationToken cancellationToken = default
+    )
     {
         if (form == ToolCallForm.TaggedParameters)
-            return CreateTagged(tools);
+            return CreateTagged(tools, cancellationToken);
         JsonRules rules = new();
         List<string> loose = [];
         GrammarElement space = SpaceOf(form, rules);
         int names = rules.AddRule();
         foreach (ToolSchema tool in tools)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            rules.Tool = tool.Name;
             int arguments = WriteArguments(tool, rules, loose);
             rules.Add(
                 names,
@@ -154,12 +161,20 @@ internal sealed class ToolGrammar
         return new ToolCall(json.GetProperty("name").GetString()!, json.GetProperty(ArgumentsIn(Form)).GetRawText());
     }
 
-    private static ToolGrammar CreateTagged(IReadOnlyList<ToolSchema> tools)
+    private static ToolGrammar CreateTagged(IReadOnlyList<ToolSchema> tools, CancellationToken cancellationToken)
     {
         JsonRules rules = new();
         List<string> loose = [];
-        TaggedTool[] tagged = [.. tools.Select(tool => new TaggedTool(tool, loose))];
-        ToolGrammar grammar = new(ToolCallForm.TaggedParameters, rules.Build(TaggedTool.Write(tagged, rules)), loose);
+        TaggedTool[] tagged = new TaggedTool[tools.Count];
+        int names = rules.AddRule();
+        for (int i = 0; i < tagged.Length; i++)
+        {
+            rules.Tool = tools[i].Name;
+            tagged[i] = new TaggedTool(tools[i], rules, loose, cancellationToken);
+            rules.Add(names, [.. JsonRules.Literal(TaggedTool.NameOf(tools[i])), JsonRules.Of(tagged[i].Parameters)]);
+        }
+
+        ToolGrammar grammar = new(ToolCallForm.TaggedParameters, rules.Build(TaggedTool.WriteCall(rules, names)), loose);
         for (int i = 0; i < tagged.Length; i++)
             grammar._tagged.Add(tools[i].Name, tagged[i]);
         return grammar;
