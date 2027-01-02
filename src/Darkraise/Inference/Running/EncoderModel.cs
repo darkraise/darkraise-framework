@@ -202,6 +202,10 @@ internal sealed class EncoderModel : IDisposable
                 pooled[i * sums.Length + column] = (float)(sums[column] / count);
         }
 
+        // A plan looks at the numbers of its products only, and the last norm lies behind them.
+        if (!pooled.All(float.IsFinite))
+            throw new NotFiniteNumberException("The last layer gave a value that is not finite.");
+
         ReadOnlySpan<float> vectors = HasTextHead(Head) ? RunTextHead(pooled, texts.Count, cancellationToken) : pooled;
         EncoderResult[] results = new EncoderResult[texts.Count];
         int columns = vectors.Length / results.Length;

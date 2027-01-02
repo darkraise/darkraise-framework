@@ -329,27 +329,27 @@ public sealed class EmbeddingModelTests : IDisposable
     public async Task Numbers_that_are_none_are_an_error_of_the_call()
     {
         EmbedderCorpus.Copy("bert-mean", _folder);
-        string file = Path.Combine(_folder, "model.safetensors");
-        byte[] content = File.ReadAllBytes(file);
-        int header = BitConverter.ToInt32(content);
-        using (JsonDocument weights = JsonDocument.Parse(content.AsMemory(8, header)))
-        {
-            foreach (string name in new[] { "embeddings.position_embeddings.weight", "embeddings.token_type_embeddings.weight" })
-            {
-                JsonElement place = weights.RootElement.GetProperty(name).GetProperty("data_offsets");
-                MemoryMarshal
-                    .Cast<byte, float>(content.AsSpan(8 + header + place[0].GetInt32(), EmbedderCorpus.Width * sizeof(float)))
-                    .Fill(float.MaxValue);
-            }
-        }
-
-        File.WriteAllBytes(file, content);
+        FillFirstRow(float.MaxValue, "embeddings.position_embeddings.weight", "embeddings.token_type_embeddings.weight");
         using EmbeddingModel model = EmbedderCorpus.Load(_folder);
 
         LlmError? error = (await model.EmbedAsync(["Дети"], cancellationToken: Token)).Error;
 
         Assert.Equal(LlmErrorKind.ServerError, error?.Kind);
         Assert.StartsWith("The model failed: ", error!.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Numbers_that_are_none_behind_the_last_product_are_an_error_too(bool isOnCard)
+    {
+        EmbedderCorpus.Copy("bert-mean", _folder);
+        FillFirstRow(float.MaxValue, "encoder.layer.1.output.LayerNorm.weight");
+        using EmbeddingModel model = isOnCard ? LoadOnCard(_folder) : EmbedderCorpus.Load(_folder);
+
+        LlmError? error = (await model.EmbedAsync(["Дети"], cancellationToken: Token)).Error;
+
+        Assert.Equal(LlmErrorKind.ServerError, error?.Kind);
     }
 
     [Theory]
@@ -453,6 +453,25 @@ public sealed class EmbeddingModelTests : IDisposable
 
         void RequireNear(float[] actual, float[] wanted) =>
             Assert.InRange(EncoderCorpus.Distance(actual, wanted, wanted.Length), 0, tolerance);
+    }
+
+    private void FillFirstRow(float number, params string[] names)
+    {
+        string file = Path.Combine(_folder, "model.safetensors");
+        byte[] content = File.ReadAllBytes(file);
+        int header = BitConverter.ToInt32(content);
+        using (JsonDocument weights = JsonDocument.Parse(content.AsMemory(8, header)))
+        {
+            foreach (string name in names)
+            {
+                JsonElement place = weights.RootElement.GetProperty(name).GetProperty("data_offsets");
+                MemoryMarshal
+                    .Cast<byte, float>(content.AsSpan(8 + header + place[0].GetInt32(), EmbedderCorpus.Width * sizeof(float)))
+                    .Fill(number);
+            }
+        }
+
+        File.WriteAllBytes(file, content);
     }
 
     private static EmbeddingModel LoadOnCard(string path, Action<EmbeddingModelOptions>? configure = null)
