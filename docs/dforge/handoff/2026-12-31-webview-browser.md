@@ -62,6 +62,11 @@ Asked for by the owner on 2027-01-02 after that, and built:
 - Hosts with `Strict-Transport-Security` are kept in the profile, encrypted. Revoked certificates are refused by the lists of their
   authorities, with a switch in the settings; a list that cannot be had refuses nothing. Cookie prefixes follow their draft.
 
+On `e697eba894` the push run (53267820177) and all Windows suites with the page pictures (53267819760) are green, each at its second
+attempt: `PingWatcherTests.A_ping_that_cannot_be_sent_counts_as_lost_and_the_watcher_goes_on` (Linux, a wait of three seconds) and
+`GitRunnerTests.A_failed_start_returns_only_after_its_process_exits` (Windows, a folder still in use) failed once. This branch does not
+touch what they test. The 31 states of the browser window were looked at in dark and light.
+
 Not checked: a NativeAOT build of the browser itself, tests in `Category=Timing`, fuzz campaigns of an hour.
 
 Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
