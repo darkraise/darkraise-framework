@@ -232,6 +232,8 @@ internal static partial class SimdChecks
             ],
             ["simd JpegColor.YCbCrToRgb"] = ["JpegColor.Bytes", "JpegColor.Half", "JpegColor.Widen128", "JpegColor.Widen256"],
             ["simd HuffmanScanEncoder.NonZeroAc"] = ["HuffmanScanEncoder.NonZero"],
+            ["simd Crc32.Update"] = ["Crc32.Fold", "Crc32.Load", "Crc32.UpdateIsa", "Crc32.get_CanFold"],
+            ["simd PngFilters.Unfilter"] = ["PngFilters.Load", "PngFilters.Paeth", "PngFilters.Store"],
             ["simd JpegFdct.Transform"] = ["JpegFdct.Butterfly", "JpegFdct.Line", "JpegFdct.Quantize"],
             ["simd JpegIdct.Islow4x4"] =
             [

@@ -46,6 +46,8 @@ public sealed class CheckRegistryTests
     [
         ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Transform"),
+        ("Imaging/Codecs/Png", "simd PngFilters.Unfilter"),
+        ("IO", "simd Crc32.Update"),
         ("Imaging/Codecs/Jpeg", "simd HuffmanScanEncoder.NonZeroAc"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.Transform"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.SimpleVFilter16"),
@@ -246,7 +248,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(489, CheckRegistry.All.Count);
+        Assert.Equal(491, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

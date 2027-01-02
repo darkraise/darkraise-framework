@@ -2,8 +2,10 @@ using System.Runtime.Intrinsics;
 using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Codecs.Dct;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Pdf.Rendering;
 
 namespace Darkraise.AotTests.Modules;
@@ -27,6 +29,48 @@ internal static partial class SimdChecks
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent", c => SimdOpsHelpers(c, shuffle: false)));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.Shuffle", c => SimdOpsHelpers(c, shuffle: true)));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyHigh", MultiplyHigh));
+        checks.Add(new("Imaging/Codecs/Png", "simd PngFilters.Unfilter", PngUnfilter));
+        checks.Add(new("IO", "simd Crc32.Update", CrcUpdate));
+    }
+
+    private static void PngUnfilter(CheckContext context)
+    {
+        Random random = context.Random(91);
+        foreach (int unit in new[] { 3, 4, 6, 8 })
+        {
+            for (int length = 0; length < 200; length++)
+            {
+                byte[] row = new byte[length],
+                    previous = new byte[length];
+                random.NextBytes(row);
+                random.NextBytes(previous);
+                for (byte type = 1; type <= 4; type++)
+                {
+                    byte[] expected = [.. row];
+                    Guarded<byte> actual = Guarded<byte>.Copy(row);
+                    PngFilters.UnfilterScalar(type, expected, previous, unit);
+                    PngFilters.UnfilterV128(type, actual.Body, Guarded<byte>.Copy(previous).Body, unit);
+                    context.Require(
+                        actual.Body.SequenceEqual(expected),
+                        $"PngFilters.Unfilter: type {type}, {unit} bytes a pixel, {length} bytes"
+                    );
+                }
+            }
+        }
+    }
+
+    private static void CrcUpdate(CheckContext context)
+    {
+        Random random = context.Random(92);
+        for (int length = 0; length < 400; length++)
+        {
+            byte[] data = new byte[length];
+            random.NextBytes(data);
+            uint start = (uint)random.NextInt64(1L << 32);
+            uint expected = Crc32.UpdateScalar(start, data);
+            context.Require(Crc32.UpdateIsa(start, Guarded<byte>.Copy(data).Body) == expected, $"Crc32.Update: {length} bytes");
+            context.Require(Crc32.Update(start, data) == expected, $"Crc32.Update: {length} bytes, as it is called");
+        }
     }
 
     private static void IdctIslow8x8(CheckContext context)
