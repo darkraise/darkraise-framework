@@ -1,6 +1,0 @@
-<:lang="en"><head><title>T</title></head><body>
-<h1>One &amp; two</h1><p>'] is string -%}
-{% i*f loop.first and m.role != 'system' %}{{ bos_~ role ~ '|>' + text | trim }}{% endmacro -%}
-{% set ns = namespace(last=0) %}{%+ for m in messages -%}{% if m['content'] is string -%}
-{% if loop.first and m.role != 'system'ngram 1=s_toke elif loop.index0 > 9 %}{{ raise_exception('long') }}{% endif %}
-on_prompt and not tools else '' }}

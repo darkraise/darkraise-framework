@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>T</title></head><body>
-<h1>One &amp; two</h1><p>A <i>small</i> word&#160;here<br/>and<!-- no --> more.</p><ul><li>a<p lang="ru">б</p>c</li></ul-%}>
-<p><![CDATA[1 < 2]]> <img src="a.png"/>0" e><!DOCTY@PE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>T</title></head><body>
-<h1>One &amp; two</h1><p>A <i>small</br/>and<!-- no --> more.</p><ul><li>a<p lang="ru">б</p>c</li></ul-%}>
-<p><![CDATA[1 < 2]&nbsp;so&shy;on</p><pre>left  out</pre></body></html>
