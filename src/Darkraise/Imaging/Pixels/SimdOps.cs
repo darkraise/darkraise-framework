@@ -76,6 +76,27 @@ internal static class SimdOps
             ? Avx2.UnpackHigh(a, b)
             : Vector256.Create(ZipUpper(a.GetLower(), b.GetLower()), ZipUpper(a.GetUpper(), b.GetUpper()));
 
+    // punpcklqdq and punpckhqdq. GetLower and GetUpper would pass through memory.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<long> ZipLower(Vector128<long> a, Vector128<long> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackLow(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(a, b);
+        return Vector128.Create(a[0], b[0]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<long> ZipUpper(Vector128<long> a, Vector128<long> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(a, b);
+        return Vector128.Create(a[1], b[1]);
+    }
+
     // pmuludq and vpsrlvq: the even lanes of a times those of b, 64 bits wide, each shifted right by a count under 64.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Vector128<ulong> MultiplyEvenShift(Vector128<uint> a, Vector128<uint> b, Vector128<ulong> count) =>
