@@ -15,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CORPUS = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "inference")
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "inference"))
 
+import compare  # noqa: E402
 import golden  # noqa: E402
 import models  # noqa: E402
 
@@ -267,6 +268,66 @@ class GoldenTests(unittest.TestCase):
         with mock.patch.dict(golden.PACKAGES, {"marian": {"ctranslate2": "0.0.0"}}):
             with self.assertRaisesRegex(SystemExit, "ctranslate2==0.0.0"):
                 golden.main(["marian"])
+
+
+class CompareTests(unittest.TestCase):
+    def run_it(self, *arguments):
+        """The result, and each command with the variables that switch something off for it."""
+        commands = []
+
+        def run(command, env, **_):
+            commands.append((command, sorted(name for name in env if name.startswith("GGML_VK_DISABLE_"))))
+            best = {
+                "promptTokens": 250,
+                "promptTokensPerSecond": 90.0,
+                "answerTokensPerSecond": 30.0,
+                "tokensPerSecond": 70.0,
+            }
+            rounds = [best, {**best, "promptTokensPerSecond": 80.0}]
+            own = {"device": "a card", "loadSeconds": 1, "tokens": 800, "rounds": rounds}
+            result = own if command[1] == "bench" else [{"samples_ts": [99.0, 100.0]}]
+            return mock.Mock(returncode=0, stdout=json.dumps(result).encode())
+
+        output = io.StringIO()
+        programs = ["--darklm", "darklm", "--llama-bench", "bin/llama-bench", "--rounds", "2"]
+        with (
+            mock.patch.object(sys, "argv", ["compare.py", *arguments, *programs]),
+            mock.patch.dict(os.environ, clear=True),
+            mock.patch.object(compare.subprocess, "run", run),
+            contextlib.redirect_stdout(output),
+        ):
+            compare.main()
+        return json.loads(output.getvalue()), commands
+
+    def test_reading_on_a_card_is_compared_without_what_only_llama_uses(self):
+        result, commands = self.run_it("read", "a.gguf", "text.txt", "--tokens", "256", "--gpu")
+        numbers = [[each[key] for key in ("llama.cpp", "darklm", "ratio", "tokens")] for each in result["rounds"]]
+        self.assertEqual([[100.0, 90.0, 0.9, 250]] * 2, numbers)
+        self.assertEqual(0.9, result["worst"])
+        theirs, switched_off = commands[0]
+        self.assertIn("-ngl 99 -p 256 -n 0", " ".join(theirs))
+        self.assertEqual(3, len(switched_off))
+        self.assertIn("--require-gpu", commands[1][0])
+
+    def test_writing_keeps_what_the_card_can_do_and_starts_with_nothing(self):
+        result, commands = self.run_it("write", "a.gguf", "text.txt", "--threads", "4")
+        self.assertEqual(0.3, result["worst"])
+        self.assertIn("-dev none -t 4 -p 0 -n 64", " ".join(commands[0][0]))
+        self.assertEqual([], commands[0][1])
+        self.assertEqual(["--threads", "4", "--max-tokens", "64"], commands[1][0][-4:])
+
+    def test_vectors_are_compared_with_another_file_one_text_at_a_time(self):
+        result, commands = self.run_it("embed", "bge", "texts.json", "--reference", "b.gguf", "--tokens", "128")
+        self.assertEqual([800, 800], [r["tokens"] for r in result["rounds"]])
+        self.assertEqual(0.7, result["worst"])
+        self.assertIn("-m b.gguf", " ".join(commands[0][0]))
+        self.assertIn("-p 128 -n 0 -embd 1 -b 128 -ub 128", " ".join(commands[0][0]))
+
+    def test_a_missing_option_is_named(self):
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error), self.assertRaises(SystemExit):
+            self.run_it("read", "a.gguf", "text.txt")
+        self.assertIn("read needs --tokens", error.getvalue())
 
 
 if __name__ == "__main__":

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Compares darklm with CTranslate2 on the same model, texts and machine. Prints JSON with numbers only, never a text.
+"""Compares darklm with CTranslate2 or llama.cpp on the same model and machine. Prints JSON with numbers only, never a text.
 
 compare.py speed   MODEL PAIRS.json --darklm PROGRAM [--threads N] [--rounds N] [--rows N] [--sorted | --given]
 compare.py quality MODEL PAIRS.json --darklm PROGRAM [--threads N] [--rows N]
 compare.py terms   MODEL PAIRS.json --darklm PROGRAM [--threads N] [--rows N]
+compare.py read    MODEL.gguf TEXT --darklm PROGRAM --llama-bench PROGRAM --tokens N [--threads N | --gpu] [--rounds N]
+compare.py write   MODEL.gguf TEXT --darklm PROGRAM --llama-bench PROGRAM [--threads N | --gpu] [--rounds N]
+compare.py embed   MODEL TEXTS.json --reference MODEL.gguf --darklm PROGRAM --llama-bench PROGRAM --tokens N [--threads N]
 
 PAIRS.json is an object of texts and their translations, UTF-8, or UTF-16 with a byte order mark. Of 500 rows, 300 have
 tags or values and 200 have none; they are drawn with a fixed seed. A text goes to CTranslate2 as darklm gives it to its
@@ -19,7 +22,13 @@ quality  counts equal translations, beside those of CTranslate2 with its other i
 terms    finds rows with a term of the same file inside, and translates them as they are and with each term as a value
          whose translation is put back.
 
-The packages are pinned by PACKAGES. PROGRAM is a native build of samples/Darkraise.Inference.Cli.
+read     compares how fast a prompt is read: N random tokens by llama-bench, and TEXT by darklm, which should be as long;
+         the result has its tokens. On a card llama.cpp goes without cooperative matrices and integer products.
+write    compares how fast 64 tokens are written behind a short TEXT; llama-bench starts with nothing.
+embed    compares how fast texts become vectors. llama-bench reads one text of N tokens at a time, and darklm all TEXTS.
+         Each of the two is the best of five in a round.
+
+The first three need the packages of PACKAGES. PROGRAM is a native build of samples/Darkraise.Inference.Cli.
 """
 
 import argparse
@@ -40,6 +49,8 @@ SEED = 7
 BATCH = 32
 BEAMS = 4
 ISAS = ["AVX2", "AVX512", "AVX"]
+REPETITIONS = 5
+WRITTEN = 64
 
 # As SpaceRangerText has them, but for formulas inside formulas.
 FORMAT_TAG = re.compile(r"<(?:br|clr|clrEnd|color=[^<>]*|/color)>", re.IGNORECASE)
@@ -358,15 +369,65 @@ def terms(options, pairs):
     return result
 
 
+def run_json(command, changes=None):
+    done = subprocess.run(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, env={**os.environ, **(changes or {})}
+    )
+    if done.returncode != 0:
+        sys.exit(f"{command[0]} ended with {done.returncode}: {done.stderr.decode(errors='replace')[-500:]}")
+    return json.loads(done.stdout)
+
+
+def llama_bench(options, model, *arguments):
+    """The tokens per second of the best repetition."""
+    device = ["-ngl", "99"] if options.gpu else ["-ngl", "0", "-dev", "none", "-t", str(options.threads)]
+    changes = {"LD_LIBRARY_PATH": os.path.dirname(os.path.abspath(options.llama_bench))}
+    if options.command == "read":
+        for name in ("COOPMAT", "COOPMAT2", "INTEGER_DOT_PRODUCT"):
+            changes[f"GGML_VK_DISABLE_{name}"] = "1"
+    command = [options.llama_bench, "-m", model, "-o", "json", "-r", str(REPETITIONS), *device, *arguments]
+    return max(run_json(command, changes)[0]["samples_ts"])
+
+
+def against_llama(options):
+    reads, writes = ("0", str(WRITTEN)) if options.command == "write" else (str(options.tokens), "0")
+    reference = ["-p", reads, "-n", writes]
+    if options.command == "embed":
+        # One text at a time, or the batch would be one long text.
+        reference += ["-embd", "1", "-b", reads, "-ub", reads]
+    own = [options.darklm, "bench", options.model, options.texts, "--rounds", str(REPETITIONS)]
+    own += ["--require-gpu"] if options.gpu else ["--threads", str(options.threads)]
+    if options.command != "embed":
+        own += ["--max-tokens", str(WRITTEN)]
+    key = {"read": "promptTokensPerSecond", "write": "answerTokensPerSecond", "embed": "tokensPerSecond"}[options.command]
+    rounds = []
+    for _ in range(options.rounds):
+        load = round(os.getloadavg()[0], 1)
+        theirs = llama_bench(options, options.reference or options.model, *reference)
+        measured = run_json(own)
+        ours = max(result[key] for result in measured["rounds"])
+        rounds.append(
+            {
+                "load": load,
+                "llama.cpp": round(theirs, 1),
+                "darklm": ours,
+                "ratio": round(ours / theirs, 2),
+                "tokens": measured["tokens"] if options.command == "embed" else measured["rounds"][0]["promptTokens"],
+                "loadSeconds": measured["loadSeconds"],
+            }
+        )
+    return {"device": measured["device"], "rounds": rounds, "worst": min(result["ratio"] for result in rounds)}
+
+
 def contains(text, term):
     return re.search(rf"(?<!\w){re.escape(term)}", text, re.IGNORECASE) is not None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["speed", "quality", "terms"])
+    parser.add_argument("command", choices=["speed", "quality", "terms", "read", "write", "embed"])
     parser.add_argument("model")
-    parser.add_argument("pairs")
+    parser.add_argument("texts")
     parser.add_argument("--darklm", required=True)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--rounds", type=int, default=5)
@@ -374,13 +435,25 @@ def main():
     order = parser.add_mutually_exclusive_group()
     order.add_argument("--given", dest="order", action="store_const", const="givenOrder")
     order.add_argument("--sorted", dest="order", action="store_const", const="sorted")
+    parser.add_argument("--llama-bench")
+    parser.add_argument("--reference")
+    parser.add_argument("--tokens", type=int)
+    parser.add_argument("--gpu", action="store_true")
     options = parser.parse_args()
+
+    if options.command in ("read", "write", "embed"):
+        needed = ["llama_bench"] + ["tokens"] * (options.command != "write") + ["reference"] * (options.command == "embed")
+        for name in needed:
+            if getattr(options, name) is None:
+                parser.error(f"{options.command} needs --{name.replace('_', '-')}")
+        print(json.dumps(against_llama(options), indent=2))
+        return
 
     for package, version in PACKAGES.items():
         installed = importlib.metadata.version(package)
         if installed != version:
             sys.exit(f"{package} is {installed}; the reference is {version}")
-    pairs = read_pairs(options.pairs)
+    pairs = read_pairs(options.texts)
     if options.command == "terms":
         result = terms(options, pairs)
     else:
