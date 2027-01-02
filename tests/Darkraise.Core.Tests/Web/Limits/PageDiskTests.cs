@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.IO;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Browser;
 using Darkraise.Tests.Layout;
@@ -401,6 +402,35 @@ public sealed class PageDiskTests : IDisposable
         Assert.Equal((0, 0), (atDone, memory.Held));
     }
 
+    [Fact]
+    public void Small_reads_of_a_file_go_to_the_disk_in_large_pieces()
+    {
+        byte[] bytes = [.. Enumerable.Range(0, 100_000).Select(i => (byte)(i * 7))];
+        var source = new CountingSource(bytes);
+        var reader = new WindowedSource(source);
+        var read = new List<byte>();
+        Span<byte> piece = stackalloc byte[255];
+        for (int got; (got = reader.ReadAt(read.Count, piece)) > 0; )
+            read.AddRange(piece[..got]);
+
+        Assert.Equal(bytes, read);
+        Assert.InRange(source.Reads, 7, 8);
+        Assert.Equal(1, reader.ReadAt(0, piece[..1]));
+        Assert.Equal(0, piece[0]);
+        Assert.Equal(0, reader.ReadAt(100_001, piece));
+
+        byte[] whole = new byte[100_001];
+        Assert.Equal(100_000, reader.ReadAt(0, whole));
+        Assert.Equal(bytes, whole[..100_000]);
+    }
+
+    [Fact]
+    public void A_picture_on_the_disk_is_read_in_large_pieces()
+    {
+        using DiskFile file = new PageDisk(_folder.Path, 1000).TryCreate(isFrame: false)!;
+        Assert.IsType<WindowedSource>(new PageFile { Location = "", Disk = file }.Open());
+    }
+
     private PageFiles Files(IWebHost host, PageMemory memory, PageDisk disk) =>
         new(
             new WebPageOptions { TextMeasurer = WebUnitLayout.Measurer(), Network = _network },
@@ -468,6 +498,23 @@ public sealed class PageDiskTests : IDisposable
         public void LayAgain() { }
 
         public bool LetGoOfFonts() => false;
+    }
+
+    private sealed class CountingSource(byte[] bytes) : IByteSource
+    {
+        private readonly IByteSource _inner = ByteSource.FromMemory(bytes);
+
+        internal int Reads { get; private set; }
+
+        public long Length => _inner.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            Reads++;
+            return _inner.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => _inner.Dispose();
     }
 
     private sealed class EndingStream(byte[] bytes, Action atEnd) : MemoryStream(bytes)

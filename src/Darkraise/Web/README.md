@@ -333,7 +333,7 @@ next measurement. The list of a printed document is its printer's and does not c
 ### Files on the disk
 
 An image or a font of a web server that grows past 1 MiB while it arrives goes on in a temporary file (`ArrivingFile`, `DiskFile`), from which an
-image is decoded, also again at another size, and a font is read when it is unpacked. Both happen in the background. A script, a
+image is decoded (in pieces of 16 KiB or more, `WindowedSource`), also again at another size, and a font is read when it is unpacked. Both happen in the background. A script, a
 style sheet, a document and an SVG are whole in memory when they are read, and a smaller file is never on the disk.
 
 - The files are in `WebPageOptions.TemporaryFolder`, or in the system's temporary folder. Their names are random and tell nothing of

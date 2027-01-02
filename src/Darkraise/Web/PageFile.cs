@@ -53,7 +53,7 @@ internal sealed record PageFile
     public bool IsWeb => Status != 0;
 
     /// <summary>Opens it to be read where it is. What is opened belongs to this.</summary>
-    public IByteSource Open() => Disk ?? ByteSource.FromMemory(Content);
+    public IByteSource Open() => Disk is { } disk ? new WindowedSource(disk) : ByteSource.FromMemory(Content);
 
     /// <summary>Gives it with its <see cref="Content"/>, off the owner thread.</summary>
     /// <param name="most">The most bytes that are read from the disk: a larger file stays there.</param>
