@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.IO;
 using Darkraise.IO.Compression;
@@ -25,6 +26,7 @@ internal static class GifFrameDecoder
     [ThreadStatic]
     internal static int LzwDecodersCreated;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Draw(
         IByteSource source,
         GifFile file,
@@ -66,6 +68,7 @@ internal static class GifFrameDecoder
     // Feeds the sub-blocks until the region is full, the data ends or the LZW stream does; returns the damage to
     // report, or null, leaving the indices of a row not yet full in row[..filled]. The input ending inside the data is
     // silent: the walk already reported gif.truncated.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static string? Decode(
         IByteSource source,
         GifFrameRecord frame,

@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Pixels;
 
@@ -110,6 +112,7 @@ internal static class TgaEncoder
             _ => 1,
         };
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static bool HasAlpha(PixelBuffer buffer, CancellationToken cancellationToken)
     {
         for (int y = 0; y < buffer.Height; y++)
@@ -129,6 +132,7 @@ internal static class TgaEncoder
     // An image of at most 256 colours, alpha counted, keeps each of them in order of first appearance from the top
     // left, in 32-bit entries when a pixel has alpha below 255. An image of more colours is reduced on red, green and
     // blue alone, as BMP's indexed depths are, and its alpha is dropped.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static ColourMap Map(PixelBuffer buffer, TgaEncoderOptions options, CancellationToken cancellationToken)
     {
         int width = buffer.Width;
@@ -220,6 +224,7 @@ internal static class TgaEncoder
 
     // A gray row is stored as it is. A colour is blue, green, red and alpha, or one little-endian word of five bits a
     // channel with red on top and the sixteenth bit clear.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void StoreRow(ReadOnlySpan<byte> row, Span<byte> stored, TgaKind kind, int red)
     {
         if (kind is TgaKind.Gray8 or TgaKind.GrayAlpha16)
@@ -228,75 +233,87 @@ internal static class TgaEncoder
             return;
         }
         int blue = 2 - red;
-        for (int x = 0; x < row.Length / 4; x++)
+        ReadOnlySpan<uint> pixels = MemoryMarshal.Cast<byte, uint>(row);
+        switch (kind)
         {
-            ReadOnlySpan<byte> pixel = row.Slice(x * 4, 4);
-            byte r = pixel[red];
-            byte g = pixel[1];
-            byte b = pixel[blue];
-            switch (kind)
-            {
-                case TgaKind.TrueColor16:
-                    BinaryPrimitives.WriteUInt16LittleEndian(
-                        stored[(x * 2)..],
-                        (ushort)(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3))
-                    );
-                    break;
-                case TgaKind.TrueColor24:
-                    stored[x * 3] = b;
-                    stored[(x * 3) + 1] = g;
-                    stored[(x * 3) + 2] = r;
-                    break;
-                default:
-                    stored[x * 4] = b;
-                    stored[(x * 4) + 1] = g;
-                    stored[(x * 4) + 2] = r;
-                    stored[(x * 4) + 3] = pixel[3];
-                    break;
-            }
+            case TgaKind.TrueColor16:
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    ReadOnlySpan<byte> pixel = row.Slice(x * 4, 4);
+                    int word = ((pixel[red] >> 3) << 10) | ((pixel[1] >> 3) << 5) | (pixel[blue] >> 3);
+                    BinaryPrimitives.WriteUInt16LittleEndian(stored[(x * 2)..], (ushort)word);
+                }
+                break;
+            case TgaKind.TrueColor24:
+                Span<Pixel24> three = MemoryMarshal.Cast<byte, Pixel24>(stored)[..pixels.Length];
+                for (int x = 0; x < three.Length; x++)
+                {
+                    ReadOnlySpan<byte> pixel = row.Slice(x * 4, 4);
+                    three[x] = new Pixel24(pixel[blue], pixel[1], pixel[red]);
+                }
+                break;
+            default:
+                PixelFormat format = red == 0 ? PixelFormat.Rgba8 : PixelFormat.Bgra8;
+                PixelConverter.ConvertRows(format, row, row.Length, PixelFormat.Bgra8, stored, row.Length, pixels.Length, 1);
+                break;
         }
     }
+
+    private readonly record struct Pixel24(byte Blue, byte Green, byte Red);
+
+    private static int Pack(ReadOnlySpan<byte> row, int size, Span<byte> packets) =>
+        size switch
+        {
+            1 => Pack<byte>(row, 3, packets),
+            2 => Pack(MemoryMarshal.Cast<byte, ushort>(row), 2, packets),
+            3 => Pack(MemoryMarshal.Cast<byte, Pixel24>(row), 2, packets),
+            _ => Pack(MemoryMarshal.Cast<byte, uint>(row), 2, packets),
+        };
 
     // One row as packets of at most 128 pixels: a run packet for equal pixels, a raw packet for the pixels between
     // two runs. Each row is packed alone, so no packet crosses a row end. Returns the bytes written: at most one for
     // each pixel beside the pixels themselves.
-    private static int Pack(ReadOnlySpan<byte> row, int size, Span<byte> packets)
+    //
+    // A run packet is one byte and one pixel. Two equal pixels of one byte save nothing as a run, and would split the raw
+    // packet around them, so shortestRun is 3 for those.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int Pack<T>(ReadOnlySpan<T> row, int shortestRun, Span<byte> packets)
+        where T : unmanaged, IEquatable<T>
     {
-        // A run packet is one byte and one pixel. Two equal pixels of one byte save nothing as a run, and would split
-        // the raw packet around them.
-        int shortestRun = size == 1 ? 3 : 2;
-        int width = row.Length / size;
         int at = 0;
         int x = 0;
-        while (x < width)
+        while (x < row.Length)
         {
-            int run = RunAt(row, size, x, LongestPacket);
+            int run = RunAt(row, x, LongestPacket);
             if (run >= shortestRun)
             {
                 packets[at++] = (byte)(0x80 | (run - 1));
-                row.Slice(x * size, size).CopyTo(packets[at..]);
-                at += size;
+                MemoryMarshal.Write(packets[at..], row[x]);
+                at += Unsafe.SizeOf<T>();
                 x += run;
                 continue;
             }
 
             int end = x + 1;
-            while (end < width && end - x < LongestPacket && RunAt(row, size, end, shortestRun) < shortestRun)
+            while (end < row.Length && end - x < LongestPacket && RunAt(row, end, shortestRun) < shortestRun)
                 end++;
             packets[at++] = (byte)(end - x - 1);
-            row[(x * size)..(end * size)].CopyTo(packets[at..]);
-            at += (end - x) * size;
+            ReadOnlySpan<byte> raw = MemoryMarshal.AsBytes(row[x..end]);
+            raw.CopyTo(packets[at..]);
+            at += raw.Length;
             x = end;
         }
         return at;
     }
 
     // How many pixels from x on equal the pixel at x, itself included, counted up to limit.
-    private static int RunAt(ReadOnlySpan<byte> row, int size, int x, int limit)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int RunAt<T>(ReadOnlySpan<T> row, int x, int limit)
+        where T : unmanaged, IEquatable<T>
     {
-        ReadOnlySpan<byte> pixel = row.Slice(x * size, size);
+        T pixel = row[x];
         int run = 1;
-        while (run < limit && (x + run + 1) * size <= row.Length && row.Slice((x + run) * size, size).SequenceEqual(pixel))
+        while (run < limit && x + run < row.Length && row[x + run].Equals(pixel))
             run++;
         return run;
     }
