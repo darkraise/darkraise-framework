@@ -101,7 +101,7 @@ internal sealed class RevocationLists(Func<string, CancellationToken, Task<ReadO
         {
             (_list, Since) = (known, since);
             Reading = Task.Run(() => read(this));
-            Settled = known is null ? Task.WhenAny(Reading, Task.Delay(Patience, clock)) : Task.CompletedTask;
+            Settled = known is null ? SettleAsync(clock) : Task.CompletedTask;
         }
 
         public DateTimeOffset Since { get; }
@@ -118,5 +118,8 @@ internal sealed class RevocationLists(Func<string, CancellationToken, Task<ReadO
             get => _list;
             set => _list = value;
         }
+
+        private async Task SettleAsync(TimeProvider clock) =>
+            await ((Task)Reading.WaitAsync(Patience, clock)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 }
