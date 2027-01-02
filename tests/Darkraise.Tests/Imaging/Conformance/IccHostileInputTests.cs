@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Conformance;
 
-// ColorProfile.Parse and ColorTransform.Create on damaged profiles, called directly: a result or a FileFormatException
+// ColorProfile.Read and ColorTransform.Create on damaged profiles, called directly: a result or a FileFormatException
 // subclass, inside the time and allocation bounds of the design's untrusted-input rules.
 [Trait("Category", "Conformance")]
 public sealed class IccHostileInputTests
@@ -67,7 +67,7 @@ public sealed class IccHostileInputTests
         var clock = Stopwatch.StartNew();
         try
         {
-            ColorProfile parsed = ColorProfile.Parse(profile);
+            ColorProfile parsed = ColorProfile.Read(profile);
             ColorTransform.Create(parsed, DeviceFormat(parsed), ColorProfile.SRgb, PixelFormat.Rgb16);
         }
         catch (FileFormatException) { }

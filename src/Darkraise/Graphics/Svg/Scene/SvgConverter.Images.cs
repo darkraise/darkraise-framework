@@ -146,7 +146,7 @@ internal sealed partial class SvgConverter
             {
                 _work.Charge(read);
                 if (unpacked.Length + read > MaxBytes)
-                    throw new ImageLimitExceededException($"A packed SVG document has more than {MaxBytes} bytes.");
+                    throw new LimitExceededException($"A packed SVG document has more than {MaxBytes} bytes.");
                 unpacked.Write(part, 0, read);
             }
         }
@@ -190,14 +190,11 @@ internal sealed partial class SvgConverter
 
         int whole = count / 4 * 4;
         // The last characters may lack their padding.
-        byte[] padded = new byte[(count + 3) / 4 * 4];
-        bytes.AsSpan(0, count).CopyTo(padded);
-        padded.AsSpan(count).Fill((byte)'=');
-        if (count - whole == 1 || !Base64.IsValid(padded))
+        string padded = Encoding.Latin1.GetString(bytes, 0, count).PadRight((count + 3) / 4 * 4, '=');
+        byte[] decoded = new byte[padded.Length / 4 * 3];
+        if (count - whole == 1 || !LenientBase64.TryDecode(padded, decoded, out int written))
             return false;
-        data = new byte[Base64.GetMaxDecodedFromUtf8Length(padded.Length)];
-        Base64.DecodeFromUtf8(padded, data, out _, out int written);
-        data = data[..written];
+        data = decoded[..written];
         return true;
     }
 

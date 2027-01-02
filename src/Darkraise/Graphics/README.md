@@ -36,7 +36,7 @@ canvas.EndGroup();
 `Darkraise.Graphics.Text` draws a font's glyphs on a canvas.
 
 ```csharp
-FontFace face = FontFile.Load(File.ReadAllBytes("NotoSans-Regular.ttf")).Faces[0];
+FontFace face = FontFile.Read(File.ReadAllBytes("NotoSans-Regular.ttf")).Faces[0];
 GlyphRun run = TextShaper.Shape(ShapingFont.Create(face.DefaultInstance), "Hello", 0, 5, new ShapingOptions());
 var painter = new GlyphPainter(face.DefaultInstance);
 PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(new ColorRgba(0, 0, 0, 255)));
@@ -74,7 +74,7 @@ using PixelBuffer icon = SvgRasterizer.Default.Rasterize(file, info, SvgRasterRe
 - A document reaches nothing outside itself: a picture is drawn only from a `data:` address, and a link to another file or
   to the network counts as missing. Scripts, animations and `foreignObject` are not run or drawn.
 - `SvgLimits` bounds the elements with their copies, the pixels of pictures and filters, and the steps of the whole drawing;
-  past one, or nested too deep for the thread's stack, a document is refused with `ImageLimitExceededException`.
+  past one, or nested too deep for the thread's stack, a document is refused with `LimitExceededException`.
 - The `SVG ` glyphs of an OpenType font are drawn in a document's text. `GlyphPainter` does not draw them.
 - Not supported: documents in a one-byte encoding .NET has no table for, such as Windows-1251; `direction="rtl"` as the
   direction of a whole text (right-to-left words are set right).
@@ -96,7 +96,7 @@ using PixelBuffer icon = SvgRasterizer.Default.Rasterize(file, info, SvgRasterRe
 - **Bands.** `new Canvas(band, new PointI(0, firstRow))` draws the same steps into a buffer that holds some rows of the
   picture. Bands put together equal the picture drawn whole, byte for byte, so a large page needs one small buffer.
 - **Untrusted input.** Any number may be given: a point that is not finite leaves its segment out. What costs too much is
-  refused with `ImageLimitExceededException`; the canvas can be used further afterwards.
+  refused with `LimitExceededException`; the canvas can be used further afterwards.
 - **Threads.** One thread uses a canvas at a time. Paths, pens, paints and masks never change and may be shared.
 
 ## Where it comes from

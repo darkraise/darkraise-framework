@@ -9,6 +9,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Models.Building;
 
 namespace Darkraise.Models.Comparing;
 
@@ -71,10 +72,9 @@ public sealed class ReferenceSet
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= ReferenceLimits.Default;
-        string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         using IByteSource source = ByteSource.FromFile(path);
         byte[] file = ReadAll(source, limits.MaxFileBytes, "the file");
-        return Read(file, name => ByteSource.FromFile(Path.Combine(folder, name)), limits, cancellationToken);
+        return Read(file, Beside(path), limits, cancellationToken);
     }
 
     /// <summary>Reads the views from the bytes of a file; the files it names come from <paramref name="open"/>.</summary>
@@ -95,8 +95,15 @@ public sealed class ReferenceSet
         limits ??= ReferenceLimits.Default;
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
-        FileNode root = FileNode.Root(document);
+        using JsonDocument typed = FileNode.Parse(file, limits.MaxDepth);
+        FileNode root = FileNode.Root(typed);
+        // Only a parts file has names: in a file of views alone the key would be that of a view.
+        bool hasNames = root.Find(ViewsKey) is not null && root.Find(NamedValues.Key) is not null;
+        using JsonDocument? workedOut = hasNames
+            ? NamedValues.Parse(file, limits.MaxDepth, limits.MaxFileBytes, null, cancellationToken).Document
+            : null;
+        if (workedOut is not null)
+            root = FileNode.Root(workedOut);
         return Read(root.Find(ViewsKey) ?? root, open, limits, cancellationToken);
     }
 
@@ -363,6 +370,22 @@ public sealed class ReferenceSet
         return polygons;
     }
 
+    /// <summary>
+    /// Opens the files that a file names, as <see cref="Read(string, ReferenceLimits?, CancellationToken)"/> does: from its
+    /// folder, or by a whole path of this computer. A path of the network or of a device is refused with an
+    /// <see cref="IOException"/> before it is touched: a file from elsewhere must not make this computer call another one.
+    /// </summary>
+    /// <param name="path">The file that names them; it may itself lie on the network.</param>
+    /// <returns>What the overloads that read bytes take as <c>open</c>.</returns>
+    public static Func<string, IByteSource> Beside(string path)
+    {
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
+        return name =>
+            NetworkPath.IsNetwork(name)
+                ? throw new IOException("It has to be a file on this computer, not a path of the network or of a device.")
+                : ByteSource.FromFile(Path.Combine(folder, name));
+    }
+
     private static IByteSource Open(FileNode node, Func<string, IByteSource> open, string path)
     {
         try
@@ -437,7 +460,7 @@ public sealed class ReferenceSet
             (byte[] upright, int width, int height) = Upright(picture);
             return new LoadedPicture(upright, width, height, SHA256.HashData(encoded));
         }
-        catch (ImageLimitExceededException error)
+        catch (LimitExceededException error)
         {
             throw new ModelLimitExceededException($"{place}: {error.Message}");
         }

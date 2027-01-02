@@ -200,6 +200,7 @@ public sealed class SliceCommandTests : IAsyncDisposable
         await Refused(new AddSliceCommand(S(2, "empty", 0, 0, 0, 5)));
         await Refused(new AddSliceCommand(S(3, "negative", 0, 0, 5, -1)));
         await Refused(new AddSliceCommand(S(1, "same id", 20, 0, 5, 5)));
+        await Refused(new AddSliceCommand(S(6, "past the largest coordinate", int.MaxValue, 0, 1, 5)));
         await Refused(new UpdateSliceCommand(new SliceId(1), null, new RectI(0, 0, 0, 0)));
         await Refused(new SetSlicesCommand([S(4, "a", 0, 0, 1, 1), S(4, "b", 2, 0, 1, 1)]));
         await Refused(new SetSlicesCommand([S(5, "flat", 0, 0, 3, 0)]));

@@ -28,8 +28,11 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
 
         internal int Bytes { get; set; }
 
-        /// <summary>How far the stream is behind the last packet that ends on the page.</summary>
+        /// <summary>How far the stream is behind the last packet that ends on the page, also what is not heard of it.</summary>
         internal long Granule { get; set; } = -1;
+
+        /// <summary>How far it is when the last of it has been heard, which only its last page can tell.</summary>
+        internal long HeardEnd { get; set; }
 
         /// <summary>How far it was at the start of the page.</summary>
         internal long PageStart { get; set; }
@@ -81,11 +84,17 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
         Track own = _tracks[packet.Track];
         (long time, long duration) = own.Clock.Next(packet);
         // A page ends before a packet, never after one, so that the last page is known when the file ends.
-        if (own.Bytes >= MostPageBytes || (own.Granule >= 0 && own.Granule - own.PageStart >= own.Description.SampleRate))
+        // The last page can only cut off packets that it has.
+        if (
+            !own.Clock.IsUnheard
+            && (own.Bytes >= MostPageBytes || (own.Granule >= 0 && own.Granule - own.PageStart >= own.Description.SampleRate))
+        )
             EndPage(packet.Track, 0);
         Add(packet.Track, packet.Data);
         own.Start ??= time;
-        own.Granule = Math.Max(time + duration - own.Start.Value, 0);
+        own.Granule = Math.Max(Math.Max(time + duration, own.Clock.PlayedEnd) - own.Start.Value, 0);
+        if (!own.Clock.IsUnheard)
+            own.HeardEnd = Math.Max(time + duration - own.Start.Value, 0);
     }
 
     private protected override void FinishAll()
@@ -94,8 +103,7 @@ internal sealed class OggWriter(Stream output) : MediaWriter(MediaFormat.Ogg, ou
             WriteHeads();
         for (int i = 0; i < _tracks.Count; i++)
         {
-            if (_tracks[i].Lacing.Count == 0)
-                _tracks[i].Granule = 0;
+            _tracks[i].Granule = _tracks[i].Lacing.Count == 0 ? 0 : Math.Max(_tracks[i].HeardEnd, _tracks[i].PageStart);
             EndPage(i, OggPage.Last);
         }
     }

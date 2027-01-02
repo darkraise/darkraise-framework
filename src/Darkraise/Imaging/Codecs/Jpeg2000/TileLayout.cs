@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jpeg2000;
 
@@ -330,7 +331,7 @@ internal sealed record TileLayout
     private static long Sum(long total, long wide, long high)
     {
         if (wide * high > int.MaxValue - total)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 "A tile of the JPEG 2000 codestream is cut into more than 2147483647 code-blocks or precincts."
             );
         return total + wide * high;

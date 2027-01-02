@@ -12,6 +12,7 @@ internal static class Containment
 {
     private static readonly CssProperty ContainerType = CssProperties.Find("container-type")!;
 
+    // While a box is laid out its width is the length of its lines, and its height how far they reach.
     internal static bool ContainsWidth(this LayoutBox box) =>
         box.Style.Get(ContainerType) is not CssKeyword { Name: "normal" } && IsEligible(box);
 
@@ -33,7 +34,11 @@ internal static class Containment
         if (box is null || !box.ContainsWidth())
             return default;
         double perPixel = new LayoutUnits(box.Style).PerPixel;
-        return new ContainerSize(Whole(box.ContentWidth), box.ContainsHeight() ? Whole(box.ContentHeight) : null);
+        bool isBoth = box.ContainsHeight();
+        return new ContainerSize(
+            isBoth || !box.Flow.IsVertical ? Whole(box.ContentWidth) : null,
+            isBoth || box.Flow.IsVertical ? Whole(box.ContentHeight) : null
+        );
 
         // Chrome's sizes are whole units, which a float's error would put on the other side of a condition.
         double Whole(double pixels) => Math.Round(pixels * perPixel) / perPixel;

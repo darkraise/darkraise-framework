@@ -66,7 +66,7 @@ internal sealed class FujifilmCompressed
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">The stream is damaged or not that of the frame.</exception>
-    /// <exception cref="ImageLimitExceededException">The stream or the memory of the decode passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The stream or the memory of the decode passes a limit.</exception>
     public static void Decode(IByteSource source, RawStream stream, RawMosaic mosaic, RawFrame frame, RawDecodeContext context)
     {
         FujifilmCompressed file = Read(source, stream, frame, context);
@@ -104,7 +104,7 @@ internal sealed class FujifilmCompressed
         const int XTrans = 16;
         if (stream.Length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stream.Length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

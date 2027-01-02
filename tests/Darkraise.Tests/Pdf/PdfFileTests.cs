@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
 using Xunit;
@@ -118,6 +119,120 @@ public sealed class PdfFileTests
     }
 
     [Fact]
+    public void A_search_for_an_object_can_be_stopped()
+    {
+        const string Font = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>";
+        string text = Encoding.Latin1.GetString(PdfFiles.Show("BT /F 10 Tf 50 500 Td (a) Tj ET", "/Font<</F 5 0 R>>", Font, "9"));
+        // The search goes through all of the last object before it is done.
+        text = Move(Move(text, 3), 5).Replace("6 0 obj\n9", "6 0 obj\n9" + new string(' ', 4 << 20), StringComparison.Ordinal);
+        int tail = text.LastIndexOf("xref\n0 7", StringComparison.Ordinal);
+        text = text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + $"startxref\n{tail}\n%%EOF\n";
+        using var stop = new CancellationTokenSource();
+        using var source = new SlowSource(Encoding.Latin1.GetBytes(text));
+        using PdfDocument document = PdfDocument.Open(source, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.False(document.IsRepaired);
+
+        // The first of them looks for the page, and the second for its font.
+        source.Stop = stop;
+        Assert.ThrowsAny<OperationCanceledException>(() => document.GetForm(stop.Token));
+        Assert.InRange(source.Windows, 1, 4);
+        Assert.False(document.IsRepaired);
+
+        source.Stop = null;
+        Assert.Equal("a", Assert.Single(document.Pages).GetText(TestContext.Current.CancellationToken).Text);
+        Assert.True(document.IsRepaired);
+    }
+
+    [Fact]
+    public void A_search_for_a_signature_can_be_stopped()
+    {
+        string text = Encoding.Latin1.GetString(
+            PdfFiles.Write(
+                "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>>",
+                PdfFiles.Pages,
+                PdfFiles.Page,
+                "<</FT/Sig/T(s)/V 5 0 R>>",
+                "<</Type/Sig/Contents<00>/ByteRange[0 1 2 3]>>",
+                "9"
+            )
+        );
+        text = Move(text, 5).Replace("6 0 obj\n9", "6 0 obj\n9" + new string(' ', 4 << 20), StringComparison.Ordinal);
+        int tail = text.LastIndexOf("xref\n0 7", StringComparison.Ordinal);
+        text = text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + $"startxref\n{tail}\n%%EOF\n";
+        using var stop = new CancellationTokenSource();
+        using var source = new SlowSource(Encoding.Latin1.GetBytes(text));
+        using PdfDocument document = PdfDocument.Open(source, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.NotNull(document.GetForm(TestContext.Current.CancellationToken));
+        Assert.False(document.IsRepaired);
+
+        source.Stop = stop;
+        Assert.ThrowsAny<OperationCanceledException>(() => document.GetSignatures(stop.Token));
+        Assert.InRange(source.Windows, 1, 4);
+
+        source.Stop = null;
+        Assert.Single(document.GetSignatures(TestContext.Current.CancellationToken));
+    }
+
+    private static string Move(string file, int number)
+    {
+        string offset = file.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal)
+            .ToString("0000000000", CultureInfo.InvariantCulture);
+        string right = (int.Parse(offset, CultureInfo.InvariantCulture) + 1).ToString("0000000000", CultureInfo.InvariantCulture);
+        return file.Replace(right, "0000000009", StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("%PDF-1.7 and nothing more")]
+    [InlineData("no PDF")]
+    public void A_source_that_is_no_document_is_disposed(string file)
+    {
+        using var source = new SlowSource(Encoding.Latin1.GetBytes(file));
+
+        Assert.Throws<MalformedFileException>(() => PdfDocument.Open(source));
+
+        Assert.True(source.IsDisposed);
+    }
+
+    [Fact]
+    public void A_source_is_disposed_with_its_document()
+    {
+        using var source = new SlowSource(PdfFiles.Create());
+
+        PdfDocument document = PdfDocument.Open(source);
+        Assert.False(source.IsDisposed);
+
+        document.Dispose();
+        Assert.True(source.IsDisposed);
+    }
+
+    // It counts large reads, and stops something at the first of them.
+    private sealed class SlowSource(byte[] bytes) : IByteSource
+    {
+        internal CancellationTokenSource? Stop { get; set; }
+
+        internal int Windows { get; private set; }
+
+        internal bool IsDisposed { get; private set; }
+
+        public long Length => bytes.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            if (Stop is not null && destination.Length > 1 << 15)
+            {
+                Windows++;
+                Stop.Cancel();
+            }
+
+            int count = (int)Math.Clamp(bytes.Length - offset, 0, destination.Length);
+            bytes.AsSpan((int)Math.Min(offset, bytes.Length), count).CopyTo(destination);
+            return count;
+        }
+
+        public void Dispose() => IsDisposed = true;
+    }
+
+    [Fact]
     public void Bytes_before_the_header_move_every_offset()
     {
         using PdfDocument document = PdfDocument.Open((byte[])[.. "junk\r\n"u8, .. PdfFiles.Create("(x)")]);
@@ -196,8 +311,8 @@ public sealed class PdfFileTests
         using PdfDocument first = PdfDocument.Open(deep);
         Assert.Same(PdfNull.Instance, first.File.Load(4));
         using PdfDocument second = PdfDocument.Open(many, options);
-        Assert.Throws<ImageLimitExceededException>(() => second.Pages);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() => second.Pages);
+        Assert.Throws<LimitExceededException>(() =>
         {
             // Each node holds the next one twice, so there are 2^60 ways through them.
             string[] nodes = [.. Enumerable.Range(3, 60).Select(i => $"<</Kids[{i} 0 R {i} 0 R]>>")];

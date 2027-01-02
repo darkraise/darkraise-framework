@@ -181,6 +181,22 @@ internal static class UnicodeProperties
     /// </summary>
     internal static byte GetArabicJoiningType(int codePoint) => ArabicJoiningTable.Get(codePoint);
 
+    /// <summary>Whether a character lets the letters on both sides of it join each other: a mark, or one that shows nothing.</summary>
+    internal static bool IsTransparentToJoining(int codePoint) =>
+        GetArabicJoiningType(codePoint) switch
+        {
+            JoiningTransparent => true,
+            JoiningUnlisted => GetGeneralCategory(codePoint) is GeneralCategory.Mn or GeneralCategory.Me or GeneralCategory.Cf,
+            _ => false,
+        };
+
+    /// <summary>Whether a character that is not transparent joins the one before it or after it, as an Arabic letter does.</summary>
+    internal static bool MayJoin(int codePoint) => GetArabicJoiningType(codePoint) is not (JoiningNone or JoiningUnlisted);
+
+    private const byte JoiningNone = 0;
+    private const byte JoiningTransparent = 7;
+    private const byte JoiningUnlisted = 8;
+
     /// <summary>
     /// The prohibited vowel sequences of a script (HarfBuzz's vowel constraints): each sequence's length, then its code
     /// points; empty for a script with none.

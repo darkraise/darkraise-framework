@@ -13,6 +13,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
     private readonly Lock _growGate = new();
     private int _nextHandle;
     private long _residentBytes;
+    private long _idleBytes;
     private int _clockHand;
 
     public TileBufferPool(MemoryManager memory)
@@ -28,7 +29,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
     public (int Handle, TileBuffer Buffer) Rent(TileFormat format)
     {
         _memory.EnsureBudget(format.BytesPerTile);
-        var data = _arrayPool.GetOrAdd(format, _ => new()).TryDequeue(out var pooled) ? pooled : new byte[format.BytesPerTile];
+        var data = TakeArray(format);
         var buffer = new TileBuffer { Data = data, Format = format };
         Interlocked.Add(ref _residentBytes, format.BytesPerTile);
         _memory.DebitResident(format.BytesPerTile);
@@ -44,6 +45,45 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
             _slots[handle] = buffer;
         }
         return (handle, buffer);
+    }
+
+    private byte[] TakeArray(TileFormat format)
+    {
+        int size = format.BytesPerTile;
+        if (_arrayPool.TryGetValue(format, out var idle) && idle.TryDequeue(out var array))
+        {
+            Interlocked.Add(ref _idleBytes, -size);
+            return array;
+        }
+        DropIdle(_memory.BudgetBytes - _memory.Status.ResidentBytes - size, null);
+        return new byte[size];
+    }
+
+    // Arrays no tile holds are kept for the next tile of their format, but they are memory all the same: together they
+    // stay within an eighth of the budget and within what the resident bytes leave of it, and the rest goes to the GC.
+    private void ReturnArray(TileFormat format, byte[] array)
+    {
+        int size = format.BytesPerTile;
+        long budget = _memory.BudgetBytes;
+        long room = Math.Min(budget / 8, budget - _memory.Status.ResidentBytes);
+        DropIdle(room - size, format);
+        if (Interlocked.Add(ref _idleBytes, size) > room)
+            Interlocked.Add(ref _idleBytes, -size);
+        else
+            _arrayPool.GetOrAdd(format, _ => new()).Enqueue(array);
+    }
+
+    private void DropIdle(long target, TileFormat? except)
+    {
+        if (Interlocked.Read(ref _idleBytes) <= Math.Max(0, target))
+            return;
+        foreach (var (format, idle) in _arrayPool)
+        {
+            if (format == except)
+                continue;
+            while (Interlocked.Read(ref _idleBytes) > target && idle.TryDequeue(out _))
+                Interlocked.Add(ref _idleBytes, -format.BytesPerTile);
+        }
     }
 
     public TileBuffer Get(int handle) =>
@@ -82,13 +122,13 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
             {
                 Interlocked.Add(ref _residentBytes, -buffer.Format.BytesPerTile);
                 _memory.CreditResident(buffer.Format.BytesPerTile);
-                _arrayPool.GetOrAdd(buffer.Format, _ => new()).Enqueue(data);
+                ReturnArray(buffer.Format, data);
                 buffer.Data = null; // mark freed so a concurrent TrySpill skips it
             }
             else if (buffer.ScratchSlot >= 0)
             {
                 Scratch?.Free(buffer.ScratchSlot);
-                buffer.ScratchSlot = -1; // mark freed so a concurrent Unspill/TrySpill skips it
+                buffer.ScratchSlot = -1; // mark freed so a concurrent EnsureResident/TrySpill skips it
             }
         }
         lock (_growGate)
@@ -116,8 +156,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
         try
         {
             buffer.Touch();
-            if (buffer.Data is null)
-                Unspill(buffer);
+            EnsureResident(buffer);
         }
         catch
         {
@@ -127,20 +166,20 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
         return lease;
     }
 
-    private void Unspill(TileBuffer buffer)
+    // The lock is taken for a resident tile too: a spill under way still shows Data while it copies, and has already
+    // read the pin count. Waiting for it here means a pin is either seen by the spill or finds the tile spilled.
+    private void EnsureResident(TileBuffer buffer)
     {
         lock (buffer)
         {
             if (buffer.Data is not null)
-                return; // raced with another leaser
+                return;
             // Both markers cleared means Reclaim already ran. This has to be read under the same
             // lock Reclaim writes them under: outside it, the ScratchSlot = -1 store below is
             // briefly visible while Data is still null and reads as a reclaimed buffer.
             if (buffer.ScratchSlot < 0)
                 throw new InvalidOperationException("Dead tile handle.");
-            var data = _arrayPool.GetOrAdd(buffer.Format, _ => new()).TryDequeue(out var pooled)
-                ? pooled
-                : new byte[buffer.Format.BytesPerTile];
+            var data = TakeArray(buffer.Format);
             Scratch!.ReadBack(buffer.ScratchSlot, data);
             Scratch.Free(buffer.ScratchSlot);
             buffer.ScratchSlot = -1;
@@ -175,7 +214,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
             long bytes = buffer.Format.BytesPerTile;
             Interlocked.Add(ref _residentBytes, -bytes);
             _memory.CreditResident(bytes);
-            _arrayPool.GetOrAdd(buffer.Format, _ => new()).Enqueue(data);
+            ReturnArray(buffer.Format, data);
             return bytes;
         }
     }
@@ -210,7 +249,7 @@ internal sealed class TileBufferPool : IEvictionHandler, IDisposable
                 buffer.Data = null;
                 Interlocked.Add(ref _residentBytes, -buffer.Format.BytesPerTile);
                 _memory.CreditResident(buffer.Format.BytesPerTile);
-                _arrayPool.GetOrAdd(buffer.Format, _ => new()).Enqueue(data);
+                ReturnArray(buffer.Format, data);
                 reclaimed += buffer.Format.BytesPerTile;
             }
         }

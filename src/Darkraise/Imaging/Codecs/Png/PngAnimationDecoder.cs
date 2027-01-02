@@ -33,7 +33,7 @@ internal static class PngAnimationDecoder
         long wideStride = (long)header.Width * pixelBytes;
         Int128 canvasBytes = (Int128)wideStride * header.Height;
         if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The APNG canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The APNG canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         int stride = (int)wideStride;
         var canvasRect = new RectI(0, 0, header.Width, header.Height);
         RectI extent = request.Region is { } region ? RectI.Intersect(region, canvasRect) : canvasRect;
@@ -58,7 +58,7 @@ internal static class PngAnimationDecoder
             rawTotal += raw;
             if (rawTotal > limits.MaxDecompressedBytes)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The APNG's frames 0 to {index} inflate to {rawTotal} bytes; the limit is {limits.MaxDecompressedBytes}."
                 );
             }
@@ -114,9 +114,7 @@ internal static class PngAnimationDecoder
         long total = (previous ? 2 * canvasBytes : canvasBytes) + adam7;
         if (total > limits.MaxDecompressedBytes)
         {
-            throw new ImageLimitExceededException(
-                $"The APNG canvas needs {total} bytes; the limit is {limits.MaxDecompressedBytes}."
-            );
+            throw new LimitExceededException($"The APNG canvas needs {total} bytes; the limit is {limits.MaxDecompressedBytes}.");
         }
     }
 

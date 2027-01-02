@@ -1,5 +1,5 @@
 using System.Globalization;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Text;
 using Xunit;
@@ -154,6 +154,16 @@ public sealed class PdfTextTests
     public void Damaged_contents_show_what_is_whole(string content) => Assert.Equal("a", Read(content).Text);
 
     [Fact]
+    public void An_unpacked_picture_of_impossible_size_takes_what_is_left() =>
+        Assert.Equal(
+            "a",
+            Read(
+                "BT /F 10 Tf 50 500 Td (a) Tj ET BI /W 2147483647 /H 2147483647 /BPC 16 /CS /CMYK ID aaaa EI "
+                    + "BT /F 10 Tf 50 400 Td (b) Tj ET"
+            ).Text
+        );
+
+    [Fact]
     public void A_page_without_contents_has_no_text()
     {
         using PdfDocument document = PdfDocument.Open(PdfFiles.Create());
@@ -173,7 +183,7 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 100_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -187,7 +197,24 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Replacement_text_that_is_not_seen_is_looked_through_once()
+    {
+        string pairs = string.Concat(Enumerable.Repeat("/Span/E BDC 3 0 Td (a) Tj EMC 3 0 Td (b) Tj ", 8000));
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show(
+                $"/Span/M BDC BT /F 1 Tf {pairs}ET EMC",
+                "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>"
+                    + $"/Properties<</M<</ActualText({new string('\u0001', 10_000_000)})>>/E<</ActualText()>>>>"
+            )
+        );
+
+        // To look through it for each pair takes most of a minute.
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Assert.DoesNotContain("b", document.Pages[0].GetText(stop.Token).Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,7 +233,7 @@ public sealed class PdfTextTests
 
         PdfPageText text = document.Pages[0].GetText(TestContext.Current.CancellationToken);
 
-        Assert.Throws<ImageLimitExceededException>(() => text.GetBlocks(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => text.GetBlocks(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -223,7 +250,7 @@ public sealed class PdfTextTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 20_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
     }
 
     [Fact]

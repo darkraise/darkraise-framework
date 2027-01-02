@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf.Navigation;
 using Darkraise.Pdf.Objects;
 
@@ -47,13 +48,14 @@ public sealed class PdfAttachment
 
     /// <summary>Reads the file's bytes, or as many as a damaged document still has.</summary>
     /// <param name="cancellationToken">Stops it.</param>
-    /// <exception cref="ImageLimitExceededException">It has more bytes than <see cref="PdfLimits.MaxStreamBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">It has more bytes than <see cref="PdfLimits.MaxStreamBytes"/>.</exception>
     /// <exception cref="PdfPasswordException">The attachments alone are encrypted, and need a password.</exception>
     /// <exception cref="UnsupportedFormatException">It is packed in a way that is not known.</exception>
     public ReadOnlyMemory<byte> Read(CancellationToken cancellationToken = default)
     {
         if (_data is null)
             return default;
+        using PdfFile.Stop stop = PdfFile.StopWith(cancellationToken);
         var work = new PdfWork(_file.Limits.MaxContentBytes, "attachments");
         return _data.Decode(work, _file.Limits.MaxStreamBytes, cancellationToken).Bytes;
     }

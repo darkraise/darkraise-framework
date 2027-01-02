@@ -14,7 +14,7 @@ public sealed class IccBlock
     public ReadOnlyMemory<byte> Bytes { get; }
 
     /// <summary>
-    /// Parses the profile with <see cref="ColorProfile.Parse"/> under <see cref="ColorProfileLimits.Default"/>.
+    /// Parses the profile with <see cref="ColorProfile.Read"/> under <see cref="ColorProfileLimits.Default"/>.
     /// </summary>
     /// <param name="profile">The parsed profile, or null when the bytes do not parse.</param>
     /// <returns>Whether the bytes are a profile the colour engine reads.</returns>
@@ -22,7 +22,7 @@ public sealed class IccBlock
     {
         try
         {
-            profile = ColorProfile.Parse(Bytes, ColorProfileLimits.Default);
+            profile = ColorProfile.Read(Bytes, ColorProfileLimits.Default);
             return true;
         }
         catch (FileFormatException)

@@ -363,7 +363,7 @@ public sealed class CollectionProjectionGoldenTests
     [Fact]
     public void Refusals()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<CollectionProjectionGoldenTests>.Offline();
         QueryCache cache = ledger.GetQueries();
         IReadOnlyList<int> before = cache.TextsPerShape();
 
@@ -487,7 +487,7 @@ public sealed class CollectionProjectionGoldenTests
     [Fact]
     public void Refused_after_the_Select()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<CollectionProjectionGoldenTests>.Offline();
         QueryCache cache = ledger.GetQueries();
         IReadOnlyList<int> before = cache.TextsPerShape();
         var selected = ledger.Customers.Select(c => new { c.Name, Orders = c.Orders.ToList() });

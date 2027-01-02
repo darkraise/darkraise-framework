@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.FictionBook;
 
@@ -28,7 +29,7 @@ internal static class FictionBookText
                 ?? throw new MalformedFileException("The archive has no file that ends in \".fb2\".");
             if (entry.Length > options.MaxBytes)
                 throw TooLarge(options);
-            using Stream stream = entry.Open();
+            using Stream stream = entry.OpenRead();
             // The size an archive states need not be right, and no memory is taken for what is not there.
             using var book = new MemoryStream();
             byte[] buffer = new byte[1 << 16];
@@ -48,6 +49,6 @@ internal static class FictionBookText
         }
     }
 
-    private static ImageLimitExceededException TooLarge(FictionBookOptions options) =>
+    private static LimitExceededException TooLarge(FictionBookOptions options) =>
         new($"The book has more than {options.MaxBytes} bytes.");
 }

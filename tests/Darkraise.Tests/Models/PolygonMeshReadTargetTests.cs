@@ -19,6 +19,8 @@ public sealed class PolygonMeshReadTargetTests
         Assert.False(Target.SelfTest);
         Assert.Contains("src/Darkraise/Models/Polygons", Target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/Fbx", Target.SourcePaths);
+        // The sums and draws under named, which the parts file has too.
+        Assert.Contains("src/Darkraise/Models/Building/NamedValues.cs", Target.SourcePaths);
         // Every mark goes through the one, every baked picture through the other.
         Assert.Contains("src/Darkraise/Models/Editing/ModelPicking.cs", Target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/Rendering/SoftwareTexture.cs", Target.SourcePaths);
@@ -64,7 +66,7 @@ public sealed class PolygonMeshReadTargetTests
             case "too-much.json" or "three-kept.json":
                 Assert.IsType<ModelLimitExceededException>(error);
                 break;
-            case "misspelt.json" or "no-unicode.json" or "no-folder.json" or "bone-loop.json":
+            case "misspelt.json" or "no-unicode.json" or "no-folder.json" or "bone-loop.json" or "clip-short.json":
                 Assert.IsType<MalformedFileException>(error);
                 break;
             default:

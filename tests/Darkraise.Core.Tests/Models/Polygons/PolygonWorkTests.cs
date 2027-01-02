@@ -526,17 +526,4 @@ public sealed class PolygonWorkTests
 
     private static void Near(Vector3 expected, Vector3 actual) =>
         Assert.True(Vector3.Distance(expected, actual) < 1e-5f, $"{expected} expected, {actual} is there");
-
-    private sealed class TemporaryFolder : IDisposable
-    {
-        private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("polygon-work-");
-
-        public string Path(string name) => System.IO.Path.Combine(_folder.FullName, name);
-
-        public void Write(string name, byte[] bytes) => File.WriteAllBytes(Path(name), bytes);
-
-        public void Write(string name, string text) => Write(name, Encoding.UTF8.GetBytes(text));
-
-        public void Dispose() => _folder.Delete(recursive: true);
-    }
 }

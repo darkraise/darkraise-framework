@@ -3,7 +3,7 @@ using System.Text;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.Kindle.Ion;
 using Darkraise.Documents.Kindle.Mobi;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
 namespace Darkraise.Documents.Kindle.Kfx;
@@ -43,7 +43,13 @@ internal sealed class KfxPages : IKindlePages
     private int _elements;
     private long _textLeft;
 
-    internal KfxPages(KfxContainer container, BookMetadata metadata, KfxFiles files, KindleOptions options)
+    internal KfxPages(
+        KfxContainer container,
+        BookMetadata metadata,
+        KfxFiles files,
+        KindleOptions options,
+        CancellationToken cancellationToken
+    )
     {
         (_files, _options, _textLeft) = (files, options, options.MaxTextBytes);
         (_title, Language) = (metadata.Title ?? "Untitled", metadata.Languages is [var language, ..] ? language : null);
@@ -63,7 +69,7 @@ internal sealed class KfxPages : IKindlePages
         for (int i = 0; i < _sections.Length; i++)
         {
             _byPath.Add(Sections[i].Path, i);
-            Index(Tree.PageOf(_sections[i]), i, [], 0);
+            Index(Tree.PageOf(_sections[i]), i, [], 0, cancellationToken);
         }
 
         foreach ((int name, IonValue value) in container.All(StylePart))
@@ -167,8 +173,15 @@ internal sealed class KfxPages : IKindlePages
     }
 
     // Finds out where each element is, and that the documents will not be longer than the limit.
-    private void Index(IonValue element, int section, HashSet<(int Kind, int Name)> shown, int depth)
+    private void Index(
+        IonValue element,
+        int section,
+        HashSet<(int Kind, int Name)> shown,
+        int depth,
+        CancellationToken cancellationToken
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         KfxTree.CheckDepth(depth);
         CountElement();
         IonValue text = Tree.TextOf(element);
@@ -178,12 +191,12 @@ internal sealed class KfxPages : IKindlePages
         if (KfxTree.IdOf(element) is { } id)
             _places.TryAdd(id, new Place(section, depth == 0, KfxTree.IsLine(text, children) ? length : 0));
         foreach (IonValue child in children.Where(child => child.Kind == IonKind.Struct))
-            Index(child, section, shown, depth + 1);
+            Index(child, section, shown, depth + 1, cancellationToken);
 
         void CountElement()
         {
             if (++_elements > MaxElements)
-                throw new ImageLimitExceededException("The book has too many elements.");
+                throw new LimitExceededException("The book has too many elements.");
         }
 
         long Count(IonValue part)
@@ -193,7 +206,7 @@ internal sealed class KfxPages : IKindlePages
             CountElement();
             _textLeft -= told.Length;
             if (_textLeft < 0)
-                throw new ImageLimitExceededException("The text of the book is longer than the limit.");
+                throw new LimitExceededException("The text of the book is longer than the limit.");
             return KfxText.LengthOf(told);
         }
     }

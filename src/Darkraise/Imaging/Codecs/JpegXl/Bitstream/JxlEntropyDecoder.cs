@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 
 // JPEG XL entropy decoding (ISO/IEC 18181-1 Annex C): LZ77 parameters, a clustered context map, prefix-coded
@@ -1296,7 +1298,7 @@ internal sealed class JxlEntropyDecoder
     {
         if (++_symbols > _maxSymbols)
         {
-            throw new ImageLimitExceededException($"The JPEG XL entropy stream holds more than {_maxSymbols} values.");
+            throw new LimitExceededException($"The JPEG XL entropy stream holds more than {_maxSymbols} values.");
         }
 
         if (_code.Lz77 && _toCopy > 0)

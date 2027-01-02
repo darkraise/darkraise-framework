@@ -1,10 +1,11 @@
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Graphics.Svg;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
+using Darkraise.Tests.FontCollections;
 using Darkraise.Text.FontCollections;
 using Xunit;
 
@@ -115,7 +116,7 @@ public sealed class SvgRasterizerTests
                 $"<g id=\"g{i}\"><use href=\"#g{i - 1}\"/><use href=\"#g{i - 1}\"/></g>"
             );
 
-        Assert.Throws<ImageLimitExceededException>(() => Draw(document + "</defs><use href=\"#g29\"/>"));
+        Assert.Throws<LimitExceededException>(() => Draw(document + "</defs><use href=\"#g29\"/>"));
     }
 
     [Theory]
@@ -143,7 +144,7 @@ public sealed class SvgRasterizerTests
     {
         string content = string.Concat(Enumerable.Repeat("<g>", 5_000)) + string.Concat(Enumerable.Repeat("</g>", 5_000));
 
-        Assert.Throws<ImageLimitExceededException>(() => Draw(content));
+        Assert.Throws<LimitExceededException>(() => Draw(content));
     }
 
     /// <summary>Each of these grows with the square of its size or faster, or once per level of the stack.</summary>
@@ -151,6 +152,14 @@ public sealed class SvgRasterizerTests
         new()
         {
             { "filters that draw each other", FilterChain(40) },
+            {
+                "a gradient of many children and no stop that others name",
+                $"<linearGradient id=\"a\">{Repeat("<a/>", 60_000)}</linearGradient>{string.Concat(Enumerable.Range(0, 5_000).Select(i => $"<linearGradient id=\"b{i}\" href=\"#a\"/><path fill=\"url(#b{i})\" d=\"M0 0h1v1\"/>"))}"
+            },
+            {
+                "a filter of many steps that is used often",
+                $"<filter id=\"a\" filterUnits=\"userSpaceOnUse\" width=\"20\" height=\"20\">{Repeat("<feOffset/>", 30_000)}</filter><g filter=\"{Repeat("url(#a) ", 200_000)}\"><path d=\"M0 0h1v1\"/></g>"
+            },
             {
                 "a merge of many layers",
                 $"<filter id=\"a\"><feFlood/><feMerge>{Repeat("<feMergeNode/>", 190_000)}</feMerge></filter><rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>"
@@ -188,6 +197,26 @@ public sealed class SvgRasterizerTests
                 "copies of many attributes",
                 $"<g id=\"a\" {string.Join(' ', Enumerable.Range(0, 50_000).Select(i => $"x{i}=\"\""))}/>{Repeat("<use href=\"#a\"/>", 5_000)}"
             },
+            {
+                "a long transform that hides an element of a marker",
+                $"<marker id=\"a\"><path transform=\"scale(0){Repeat("scale(1)", 100_000)}\" d=\"M0 0h1\"/></marker><path marker-mid=\"url(#a)\" d=\"M0 0{Repeat("h1", 100)}\"/>"
+            },
+            {
+                "a long matrix of a filter on many shapes",
+                $"<filter id=\"a\"><feColorMatrix values=\"{Repeat("1 ", 400_000)}\"/></filter>{Repeat("<path filter=\"url(#a)\" d=\"M0 0h1v1\"/>", 100)}"
+            },
+            {
+                "a long kernel of a filter on many shapes",
+                $"<filter id=\"a\"><feConvolveMatrix kernelMatrix=\"{Repeat("1 ", 400_000)}\"/></filter>{Repeat("<path filter=\"url(#a)\" d=\"M0 0h1v1\"/>", 100)}"
+            },
+            {
+                "a long condition in a switch of a marker",
+                $"<marker id=\"a\"><switch><path systemLanguage=\"{Repeat("a,", 400_000)}\"/></switch></marker><path marker-mid=\"url(#a)\" d=\"M0 0{Repeat("h1", 100)}\"/>"
+            },
+            {
+                "a clip's long transform on many shapes",
+                $"<clipPath id=\"a\" clipPathUnits=\"objectBoundingBox\" transform=\"{Repeat("scale(1)", 100_000)}\"/>{Repeat("<path clip-path=\"url(#a)\" d=\"M0 0h1v1\"/>", 100)}"
+            },
         };
 
     [Theory]
@@ -219,7 +248,41 @@ public sealed class SvgRasterizerTests
         drawing.Start();
 
         Assert.True(drawing.Join(TimeSpan.FromSeconds(60)), what);
-        Assert.IsType<ImageLimitExceededException>(refusal);
+        Assert.IsType<LimitExceededException>(refusal);
+    }
+
+    /// <summary>The font has a and one ideograph.</summary>
+    public static TheoryData<string, string> LongTexts =>
+        new()
+        {
+            { "upright and turned characters", $"<text writing-mode=\"tb\">{Repeat("\u4E00a", 40_000)}</text>" },
+            { "spans", $"<text>{Repeat("<tspan>a</tspan>", 150_000)}</text>" },
+        };
+
+    [Theory]
+    [MemberData(nameof(LongTexts))]
+    public void A_long_text_takes_time_in_proportion_to_its_length(string what, string content)
+    {
+        FontCollection fonts = new FontCollectionBuilder()
+            .Add(NamedFonts.Build("Text", characters: [(0x61, 0x61), (0x4E00, 0x4E00)]))
+            .Build(TestContext.Current.CancellationToken);
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        using PixelBuffer drawn = SvgPictures.Draw(
+            Encoding.UTF8.GetBytes(Open + content + "</svg>"),
+            20,
+            20,
+            new SvgRasterizer(
+                new SvgOptions
+                {
+                    Fonts = fonts,
+                    Limits = new SvgLimits { MaxElements = 1_000_000 },
+                }
+            ),
+            patience.Token
+        );
+
+        Assert.False(patience.IsCancellationRequested, what);
     }
 
     [Fact]
@@ -238,11 +301,92 @@ public sealed class SvgRasterizerTests
 
         using (Drawn($"<filter id=\"a\">{merged}</filter>{Rect}")) { }
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Drawn($"<filter id=\"a\">{merged}<feMerge>{kept}</feMerge></filter>{Rect}")
-        );
+        Assert.Throws<LimitExceededException>(() => Drawn($"<filter id=\"a\">{merged}<feMerge>{kept}</feMerge></filter>{Rect}"));
 
         PixelBuffer Drawn(string content) => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer);
+    }
+
+    /// <summary>What two elements name, the first one, and the second one, which reaches from 10 to 20.</summary>
+    public static TheoryData<string, string, string, string> Shared
+    {
+        get
+        {
+            const string Percent = "userSpaceOnUse\" x=\"0\" y=\"0\" width=\"100%\" height=\"20\"";
+            var data = new TheoryData<string, string, string, string>
+            {
+                {
+                    "a clip clipped by one in the units of the box",
+                    "<clipPath id=\"b\" clipPathUnits=\"objectBoundingBox\"><rect width=\"1\" height=\"1\"/></clipPath><clipPath id=\"a\" clip-path=\"url(#b)\"><rect width=\"20\" height=\"20\"/></clipPath>",
+                    "<rect width=\"5\" height=\"9\" clip-path=\"url(#a)\"/>",
+                    "<rect x=\"10\" width=\"5\" height=\"9\" clip-path=\"url(#a)\"/>"
+                },
+                {
+                    "a mask masked by one in the units of the box",
+                    $"<mask id=\"b\"><rect width=\"20\" height=\"20\" fill=\"white\"/></mask><mask id=\"a\" maskUnits=\"{Percent} mask=\"url(#b)\"><rect width=\"20\" height=\"20\" fill=\"white\"/></mask>",
+                    "<rect width=\"5\" height=\"9\" mask=\"url(#a)\"/>",
+                    "<rect x=\"10\" width=\"5\" height=\"9\" mask=\"url(#a)\"/>"
+                },
+                {
+                    "a mask with the colour of the use",
+                    $"<mask id=\"a\" maskUnits=\"{Percent}><rect width=\"20\" height=\"20\" fill=\"context-fill\"/></mask><defs><rect id=\"b\" width=\"5\" height=\"9\" fill=\"red\" mask=\"url(#a)\"/></defs>",
+                    "<use href=\"#b\" fill=\"black\"/>",
+                    "<use href=\"#b\" x=\"10\" fill=\"white\"/>"
+                },
+            };
+            (string What, string Shared, string Use)[] viewed =
+            [
+                (
+                    "a gradient",
+                    "<linearGradient id=\"a\" gradientUnits=\"userSpaceOnUse\" x2=\"100%\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient>",
+                    "fill"
+                ),
+                (
+                    "a pattern",
+                    $"<pattern id=\"a\" patternUnits=\"{Percent}><rect width=\"50%\" height=\"20\" fill=\"red\"/></pattern>",
+                    "fill"
+                ),
+                ("a clip", "<clipPath id=\"a\"><rect width=\"50%\" height=\"20\"/></clipPath>", "clip-path"),
+                (
+                    "a mask",
+                    $"<mask id=\"a\" maskUnits=\"{Percent}><rect width=\"50%\" height=\"20\" fill=\"white\"/></mask>",
+                    "mask"
+                ),
+                (
+                    "a filter",
+                    "<filter id=\"a\" filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"50%\" height=\"20\"><feFlood flood-color=\"red\"/></filter>",
+                    "filter"
+                ),
+                (
+                    "a gradient in a pattern",
+                    "<linearGradient id=\"b\" gradientUnits=\"userSpaceOnUse\" x2=\"100%\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient>"
+                        + "<pattern id=\"a\" patternUnits=\"userSpaceOnUse\" width=\"20\" height=\"20\"><rect width=\"20\" height=\"20\" fill=\"url(#b)\"/></pattern>",
+                    "fill"
+                ),
+            ];
+            foreach ((string what, string shared, string use) in viewed)
+            {
+                data.Add(
+                    what + " in per cent of the view",
+                    shared,
+                    $"<svg width=\"4\" height=\"20\"><rect width=\"4\" height=\"20\" {use}=\"url(#a)\"/></svg>",
+                    $"<svg x=\"10\" width=\"10\" height=\"20\"><rect width=\"10\" height=\"20\" {use}=\"url(#a)\"/></svg>"
+                );
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void What_two_elements_name_is_measured_for_each(string what, string shared, string first, string second)
+    {
+        using PixelBuffer both = Draw(shared + first + second);
+        using PixelBuffer alone = Draw(shared + second);
+
+        string[] expected = [.. Enumerable.Range(10, 10).Select(x => alone.At(x, 5))];
+        Assert.True(expected[0] != Clear, what);
+        Assert.Equal(expected, Enumerable.Range(10, 10).Select(x => both.At(x, 5)));
     }
 
     [Theory]
@@ -282,7 +426,7 @@ public sealed class SvgRasterizerTests
             }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer));
+        Assert.Throws<LimitExceededException>(() => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer));
     }
 
     [Fact]

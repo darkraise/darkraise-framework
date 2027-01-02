@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Imaging.Color;
 
 // One instance per EngineRuntime (doc 03 §Profiles and the ColorEngine): the built-in RGB working
-// profiles, ICC profile loading through ColorProfile.Parse, and a cached transform between
+// profiles, ICC profile loading through ColorProfile.Read, and a cached transform between
 // profiles. IDisposable so display transforms can own state behind the same type (a no-op today).
 /// <summary>
 /// An engine's colour services: the built-in working profiles, the ICC profiles its documents carry, and cached
@@ -70,11 +70,11 @@ public sealed class ColorEngine : IDisposable
     /// <exception cref="UnsupportedFormatException">
     /// The profile is not a matrix RGB profile, the only kind a document works in.
     /// </exception>
-    public ColorProfile RegisterProfile(ReadOnlyMemory<byte> iccBytes) => EnsureRegistered(LoadProfile(iccBytes));
+    public ColorProfile RegisterProfile(ReadOnlyMemory<byte> iccBytes) => EnsureRegistered(ColorProfile.Read(iccBytes));
 
     /// <summary>
     /// Makes an already-parsed profile resolvable by its id, returning the instance the registry ends
-    /// up holding. <see cref="LoadProfile"/> is public and static and does NOT register, while
+    /// up holding. <see cref="ColorProfile.Read"/> does NOT register, while
     /// <c>Resolve</c> silently substitutes sRGB for an unknown id — so a caller that converts a
     /// document to a loaded-but-unregistered profile would convert every pixel into sRGB while tagging
     /// the document with the profile's id, and the wrong transform would then be cached under that key.
@@ -107,13 +107,6 @@ public sealed class ColorEngine : IDisposable
             : null;
         return profile is not null;
     }
-
-    /// <summary>
-    /// Parses embedded ICC bytes into a profile (FR-COLR-02), as <see cref="ColorProfile.Parse"/> does. It
-    /// does not register the profile, and reads kinds that cannot be registered: only a matrix RGB profile
-    /// (<see cref="ColorProfile.IsMatrixShaper"/>) can be a document's working profile.
-    /// </summary>
-    public static ColorProfile LoadProfile(ReadOnlyMemory<byte> iccBytes) => ColorProfile.Parse(iccBytes);
 
     private ColorTransform Build(ColorTransformKey key) =>
         ColorTransform.Create(Resolve(key.From), key.Format, Resolve(key.To), key.Format, WorkingOptions);

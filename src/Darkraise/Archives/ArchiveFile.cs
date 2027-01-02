@@ -27,11 +27,11 @@ public sealed class ArchiveFile : IDisposable
     private EntryStream? _open;
     private bool _isDisposed;
 
-    private ArchiveFile(IReadOnlyList<IByteSource> sources, ArchiveOptions options)
+    private ArchiveFile(IReadOnlyList<IByteSource> sources, ArchiveOptions options, CancellationToken cancellationToken)
     {
         _sources = sources;
         _options = options;
-        _reader = Guard(() => ReaderFor(sources, options));
+        _reader = Guard(() => ReaderFor(sources, options, cancellationToken));
     }
 
     /// <summary>The format of the archive.</summary>
@@ -55,11 +55,13 @@ public sealed class ArchiveFile : IDisposable
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">How it is read.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="MalformedFileException">The archive is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">It is no archive, or one of a kind that is not read.</exception>
-    /// <exception cref="ImageLimitExceededException">It needs more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">It needs more than the options allow.</exception>
     /// <exception cref="ArchivePasswordException">Its list is encrypted, and the password is missing or wrong.</exception>
-    public static ArchiveFile Open(string path, ArchiveOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static ArchiveFile Open(string path, ArchiveOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
         var sources = new List<IByteSource>();
@@ -74,17 +76,22 @@ public sealed class ArchiveFile : IDisposable
             throw;
         }
 
-        return Open(sources, options);
+        return Open(sources, options, cancellationToken);
     }
 
     /// <summary>Opens the archive in a source, which the archive closes when it is disposed.</summary>
     /// <param name="source">The bytes of the archive.</param>
     /// <param name="options">How it is read.</param>
-    /// <inheritdoc cref="Open(string, ArchiveOptions?)" path="/exception"/>
-    public static ArchiveFile Open(IByteSource source, ArchiveOptions? options = null)
+    /// <param name="cancellationToken">Ends the opening.</param>
+    /// <inheritdoc cref="Open(string, ArchiveOptions?, CancellationToken)" path="/exception"/>
+    public static ArchiveFile Open(
+        IByteSource source,
+        ArchiveOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
-        return Open([source], options);
+        return Open([source], options, cancellationToken);
     }
 
     /// <summary>
@@ -93,14 +100,19 @@ public sealed class ArchiveFile : IDisposable
     /// </summary>
     /// <param name="sources">The files in their order.</param>
     /// <param name="options">How it is read.</param>
-    /// <inheritdoc cref="Open(string, ArchiveOptions?)" path="/exception"/>
-    public static ArchiveFile Open(IReadOnlyList<IByteSource> sources, ArchiveOptions? options = null)
+    /// <param name="cancellationToken">Ends the opening.</param>
+    /// <inheritdoc cref="Open(string, ArchiveOptions?, CancellationToken)" path="/exception"/>
+    public static ArchiveFile Open(
+        IReadOnlyList<IByteSource> sources,
+        ArchiveOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentOutOfRangeException.ThrowIfZero(sources.Count);
         try
         {
-            return new ArchiveFile(sources, options ?? new ArchiveOptions());
+            return new ArchiveFile(sources, options ?? new ArchiveOptions(), cancellationToken);
         }
         catch
         {
@@ -124,27 +136,36 @@ public sealed class ArchiveFile : IDisposable
     /// tested; opening another entry ends it.
     /// </summary>
     /// <param name="entry">An entry of this archive.</param>
+    /// <param name="cancellationToken">
+    /// Ends the search for the entry, which in a solid archive decodes those before it, and the reading of the stream.
+    /// </param>
     /// <exception cref="ArgumentException">The entry is of another archive, or no file.</exception>
-    /// <inheritdoc cref="Open(string, ArchiveOptions?)" path="/exception"/>
-    public Stream OpenEntry(ArchiveEntry entry)
+    /// <inheritdoc cref="Open(string, ArchiveOptions?, CancellationToken)" path="/exception"/>
+    public Stream OpenEntry(ArchiveEntry entry, CancellationToken cancellationToken = default)
     {
         Check(entry);
         _open?.End();
         _open = null;
-        return _open = Start(entry);
+        return _open = Start(entry, cancellationToken);
     }
 
     /// <summary>
     /// Opens the content of an entry of a ZIP archive, whose entries do not depend on each other: those that are open stay so.
     /// The stream must not be used after the archive was closed.
     /// </summary>
-    internal Stream OpenBeside(ArchiveEntry entry)
+    internal Stream OpenBeside(ArchiveEntry entry, CancellationToken cancellationToken = default)
     {
         Check(entry);
-        return Format is ArchiveFormat.Zip ? Start(entry) : throw new InvalidOperationException("The archive is no ZIP archive.");
+        return Format is ArchiveFormat.Zip
+            ? Start(entry, cancellationToken)
+            : throw new InvalidOperationException("The archive is no ZIP archive.");
     }
 
-    private EntryStream Start(ArchiveEntry entry) => new(Guard(() => _reader.Open(entry)), _options);
+    private EntryStream Start(ArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new EntryStream(Guard(() => _reader.Open(entry, cancellationToken)), _options, cancellationToken);
+    }
 
     private void Check(ArchiveEntry entry)
     {
@@ -161,13 +182,15 @@ public sealed class ArchiveFile : IDisposable
     /// <summary>Reads the content of an entry.</summary>
     /// <param name="entry">An entry of this archive.</param>
     /// <param name="maxBytes">The most bytes it may have.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <inheritdoc cref="OpenEntry" path="/exception"/>
-    public byte[] ReadEntry(ArchiveEntry entry, int maxBytes = 256 << 20)
+    public byte[] ReadEntry(ArchiveEntry entry, int maxBytes = 256 << 20, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Length > maxBytes)
             throw TooLong(maxBytes);
-        using Stream stream = Format is ArchiveFormat.Zip ? OpenBeside(entry) : OpenEntry(entry);
+        using Stream stream =
+            Format is ArchiveFormat.Zip ? OpenBeside(entry, cancellationToken) : OpenEntry(entry, cancellationToken);
         // The told length may be a lie, so that memory is taken only as the content comes.
         int expected = (int)Math.Min(entry.Length ?? maxBytes, maxBytes),
             length = 0;
@@ -206,16 +229,21 @@ public sealed class ArchiveFile : IDisposable
             source.Dispose();
     }
 
-    internal static ImageLimitExceededException TooLarge(ArchiveOptions options) =>
+    internal static LimitExceededException TooLarge(ArchiveOptions options) =>
         new($"More than {options.MaxExpandedBytes} bytes would have to be decoded for one entry.");
 
-    internal static ImageLimitExceededException TooManyHeaders(ArchiveOptions options) =>
+    internal static LimitExceededException TooManyHeaders(ArchiveOptions options) =>
         new($"The headers of the archive have more than the {options.MaxHeaderBytes} bytes that are allowed.");
 
-    private static ImageLimitExceededException TooLong(int max) => new($"The entry has more than {max} bytes.");
+    private static LimitExceededException TooLong(int max) => new($"The entry has more than {max} bytes.");
 
-    private static ArchiveReader ReaderFor(IReadOnlyList<IByteSource> sources, ArchiveOptions options)
+    private static ArchiveReader ReaderFor(
+        IReadOnlyList<IByteSource> sources,
+        ArchiveOptions options,
+        CancellationToken cancellationToken
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         IByteSource first = sources[0];
         byte[] start = new byte[StartBytes];
         ReadOnlySpan<byte> bytes = start.AsSpan(0, first.ReadAt(0, start));
@@ -227,14 +255,14 @@ public sealed class ArchiveFile : IDisposable
         }
 
         if (bytes.StartsWith(RarReader.Mark5) || bytes.StartsWith(RarReader.Mark4))
-            return new RarReader([first, .. sources.Skip(1)], bytes.StartsWith(RarReader.Mark5), options);
+            return new RarReader([first, .. sources.Skip(1)], bytes.StartsWith(RarReader.Mark5), options, cancellationToken);
         IByteSource whole = sources.Count == 1 ? first : new JoinedSource([first, .. sources.Skip(1)]);
         if (bytes.StartsWith(SevenZipReader.Mark))
-            return new SevenZipReader(whole, options);
+            return new SevenZipReader(whole, options, cancellationToken);
         if (TarReader.IsTar(bytes))
-            return new TarReader(whole, options);
+            return new TarReader(whole, options, cancellationToken);
         if (ZipReader.IsZip(whole, bytes))
-            return new ZipReader(whole, options);
+            return new ZipReader(whole, options, cancellationToken);
         throw new UnsupportedFormatException("The file is no archive of a kind that is known.");
     }
 
@@ -272,74 +300,6 @@ public sealed class ArchiveFile : IDisposable
         catch (Exception error) when (error is InvalidDataException or EndOfStreamException or OverflowException)
         {
             throw new MalformedFileException("The archive is damaged.", error);
-        }
-    }
-
-    private sealed class EntryStream(OpenedEntry entry, ArchiveOptions options) : DecodingStream
-    {
-        private long _length;
-        private bool _isEnded;
-        private bool _isClosed;
-
-        public override int Read(Span<byte> buffer)
-        {
-            ObjectDisposedException.ThrowIf(_isClosed, this);
-            if (_isEnded || buffer.IsEmpty)
-                return 0;
-            int read;
-            try
-            {
-                if (entry.Length - _length is { } left && left < buffer.Length)
-                    buffer = buffer[..(int)left];
-                read = buffer.IsEmpty ? 0 : entry.Content.Read(buffer);
-            }
-            catch (Exception error) when (error is InvalidDataException or EndOfStreamException or MalformedFileException)
-            {
-                throw entry.IsEncrypted
-                    ? ArchivePasswordException.Of("")
-                    : error as MalformedFileException ?? new MalformedFileException("The entry is damaged.", error);
-            }
-
-            _length += read;
-            if (_length > options.MaxExpandedBytes)
-                throw TooLarge(options);
-            entry.Checksum?.Append(buffer[..read]);
-            if (read == 0 || _length == entry.Length)
-                Finish();
-            return read;
-        }
-
-        internal void End() => _isClosed = true;
-
-        protected override void Dispose(bool disposing)
-        {
-            _isClosed = true;
-            base.Dispose(disposing);
-        }
-
-        private void Finish()
-        {
-            _isEnded = true;
-            if (_length == entry.Length && HasMore())
-                throw new MalformedFileException("The entry is damaged: it has more bytes than the archive says.");
-            if (_length == (entry.Length ?? _length) && entry.Checksum?.Matches() != false)
-                return;
-            throw entry.IsEncrypted
-                ? ArchivePasswordException.Of("")
-                : new MalformedFileException("The entry is damaged: its length or its checksum is wrong.");
-        }
-
-        private bool HasMore()
-        {
-            try
-            {
-                return entry.Content.ReadByte() >= 0;
-            }
-            catch (Exception error) when (error is InvalidDataException or EndOfStreamException or MalformedFileException)
-            {
-                // All bytes were there; what is wrong behind them does not matter.
-                return false;
-            }
         }
     }
 }

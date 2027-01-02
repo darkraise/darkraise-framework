@@ -6,11 +6,13 @@ namespace Darkraise.Css.Values;
 
 /// <summary>
 /// A property of D3's subset. A longhand has an id (dense, for computed-style arrays), its inheritance, its initial
-/// value and its grammar; a shorthand names the longhands it sets.
+/// value and its grammar; a shorthand names the longhands it sets. A logical longhand has no id of its own: the element's
+/// flow says which physical one it sets.
 /// </summary>
 internal sealed class CssProperty
 {
     private readonly string? _initialText;
+    private readonly CssProperty[]? _byFlow;
     private CssValue? _initial;
 
     internal CssProperty(string name, int id, bool inherited, string initial, Func<CssValueReader, CssValue?> grammar)
@@ -20,6 +22,17 @@ internal sealed class CssProperty
         Inherited = inherited;
         _initialText = initial;
         Grammar = grammar;
+        Longhands = [this];
+    }
+
+    // A logical longhand; byFlow is the physical one in each StyleFlow, by its Index.
+    internal CssProperty(string name, CssProperty[] byFlow)
+    {
+        Name = name;
+        Id = -1;
+        _byFlow = byFlow;
+        Grammar = byFlow[0].Grammar;
+        Group = byFlow[0].Group;
         Longhands = [this];
     }
 
@@ -37,6 +50,15 @@ internal sealed class CssProperty
 
     internal bool Inherited { get; }
 
+    internal bool IsLogical => _byFlow is not null;
+
+    // The logical property group (CSS Logical 1 §1): the physical longhands and the logical ones that set each other's
+    // sides have the same one. Null for a property that has only one form.
+    internal string? Group { get; set; }
+
+    // The longhand whose value this one is in an element of the flow; itself unless it is logical.
+    internal CssProperty In(StyleFlow flow) => _byFlow is null ? this : _byFlow[flow.Index];
+
     // What a change of the property's computed value asks of a page that is laid out: a layout, unless the property is known
     // to be read after it alone.
     internal StyleImpact Impact { get; init; } = StyleImpact.Layout;
@@ -52,15 +74,16 @@ internal sealed class CssProperty
     /// <summary>The initial value, read by the property's own grammar.</summary>
     internal CssValue Initial =>
         _initial ??=
-            CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
+            _byFlow?[0].Initial
+            ?? CssDeclarationParser.ParseLonghand(this, CssDeclarationParser.Components(_initialText!))
             ?? throw new InvalidOperationException($"the initial value of {Name} does not parse");
 
     public override string ToString() => Name;
 }
 
 /// <summary>
-/// The properties of D3's subset and the blind pages' additions. Logical properties are aliases of the physical ones,
-/// since every page is horizontal and left to right; a later declaration of either wins, as the cascade orders them.
+/// The properties of D3's subset and the blind pages' additions. Logical longhands stand beside <see cref="Longhands"/>, not
+/// in it: the cascade writes them into the physical one of the element's flow, so a later declaration of either wins.
 /// </summary>
 internal static class CssProperties
 {
@@ -117,12 +140,12 @@ internal static class CssProperties
         L("min-height", false, "auto", G.Size);
         L("max-width", false, "none", G.MaxSize);
         L("max-height", false, "none", G.MaxSize);
-        A("inline-size", "width");
-        A("block-size", "height");
-        A("min-inline-size", "min-width");
-        A("min-block-size", "min-height");
-        A("max-inline-size", "max-width");
-        A("max-block-size", "max-height");
+        foreach (string limit in (ReadOnlySpan<string>)["", "min-", "max-"])
+        {
+            Group(limit + "size", limit + "width", limit + "height");
+            LogicalSize(limit + "inline-size", limit + "width", limit + "height");
+            LogicalSize(limit + "block-size", limit + "height", limit + "width");
+        }
 
         Sides("margin-{0}", false, "0", G.Margin);
         S4("margin", "margin-{0}", G.Margin);
@@ -147,56 +170,37 @@ internal static class CssProperties
             [.. Parts("border-{0}-width"), .. Parts("border-{0}-style"), .. Parts("border-{0}-color")],
             S.Border(4)
         );
-        Shorthand(
-            "border-block",
-            [
-                "border-top-width",
-                "border-bottom-width",
-                "border-top-style",
-                "border-bottom-style",
-                "border-top-color",
-                "border-bottom-color",
-            ],
-            S.Border(2)
-        );
-        Shorthand(
-            "border-inline",
-            [
-                "border-left-width",
-                "border-right-width",
-                "border-left-style",
-                "border-right-style",
-                "border-left-color",
-                "border-right-color",
-            ],
-            S.Border(2)
-        );
-        A("border-block-start", "border-top");
-        A("-webkit-border-before", "border-top");
-        A("border-block-end", "border-bottom");
-        A("-webkit-border-after", "border-bottom");
-        A("border-inline-start", "border-left");
-        A("-webkit-border-start", "border-left");
-        A("border-inline-end", "border-right");
-        A("-webkit-border-end", "border-right");
+        foreach (string axis in (ReadOnlySpan<string>)["block", "inline"])
+            Shorthand(
+                $"border-{axis}",
+                [
+                    $"border-{axis}-start-width",
+                    $"border-{axis}-end-width",
+                    $"border-{axis}-start-style",
+                    $"border-{axis}-end-style",
+                    $"border-{axis}-start-color",
+                    $"border-{axis}-end-color",
+                ],
+                S.Border(2)
+            );
+        foreach ((string side, string webkit, _) in LogicalSides)
+        {
+            Shorthand($"border-{side}", [$"border-{side}-width", $"border-{side}-style", $"border-{side}-color"], S.Border(1));
+            A("-webkit-border-" + webkit, $"border-{side}");
+        }
 
         foreach (string corner in Corners)
             L($"border-{corner}-radius", false, "0", G.Radius);
         Shorthand("border-radius", [.. Corners.Select(c => $"border-{c}-radius")], S.BorderRadius);
-        A("border-start-start-radius", "border-top-left-radius");
-        A("border-start-end-radius", "border-top-right-radius");
-        A("border-end-start-radius", "border-bottom-left-radius");
-        A("border-end-end-radius", "border-bottom-right-radius");
+        Group("border-radius", [.. Corners.Select(c => $"border-{c}-radius")]);
+        // Block side first, then inline side.
+        foreach ((string blockSide, string inlineSide, string[] corners) in LogicalCorners)
+            LogicalLonghand($"border-{blockSide}-{inlineSide}-radius", [.. corners.Select(corner => $"border-{corner}-radius")]);
 
         L("position", false, "static", G.Keywords("static relative absolute fixed sticky"));
         Sides("{0}", false, "auto", G.Inset);
         S4("inset", "{0}", G.Inset);
-        Shorthand("inset-block", ["top", "bottom"], S.Pair(G.Inset));
-        Shorthand("inset-inline", ["left", "right"], S.Pair(G.Inset));
-        A("inset-block-start", "top");
-        A("inset-block-end", "bottom");
-        A("inset-inline-start", "left");
-        A("inset-inline-end", "right");
+        Logical("inset-{0}", G.Inset, physical: "{0}");
         L("float", false, "none", G.Keywords("none left right inline-start inline-end"));
         L("clear", false, "none", G.Keywords("none left right both inline-start inline-end"));
 
@@ -546,8 +550,22 @@ internal static class CssProperties
         L("container-type", false, "normal", G.ContainerType);
         Shorthand("container", ["container-name", "container-type"], S.Container);
 
+        L("ruby-align", true, "space-around", G.RubyAlign);
+        L("ruby-position", true, "over", G.RubyPosition);
+        L("writing-mode", true, "horizontal-tb", G.WritingMode);
+        L("text-orientation", true, "mixed", G.TextOrientation);
+        foreach (string prefix in (ReadOnlySpan<string>)["-webkit-", "-epub-"])
+        {
+            Shorthand(prefix + "writing-mode", ["writing-mode"], S.One(G.PrefixedWritingMode));
+            Shorthand(prefix + "text-orientation", ["text-orientation"], S.One(G.PrefixedTextOrientation));
+        }
+
         // It takes the keywords every property takes, and no value of its own.
         Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
+
+        // "all" leaves these out (CSS Cascade 5 §3.2). They stand last, so that the values of "all" stay at their longhands' ids.
+        L("direction", true, "ltr", G.Keywords("ltr rtl"));
+        L("unicode-bidi", false, "normal", G.UnicodeBidi);
 
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);
@@ -613,7 +631,26 @@ internal static class CssProperties
     ];
 
     private static readonly string[] PhysicalSides = ["top", "right", "bottom", "left"];
+
+    // Each logical side with its old name, and the physical side it is in each flow, by StyleFlow.Index.
+    private static readonly (string Name, string Webkit, string[] Sides)[] LogicalSides =
+    [
+        ("block-start", "before", ["top", "top", "right", "right", "left", "left"]),
+        ("block-end", "after", ["bottom", "bottom", "left", "left", "right", "right"]),
+        ("inline-start", "start", ["left", "right", "top", "bottom", "top", "bottom"]),
+        ("inline-end", "end", ["right", "left", "bottom", "top", "bottom", "top"]),
+    ];
+
     private static readonly string[] Corners = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
+    // Each corner by its block side and its inline side, and the physical one it is in each flow, by StyleFlow.Index.
+    private static readonly (string Block, string Inline, string[] Corners)[] LogicalCorners =
+    [
+        ("start", "start", ["top-left", "top-right", "top-right", "bottom-right", "top-left", "bottom-left"]),
+        ("start", "end", ["top-right", "top-left", "bottom-right", "top-right", "bottom-left", "top-left"]),
+        ("end", "start", ["bottom-left", "bottom-right", "top-left", "bottom-left", "top-right", "bottom-right"]),
+        ("end", "end", ["bottom-right", "bottom-left", "bottom-left", "top-left", "bottom-right", "top-right"]),
+    ];
 
     // Where one of these properties does need a layout, StyleDifference says so.
     private static StyleImpact ImpactOf(string name) =>
@@ -670,32 +707,36 @@ internal static class CssProperties
     private static void S4(string name, string pattern, Func<CssValueReader, CssValue?> grammar) =>
         Shorthand(name, Parts(pattern), S.Box4(grammar));
 
-    // The logical forms of a side pattern: -block and -inline shorthands and the start and end aliases.
-    private static void Logical(string pattern, Func<CssValueReader, CssValue?> grammar)
+    // The logical forms of a side pattern: the start and end longhands, and the -block and -inline shorthands over them.
+    private static void Logical(string pattern, Func<CssValueReader, CssValue?> grammar, string? physical = null)
     {
-        Shorthand(
-            pattern.Replace("{0}", "block", StringComparison.Ordinal),
-            [pattern.Replace("{0}", "top", StringComparison.Ordinal), pattern.Replace("{0}", "bottom", StringComparison.Ordinal)],
-            S.Pair(grammar)
-        );
-        Shorthand(
-            pattern.Replace("{0}", "inline", StringComparison.Ordinal),
-            [pattern.Replace("{0}", "left", StringComparison.Ordinal), pattern.Replace("{0}", "right", StringComparison.Ordinal)],
-            S.Pair(grammar)
-        );
-        foreach (
-            (string logical, string webkit, string physical) in (ReadOnlySpan<(string, string, string)>)
-                [
-                    ("block-start", "before", "top"),
-                    ("block-end", "after", "bottom"),
-                    ("inline-start", "start", "left"),
-                    ("inline-end", "end", "right"),
-                ]
-        )
+        physical ??= pattern;
+        Group(pattern, Parts(physical));
+        foreach ((string side, string webkit, string[] sides) in LogicalSides)
         {
-            string target = pattern.Replace("{0}", physical, StringComparison.Ordinal);
-            A(pattern.Replace("{0}", logical, StringComparison.Ordinal), target);
-            A("-webkit-" + pattern.Replace("{0}", webkit, StringComparison.Ordinal), target);
+            string name = Named(pattern, side);
+            LogicalLonghand(name, [.. sides.Select(one => Named(physical, one))]);
+            // There is no old name of an inset.
+            if (physical == pattern)
+                A("-webkit-" + Named(pattern, webkit), name);
         }
+        foreach (string axis in (ReadOnlySpan<string>)["block", "inline"])
+            Shorthand(Named(pattern, axis), [Named(pattern, axis + "-start"), Named(pattern, axis + "-end")], S.Pair(grammar));
     }
+
+    private static string Named(string pattern, string side) => pattern.Replace("{0}", side, StringComparison.Ordinal);
+
+    private static void Group(string group, params string[] longhands)
+    {
+        foreach (string longhand in longhands)
+            ByName[longhand].Group = group;
+    }
+
+    // byFlow: the physical longhand in each flow, by StyleFlow.Index.
+    private static void LogicalLonghand(string name, string[] byFlow) =>
+        ByName.Add(name, new CssProperty(name, [.. byFlow.Select(physical => ByName[physical])]));
+
+    // A size along the lines or across them.
+    private static void LogicalSize(string name, string horizontal, string vertical) =>
+        LogicalLonghand(name, [horizontal, horizontal, vertical, vertical, vertical, vertical]);
 }

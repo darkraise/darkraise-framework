@@ -24,6 +24,13 @@ internal sealed class FakeOutput : IAudioOutput
 
     public int Opened { get; private set; }
 
+    public Exception? RefusesOpen { get; set; }
+
+    /// <summary>How many devices from the next one opened are lost at their first use.</summary>
+    public int LostWhenOpened { get; set; }
+
+    public Exception? RefusesStop { get; set; }
+
     public string? DefaultDeviceId() => Default;
 
     public bool Open(int sampleRate, int channels)
@@ -31,7 +38,10 @@ internal sealed class FakeOutput : IAudioOutput
         Close();
         if (Default is null)
             return false;
-        (DeviceId, Lost, Closed) = (Default, false, false);
+        if (RefusesOpen is { } refusal)
+            throw refusal;
+        (DeviceId, Lost, Closed) = (Default, LostWhenOpened > 0, false);
+        LostWhenOpened = Math.Max(0, LostWhenOpened - 1);
         Opened++;
         return true;
     }
@@ -48,7 +58,7 @@ internal sealed class FakeOutput : IAudioOutput
 
     public void Start() => Started = true;
 
-    public void Stop() => Started = false;
+    public void Stop() => Started = RefusesStop is { } refusal ? throw refusal : false;
 
     public void Reset() => Queued.Clear();
 
@@ -78,6 +88,8 @@ internal sealed class RampStream(int frames, int failAt = -1, bool knownLength =
 
     public bool Disposed { get; private set; }
 
+    public bool SeekFails { get; set; }
+
     public static float Sample(int frame) => frame / 10_000f;
 
     protected override int ReadFrames(Span<float> destination, CancellationToken cancellationToken)
@@ -91,7 +103,8 @@ internal sealed class RampStream(int frames, int failAt = -1, bool knownLength =
         return read;
     }
 
-    protected override long SeekFrames(long frame, CancellationToken cancellationToken) => _frame = (int)Math.Min(frame, frames);
+    protected override long SeekFrames(long frame, CancellationToken cancellationToken) =>
+        SeekFails ? throw new FileFormatException("bad seek") : _frame = (int)Math.Min(frame, frames);
 
     protected override void Dispose(bool disposing)
     {

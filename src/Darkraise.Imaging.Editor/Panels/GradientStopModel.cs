@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Editor.Panels;
 

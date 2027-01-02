@@ -72,7 +72,7 @@ public sealed class GraphicsPath
     /// <see cref="Empty"/> gives that form of this path alone.
     /// </returns>
     /// <remarks>Points closer than a billionth of the shapes' size count as one, and a point that is not finite as none.</remarks>
-    /// <exception cref="Darkraise.Imaging.ImageLimitExceededException">
+    /// <exception cref="Darkraise.IO.LimitExceededException">
     /// The result has more points than the limits allow, or the shapes cross too often.
     /// </exception>
     public GraphicsPath Combine(

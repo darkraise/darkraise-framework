@@ -143,7 +143,14 @@ internal sealed class BitmapGlyphPainter
         if (glyph.Kind == BitmapGlyphKind.Png)
         {
             using IByteSource source = ByteSource.FromMemory(glyph.Data);
-            return Codecs.DecodeToBuffer(source, limits: Limits, cancellationToken: cancellationToken);
+            try
+            {
+                return Codecs.DecodeToBuffer(source, limits: Limits, cancellationToken: cancellationToken);
+            }
+            catch (UnsupportedFormatException error)
+            {
+                throw new MalformedFileException($"The picture of a glyph cannot be read: {error.Message}", error);
+            }
         }
 
         PixelBuffer image = PixelBuffer.Allocate(glyph.Width, glyph.Height, Premultiplied);

@@ -35,7 +35,7 @@ internal sealed class PlainText
         List<(int, int)> places = new(characters.Count);
         foreach (PlacedCharacter character in characters)
         {
-            text.Append(new Rune(character.CodePoint).ToString());
+            text.Append(new Rune(character.CodePoint));
             while (places.Count < text.Length)
                 places.Add((character.Start, character.End));
         }

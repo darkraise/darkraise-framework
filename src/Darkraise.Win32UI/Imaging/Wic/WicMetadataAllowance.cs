@@ -1,5 +1,5 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -12,7 +12,7 @@ internal sealed class WicMetadataAllowance(DecodeLimits limits)
     {
         if (bytes > (ulong)Math.Min(Left, Array.MaxLength))
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The image's {what} is {bytes} bytes; {Left} are left of the metadata limit of {limits.MaxMetadataBytes} bytes."
             );
         }
@@ -27,6 +27,6 @@ internal sealed class WicMetadataAllowance(DecodeLimits limits)
         return block.ToArray();
     }
 
-    public ImageLimitExceededException Exceeded(string what) =>
+    public LimitExceededException Exceeded(string what) =>
         new($"The image's {what} passes the {Left} bytes left of the metadata limit of {limits.MaxMetadataBytes} bytes.");
 }

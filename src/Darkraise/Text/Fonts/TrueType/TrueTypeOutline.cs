@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.TrueType;
@@ -72,7 +73,7 @@ internal sealed class TrueTypeOutline
 
         if (_open.Count > _work.Limits.MaxCompositeDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The glyph nests components more than {_work.Limits.MaxCompositeDepth} levels deep."
             );
         }

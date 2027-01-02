@@ -3,14 +3,14 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Kernels;
 
-public enum SimdLevel
+internal enum SimdLevel
 {
     Scalar = 0,
     V128 = 1,
     V256 = 2,
 }
 
-public static class KernelDispatch
+internal static class KernelDispatch
 {
     public static SimdLevel DetectedLevel { get; } =
         SimdSupport.Detected switch
@@ -28,7 +28,7 @@ public static class KernelDispatch
         + "both type arguments must always be specified explicitly to pick the kernel, "
         + "so there is no ambiguity this rule guards against."
 )]
-public static unsafe class KernelRunner<TKernel, TArgs>
+internal static unsafe class KernelRunner<TKernel, TArgs>
     where TKernel : IPixelRowKernel<TArgs>
     where TArgs : struct
 {

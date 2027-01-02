@@ -8,7 +8,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT"
 PROJECT=tests/Darkraise.Assets.Sweep/Darkraise.Assets.Sweep.csproj
-EXE=tests/Darkraise.Assets.Sweep/bin/Release/net10.0/darkraise-assets-sweep$EXE_SUFFIX
+EXE=tests/Darkraise.Assets.Sweep/bin/Release/net11.0/darkraise-assets-sweep$EXE_SUFFIX
 
 if ! timeout 600 dotnet build "$PROJECT" "${BUILD_FLAGS[@]}" -c Release -v q -nologo; then
   build_server_shutdown

@@ -29,7 +29,7 @@ internal static class RawPreviews
     /// looked at.
     /// </summary>
     /// <returns>False when the file has none that can be read.</returns>
-    /// <exception cref="ImageLimitExceededException">None could be drawn, and a limit kept one of them out.</exception>
+    /// <exception cref="LimitExceededException">None could be drawn, and a limit kept one of them out.</exception>
     /// <exception cref="FileFormatException">None could be drawn, and one of them only failed in its decode.</exception>
     public static bool Draw(
         IByteSource source,
@@ -49,7 +49,7 @@ internal static class RawPreviews
             {
                 measured.Add(Measure(source, stored, limits, cancellationToken));
             }
-            catch (ImageLimitExceededException exception)
+            catch (LimitExceededException exception)
             {
                 refusal = Graver(refusal, exception);
             }
@@ -67,7 +67,7 @@ internal static class RawPreviews
             {
                 refusal = Graver(
                     refusal,
-                    new ImageLimitExceededException(
+                    new LimitExceededException(
                         $"The camera raw file's previews hold more than the {limits.MaxInputBytes} bytes a decode may read."
                     )
                 );
@@ -99,7 +99,7 @@ internal static class RawPreviews
 
     // The first refusal, but a limit's before that of a damaged stream: a caller can raise a limit.
     private static FileFormatException Graver(FileFormatException? earlier, FileFormatException later) =>
-        earlier is null || (later is ImageLimitExceededException && earlier is not ImageLimitExceededException) ? later : earlier;
+        earlier is null || (later is LimitExceededException && earlier is not LimitExceededException) ? later : earlier;
 
     private static void Draw(
         IByteSource source,

@@ -8,19 +8,16 @@ namespace Darkraise.Imaging.Effects;
 // passes the tile's own compositing accumulator `Unit` (T×T straight RGBA float) for the passes to blend
 // into. The tile window sits at [Outset, Outset + T) within the work region.
 internal readonly struct EffectRenderContext(
-    int[] cover,
-    int width,
-    int height,
+    CoverField cover,
     int outset,
     float[] unit,
     LayerEffectStack effects,
-    double scale
+    double scale,
+    CancellationToken cancellation
 )
 {
-    // Masked content alpha over the work region, row-major (Width × Height), Q16 (0..65535).
-    public int[] Cover { get; } = cover;
-    public int Width { get; } = width;
-    public int Height { get; } = height;
+    // Masked content alpha over the work region.
+    public CoverField Cover { get; } = cover;
 
     // Inset of the composited tile within the work region on each side (= MeasureOutset).
     public int Outset { get; } = outset;
@@ -29,4 +26,5 @@ internal readonly struct EffectRenderContext(
     public float[] Unit { get; } = unit;
     public LayerEffectStack Effects { get; } = effects;
     public double Scale { get; } = scale;
+    public CancellationToken Cancellation { get; } = cancellation;
 }

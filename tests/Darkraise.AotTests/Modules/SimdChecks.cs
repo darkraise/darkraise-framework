@@ -641,6 +641,7 @@ internal static partial class SimdChecks
         RegisterHevcEncoder(checks);
         RegisterHevcSaoSearch(checks);
         RegisterDjvu(checks);
+        RegisterSelections(checks);
         RegisterVideo(checks);
         RegisterOcr(checks);
         RegisterJpegXl(checks);

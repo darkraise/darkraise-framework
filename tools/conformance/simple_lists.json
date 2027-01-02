@@ -182,7 +182,7 @@
       },
       "b/reallybig.bmp": {
         "outcome": "refuse",
-        "exception": "ImageLimitExceededException",
+        "exception": "LimitExceededException",
         "libnsbmp": "refuses",
         "reason": "a declared size of 3,000,000 x 2,000,000 pixels, past the default limits (spec section 4)"
       },

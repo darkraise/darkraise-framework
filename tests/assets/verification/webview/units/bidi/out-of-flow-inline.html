@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where an out-of-flow box among words stands</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body { width: 200px; }
+  div { position: relative; min-height: 20px; }
+  i { position: absolute; width: 24px; height: 10px; background: #ccc; }
+  .d { display: block; }
+</style>
+</head>
+<body>
+  <div dir="ltr" style="text-align: start"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: start"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: center"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: center"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: end"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: end"><b>ab</b> <i></i><b>אב</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="ltr" style="text-align: center"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="rtl" style="text-align: center"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b> <i></i><b>גד</b> <b>ab</b></div>
+  <div dir="ltr" style="text-align: start"><i></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: start"><i></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: center"><i></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: center"><i></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: end"><i></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: end"><i></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: start"><b>אבג</b><i></i></div>
+  <div dir="rtl" style="text-align: start"><b>אבג</b><i></i></div>
+  <div dir="ltr" style="text-align: center"><b>אבג</b><i></i></div>
+  <div dir="rtl" style="text-align: center"><b>אבג</b><i></i></div>
+  <div dir="ltr" style="text-align: end"><b>אבג</b><i></i></div>
+  <div dir="rtl" style="text-align: end"><b>אבג</b><i></i></div>
+  <div dir="ltr" style="text-align: start"><b>ab</b><i></i></div>
+  <div dir="rtl" style="text-align: start"><b>ab</b><i></i></div>
+  <div dir="ltr" style="text-align: center"><b>ab</b><i></i></div>
+  <div dir="rtl" style="text-align: center"><b>ab</b><i></i></div>
+  <div dir="ltr" style="text-align: end"><b>ab</b><i></i></div>
+  <div dir="rtl" style="text-align: end"><b>ab</b><i></i></div>
+  <div dir="ltr" style="text-align: start"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: start"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: center"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: center"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: end"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: end"><b>ab</b> <b>אב</b><i></i><b>גד</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: start"><i class="d"></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: start"><i class="d"></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: center"><i class="d"></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: center"><i class="d"></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: end"><i class="d"></i><b>אב</b></div>
+  <div dir="rtl" style="text-align: end"><i class="d"></i><b>אב</b></div>
+  <div dir="ltr" style="text-align: start"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="rtl" style="text-align: start"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="ltr" style="text-align: center"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="rtl" style="text-align: center"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="ltr" style="text-align: end"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="rtl" style="text-align: end"><b>אבג</b><i class="d"></i><b>ab</b></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b><br><i></i></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b><br><i></i></div>
+  <div dir="ltr" style="text-align: center"><b>אב</b><br><i></i></div>
+  <div dir="rtl" style="text-align: center"><b>אב</b><br><i></i></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b><br><i></i></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b><br><i></i></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: center"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: center"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b> <b>ab</b> <i></i><b>cd</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: center"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: center"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b> <b>12</b><i></i> <b>34</b> <b>גד</b></div>
+</body>
+</html>

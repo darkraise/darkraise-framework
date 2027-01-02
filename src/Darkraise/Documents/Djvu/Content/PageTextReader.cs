@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Documents.Djvu.Coding;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Content;
 
@@ -33,13 +33,14 @@ internal ref struct PageTextReader
     // A place as the file has it.
     private readonly record struct Place(long Left, long Bottom, long Width, long Height, long Start, long Length);
 
-    internal static DjvuPageText Read(DjvuPage page)
+    internal static DjvuPageText Read(DjvuPage page, CancellationToken cancellationToken)
     {
         DjvuPart part = page.GetOwnParts().Find(part => part.Name is "TXTa" or "TXTz");
         if (part.Name is null)
             return DjvuPageText.Empty;
         long most = Math.Min(MaxTextBytes + (MaxZones * ZoneBytes), page.Options.MaxPartBytes);
-        byte[] data = part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), most) : part.Read();
+        byte[] data =
+            part.Name == "TXTz" ? BzzDecoder.Decode(part.Read(), most, cancellationToken: cancellationToken) : part.Read();
         if (data.Length < 3)
             return DjvuPageText.Empty;
         int length = (data[0] << 16) | (data[1] << 8) | data[2];
@@ -58,7 +59,7 @@ internal ref struct PageTextReader
     private static (string Text, int[] Places) Decode(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length > MaxTextBytes)
-            throw new ImageLimitExceededException("The text of a page of the DjVu file is too long.");
+            throw new LimitExceededException("The text of a page of the DjVu file is too long.");
         var text = new StringBuilder(bytes.Length);
         int[] places = new int[bytes.Length + 1];
         for (int i = 0; i < bytes.Length; )
@@ -69,7 +70,7 @@ internal ref struct PageTextReader
             if (rune.Value is 0x0B or 0x1D or 0x1F)
                 text.Append('\n');
             else
-                text.Append(rune.ToString());
+                text.Append(rune);
             i += count;
         }
 

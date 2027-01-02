@@ -49,6 +49,6 @@ internal static class AnnotationReader
             }
         }
 
-        return all;
+        return all.AsReadOnly();
     }
 }

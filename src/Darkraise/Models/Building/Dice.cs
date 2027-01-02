@@ -6,10 +6,13 @@ namespace Darkraise.Models.Building;
 [Experimental("DRMODEL001")]
 internal sealed class Dice(int seed)
 {
+    /// <summary>The largest seed.</summary>
+    public const int MostSeed = 1_000_000;
+
     public static readonly CountKey Seed = new(
         "seed",
         0,
-        1_000_000,
+        MostSeed,
         "1",
         "Another number gives another irregular pattern; the same number always gives the same one."
     );

@@ -81,7 +81,7 @@ internal sealed class X3fDirectory
 
     /// <summary>Reads the header and the directory.</summary>
     /// <exception cref="MalformedFileException">The file has no directory, or one that names bytes outside the file.</exception>
-    /// <exception cref="ImageLimitExceededException">The directory has more than 64 sections.</exception>
+    /// <exception cref="LimitExceededException">The directory has more than 64 sections.</exception>
     public static X3fDirectory Read(IByteSource source, RawDecodeContext context)
     {
         const int HeaderBytes = 72;
@@ -194,7 +194,7 @@ internal sealed class X3fDirectory
 
         uint count = U32(head[8..]);
         if (count > MaxSections)
-            throw new ImageLimitExceededException($"The X3F file has {count} sections; the most is {MaxSections}.");
+            throw new LimitExceededException($"The X3F file has {count} sections; the most is {MaxSections}.");
 
         var sections = new X3fSection[count];
         for (int i = 0; i < sections.Length; i++)

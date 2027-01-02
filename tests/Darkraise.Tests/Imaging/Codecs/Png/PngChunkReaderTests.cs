@@ -381,7 +381,7 @@ public sealed class PngChunkReaderTests
         byte[] file = Rgba(PngFixture.Iccp(new byte[MaxMetadataBytes + 1]), Idat());
 
         Assert.True(file.Length < 1024 * 1024);
-        Assert.Throws<ImageLimitExceededException>(() => Read(file));
+        Assert.Throws<LimitExceededException>(() => Read(file));
     }
 
     private static readonly int MaxMetadataBytes = (int)DecodeLimits.Default.MaxMetadataBytes;
@@ -430,7 +430,7 @@ public sealed class PngChunkReaderTests
         CodecBuffers.AcquiredForTests = requests.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Read(file));
+            Assert.Throws<LimitExceededException>(() => Read(file));
         }
         finally
         {
@@ -460,7 +460,7 @@ public sealed class PngChunkReaderTests
         byte[] file = Rgba([.. Enumerable.Repeat(bomb, 1000), Idat()]);
 
         var clock = Stopwatch.StartNew();
-        Assert.Throws<ImageLimitExceededException>(() => Read(file));
+        Assert.Throws<LimitExceededException>(() => Read(file));
         clock.Stop();
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Reading took {clock.Elapsed}.");
@@ -474,7 +474,7 @@ public sealed class PngChunkReaderTests
         byte[] file = Rgba([.. Enumerable.Repeat(bomb, 1000), Idat()]);
 
         var clock = Stopwatch.StartNew();
-        Assert.Throws<ImageLimitExceededException>(() => Read(file));
+        Assert.Throws<LimitExceededException>(() => Read(file));
         clock.Stop();
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Reading took {clock.Elapsed}.");
@@ -647,7 +647,7 @@ public sealed class PngChunkReaderTests
             .Build();
         var limits = DecodeLimits.Default with { MaxWidth = int.MaxValue, MaxPixels = long.MaxValue };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PngCodec().Decode(
                 ByteSource.FromMemory(file),
                 new DecodeRequest { Limits = limits },

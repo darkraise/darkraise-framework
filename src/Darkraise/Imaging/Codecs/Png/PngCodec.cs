@@ -21,7 +21,7 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// to <see cref="DecodeLimits.MaxMetadataBytes"/>: each is charged its stored length before its body is allocated, and a
 /// compressed one again for whatever its inflated size adds, checked before the inflate buffer grows, so a chunk costs
 /// the larger of its stored and inflated size. A text chunk with any other keyword is never allocated. Going over the
-/// limit refuses the file with <see cref="ImageLimitExceededException"/>. The orientation reported is tag 0x0112 of the
+/// limit refuses the file with <see cref="LimitExceededException"/>. The orientation reported is tag 0x0112 of the
 /// <c>eXIf</c> chunk's first IFD, or 1 without one.
 /// </para>
 /// </remarks>
@@ -31,6 +31,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
     public PngCodec() { }
 
     internal const int BandRows = 256;
+
+    // Enough for BandRows rows of the widest image the default limits let through.
+    private const int BandBytes = 128 << 20;
 
     private const int IdatChunkBytes = 1024 * 1024;
 
@@ -109,6 +112,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var png = Open(source, request, cancellationToken);
         if (png.Animation is not null)
             return PngAnimationDecoder.DecodeFrames(
@@ -128,6 +132,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         var png = Open(source, request, cancellationToken);
         if (png.Animation is { } animation)
             return PngAnimationDecoder.DecodeFrames(source, png, request, sink, animation.NumFrames - 1, cancellationToken);
@@ -142,32 +147,6 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         if (pixels is null)
             return Describe(png);
         return DecodeStill(source, png, request, extent == canvas ? pixels : new CroppingSink(pixels, extent), cancellationToken);
-    }
-
-    // Narrows a full-canvas decode to the frame contract's extent: the rows and columns outside it are dropped.
-    private sealed class CroppingSink(IPixelSink inner, RectI extent) : IFormatChoosingSink
-    {
-        private int _pixelBytes;
-
-        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
-            inner is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, available) : native;
-
-        public void Begin(ImageHeader header)
-        {
-            _pixelBytes = header.Format.BytesPerPixel(0);
-            inner.Begin(header with { Extent = extent });
-        }
-
-        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
-        {
-            int first = Math.Max(y, extent.Y);
-            int end = Math.Min(y + rowCount, extent.Bottom);
-            if (first >= end)
-                return;
-            int offset = ((first - y) * stride) + (extent.X * _pixelBytes);
-            int length = ((end - first - 1) * stride) + (extent.Width * _pixelBytes);
-            inner.WriteRows(plane, first - extent.Y, end - first, rows.Slice(offset, length), stride);
-        }
     }
 
     // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.
@@ -200,7 +179,7 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         var header = png.Header;
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
         if (rawBytes > request.Limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The PNG inflates to {rawBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
             );
         // Checked before the sink allocates for the declared size: deflate cannot expand data more than this.
@@ -213,6 +192,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat format = ChooseFormat(rows.Format, sink);
+        long stride = (long)header.Width * format.BytesPerPixel(0);
+        if (stride > Array.MaxLength)
+            throw new LimitExceededException($"A row of the PNG needs {stride} bytes, more than one buffer can hold.");
         sink.Begin(
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
@@ -606,6 +588,9 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         : native == PixelFormat.Rgb16 ? PixelFormat.Rgba16
         : native;
 
+    // BandRows, or fewer for rows so wide that a band of them would not fit one buffer.
+    private static int RowsPerBand(int stride, int height) => Math.Clamp(BandBytes / stride, 1, Math.Min(BandRows, height));
+
     internal static void DecodeSequential(
         Stream zlib,
         PngHeader header,
@@ -620,15 +605,16 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         int stride = format.MinStride(0, header.Width);
         byte[] current = CodecBuffers.Rent(rowBytes);
         byte[] previous = CodecBuffers.Rent(rowBytes);
-        byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, header.Height));
+        int bandRows = RowsPerBand(stride, header.Height);
+        byte[] band = CodecBuffers.Rent(stride * bandRows);
         try
         {
             Array.Clear(previous, 0, rowBytes);
             Span<byte> filter = stackalloc byte[1];
-            for (int bandY = 0; bandY < endRow; bandY += BandRows)
+            for (int bandY = 0; bandY < endRow; bandY += bandRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, header.Height - bandY);
+                int count = Math.Min(bandRows, header.Height - bandY);
                 for (int r = 0; r < count; r++)
                 {
                     var row = current.AsSpan(0, rowBytes);
@@ -670,13 +656,14 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
         int evenRowCount = (header.Height + 1) / 2;
         long evenBytes = (long)stride * evenRowCount;
         if (evenBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The PNG's even rows need {evenBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The PNG's even rows need {evenBytes} bytes, more than one buffer can hold.");
         byte[] evenRows = CodecBuffers.Allocate((int)evenBytes);
         int maxRowBytes = header.RowBytes(header.Width);
         byte[] current = CodecBuffers.Rent(maxRowBytes);
         byte[] previous = CodecBuffers.Rent(maxRowBytes);
         byte[] unpacked = CodecBuffers.Rent(stride);
-        byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, header.Height));
+        int bandRows = RowsPerBand(stride, header.Height);
+        byte[] band = CodecBuffers.Rent(stride * bandRows);
         try
         {
             Span<byte> filter = stackalloc byte[1];
@@ -707,10 +694,10 @@ public sealed class PngCodec : IImageCodec, IPushEncodingCodec
             }
 
             Array.Clear(previous, 0, maxRowBytes);
-            for (int bandY = 0; bandY < header.Height; bandY += BandRows)
+            for (int bandY = 0; bandY < header.Height; bandY += bandRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(BandRows, header.Height - bandY);
+                int count = Math.Min(bandRows, header.Height - bandY);
                 for (int r = 0; r < count; r++)
                 {
                     int y = bandY + r;

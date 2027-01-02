@@ -748,6 +748,57 @@ public sealed class PortedFileHeaderTests
         Assert.Null(notices.Attribute("Condition"));
     }
 
+    // The files are in the assembly, and the package has no other notice than this one.
+    [Fact]
+    public void The_notices_carry_the_licences_of_the_embedded_entity_sets()
+    {
+        string folder = Path.Combine(Repository(), "src/Darkraise/Documents/Epub/Checking/Entities");
+        string section = Words(NoticeSection("XHTML entity sets"));
+
+        string licence = File.ReadAllText(Path.Combine(folder, "W3C-LICENSE.txt"));
+        Assert.Contains(Words(licence[licence.IndexOf("This work is being", StringComparison.Ordinal)..]), section);
+        string[] sets = Directory.GetFiles(folder, "*.ent");
+        Assert.NotEmpty(sets);
+        foreach (string set in sets)
+        {
+            Assert.Contains($"`{Path.GetFileName(set)}`", section);
+            string text = File.ReadAllText(set);
+            int start = text.IndexOf("Portions (C)", StringComparison.Ordinal);
+            string notice = Words(text[start..text.IndexOf("-->", start, StringComparison.Ordinal)]);
+            Assert.Contains(notice.Replace("1986:", "1986", StringComparison.Ordinal), section);
+        }
+    }
+
+    [Fact]
+    public void The_HM_section_names_every_file_ported_from_HM()
+    {
+        string section = NoticeSection("HM");
+        string[] ported =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(Repository(), "src/Darkraise/Imaging"), "*.cs", SearchOption.AllDirectories)
+                .Where(path =>
+                    File.ReadLines(path).FirstOrDefault()?.StartsWith("// Origin: " + Hm, StringComparison.Ordinal) == true
+                )
+                .Select(path => Path.GetFileName(path)),
+        ];
+
+        Assert.NotEmpty(ported);
+        Assert.All(ported, file => Assert.Contains($"`{file}`", section, StringComparison.Ordinal));
+    }
+
+    private static string NoticeSection(string heading)
+    {
+        string notices = "\n" + File.ReadAllText(Path.Combine(Repository(), "THIRD-PARTY-NOTICES.md")).ReplaceLineEndings("\n");
+        int start = notices.IndexOf($"\n## {heading}\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, $"THIRD-PARTY-NOTICES.md has no \"{heading}\" section");
+        int end = notices.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
+        return end < 0 ? notices[start..] : notices[start..end];
+    }
+
+    private static string Words(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     [Fact]
     public void Every_origin_header_is_complete_and_noticed()
     {

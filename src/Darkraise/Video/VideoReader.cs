@@ -59,11 +59,11 @@ public sealed class VideoReader : IDisposable
     /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="UnsupportedFormatException">The file is of no format that is known, or has no video that is.</exception>
     /// <exception cref="FileFormatException">The file is damaged, or asks for more than the limits allow.</exception>
-    public static VideoReader OpenFile(
+    public static VideoReader Open(
         string path,
         VideoDecodeOptions? options = null,
         CancellationToken cancellationToken = default
-    ) => Open(MediaReader.OpenFile(path, null, cancellationToken), options);
+    ) => Open(MediaReader.Open(path, null, cancellationToken), options);
 
     private static VideoReader Open(MediaReader media, VideoDecodeOptions? options)
     {

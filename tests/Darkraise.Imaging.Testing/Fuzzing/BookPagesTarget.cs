@@ -8,8 +8,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>book-pages</c> target: the input is an XHTML page of a book with its own style sheets. It is laid out on small pages,
-/// once by the book's own <c>@page</c> rules. The first and the last page are drawn, and the book is written as a PDF file, which has as many
-/// pages as were said.
+/// once by the book's own <c>@page</c> rules. The first and the last page are drawn, and the book is written as a PDF file, which has as
+/// many pages as were said. The pages of a book with <c>dir="rtl"</c> follow each other from right to left.
 /// </summary>
 public static class BookPagesTarget
 {
@@ -108,6 +108,8 @@ public static class BookPagesTarget
         public IReadOnlyList<BookNavigationItem> Navigation { get; } = [new("Top", Path, "top", [])];
 
         public string? CoverPath => null;
+
+        public bool IsRightToLeft { get; } = page.AsSpan().IndexOf("dir=\"rtl\""u8) >= 0;
 
         public byte[] ReadResource(string path) => path == Path ? page : Picture.ToArray();
 

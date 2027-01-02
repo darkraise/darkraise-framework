@@ -233,7 +233,7 @@ public sealed class ApngDecodeTests
                 var limits = new DecodeLimits { MaxDecompressedBytes = 20_000 };
                 Codec.Identify(ByteSource.FromMemory(file), limits, Ct);
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, new MemoryPixelSink(), Ct);
-                Assert.Throws<ImageLimitExceededException>(() =>
+                Assert.Throws<LimitExceededException>(() =>
                     Codec.Decode(
                         ByteSource.FromMemory(file),
                         new DecodeRequest { Frame = 1, Limits = limits },
@@ -251,7 +251,7 @@ public sealed class ApngDecodeTests
                 byte[] previous = FullFrames(64, 64, frames: 2, dispose: 2, interlaced: true);
                 Codec.Decode(ByteSource.FromMemory(keep), new DecodeRequest { Limits = limits }, new MemoryPixelSink(), Ct);
                 Codec.Identify(ByteSource.FromMemory(previous), limits, Ct);
-                Assert.Throws<ImageLimitExceededException>(() =>
+                Assert.Throws<LimitExceededException>(() =>
                     Codec.Decode(
                         ByteSource.FromMemory(previous),
                         new DecodeRequest { Limits = limits },
@@ -285,7 +285,7 @@ public sealed class ApngDecodeTests
                 try
                 {
                     Codec.Identify(ByteSource.FromMemory(file), limits, Ct);
-                    Assert.Throws<ImageLimitExceededException>(() =>
+                    Assert.Throws<LimitExceededException>(() =>
                         Codec.Decode(
                             ByteSource.FromMemory(file),
                             new DecodeRequest { Limits = limits },
@@ -315,7 +315,7 @@ public sealed class ApngDecodeTests
         Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, new MemoryPixelSink(), Ct);
 
         Assert.Equal(500, info.FrameCount);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(
                 ByteSource.FromMemory(file),
                 new DecodeRequest { Frame = 499, Limits = limits },

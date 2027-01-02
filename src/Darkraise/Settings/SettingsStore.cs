@@ -70,7 +70,7 @@ public sealed class SettingsStore
                 return (IApplicationSettings<T>)existing;
             }
 
-            var typeInfo = (JsonTypeInfo<T>)_json!.GetTypeInfo(typeof(T));
+            var typeInfo = _json!.GetTypeInfo<T>();
             var view = new SectionView<T>(this, key, Materialize(key, typeInfo), typeInfo);
             _views[key] = view;
             return view;

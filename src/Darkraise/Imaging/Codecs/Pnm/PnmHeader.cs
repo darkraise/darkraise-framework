@@ -172,7 +172,7 @@ internal readonly record struct PnmHeader(
         var header = new PnmHeader(raster, width, height, channels, maxValue, bigEndian, rasterOffset);
         // A row is one buffer. Only limits raised far above their defaults let a width through that fails this.
         if ((long)width * header.PixelBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"A PNM {width} pixels wide is too wide to decode.");
+            throw new LimitExceededException($"A PNM {width} pixels wide is too wide to decode.");
         return header;
     }
 

@@ -557,7 +557,7 @@ file. Each kind gets a hand-computed test in the decoder tasks.
 | `b/badrleter.bmp` | left out (register row 52) |  | partial | damaged RLE data, and bmpsuite lists no reference image for a b/ file: libnsbmp stops at the first run past the right edge (BMP_DATA_ERROR), where the decoder clips the run and goes on (spec section 3); a run above the top row then ends the decode with bmp.corrupt-rle |
 | `b/badwidth.bmp` | refuse (MalformedFileException) |  | refuses | a width of -127 |
 | `b/pal8badindex.bmp` | left out (register row 52) |  | decodes | an index past the palette is opaque black (list B (d)); libnsbmp leaves those pixels transparent and bmpsuite lists no reference image for a b/ file |
-| `b/reallybig.bmp` | refuse (ImageLimitExceededException) |  | refuses | a declared size of 3,000,000 x 2,000,000 pixels, past the default limits (spec section 4) |
+| `b/reallybig.bmp` | refuse (LimitExceededException) |  | refuses | a declared size of 3,000,000 x 2,000,000 pixels, past the default limits (spec section 4) |
 | `b/rgb16-880.bmp` | decode | libnsbmp (equal to `html/rgb16-880.png`) | decodes | libnsbmp decodes it to the suite's reference image (a blue mask of zero: blue reads 0) |
 | `b/rletopdown.bmp` | refuse (MalformedFileException) |  | decodes | RLE in a top-down file (list B (e)); libnsbmp decodes it |
 | `b/shortfile.bmp` | left out (register row 52) |  | partial | cut inside a row: the decoder keeps the 13 complete rows and the 24 complete pixels of the cut row with bmp.truncated; libnsbmp drops the cut row's pixels, and bmpsuite lists no reference image for a b/ file |
@@ -702,7 +702,7 @@ conformance/fonts/
 ```
 
 A case is `{id, file, class, features, faces | expect}` with optional `origin`, `format` (`Cff`: load the file with
-`FontLoadOptions.Format = FontFormat.Cff`), `freetype` (`agrees`: FreeType's outlines and advances matched),
+`FontReadOptions.Format = FontFormat.Cff`), `freetype` (`agrees`: FreeType's outlines and advances matched),
 `warnings` (the tables a load reports a `FontWarning` for), `note` and, for a W3C case, `page` and `assert`.
 
 - `faces` lists one entry per face, in face order: `reference`, the reading the face must give, and for a WOFF,
@@ -1086,7 +1086,7 @@ conformance/<directory>/
 
 A row is `{id, file, sha256, bytes, origin, licence, classes, expected, ruling}` and its references.
 `expected` is `{outcome: "decode", frames, warnings}` or `{outcome: "exception", exception}` with
-`MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`; `ruling` says which decision
+`MalformedFileException`, `UnsupportedFormatException` or `LimitExceededException`; `ruling` says which decision
 gives it. An `avif-decode` row adds libavif's container `facts` (and `lenient` ones when the strict reading fails),
 `grids`, `primary` and `payloads`: each AV1 payload's role, `frames` and `uses`. A stream row adds `frames` and
 `uses`; a composed row its `recipe`, a generated AVIF row its encode `recipe`, a fetched row its `fetch` pin

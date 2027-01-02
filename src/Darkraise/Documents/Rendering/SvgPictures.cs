@@ -47,6 +47,7 @@ internal static class SvgPictures
     {
         int left = MaxTotal;
         var known = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var pictures = new Dictionary<XElement, XNode[]>();
         foreach (XElement svg in root.Descendants().Where(element => IsNamed(element, "svg")).ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -54,7 +55,7 @@ internal static class SvgPictures
                 continue;
             if (AsPicture(svg, html) is { } picture)
             {
-                svg.ReplaceWith(picture);
+                pictures.Add(svg, [picture]);
                 continue;
             }
 
@@ -80,6 +81,8 @@ internal static class SvgPictures
                 href.Value = data;
             }
         }
+
+        TreeChanges.Apply(pictures);
     }
 
     private static XElement? AsPicture(XElement svg, XNamespace html)

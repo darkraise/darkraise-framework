@@ -46,8 +46,11 @@ public sealed record DfpUnknownNodeSidecar
     /// <summary>How the base layer was developed, when this version cannot read it.</summary>
     public DfpDevelopDto? PreservedDevelop { get; init; }
 
+    // The unknown fields of the known parts, put back beside what a save writes of them.
+    internal DfpForeignFields? ForeignFields { get; init; }
+
     /// <summary>Whether there is nothing to keep.</summary>
-    public bool IsEmpty => Entries.IsEmpty && PreservedDevelop is null;
+    public bool IsEmpty => Entries.IsEmpty && PreservedDevelop is null && ForeignFields is null;
 }
 
 // One preserved unknown node. ParentId is the id of the known group whose child list held it; Index is its

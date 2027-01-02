@@ -11,7 +11,13 @@ internal static class BoneChange
     // Of a piece that stays, a point goes with the dropped bones when so much of it is theirs.
     private const double Stub = 0.5;
 
-    public static PolygonMesh Change(PolygonMesh mesh, BonesStep step, PolygonLimits limits, CancellationToken cancellationToken)
+    public static PolygonMesh Change(
+        PolygonMesh mesh,
+        BonesStep step,
+        PolygonLimits limits,
+        CancellationToken cancellationToken,
+        List<string>? notes = null
+    )
     {
         ArgumentNullException.ThrowIfNull(mesh);
         PolygonSkin skin = mesh.Skin ?? throw new MalformedFileException(PolygonSkin.None);
@@ -27,7 +33,8 @@ internal static class BoneChange
 
         cancellationToken.ThrowIfCancellationRequested();
         bool[] gone = Gone(mesh, skin, plan.Dropped, step.Share, cancellationToken);
-        return mesh.With(skin: Handed(skin, plan)).Without(gone, cancellationToken);
+        PolygonClip[] clips = ClipsAfterBones.Of(mesh, skin, plan, gone, limits, notes, cancellationToken);
+        return mesh.With(skin: Handed(skin, plan), clips: clips).Without(gone, cancellationToken);
     }
 
     /// <summary>The largest share each bone has of the weight of a piece; those that no point goes with are left out.</summary>

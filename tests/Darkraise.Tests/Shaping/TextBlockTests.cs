@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
 using Xunit;
@@ -160,6 +160,20 @@ public sealed class TextBlockTests
         Assert.Equal([true, true, true, false], lines.Select(line => line.EndsInEmergencyBreak));
     }
 
+    // The a is narrower before the b that it kerns with, so "ca" seems to fit until it is shaped without the b.
+    [Fact]
+    public void A_piece_of_a_word_that_grows_when_it_is_cut_holds_fewer_clusters()
+    {
+        TextBlock block = Block("cab cab", LineFonts.Create(Ranges, null, ("kern", LineFonts.Kern((2, 3, -400)))));
+
+        IReadOnlyList<TextLine> lines = block.BreakLines(9);
+
+        Assert.Equal([(0, 1), (1, 3), (4, 1), (5, 2)], lines.Select(line => (line.Start, line.Length)));
+        Assert.Equal([true, false, true, false], lines.Select(line => line.EndsInEmergencyBreak));
+        Assert.All(lines, line => Assert.InRange(line.Width, 0, 9));
+        AssertShapedAlone(block, lines);
+    }
+
     [Fact]
     public void Every_line_holds_at_least_one_cluster()
     {
@@ -210,7 +224,7 @@ public sealed class TextBlockTests
             3,
             TextShaper.Shape(font, "\u0301\n", 0, 2, new ShapingOptions { Flags = ShapingFlags.BeginningOfText }).Glyphs.Length
         );
-        Assert.Throws<ImageLimitExceededException>(() => Block(text, font));
+        Assert.Throws<LimitExceededException>(() => Block(text, font));
         Assert.Equal(17_500, Block(text[..35_000], font).BreakLines(1_000).Count);
     }
 
@@ -279,6 +293,79 @@ public sealed class TextBlockTests
 
         Assert.Equal([1, 100_000, 1, 1, 1], lines.Select(line => line.Length));
     }
+
+    // The last feature over a character decides, in every script, direction and piece of a line.
+    [Fact]
+    public void Features_apply_to_the_characters_of_their_ranges()
+    {
+        const string text = "aaaa\u05D0\u05D0\u05D0\u05D0aaaa aaaa\u05D0\u05D0\u05D0\u05D0aa";
+        ShapingFont font = Alternating();
+        var random = new Random(5);
+        for (int round = 0; round < 200; round++)
+        {
+            FontFeature[] features =
+            [
+                .. Enumerable
+                    .Range(0, random.Next(1, 9))
+                    .Select(_ =>
+                    {
+                        int start = random.Next(1, text.Length + 3);
+                        int end = random.Next(8) == 0 ? FontFeature.GlobalEnd : random.Next(start, text.Length + 5);
+                        return new FontFeature("ss01", (uint)random.Next(2), start, end);
+                    }),
+            ];
+            var style = new TextStyleRun(0, text.Length, new FontFallback([font]), 10, features, null);
+
+            IReadOnlyList<TextLine> lines = TextBlock.Create(text, [style], BidiDirection.LeftToRight).BreakLines(32);
+
+            var changed = new bool[text.Length];
+            foreach (ShapedGlyph glyph in lines.SelectMany(line => line.Runs).SelectMany(run => run.Run.Glyphs.ToArray()))
+                changed[glyph.Cluster] = glyph.GlyphId is 3 or 29;
+            bool[] expected =
+            [
+                .. text.Select(
+                    (c, i) => c != ' ' && features.LastOrDefault(feature => feature.Start <= i && i < feature.End).Value == 1
+                ),
+            ];
+            Assert.Equal(expected, changed);
+        }
+    }
+
+    // A feature for each ideograph, as vertical text has: among letters each is an item, among digits all are one.
+    [Theory]
+    [InlineData('a', 150_000)]
+    [InlineData('1', 200_000)]
+    public void A_feature_for_every_second_character_is_applied_in_linear_time(char other, int pairs)
+    {
+        string text = string.Concat(Enumerable.Repeat($"\u4E00{other}", pairs));
+        // The feature turns the ideograph, which is 10 wide, into the letter.
+        byte[] table = LayoutTables.Table([("ss01", [0])], new LayoutTables.Lookup(1, 0, LayoutTables.Single((3, 2))));
+        ShapingFont font = LineFonts.Create(
+            [(0x31, 0x31, 500), (0x61, 0x61, 500), (0x4E00, 0x4E00, 1000)],
+            null,
+            ("GSUB", table)
+        );
+        FontFeature[] features = [.. Enumerable.Range(0, pairs).Select(i => new FontFeature("ss01", 1, 2 * i, (2 * i) + 1))];
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        TextBlock block = TextBlock.Create(
+            text,
+            [new TextStyleRun(0, text.Length, new FontFallback([font]), 10, features, null)],
+            BidiDirection.LeftToRight,
+            patience.Token
+        );
+
+        Assert.Equal(10f * pairs, Assert.Single(block.BreakLines(float.PositiveInfinity)).Width);
+        Assert.False(patience.IsCancellationRequested);
+    }
+
+    // The feature ss01 turns a into b and alef into bet.
+    private static ShapingFont Alternating() =>
+        LineFonts.Create(
+            Ranges,
+            null,
+            ("GSUB", LayoutTables.Table([("ss01", [0])], new LayoutTables.Lookup(1, 0, LayoutTables.Single((2, 3), (28, 29)))))
+        );
 
     private static TextBlock Block(string text, ShapingFont? font = null, BidiDirection direction = BidiDirection.LeftToRight) =>
         TextBlock.Create(text, [new TextStyleRun(0, text.Length, new FontFallback([font ?? Font]), 10, [], null)], direction);

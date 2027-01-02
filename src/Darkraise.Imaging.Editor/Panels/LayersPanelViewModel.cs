@@ -278,7 +278,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Merges the selected layer into the one beneath it, as one undo step. Guarded by
-    /// <see cref="CanMergeDown"/>, which mirrors MergeDownCommand's own two refusals so a row is never
+    /// <see cref="CanMergeDown"/>, which mirrors MergeDownCommand's own refusals so a row is never
     /// offered where the engine is about to throw.
     /// </summary>
     public Task<CommandResult> MergeDownAsync(CancellationToken ct = default) =>
@@ -333,8 +333,10 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
             int index = IndexOfRow(_selected[0]);
             if (index < 0)
                 return false;
-            var below = SiblingBelow(index);
-            return below is { Info.IsAdjustment: false };
+            LayerRowInfo above = _rows[index].Info;
+            return SiblingBelow(index) is { Info: { IsAdjustment: false, IsVisible: true } below }
+                && above.IsVisible
+                && (above.ClipsToBelow || !below.ClipsToBelow || !HasClippingBase(index));
         }
     }
 
@@ -378,6 +380,15 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
                 return _rows[i];
         }
         return null;
+    }
+
+    private bool HasClippingBase(int index)
+    {
+        int depth = _rows[index].Info.Depth;
+        return _rows
+            .Skip(index + 1)
+            .TakeWhile(row => row.Info.Depth >= depth)
+            .Any(row => row.Info.Depth == depth && !row.Info.ClipsToBelow);
     }
 
     // ---- the opacity drag (FR-UI-05) ----------------------------------------------------------

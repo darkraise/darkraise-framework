@@ -4,6 +4,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Psd;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Psd;
@@ -112,12 +113,12 @@ public sealed class PsdMalformedTests
         // Four planes of 35 samples.
         Import(file, new FormatReadLimits(256, 1, 140));
 
-        Assert.Throws<ImageLimitExceededException>(() => Import(file, limits with { MaxDecodedBytes = 139 }));
+        Assert.Throws<LimitExceededException>(() => Import(file, limits with { MaxDecodedBytes = 139 }));
         Assert.Throws<MalformedFileException>(() => Import(file, limits with { MaxCanvasPixels = 255 }));
         Assert.Throws<MalformedFileException>(() => Import(file, limits with { MaxLayers = 0 }));
 
         PsdCodec.DecodeCompositeBgra8(file, out _, out _, default, limits with { MaxDecodedBytes = 1024 });
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             PsdCodec.DecodeCompositeBgra8(file, out _, out _, default, limits with { MaxDecodedBytes = 1023 })
         );
     }

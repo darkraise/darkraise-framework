@@ -1,0 +1,16 @@
+ersion="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fic0000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</oem><sanatz><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasof /Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></=pigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <stron:g>strong <eúphasis>both</ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ</p></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</bod<FictionBook><	description><title-f<ei>gonnre>sf<author>A. Name</author><book-tit>leToy>
+<bo

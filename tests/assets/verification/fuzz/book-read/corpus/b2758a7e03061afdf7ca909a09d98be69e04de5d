@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xml>
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-lame></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image :lhref="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence ne=am"Tests" number="1"/>
+</ti/last-name></authoame></author>
+<book-title>The Book of Tests</book-title>></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></transŠž‹r>
+<sequence name="Tests" number="3"/>
+</titang>fr</src-lang>
+<translato‰ÁÃ™–Œ‹-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence ne=am"Tests" number="3"/>
+</ti/last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title<
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<konBook>

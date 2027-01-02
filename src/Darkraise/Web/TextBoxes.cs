@@ -1,4 +1,5 @@
 using Darkraise.Layout;
+using Darkraise.Layout.Text;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 
@@ -45,12 +46,20 @@ internal static class TextBoxes
                 )
                     continue;
                 LayoutRect rect = fragment.Rect.Offset(fragment.Box.PaintX, fragment.Box.PaintY);
-                yield return layout.Placed(parent, rect with { X = rect.X + left, Width = width });
+                float start = line.IsVertical ? rect.Y : rect.X;
+                float from = start + left;
+                if (fragment.IsRightToLeft)
+                    from = RunPlaces.Of(fragment, start, advances).Across(from + width);
+                yield return layout.Placed(parent, PartOf(rect, line.IsVertical, from, width));
             }
         }
     }
 
-    // Where a part of a text starts in one of its fragments, and how wide it is there; null when none of it is.
+    // The part of a fragment's rectangle between two places along its line.
+    internal static LayoutRect PartOf(LayoutRect fragment, bool isVertical, float from, float length) =>
+        isVertical ? fragment with { Y = from, Height = length } : fragment with { X = from, Width = length };
+
+    // How far from its beginning a part of a text starts in one of its fragments, and how wide it is there; null when none of it is.
     private static (float Left, float Width)? Within(
         InlineContent content,
         IReadOnlyList<float> advances,

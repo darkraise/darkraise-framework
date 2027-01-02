@@ -165,7 +165,7 @@ public sealed class ExifReaderTests
         var options = new MetadataReadOptions { Limits = new MetadataLimits { MaxIfds = 2 } };
         using var source = ByteSource.FromMemory(block);
 
-        Assert.Throws<ImageLimitExceededException>(() => ExifReader.Read(source, 0, block.Length, options, false, [], default));
+        Assert.Throws<LimitExceededException>(() => ExifReader.Read(source, 0, block.Length, options, false, [], default));
     }
 
     [Fact]
@@ -182,16 +182,16 @@ public sealed class ExifReaderTests
         var options = new MetadataReadOptions { Limits = new MetadataLimits { MaxEntriesPerIfd = 4 } };
         using var source = ByteSource.FromMemory(block);
 
-        Assert.Throws<ImageLimitExceededException>(() => ExifReader.Read(source, 0, block.Length, options, true, [], default));
+        Assert.Throws<LimitExceededException>(() => ExifReader.Read(source, 0, block.Length, options, true, [], default));
 
         var warnings = new List<MetadataWarning>();
         var data = ExifReader.Read(source, 0, block.Length, options, false, warnings, default);
         Assert.Null(data);
         var warning = Assert.Single(warnings);
         Assert.Equal(MetadataWarningKind.Exif, warning.Kind);
-        Assert.Equal(nameof(ImageLimitExceededException), warning.ExceptionType);
+        Assert.Equal(nameof(LimitExceededException), warning.ExceptionType);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             ExifReader.Read(source, 0, block.Length, options with { Strict = true }, false, [], default)
         );
     }

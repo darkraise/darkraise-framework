@@ -72,9 +72,10 @@ internal sealed class SvgTextLayout(
             end = new PointD(-end.Y, end.X);
         }
 
+        ILookup<SvgTextSpan, Cluster> bySpan = clusters.ToLookup(cluster => cluster.Span);
         foreach (SvgTextSpan span in chunk.Spans)
         {
-            List<Cluster> own = clusters.FindAll(cluster => cluster.Span == span);
+            List<Cluster> own = [.. bySpan[span]];
             if (own.Count > 0)
                 AddSpan(span, own, chunk.Line is null ? place * Matrix3x2D.Translation(0, GetShift(own[0])) : place);
         }
@@ -432,6 +433,7 @@ internal sealed class SvgTextLayout(
             }
 
             work.Charge(outline.Points.Length * 4L);
+            work.AddNumbers(outline.Points.Length * 2L);
             outlines.AddPath(outline, matrix * Matrix3x2D.Scale(size, size));
         }
 
@@ -456,6 +458,7 @@ internal sealed class SvgTextLayout(
                 while (i < clusters.Count && !clusters[i].IsMoved && clusters[i].Number == clusters[i - 1].Number + 1);
                 if (width > 0)
                 {
+                    work.AddNumbers(10);
                     lines.AddPath(
                         GraphicsPath.Rectangle(new RectD(0, down - (thickness / 2), width, thickness)),
                         place * clusters[first].Line

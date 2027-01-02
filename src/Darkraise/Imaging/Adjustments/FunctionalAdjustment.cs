@@ -143,13 +143,24 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
 
     private static void BlackAndWhite(BlackAndWhiteParameters p, ref float r, ref float g, ref float b)
     {
-        // max/mid/min decomposition weighted by the hue sliders (doc 06 §Black & White).
+        // A colour is grey up to its smallest channel, then the secondary hue of its two largest channels up to the
+        // middle one, then the primary hue of the largest; each part counts by its slider (doc 06 §Black & White).
         float mx = System.Math.Max(r, System.Math.Max(g, b)),
             mn = System.Math.Min(r, System.Math.Min(g, b));
         float mid = r + g + b - mx - mn;
-        float wPrimary = HueWeight(p, mx, r, g, b),
-            wSecondary = HueWeight(p, mid, r, g, b);
-        float gray = System.Math.Clamp(mn + wSecondary * (mid - mn) + wPrimary * (mx - mid), 0f, 1f);
+        double primary =
+            mx == r ? p.Reds
+            : mx == g ? p.Greens
+            : p.Blues;
+        double secondary =
+            mn == b ? p.Yellows
+            : mn == r ? p.Cyans
+            : p.Magentas;
+        float gray = System.Math.Clamp(
+            mn + ((float)(secondary / 100.0) * (mid - mn)) + ((float)(primary / 100.0) * (mx - mid)),
+            0f,
+            1f
+        );
         if (p.Tint)
         {
             HslMath.RgbToHsl(p.TintColor.R / 255f, p.TintColor.G / 255f, p.TintColor.B / 255f, out float th, out float ts, out _);
@@ -159,15 +170,5 @@ public sealed class FunctionalAdjustment : CompiledAdjustment
         {
             r = g = b = gray;
         }
-    }
-
-    // Selects the slider (as a -2..3 multiplier, from the validated -200..300 range) of the channel that currently equals `component`.
-    private static float HueWeight(BlackAndWhiteParameters p, float component, float r, float g, float b)
-    {
-        double pick =
-            component == r ? p.Reds
-            : component == g ? p.Greens
-            : p.Blues; // simplified 3-primary pick
-        return (float)(pick / 100.0);
     }
 }

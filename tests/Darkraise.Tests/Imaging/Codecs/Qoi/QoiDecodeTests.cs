@@ -416,10 +416,10 @@ public sealed class QoiDecodeTests
         try
         {
             if (identifyRefuses)
-                Assert.Throws<ImageLimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
+                Assert.Throws<LimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
             else
                 Assert.Equal(100, Codec.Identify(ByteSource.FromMemory(file), limits, default).Width);
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, sink, default)
             );
         }
@@ -441,7 +441,7 @@ public sealed class QoiDecodeTests
         byte[] file = QoiFiles.Open(100, 100, channels);
 
         Assert.Equal(100, Decode(file, DecodeLimits.Default with { MaxDecompressedBytes = delivered }).Sink.RowsWritten);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, DecodeLimits.Default with { MaxDecompressedBytes = delivered - 1 })
         );
     }

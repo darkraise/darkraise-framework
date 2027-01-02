@@ -70,13 +70,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   writes packets or copies a file into another container. Fuzz target `media-read`; README `src/Darkraise/Media/README.md`.
 - `Darkraise.Ocr`: `TextRecognizer` reads the text of pictures with the models of Tesseract 4 and 5, which are not in the package.
   `Darkraise.Pdf.Ocr` makes searchable PDF files of scans. README `src/Darkraise/Ocr/README.md`.
+- `AudioClip` and `AudioEdits` (`Darkraise.Audio`) hold a sound in memory and trim, fade, amplify, limit and normalize it. `Loudness`
+  measures it by ITU-R BS.1770-4, and `WaveformPeaks`, `Spectrogram` and `SoundAnalysis` say how it looks and how it sounds.
 - `Darkraise.Audio.Metadata`: `AudioTagFile` reads and writes the tags, chapters and pictures of MP3, MP4, FLAC, Ogg Vorbis and
   Opus files without touching the sound.
 - `Darkraise.Archives`: `ArchiveFile` reads ZIP, 7z, RAR 2.9 to 5 and tar, volumes and self-extracting programs included.
 - `Darkraise.Documents`: books and documents beside EPUB. `.Kindle` reads MOBI, KF8, KFX and PalmDOC, `.Comics` archives of pictures,
   `.Djvu` DjVu with text and drawing, `.Markdown` CommonMark with GitHub's additions, and `.Office` reads and writes Word, Excel
-  and PowerPoint files as a model; `EpubWriter` and `FictionBookFile` convert any book. README
+  and PowerPoint files (`OfficeFile`) as a model; `EpubWriter` and `FictionBookFile` convert any book. README
   `src/Darkraise/Documents/README.md`.
+- `Darkraise.Documents.Rendering`: `BookRenderer` lays any book out on pages, with its style sheets, pictures and fonts, and draws
+  them; `BookPdf` (`Darkraise.Documents.Conversion`) makes a PDF file of a book. `Darkraise.Text.Hyphenation`: `Hyphenator` divides
+  words in 18 languages.
+- `EpubValidator` (`Darkraise.Documents.Epub`) checks an EPUB 2 or 3 file, in the words and numbers of epubcheck 5.4.0.
+- `HtmlSanitizer` (`Darkraise.Text.Html`) makes HTML from strangers harmless: it keeps only the elements, attributes and addresses
+  that are known to run nothing.
+- `Darkraise.Text.Shaping` and `Darkraise.Text.Unicode`: `TextShaper` turns text into positioned glyphs as HarfBuzz 11.4.5 does, and
+  `TextBlock` lays paragraphs out in lines; scripts, text from right to left, grapheme clusters and line breaks follow Unicode 16.0.
+- `Darkraise.Css`, `Darkraise.Layout` and `Darkraise.Scripting`: the parts of the web renderer that stand alone, namely style
+  sheets with selectors and the cascade, the layout of styled documents, and a JavaScript engine with limits.
+- Pages and books from right to left. `Darkraise.Layout` follows `dir`, `direction` and `unicode-bidi` as Chrome does, for lines of
+  mixed text (UAX #9), blocks, floats, lists, tables, flex, grid, positioned boxes and form fields, and `Darkraise.Css` knows the
+  logical properties by direction. Arabic letters join across elements, and selection, search and the pointer follow what is shown.
+  - The Win32UI `WebView` and `BookRenderer` draw such text, each through its own text engine.
+  - `IBook.IsRightToLeft` turns the order of a book's pages, with `recto`, `verso` and `@page :left`. FictionBook, KFX and Word
+    files hand on their directions; `WordTable.IsRightToLeft` is new.
+  - `PdfWriter.IsRightToLeft` says so in a PDF file. Text from right to left that `PdfWriter` and `BookPdf` write can be found and
+    copied, letters with marks and ligatures included, and `PdfPage.GetText` reads the files Chrome writes in the order of the text.
+  - For hosts with a text engine of their own: `TextRunContext`, with overloads of `ITextMeasurer` that take it and by default leave
+    it out, `RunPlaces`, `ImageItem.GetAltRuns`, and `ComposedGlyph` for `FontSubsetter.Create`.
+  - Not there yet: scrolling to the left, and arrow keys that go the way they point. The READMEs of `Layout` and `Web` list the rest.
+- Vertical text, as in Japanese and Chinese books. `Darkraise.Layout` follows `writing-mode` (`vertical-rl` and `vertical-lr`, with
+  their older names) and `text-orientation` as Chrome does, for lines, blocks, floats, lists, pictures, positioned boxes, and
+  vertical cells and items in horizontal tables, flex boxes and grids. Selection, search and the pointer follow the lines.
+  - `BookRenderer` parts a vertical book into pages from right to left or from left to right, with the vertical forms and metrics
+    of the fonts. `BookPdf` writes such lines so that they can be found and copied as they are read.
+  - Flex boxes, grids, tables and form fields inside vertical text stay horizontal, and so does the whole page in the Win32UI
+    `WebView` and wherever else a host measures text with an engine of its own; the report of the page names each.
+  - Not there yet: emphasis marks, `text-combine-upright`, `sideways-rl` and `sideways-lr`, and scrolling to the left.
+- Ruby (`ruby`, `rt`, `ruby-align`, `ruby-position`): readings stand beside their bases in horizontal and vertical lines, as in
+  Chrome. `text-align: justify` spreads Chinese and Japanese text between its letters, and in books and pages that use
+  `UnicodeLineBreaker` a line may start with a small kana or a prolonged sound mark.
+- `Darkraise.Models`: glTF 2.0, GLB, OBJ and binary FBX files read as plain data, and a software renderer that draws them. README
+  `src/Darkraise/Models/README.md`.
+- `Darkraise.Assets`: `AssetCatalog` lists a folder of game assets and finds files in it; thumbnails, the export of images, sprites and
+  models, and the `.meta` files of Unity projects. README `src/Darkraise/Assets/README.md`.
 - `Darkraise.Graphics`: a portable vector canvas on `PixelBuffer`. `Canvas` fills and strokes paths and draws pictures with
   exact area coverage (FreeType 2.15.0's, bit for bit), clips, the 16 blend modes of PDF, masks, and isolated and knockout
   groups; `Stroke` has caps, joins, dashes and hairlines; paints are solid, linear, radial, conic, pictures with four tile
@@ -93,7 +131,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
   6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
   `PdfPage.GetText` gives a page's text as PDFium does, each character with its place, and the words, lines and blocks in the
-  order they are read; `Outline` and `Attachments` give the bookmarks and the files a document carries. Drawing is to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
+  order they are read; `GetOutline` and `GetAttachments` give the bookmarks and the files a document carries. `PdfPage.Render` draws
+  a page as a picture or on a `Canvas`, as PDFium does. Fuzz targets `pdf-read` and `pdf-draw`; README
+  `src/Darkraise/Pdf/README.md`.
+- `Darkraise.Pdf.Writing`: `PdfWriter` writes PDF files to any stream: drawings, text with embedded fonts, pictures, links, bookmarks,
+  attachments and encryption. `PdfWriter.Append` adds to a file and keeps its signatures valid; pages can be moved, turned, taken out
+  and copied from other documents.
+- `Darkraise.Pdf.Forms`, `.Annotations` and `.Signatures`: `PdfDocument.GetForm` lists the fields of a form, and `PdfWriter` fills
+  them in or makes them a part of the pages. `PdfPage.GetAnnotations` lists the notes, marks and links of a page, and
+  `PdfPageWriter.AddAnnotation` adds them. `PdfSignature.Check` tells what a signature covers, what was changed after it and
+  whether its certificate is trusted; `PdfWriterOptions.Signing` signs a file.
 - `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
@@ -297,7 +344,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TreeNode.IsTextTrimmed`: whether the last paint trimmed the node's label. The tree's own paint sets it each paint; a
   `PaintContent` hook that trims its own text sets it itself.
 
-- Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
+- Font files (`Darkraise.Text.Fonts`): `FontFile.Read` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
   (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
   style, metrics, character maps, glyph names, tables and outlines sent to an `IGlyphOutlineSink`;
   `FontFace.CreateInstance` gives a variable font at a location, and `FontFile.ReadInfoAsync` describes a font without
@@ -318,14 +365,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   CMYK and Lab format, premultiplied, with scalar, 128-bit and 256-bit passes. Checked against `stb_image_resize2.h`
   by the `conformance/resample` corpus, benchmarked by the `resample.*` rows and checked under NativeAOT
   (`src/Darkraise/Imaging/README.md` § Resampling).
-- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Parse` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
+- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Read` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
   XYZ profiles, matrix and lookup-table alike, under `ColorProfileLimits`; `ColorTransform.Create` converts between
   any two at four rendering intents with black point compensation, as Little CMS 2.19.1 does;
   `ColorConvertingSink`, `DecodeToProfile` (`CodecRegistryColorExtensions`) and `ColorConverter.Convert` apply it only
   when asked and report a `ColorConversionOutcome`; `ColorProfile.ToIcc()` writes the built-ins and the new built-in
   `ColorProfile.LabD50`. Checked against Little CMS by the `conformance/icc` corpus, fuzzed as `icc-profile`,
   benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
-  management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
+  management). The editor's `ColorEngine` now parses through `ColorProfile.Read`, opening a file whose profile
   cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
 
 - `ImageInspector` (`Darkraise.Win32UI.Controls`, `View.ImageInspector()`): a canvas that shows one image for
@@ -340,6 +387,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
   mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
   (`src/Darkraise/Imaging/README.md` § DDS).
+- `DdsCodec` encodes too (`DdsEncoderOptions`): BC1, BC3, BC4, BC5, BC7 and 8-bit colour, with mip levels, texture arrays and cube
+  maps. `DdsEncoder` does so without a registry and gives the blocks of one surface without a header.
 - Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
   painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
   for the process.
@@ -549,7 +598,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BmpCodec` (decode) and `GifCodec` (multi-frame encode), all in `CodecRegistry.CreateDefault()`.
   `Darkraise.Win32UI.Imaging` adds `WicJpegCodec`, `WicTiffCodec` (decode and encode, EXIF, XMP and IPTC) and
   `WicGifCodec` (decode) through `CodecRegistryBuilder.AddWindowsCodecs()`, and `WindowsCodecStore.Query()` reports
-  the Store codecs for HEIF, AVIF and JPEG XL. `ImageLimitExceededException` and `CodecFaultException` join the
+  the Store codecs for HEIF, AVIF and JPEG XL. `LimitExceededException` and `CodecFaultException` join the
   `FileFormatException` family; `DocumentFormats.All` lists the layered formats (`.dfp`, PSD) that stay with the
   document model.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
@@ -566,7 +615,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
 - `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text
-  backend for imaging tests, portable (`net10.0`) (not packed).
+  backend for imaging tests, portable (`net11.0`) (not packed).
 - `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
   and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
   transform, content-aware fill, and the New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and
@@ -719,7 +768,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `MaxHeight` and `MaxPixels`; `Zlib.UnpackZL(src, limits, cancellationToken)`, `Zl01Stream.Decompress(input, limits,
   cancellationToken)` and `ZlibChunkStream.Decompress(input, expectedSize, chunkHeaderSize, limits,
   cancellationToken)` read `MaxDecompressedBytes`. Each checks the size its input declares against the limit before
-  it allocates for it (`ImageLimitExceededException`, or false from `TryDecode`), checks the token on entry and in
+  it allocates for it (`LimitExceededException`, or false from `TryDecode`), checks the token on entry and in
   each row, block, read or chunk, and ends a cancelled call with `OperationCanceledException`. The existing
   signatures call them with `DecodeLimits.Default` and no token.
 - Don't Starve: DXT3 textures. `KtexDecoder.TryDecode` and `KtexFile.Decode` read them, `KtexEncoder.Encode`,
@@ -738,9 +787,84 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Either throws an `AutomationException` that says why when it cannot read, where an empty answer means no text.
   - `OcrText` gains `Mode` (`Contains`, `WholeWords`, `Regex` with a limit of one second) and `Exact`.
   - `OcrFinder.Find` and `FindAll` also take a picture (`ImageData`) and its place on the screen.
+- `ArchiveFile.Open`, `OpenEntry` and `ReadEntry`, `KindleBook.Open`, `ComicBook.Open` and `ReadPage`, `DjvuDocument.Open`,
+  `GetOutline` and `GetMetadata`, `DjvuPage.GetText` and `GetLinks`, `DjvuBook`, `OfficeFile`, and `Open` and `Save` of
+  `Workbook`, `WordDocument` and `SlideShow` take a `CancellationToken` as their last parameter. The token of `OpenEntry` also
+  ends the reading of the stream it gives.
+- `GraphicsLimits.MaxMeshPixels` bounds what the triangles of a `MeshPaint` may cover in one drawing: 2^32 pixels unless set.
+- `LayerEffect.MaxLengthPx` (1,000): the largest size, distance or stroke width of a layer effect. `FormatCaps.AlphaChannels` (1,000): the most alpha channels a document file may declare.
+- `EpubPackage.OpenItem`, `ReadItem` and `ReadText` take an `EpubPackageItem`. Give them the item and not its
+  `AbsolutePath`: that is the name in the archive, while the methods that take a path want it as it is written in a URL, so
+  in a book with both `a%20b.css` and `a b.css` the path of the first gave the text of the second.
+- `DocumentLimits.MaxGroupDepth` (30): how many groups of a document may lie in one another.
+
+### Renamed
+
+The names that changed in the core library, for a search and replace in an application:
+
+| Before | Now |
+|---|---|
+| `Darkraise.Imaging.ImageLimitExceededException` | `Darkraise.IO.LimitExceededException` |
+| `Darkraise.Imaging.Documents.GradientSpec` | `Darkraise.Imaging.Documents.FillGradientSpec` |
+| `Darkraise.Imaging.Documents.GradientPlacement` | `Darkraise.Imaging.Documents.FillGradientPlacement` |
+| `FontFile.Load` | `FontFile.Read` |
+| `FontLoadOptions` | `FontReadOptions` |
+| `ColorProfile.Parse`, `ColorEngine.LoadProfile` | `ColorProfile.Read` |
+| `MediaReader.OpenFile` | `MediaReader.Open` |
+| `VideoReader.OpenFile` | `VideoReader.Open` |
+| `AudioClip.ReadFile` | `AudioClip.Read` |
+| `PdfRenderOptions.Graphics` | `PdfRenderOptions.Limits` |
+
+- **Breaking:** `ImageLimitExceededException` is `LimitExceededException`, because archives, PDF files, fonts, sound and video throw it too.
+  It moved to `Darkraise.IO`, so a file that catches it needs `using Darkraise.IO;`. It is still a `FileFormatException`, and
+  `MetadataWarning.ExceptionType`, `CommandFailure.Code` and the `exception` of an EPUB check's message have the new name.
+- **Breaking:** the two records of `FillContent.GradientFill` are `FillGradientSpec` and `FillGradientPlacement`. `GradientSpec` and
+  `GradientPlacement` are only those of `Darkraise.Imaging.Ops.Paint` now, which the gradient tool, shapes and the renderer take, so an
+  alias that told them apart can go. `.dfp` files are read and written as before.
+- **Breaking:** the openers have one rule. `Open` gives an object that reads on while it is used, `Read` reads the whole, `Parse` takes
+  text, and a path, a source or bytes are overloads of the one name. `...File` stays where a text would be taken for a path
+  (`HtmlDocument.ParseFile`) and on the registries of decoders and model readers. `ColorEngine.LoadProfile` did what
+  `ColorProfile.Parse` did and is gone. Limits stand in the property `Limits` of the options.
+- **Breaking:** the constructor of `AudioClip` is `AudioClip(int sampleRate, int channels, float[] samples)`, with the rate before the
+  channels as everywhere else in the audio module. It was `(samples, channels, sampleRate)`; the samples moved to the end too, so a
+  call in the old order does not compile, where two swapped numbers would have been a wrong sound.
 
 ### Changed
 
+- **Breaking:** opening or recovering a `.dfp` document no longer contacts a network path that the document names for its
+  camera raw file: on Windows that signed in, with the user's credentials, to a server chosen by whoever made the document.
+  The document opens with its develop settings, path and hash, and the new warning `ImportWarningKind.DevelopSourceNotChecked`.
+  `EngineOptions.CheckNetworkDevelopSources = true` checks such files as before, for an application whose users keep their raw
+  files on a share. Documents saved by darkfoto 0.20 to 0.22 have no camera colour of their own; one that names a network path
+  opens from its developed picture and keeps its settings in the file.
+- **Breaking:** `FigureFile.Read(path)`, `ReferenceSet.Read(path)` and `dlender` refuse a picture or a file of views that the file
+  names by a path of the network or of a device, as a mesh file already did. Pictures beside a file that lies on a share are found
+  as before. The overloads with `open` leave the choice to the caller; `ReferenceSet.Beside(path)` is the `open` that refuses.
+- **Breaking:** the overload of `DocumentManager.CreateFromSurfaceAsync` that takes slices has them before the `CancellationToken`,
+  which is last as everywhere else. Calls without slices compile as before.
+- **Breaking:** the framework targets .NET 11: `net11.0`, and `net11.0-windows` for `Darkraise.Win32UI`,
+  `Darkraise.WpfEx` and `Darkraise.Imaging.Editor`. A `net10.0` project can no longer reference it and moves to
+  `net11.0` with SDK 11.0.101 or newer, which `global.json` asks for. An x64 app needs a processor with SSE4.2 and
+  POPCNT (x86-64-v2), and a NativeAOT build for macOS needs macOS 14 or later. What the runtime changes in results:
+  - `Math.Round` to a number of digits rounds the stored binary value, so 2.675 shows as 2.67 and no longer as 2.68
+    where the framework rounds a number for display (`NumberInput`, `ScrubField`, the editor's readouts, `Reporter`).
+  - A `double` or `float` converted to `decimal` keeps its exact value and is no longer rounded to 15 or 7 digits: a
+    `double` of 19.99 becomes 19.989999999999998436805981328. `IDbExecutor` still reads such a column into a `decimal`
+    property as 19.99; a cast or `Convert` in your own code changes.
+  - A ZIP entry with a wrong CRC-32 is refused, so an EPUB or a Don't Starve archive that opened in spite of one may
+    not open any more. A `.dfp` with a damaged EXIF, XMP, IPTC or colour profile entry opens without that entry, where
+    .NET 10 kept its bytes, and `OpenResult.Warnings` names it (`MetadataUnreadable`, `ProfileDiscarded`): saving over
+    the file removes a damaged metadata block for good. A `.dfp` whose manifest entry has a wrong CRC-32 is refused as
+    malformed, where .NET 10 opened it when the damaged text still parsed.
+  - `Environment.TickCount64` no longer counts the time Windows sleeps; `Computer.TickCount`, the system's uptime,
+    still does.
+  - A JSON file that lacks an `init` member now reads it as the member's own default and no longer as `null` or 0
+    through a source-generated context: a `.dfp` node without `opacity` is opaque and not invisible, and develop
+    parameters without a section have that section's defaults. The same holds for a consumer's own contexts.
+  - `Assert.Equal(expected, actual, precision)` of `Darkraise.Testing` takes any precision from zero up.
+- The Entity Framework providers stay on EF Core 10 (10.0.16, Npgsql 10.0.4, MySQL 10.0.12) and run on .NET 11, because
+  MySQL has no stable provider for EF Core 11. `Darkraise.Api` uses `JwtBearer` 11.0.1, and the logging packages
+  Microsoft's and Serilog's version 11 extensions.
 - Sound with more than two channels comes in the order of WAVE files, also from Vorbis, and `VorbisEncoder` takes it so. Vorbis
   files put behind each other play whole when their channels and sample rates are the same. The portable decoder of MP3 comes before
   the one that `WithWindowsAudio()` adds.
@@ -1307,7 +1431,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
   same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.
   - Replace a `ProjectReference` or `PackageReference` to `Darkraise.Imaging` with one to `Darkraise`; a host
-    that wants JPEG, TIFF and GIF or text also references `Darkraise.Win32UI` (`net10.0-windows`) and creates its
+    that wants JPEG, TIFF and GIF or text also references `Darkraise.Win32UI` (`net11.0-windows`) and creates its
     engine with `EngineOptions.UseWindowsImaging()` (`using Darkraise.Win32UI.Imaging;`). Without it an engine
     has no system codecs and no text backend.
   - `Darkraise.Imaging.Windows.WindowsImaging` is `Darkraise.Win32UI.Imaging.WindowsImaging`; `WicFactory`,
@@ -1316,7 +1440,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     backend; `DecodedImage`, `MetadataBlocks` and `PixelDepthOption` moved from `Darkraise.Imaging.Formats.Wic` to
     `Darkraise.Imaging.Formats`, `ChromaSubsampling` to `Darkraise.Imaging.Pixels` and `TiffCompression` to
     `Darkraise.Imaging.Codecs.Tiff`.
-  - `Darkraise.Imaging.Benchmarks` and its runner target `net10.0-windows`; `Darkraise.Imaging.Testing`'s
+  - `Darkraise.Imaging.Benchmarks` and its runner target `net11.0-windows`; `Darkraise.Imaging.Testing`'s
     `TestEngines.Create` no longer registers the Windows backends: a Windows test host calls
     `TestEngines.Use(CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build(), WindowsImaging.Text,
     WindowsImaging.Fonts)` once.
@@ -1329,7 +1453,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `CodecPriority.SystemFallback`, behind any portable codec for the same format.
   - Open and place detect with `DocumentFormatSniffer` (`.dfp`, PSD and camera raw keep their own paths) and decode
     everything else through the registry. A file over the document limits fails with
-    `ImageLimitExceededException` instead of `MalformedFileException`; a codec's unexpected exception fails it with
+    `LimitExceededException` instead of `MalformedFileException`; a codec's unexpected exception fails it with
     `CodecFaultException`.
   - `ExportSettings.Format` is the codec's format id (`"jpeg"`, `"png"`, `"tiff"`, `"webp"`, `"gif"`), lower-cased
     on construction; preset files written with the old enum names (`"Jpeg"`) still load. `ExportFormatOption`
@@ -1394,8 +1518,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
   namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.Diagnostics` →
   `Darkraise.Win32UI.Diagnostics`. A consumer of these types now references `Darkraise.Win32UI`.
-  `Darkraise.Win32UI` targets `net10.0-windows`, so a project that used Automation from a plain `net10.0` project
-  must retarget to `net10.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
+  `Darkraise.Win32UI` targets `net11.0-windows`, so a project that used Automation from a plain `net10.0` project
+  must retarget to `net11.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
   tests pass on Windows, Linux and macOS. Every package moves to 2.0.0.
 - **Breaking:** `EpubFile.AbsolutePath`, `Href`, `MimeType` and `Content` are `required`: an `EpubTextFile` or
   `EpubByteFile` built outside the library sets all four in its initializer.
@@ -1495,16 +1619,131 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DstFormatException` and `ResFormatException` derive from `Darkraise.Imaging.FileFormatException` (they derived
   from `Exception`), so a `catch (FileFormatException)` or a `catch (ImagingException)` now catches what the Don't
   Starve and Space Rangers readers throw.
-- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could
+- `KtexFile.Decode` throws `LimitExceededException` for a level over the default limits that an array could
   hold: more than 268,435,456 pixels.
 - `Zlib.UnpackZL` returns null for a buffer under 4 bytes and throws `ResFormatException` for a ZL signature with
   fewer than 8 bytes; both threw an argument exception. A DAT file refused by `DatFileLoader.FromDatFile` is named in
   the exception's message.
 - `ZlibChunkStream.Decompress` and `PkgEntryExtractor.Extract` throw `ResFormatException` for a declared size above
   1,032 times the entry's stored bytes, where they allocated it and then threw `InvalidDataException`.
+- DDS: an image of more than 536 million pixels is refused with an `ArgumentException`, not an `OverflowException`.
+- `IImageCodec.DecodeFrames` crops each frame to `DecodeRequest.Region` in every codec: DDS, BMP, JPEG, TGA, PNM and QOI delivered
+  it whole. A region that misses a DDS sub-image, a small mip level for example, is refused as a TIFF page is.
+- Every codec called directly refuses a `DecodeRequest` that carries both `Region` and `TargetSize` with an `ArgumentException`,
+  as `CodecRegistry`, JPEG and JPEG 2000 did; most ignored the target size.
+- AVIF: an animation of more than 65,535 pixels a side is refused with an `ArgumentException`; it was written as a file nobody can
+  read.
+- JPEG 2000: a `TileSize` far larger than the picture no longer overflows or ignores the compression ratio. A JP2 file whose
+  codestream passes 2 GiB is refused with an `ArgumentException` that names the bare codestream as the way out, not an
+  `IOException`.
+- **Imaging, recovery:** `DocumentManager.CloseAsync` deletes the closed document's autosaved recovery data, so work given up on
+  purpose is no longer offered at the next start. A document still open when the engine is disposed keeps it.
+- **Imaging, export:** a `ResizeOnExport` value that is not a finite number above 0 throws `ArgumentOutOfRangeException`, and a
+  resized picture over `DocumentLimits` throws `DocumentLimitException`. Such values gave a 1x1 picture or an `OverflowException`
+  before.
+- `Hyphenator.For` finds the region of a tag wherever it stands: `en-GB-oxendict` and `en-Latn-AU` get the British patterns, where
+  they got the American ones.
+- `GlyphPainter` throws `MalformedFileException` for a bitmap glyph whose picture is no picture, where it threw
+  `UnsupportedFormatException`; an SVG drawing leaves such a glyph out.
+- Video: a negative `VideoDecodeOptions.Threads` is refused with an `ArgumentOutOfRangeException`, as in `VideoEncoderOptions`;
+  before it counted as 0.
+- Streaming: `StreamPackager` begins a package at 0 with the first video or sound of its sources. A piece of a longer recording,
+  which keeps its old times in Matroska files and MP4 files in fragments, got a first segment as long as all that was before it.
+- Streaming: `StreamPackage.LeftOut` also has the chosen tracks in which there is nothing; `MediaTranscoder.WriteLadder` tells
+  them too.
+- Transcoding: video that does not tell its colours is converted to `VideoEncoderOptions.Color` when that is set, from BT.709 for
+  720 rows or more and else BT.601; before its samples only got another name.
+- `VorbisEncoderOptions.Quality` outside 0 to 1, or NaN, throws an `ArgumentOutOfRangeException` when the encoder is made. It was
+  taken as 0 or 1 before, and NaN made a large file.
+- `Loudness.Measure` (and `AudioEdits.Normalize`) weigh clips of 5, 7 and 8 channels as BS.1770-4 does: the channel for low
+  effects of 6.1 and 7.1 does not count, and the surround channels (the side ones of 6.1 and 7.1) count 1.41 times. A last block
+  of less than 400 ms no longer counts.
+- The packets of an Ogg file that was recorded from a running stream begin at the time 0, as those of a transport stream do;
+  `MediaReader.StartTime` tells what the file calls its start.
+- **Breaking:** the methods above have a new optional parameter: programs built against an earlier version must be built again,
+  and `workbook.Save` is no `Action<Stream>` any more (write `stream => workbook.Save(stream)`).
+- **Breaking:** `Workbook.Save` throws `InvalidOperationException` for a link or a note that is on no cell. It wrote `ref="0"`.
+- `BookFile.Open` ends for its token with any book but an EPUB; before, only with a FictionBook.
+- `ByteSource.FromFile` lets the file be deleted or replaced while it is open. The source goes on with the old bytes.
+- `EpubWriter.AddFile` and `AddChapter` throw an `ArgumentException` for a file name that the book already has (whatever the case
+  of its letters) or that leads out of the book. Before, they made a book that no reader opens.
+- `EpubWriter.AddChapter` makes an identifier from a `fileId` that XML does not allow or that is taken, and escapes the address of
+  the file; `EpubChapter.Id` says which identifier it is.
+- `EpubPackageOptions.MaxExpandedBytes` limits what an archive unpacks to, checked when it is opened, and no longer how much of an
+  open `EpubPackage` can be read. `ExpandedBytesRead` still counts every read.
+- `EpubPackage.OpenItem` and `ReadItem` throw `EpubParseException` instead of `InvalidDataException` for a file that is encrypted,
+  damaged or packed in an unknown way. What `OpenItem` returns still throws `InvalidDataException` for damage found while it is
+  read.
+- `EpubBook.ToPlainText` gives one line for each block of a page, keeps the characters it changed or dropped before (dashes,
+  quotation marks, numeric references) and leaves out scripts and styles.
+- `EpubTextFile.TextContent` and `EpubPackage.ReadText` read the encoding a file has. A text that is set is kept as UTF-8, and its
+  XML declaration is made to say so.
+- `PdfDocument.Open(IByteSource)` owns the source from the call on: it disposes it when the file cannot be opened, as
+  `ArchiveFile`, `DjvuDocument`, `KindleBook` and the Office documents do. `MediaReader`, `VideoReader` and
+  `AudioDecoderRegistry.Open` never dispose theirs, which their READMEs now say.
+- `PdfPageWriter.Dispose` no longer throws while a group is open, so an error or a cancellation inside the group reaches the
+  caller. The page stays open, and `PdfWriter.Finish` throws the `InvalidOperationException`.
+- `PdfWriter.Append` puts the title, the author and the other words of the options into the file's XMP metadata too. Metadata that
+  is damaged is left out then.
+- `PdfSignatureReport.LaterChanges` does not count a change of the document's XMP metadata any more, as it never counted one of
+  the `Info` dictionary: neither is shown.
+- `PdfPageWriter.AddLink` writes characters outside ASCII as percent signs and digits.
+- `PdfLimits.MaxDrawingWork` counts every pixel that a mesh's triangles cover, those under other triangles too.
+- A PDF file that is encrypted with AES of 128 bits and another cipher with a shorter key is refused with a
+  `MalformedFileException` when it is opened.
+- The lists of the PDF module (`Pages`, `GetAnnotations`, `GetSignatures`, a form's fields with their values, options and places,
+  a report's certificates) are read-only.
+- Saving a `.dfp` that could not be opened again is refused with a `SaveRefusedException` that names the limit, and the file at the path stays as it was. Before, a layer name over 512 characters, a manifest over 64 MiB, a text over 1 MiB, metadata or a profile over 16 MiB, or a layer value out of range was saved without an error.
+- `SetLayerEffectsCommand` refuses an effect size, distance or stroke width over 1,000 pixels, an angle that is not a finite number and an undefined blend mode or alignment.
+- Opening a `.dfp` refuses, with a `MalformedFileException`, what the commands refuse: layer effects and adjustments out of range, an opacity outside 0 to 1, a resolution that is not above 0, undefined enum numbers, numbers that are not finite, gradients without stops, and two layers with one id.
+- A camera raw file over 512 MiB that a document names is reported as changed and is not read.
+- The tile map of a `.dfp` no longer lists fully transparent tiles, so a document with many empty layers has a much smaller manifest. Earlier versions read these files.
+- **`LayerEffectRenderer.MeasureOutset` counts the full width of an inside stroke:** an edit inside a layer reaches that far through the stroke, so callers that grow a dirty rectangle by it now repaint enough.
+- **Reveal All also reveals text, shape and placed layers:** `RevealAllCommand` grows the canvas to the bounds of every kind of layer, not of raster layers alone.
+- **The reduced levels of a composite weigh colour by alpha:** `PyramidMath.Downsample2x2` averages straight-alpha colour by its alpha. Opaque pixels keep their values; a see-through edge is no longer darkened at zoom levels below 100 %.
+- `MergeDownCommand` is refused with `LayerOperationError.MergeTargetNotBakeable` when either layer is hidden, and when an unclipped layer would be merged onto a layer that is clipped to another base. It used to drop the hidden layer's pixels, or to show the clipped layer outside its base.
+- `ConvertToProfileCommand` converts the pixels Develop captured together with the base layer, so the Develop settings stay and go on from the right colours.
+- `ComputeHistogramAsync` does not count transparent pixels any more, and `HistogramRequest.RespectSelection` limits the count to the selection. `HistogramData.PixelCount` is smaller accordingly, and 0 for an empty layer.
+- The Yellows, Cyans and Magentas sliders of `BlackAndWhiteParameters` work. A stored Black & White adjustment therefore converts yellow, cyan and magenta (and the hues between) to other greys than before; at the usual 60, 60 and 80 per cent they become lighter than at the 40 per cent used until now.
+- `SetSelectionShapeCommand` refuses a feather radius over 1,000 or one that is not a number, as `ModifySelectionCommand` does.
+- `MemoryStatus.UndoBytes` is the sum over all open documents.
+- Metadata: `MetadataEdit.Remove` of the EXIF, XMP or IPTC block takes it from every picture of a JPEG that holds several (a Multi-Picture Format file, or further JPEGs right behind the first), as it did for HEIF and AVIF. A changed later picture keeps its length: marker fill bytes take the place of what was removed.
+- Metadata: a rewrite with `RemoveGps` or `Remove` is refused with `MalformedFileException` when a later picture of a JPEG cannot be searched, and one with `RemoveGps` when the EXIF or XMP block of another picture does not parse (a JPEG, HEIF or AVIF; `ReplaceUnreadableBlocks` replaces that block, with a warning).
+- Metadata: `RemoveGps` on a TIFF-family file is refused with `MalformedFileException` where only another page or a SubIFD holds a GPS directory, or an XMP packet with a position. Before, the position stayed in the file without a word.
+- A run of right-to-left text that is passed to `BidiParagraph.Create` with a paragraph separator inside an isolate is resolved as rule BD13 asks: the characters after the separator no longer decide the levels before it. A paragraph as `BidiParagraph.Split` gives it has the levels it had.
+- An SVG drawing is refused with `LimitExceededException` once the paths, dashes, glyph outlines and filters of its scene have more than 67,108,864 numbers (512 MB) together. Reading transforms, conditions and the number lists of filters and texts counts against `SvgLimits.MaxWork`.
+- PDF: `PdfWriter.Append` with a title, author, dates or other words of the document leaves out XMP metadata of more than 4 MiB (unpacked), as it already does with metadata that cannot be read. The older document information dictionary still gets the words.
+- PDF: drawing a page counts the length of a dash pattern each time it is set (`PdfLimits.MaxContentBytes`) or drawn with, and 16 steps for each character that is drawn or clips (`PdfLimits.MaxDrawingWork`). Ordinary pages stay far below both limits.
+- Saving a workbook, document, presentation, EPUB or audio file by its path refuses a file that may not be written on Linux and macOS too, as it did before files were replaced as a whole, and writes directly to a device or a pipe. A file is replaced by a new one, so other names of it (hard links) keep the old content.
+- An EPUB with files whose names differ only in being escaped, such as `a b.css` and `a%20b.css`, is read; it was refused as having one file twice.
+- The package document and the NCX of an EPUB are read in the encoding they really have, as its pages are: also in Windows-1251, or in UTF-8 where they say `us-ascii`.
+- Media: `MediaPacket.Duration` of a picture in an MP4 file is how long it is until the next one is shown. It was how long it is until the next one is decoded, which differs when H.264 or HEVC pictures come out of order at an uneven rate. In files in fragments it is the shorter of the two.
+- Audio tags: `AudioTagInfo.Duration` of Ogg files that stand behind each other in one file is the length of all of them, as `MediaReader.Duration` tells it. It was that of the last one, or none. It is null where only reading the whole file tells it: for such a file, or one without a page of its sound in the last MiB, that is longer than `AudioTagOptions.MaxTagBytes` (256 MiB by default). The tags are read and written as before.
+- Audio: `AudioClip.Read` throws `ArgumentOutOfRangeException` for a negative `maxFrames`. It was an `AudioLimitExceededException`, or an `OverflowException` when the stream does not tell its length.
+- Media: a transport stream with MP3 below 32 kHz announces it as MPEG-2 sound (stream type 4), as the standard asks. It was announced as MPEG-1 sound.
+- `AddLayerCommand` and `SetLayerPropertiesCommand` throw `ArgumentOutOfRangeException` for an opacity outside 0 to 1, `AddLayerCommand` also for effects out of range, and `DocumentManager.CreateAsync` for a resolution that is not a positive number. Such a document could not be saved.
+- A layer effect works only on the pixels that the drawn tile reads, a row at a time, and with the same result to the last bit: a tile with a glow of 400 pixels takes a tenth of a second instead of half a minute. The tiles drawn in parallel share a memory budget of 256 MB for their effects, so tiles with very large effects wait for each other.
+- `LayerCompositor.CompositeRootTile` and `CompositeRootTileBelow` take a `CancellationToken`, and `Compositor.CompositeTile` obeys its own inside a tile, also at level 0: a cancelled call throws `OperationCanceledException` between two layers or inside a layer's effects.
+- `RecoveryManager.DiscardAsync` succeeds when the candidate is already gone, for example because the document recovered from it was saved. It threw `InvalidOperationException` ("No recovery candidate found").
+- A command of the image engine fails with a `DocumentLimitException` where its document could not be saved or its file not
+  be opened again: an id that is in use, a layer name over 512 characters, an unknown blend mode, adjustment parameters, a
+  stroke or a transform out of range, a guide that is nowhere, too many gradient stops, a text over its cap, a layer over the
+  largest size, or groups nested more than 30 deep. Such a command succeeded, and the save after it failed. This holds for a
+  command of your own too, because `CommandContext.With` checks what changes; a preview is not checked.
+- `AssignProfileCommand` and `ConvertToProfileCommand` refuse a profile over 16 MiB, and the slice commands bounds that reach
+  past the largest coordinate; a saved document could not hold them.
+- `CommandContext.NewLayerId` passes over ids that the document's layers have already.
+- A copy of a layer keeps to 512 characters: the end of a long name is cut before " copy".
+- Media: `MediaWriter` leaves out sound packets of which nothing is heard, as an Ogg or a Matroska file can tell of its last ones, in MP4 files and, unless they are Opus, in transport streams, because these cannot tell it. `StreamPackager` leaves them out too.
+- Media: whether a fragment of an MP4 file has reached `FragmentDuration` is measured to the time when the next key picture is decoded, no longer with how long the last picture is shown. At an uneven rate that can move the start of a fragment.
+- With .NET 11, a file in a ZIP archive whose content does not have the checksum that the archive tells is damaged: an EPUB, a
+  zipped FictionBook and a `.dfp` with such a file were read without a word.
 
 ### Removed
 
+- **Breaking:** classes that only the core library itself used are no longer public: `ZipArchiveExt` and `StringExt`
+  (`Darkraise.Documents.Epub`), `XhtmlEntities` (`.Epub.Checking`), and of `Darkraise.Imaging` the types of `.Kernels`, `FormatCaps`
+  and `SafeBinaryReader` (`.Formats.Hardening`) and `VerificationHooks` (`.Diagnostics`).
 - `AudioLimits.MaxPages`: no list of the pages of an Ogg file is kept any more, so there is nothing to limit.
 - **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
   `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
@@ -1601,6 +1840,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `RestClient`, and with it the clients for language models, no longer sends a request on a connection that an HTTP/1.0 server closes
   after its answer. Such requests failed with 'The response ended prematurely'.
+- Asking a time authority for the time of a PDF signature no longer fails by chance, once in 512 times, with an `ArgumentException` about an integer.
+- `AudioPlayer` no longer ends the process when a device is lost and the next one does not open: `State` is then `Failed`, with the reason
+  in `Error`. A device that is lost again while it is opened is tried anew, and one whose stream Windows takes away is opened again.
+- Windows codecs and text (`UseWindowsImaging`): each picture that WIC reads or writes, and each text layout, gives its native memory
+  back at once. It was kept, with the whole copy of the file, until a garbage collection.
+- `MediaFoundationAudioDecoder` refuses a file with `UnsupportedFormatException` on a Windows without Media Foundation, where it threw
+  `DllNotFoundException`, and a read that is cancelled or fails midway returns the frames it has, where it lost them.
+- `THIRD-PARTY-NOTICES.md` has the licence of the XHTML entity sets that the EPUB checker carries.
 - Thumbnails of photographs taken sideways stand upright, and thumbnails kept from before are drawn again.
 - The NuGet packages carry `THIRD-PARTY-NOTICES.md`, the licence texts of the code they contain.
 - An Ogg file made of nothing but starts of pages is refused as damaged and no longer keeps a core busy.
@@ -1639,7 +1886,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Git: on Linux and macOS a password or editor prompt that waited while another connection ended at once is answered
   instead of refused, and a refused peer or a lack of file handles no longer stops the prompt server.
 - `ImageServer.Serve` no longer refuses a thin, noisy JPEG or AVIF output (2x16000 pixels at quality 100, say) with
-  `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
+  `LimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
   no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
 - `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
 - `Banner`, `Chart`, `CodeDisplay`, `EmptyState`, `FormGrid`, `MergePanes` and `StatusLine` follow a live density change:
@@ -1924,6 +2171,160 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   content and costs what it did.
 - `ModComparator.CompareModsAsync` no longer reports two `.dat` files as unchanged when either cannot be loaded (it
   does not decrypt, fails its checksum or is not ZL data): it compares their bytes.
+- DDS: with `DdsAlphaHandling.Premultiplied` the colour is multiplied by alpha before the mip levels are filtered, in
+  `DdsEncoder`, `DdsCodec` and `TextureEncoding.EncodeDds`, so generated levels are no longer too dark beside transparent pixels.
+  The levels of such files change; level 0, and every other alpha handling, does not.
+- `DecodeLimits.MaxInputBytes`: the documentation says that `CodecRegistry` enforces it and that a direct caller of a codec checks
+  the source's length.
+- AVIF: a sequence whose delays are all 0 is written with 1 ms for each and can be read again; it was refused as malformed unless
+  `LoopCount` was 1.
+- AVIF: `ImageInfo.Exif` and `ImageInfo.Xmp` of an animation are read from the file's meta box and count against
+  `MaxMetadataBytes`; a damaged box costs the metadata alone, with the warning `avif.metadata-ignored`.
+- JPEG XL: a frame delay longer than `TimeSpan` holds is `TimeSpan.MaxValue`, not a negative or short one.
+- WebP: an empty ICC, EXIF or XMP block is not written, and an empty chunk is read as none.
+- WebP: a lossless encode at effort 6 reacts to cancellation within its histogram clustering, which could take seconds.
+- PNG: rows too wide for a band of 256 to fit one buffer arrive in smaller bands (only with `MaxWidth` raised), and a single row
+  too wide for a buffer is a `LimitExceededException`.
+- The upright copy of a turned picture keeps its ICC profile, so small previews of turned wide-gamut photographs have the right
+  colours.
+- The documentation of the GIF, BMP, ICO, CUR, TGA, PNM, QOI and DDS encoders says that `PixelBuffer.Orientation` is not written.
+- **Imaging, recovery:** a snapshot whose tile file is over 2 GB can be opened again.
+- **Imaging, save:** `DocumentManager.SaveAsync` streams the `.dfp` into the temporary file beside the target, so a file over 2 GB
+  can be saved.
+- **Imaging, export:** callers of `ExportService.EstimateSizeAsync` that ask the same question share the work, and each token ends
+  only its own wait.
+- **Imaging, engine:** a failed `EngineRuntime.Create` ends its worker threads and removes its scratch file; a scratch drive that
+  cannot take more reports `ScratchStorageException` and edits go on; freed tile memory is kept only within the memory budget; a
+  tile read while it is moved to the scratch file no longer fails.
+- **Imaging, serving:** `ImageServer` serves half and single float pictures with alpha.
+- **Imaging, metadata:** `MetadataScope.NoLocation` also removes location properties inside nested XMP structures.
+- **Imaging, textures:** `MipOptions.PreserveAlphaCoverage` leaves an even alpha as it is and scales alpha no more than the
+  coverage needs; `UvPainting.Dab`/`Stroke` with `wrap` paint strokes longer than the texture in full; `ChannelPacking` resizes a
+  map's channels independently of its alpha.
+- `TextBlock.BreakLines` with `LineOverflow.BreakClusters` no longer returns a line of several clusters that is wider than asked
+  when the cut makes the piece of a word wider: it takes as many clusters as fit.
+- `TextBlock`, `TextShaper` and vertical SVG text take time in proportion to the text when a style has a feature range for each of
+  many characters; it grew with the square of the length.
+- SVG text of many spans is laid out in time proportional to its length.
+- `FontCollection.MatchText` looks at its cancellation token for each character it searches and takes linear time over characters
+  that no font has.
+- `CollectionFont.Load` gives every thread the same face, also when several load it at once.
+- A path of 32,768 shapes on each other, or a multiple of it, is filled under the non-zero rule; it drew nothing.
+- `PathBuilder.ArcTo` with radii so large that the arc cannot be told from its chord adds a line, where it could add a whole turn
+  of the ellipse.
+- Video: a packet of HEVC that begins at a recovery point and names more pictures than any level holds is refused before gray ones
+  are made for them; such a packet could take hundreds of megabytes past `VideoLimits`.
+- Media: the `Duration` of an MP4 file in fragments is the time when its last picture has been shown, not when it has been
+  decoded; with H.264 and HEVC it was too short by some pictures.
+- Transcoding: with `MaxFrameRate` the last picture stays until the source ends, and a very high rate no longer leaves out nearly
+  all pictures.
+- `MediaReader.Duration` and `AudioTagFile` tell how long such an Ogg file plays, and not what its last page counts to.
+- `AudioTagFile` finds the sound of an MP3 file behind a second large ID3 tag, and up to 256 KiB behind the tags.
+- After an `AudioStream.Seek` that failed or was cancelled, `Read` goes on at `Position`; it gave other sound or silence before.
+- `Loudness.Measure` gives a finite loudness for clips of fewer than 3,364 samples a second, and `AudioEdits.Normalize` returns a
+  clip as it is when its loudness is no finite number.
+- `AudioEdits.SoundBounds` and `AudioEdits.Limit` take any padding and window, also `TimeSpan.MaxValue`.
+- `AudioClip.Read` throws `AudioLimitExceededException` when a stream has more samples than an array holds, and does not cut it
+  short. A stream of exactly `maxFrames` frames is read, and so is a shorter one of unknown length when `maxFrames` is below
+  48,000; before, both were refused. `long.MaxValue` stands for no cap.
+- `Workbook`, `WordDocument` and `SlideShow` can be saved over the file they were opened from. On Linux the open document read
+  damaged data afterwards, on Windows the save should have failed. The old file stays until the new one is whole.
+- A table cell of several rows stays merged in a DOCX when the row below has fewer cells before it.
+- FictionBooks in EUC-KR, EUC-JP, EUC-CN and ISO-2022-JP are read as such, not as Windows-1251.
+- Closing the stream of a ZIP entry, or a 7z archive, ends its decoders at once; their memory waited for the finalizer.
+- After the search for an entry of a solid 7z archive went over `MaxExpandedBytes`, the next entry is no longer called damaged.
+- `EpubWriter.Write(string)` and `Write(EpubBook, string)` keep the file that was there when the new one cannot be written, and
+  names leave out the control characters that XML does not allow.
+- `EpubWriter.SetCover` takes a file name and an identifier that the book does not have, names the cover of an EPUB 2 with `<meta
+  name="cover">`, and does not remove a page that the book calls its cover.
+- `EpubWriter.ClearChapters` also removes what the landmarks, the page lists and the media overlays had for the removed files.
+- `EpubWriter` writes a file once that the manifest declares more than once.
+- A navigation document in UTF-16 no longer makes an EPUB unreadable, and an opened item can be read again after seeking back.
+- `NcxNavTarget.Label` is the label of the target, not of its list.
+- `EpubPackageProbeOptions.MaximumWrapperEntryCount` is the most files an archive around an EPUB may have, not the exact number,
+  and limits over 2 GiB no longer make the probe throw.
+- `FictionBookFile.SetCover` removes the picture it replaces when nothing else shows it, and a picture whose base64 has no padding
+  or stray signs is read to its last byte.
+- Pictures in PDF files with PNG predictors and pixels of 12 or 20 bits, or the like, had wrong colours.
+- An inline image of impossible size ended `GetText` and `Render` with an `ArgumentOutOfRangeException`.
+- `PdfPage.Render` gives its buffers back to the pool when it is stopped, and those of tiling patterns always.
+- The search of a damaged file that starts while a page is read stops with the caller's token, and so does a long row of a mesh.
+- Texts with U+0018 to U+001F or U+007F, such as an attachment's description, are read back as they were written. U+001B is left
+  out.
+- A time stamp of a time before 1601 is reported as `NotTimeValid` on Windows, too.
+- Opening a `.dfp` with nested groups no longer takes memory in proportion to the size of the manifest times the depth of the groups, and a manifest cannot make the engine build surfaces for millions of alpha channels.
+- A null section in the develop settings of a `.dfp` is a warning, as other unreadable settings are, and no longer a `NullReferenceException`.
+- Fields that a newer version wrote into a `.dfp` (at the top, in the canvas, layers, masks, channels, guides and slices), and the kind and settings of a live filter layer, survive an open and a save.
+- A camera profile (`.dcp`) with a NaN or an infinity in a hue/saturation or look table is refused; it turned ordinary pixels into NaN.
+- **An inside stroke on a layer larger than a tile drew a grid:** the stroke appeared along every 256-pixel tile border inside the layer, in exports, merges and flattens too.
+- **A pass-through group below 100 % opacity, or with a mask, darkened its layers over transparency.**
+- **Canvas Size, Crop, Reveal All and Rotate Canvas by any angle move every layer:** text, shape and placed layers stayed where they were while the raster layers moved or turned; a crop or straighten committed in Develop had the same fault.
+- **Rotating, transforming or resizing a layer mask that reveals what lies outside it hid parts of the layer:** the area between the turned mask and its bounding box became hidden.
+- **Slices follow a crop committed in Develop,** and a straighten removes them with the warning `SlicesDroppedOnRotate`, as the Crop command does.
+- **Image Size of a large document failed or took gigabytes of memory:** a pure scale works tile by tile and holds no buffer of target width times source height, whose size overflowed for sizes within `DocumentLimits`.
+- **The composite thumbnail brightened see-through colours, and layer thumbnails darkened them.**
+- **`UvPainting.Dab` and `Stroke` with `wrap` and a brush larger than the texture took time that grew with the square of the radius;** the work is now bounded by the texture's size.
+- Merge Visible, Flatten Image and `ArrangeSlicesCommand` baked in a layer that was hidden because the base it is clipped to is hidden.
+- Merge Down of two layers clipped to one base showed the result outside the base.
+- Feather and Smooth take the same time for every radius, and all five changes of a selection stop when their token is cancelled; so does the commit of a transformed selection, which also reports progress. Feather and Smooth give the same coverage as before, to one level of rounding.
+- The magic wand and the paint bucket need a few bytes for each pixel instead of up to 45, also with "all layers".
+- The outline of a noisy selection is given up at its vertex budget instead of after the whole pass.
+- Closing a history group in which nothing was recorded removed the steps that could be redone and marked the document as changed.
+- Convert to Profile left the effect colours of groups and placed layers in the old profile.
+- A latest-wins `IInteractiveSession` could hand its handler an input made of two updates, or change it during the call.
+- A document opened by `RecoveryManager.RecoverAsync` and then closed or saved is not offered again at the next start, and neither is a document saved right before the engine is disposed.
+- Metadata: `RemoveGps` removes the position from every picture of a JPEG with several and from every EXIF and XMP item of a HEIF or AVIF file. It stayed in the second and later pictures. The sizes and offsets of the MPF index follow each picture that changes.
+- Metadata: an edit that replaces the EXIF or XMP block of a HEIF or AVIF file keeps the blocks that describe its other pictures. It deleted them.
+- AVIF: a sequence whose `meta` box uses something the reader does not support (an `iloc` version 3, an `infe` version 1) decodes again, without its EXIF and XMP and with the warning `avif.metadata-ignored`.
+- JPEG XL: an empty XMP box that is Brotli-compressed gives no `Xmp`, as a plain empty one does.
+- DDS: with raised limits, a block-compressed texture near 2,147,483,647 pixels wide or tall is checked against the size of the file, and a row that no array can hold is a `LimitExceededException`. The first decoded as a few rows, the second threw `ArgumentOutOfRangeException` or `OutOfMemoryException`.
+- JPEG and AVIF: with raised limits, a lossless JPEG or an AV1 frame whose plane has more samples than an array can hold throws `LimitExceededException`, not `ArgumentOutOfRangeException`.
+- A small SVG document that repeats one long path, dash list, style or font list no longer takes gigabytes of memory: the copies share one value.
+- A small SVG document with a long transform, filter matrix or list in `em` no longer keeps a thread busy for minutes within the default limits, and drawing it can be cancelled.
+- An SVG clip or mask in user space whose own clip or mask is measured by the box of the element is placed for each element, not only for the first.
+- SVG gradients, patterns, clips, masks and filters in user space with lengths in per cent are measured in the view of each element that uses them, and masks and patterns with `context-fill` take the colour of each `use`.
+- `BidiParagraph.Create` takes time in proportion to the text also when paragraph separators lie inside isolates.
+- Many small clipped fills with one large `MeshPaint` look only at the triangles in the rows of the clip.
+- A small SVG document that uses one filter of many steps very often can be cancelled while it is drawn and counts against `SvgLimits.MaxWork`, as do the children that texts and gradients are searched for.
+- PDF: `PdfWriter.Append` no longer takes many times the size of a file's XMP metadata in memory, nor minutes for metadata with many namespaces, and its token stops the change of the metadata.
+- PDF: `PdfDocument.GetSignatures` stops the search of a damaged file with its token, also when the form was read before.
+- PDF: a picture whose data ends early no longer takes the memory of the rows it lacks (raw, fax and JPEG pictures). A 10 KB file could take 800 MB.
+- PDF: a long clip path before many small ones, many marks around many objects, and a long `ActualText` without visible characters no longer make drawing or reading a page take minutes.
+- Files with names of nearly 255 bytes can be saved again: workbooks, documents, presentations, EPUBs and audio files, and the image engine's documents, exports and presets.
+- The image engine keeps the mode of a file it replaces on Linux and macOS, so a private `.dfp`, export or preset stays private.
+- `EpubWriter`: a book whose manifest lists its package document, `mimetype`, `container.xml` or NCX is written with each of them once; before, no reader took the copy. The same holds for a container that begins its path with a slash.
+- EPUB files and chapters with a percent sign and two digits in their names, such as `100%25.xhtml`, are found again by the reader.
+- `EpubWriter.ClearChapters` leaves no heading without entries in the landmarks or the page list, and takes linear time.
+- An EPUB's navigation document and NCX are found however their address is written, such as `./nav.xhtml` beside a package document at the root, or in another case.
+- XHTML that says `us-ascii` but holds UTF-8 keeps its letters.
+- Pages of KF8 books without a namespace become XHTML with one `head`; elements without a namespace are read as HTML or FictionBook ones everywhere.
+- KF8 pages with many links that lead nowhere, sections with many drawings of one picture, and the conversion to FictionBook of many links that lead out of the book take linear time.
+- RAR 2.9 to 4: a PPMd block that names no escape character keeps the one before it.
+- Media and transcoding: a video with a pause whose H.264 or HEVC pictures come out of order ends with the picture that is shown last. `MediaReader.Duration` of an MP4 file in fragments, a transcoded file, a streaming package and a copy could end seconds later.
+- Media: transport streams keep how much of the end of Opus sound is not heard, when they are written and when they are read. What the encoder adds at the end was played.
+- Media: an Ogg file whose first page of sound is damaged keeps its times and its length. It was taken for a recording of a running stream, and the time of the damaged page was lost.
+- Media: the first Vorbis packet behind a seek in a Matroska file no longer has a duration that comes from the packet read before the seek. It is 0, as at the start of a file.
+- Media and audio: damaged Opus in transport streams, damaged headers of Vorbis, padding of Opus packets over 2 GB as they tell it, and Vorbis sound with heights that no floor has no longer end in `ArgumentOutOfRangeException`, `IndexOutOfRangeException` or `OverflowException`.
+- `MetadataEdit.RemoveGps` also drops a second EXIF or XMP block of a JPEG, PNG, GIF, WebP or JPEG XL file, which is not read and could keep the position.
+- The Move tool no longer picks a layer that is clipped to a hidden one, and the editor offers Merge Down only where the command takes it.
+- `RevealAllCommand` no longer adds an empty column or row for a scaled shape, text or placed picture that ends at the canvas edge, and no longer enlarges the canvas for a shape without fill and stroke.
+- Rotating the canvas or a layer by an arbitrary angle of 90, 180 or 270 degrees no longer adds an empty column or row: 200 x 100 pixels turned by 180 degrees became 200 x 102.
+- The reduced levels of an opaque 16-bit document are built without the division for each colour that weighing by alpha needs.
+- A feather radius too small to change anything (below 0.2 pixels) leaves the selection as it is; one near 0 emptied it.
+- Saving over an existing file works again where the file system refuses to change a file's mode, such as some mounted shares:
+  `.dfp`, exports, presets, books, Office and audio files. The save failed, for a `.dfp` with "Destination is read-only".
+- A `.dfp` whose layers lie in up to 30 groups is saved whatever the innermost layer holds. A rich layer deep in groups, or
+  any layer in 30, ended the save in a `JsonException`. A build before this one refuses such a file.
+- A `.dfp` with half a character (a lone surrogate escape) in a field this version does not know opened and could not be
+  saved again. It becomes U+FFFD when the file is read; in a field this version knows, it no longer keeps the file from opening.
+- Audio tags: `AudioTagFile.Read`, `Write` and `Save` of a long Ogg file, such as a radio recording of several files behind each other, no longer read all of its sound without a limit.
+- Media: a copy of an Ogg file whose last page ends more than one packet early ends where the source does, in every container and in a streaming package. The packets that are not heard were played, and copies to Ogg and MP4 also played the part that is cut off the packet before them.
+- Media: the samples of a fragment or of a segment of a streaming package add up to the start of the next one, also when pictures come out of order at an uneven rate.
+- With .NET 11, a picture or data in base64 whose last letter tells more bits than its bytes need ("QR==" for "QQ==") was
+  refused: pictures of FictionBook files, data URIs of glTF files and web pages, covers in Vorbis comments. They are read as
+  before, and such pictures in SVG files, which were always left out, are drawn too.
+- With .NET 11, an EPUB, a zipped FictionBook or a `.dfp` with an entry that says to be encrypted ended in a
+  `NotSupportedException` or an `ArgumentException`. It is refused as damaged.
 
 ### Darkraise.Win32UI — 1.0 polish
 

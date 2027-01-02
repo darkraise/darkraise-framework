@@ -103,7 +103,7 @@ public class RawDecoderPreviewTests
         );
 
         Assert.Equal((16, 8), (preview.Width, preview.Height));
-        Assert.Throws<ImageLimitExceededException>(() => Preview(File((40, 30, Jpeg(40, 30))), new(40, 40), limits));
+        Assert.Throws<LimitExceededException>(() => Preview(File((40, 30, Jpeg(40, 30))), new(40, 40), limits));
     }
 
     // The coefficients of a progressive stream take twice its pixels in 16 bits, which only its decode finds; its header passes
@@ -121,7 +121,7 @@ public class RawDecoderPreviewTests
         Assert.Equal((40, 30), (preview.Width, preview.Height));
         using IByteSource alone = ByteSource.FromMemory(File((400, 300, large)));
         using var sink = new BufferSink();
-        Assert.Throws<ImageLimitExceededException>(() => new RawDecoder().DecodePreview(alone, limits, new(300, 300), sink));
+        Assert.Throws<LimitExceededException>(() => new RawDecoder().DecodePreview(alone, limits, new(300, 300), sink));
         Assert.Throws<InvalidOperationException>(sink.TakeBuffer);
     }
 
@@ -181,7 +181,7 @@ public class RawDecoderPreviewTests
 
         long read = Read(file, limits, out Exception? failure);
 
-        Assert.IsType<ImageLimitExceededException>(failure);
+        Assert.IsType<LimitExceededException>(failure);
         Assert.InRange(read, 2 * damaged.Length, limits.MaxInputBytes);
         // A smaller one still fits what is left.
         using PixelBuffer preview = Assert.IsType<PixelBuffer>(
@@ -228,7 +228,7 @@ public class RawDecoderPreviewTests
         {
             using PixelBuffer preview = Assert.IsType<PixelBuffer>(Preview(file, new(160, 120), limits));
             Assert.Equal((16, 8), (preview.Width, preview.Height));
-            Assert.Throws<ImageLimitExceededException>(() => Preview(alone, new(160, 120), limits));
+            Assert.Throws<LimitExceededException>(() => Preview(alone, new(160, 120), limits));
         }
 
         DecodeLimits enough = DecodeLimits.Default with { MaxInputBytes = 57_600, MaxWidth = 160, MaxHeight = 120 };
@@ -273,7 +273,7 @@ public class RawDecoderPreviewTests
         }
 
         byte[] icc = Assert.IsType<byte[]>(preview.IccProfile);
-        Assert.Equal(name, ColorProfile.Parse(icc).Description);
+        Assert.Equal(name, ColorProfile.Read(icc).Description);
         // The three s15Fixed16 numbers of the tag rXYZ, behind its type and four zero bytes.
         int entry = icc.AsSpan().IndexOf("rXYZ"u8);
         int tag = BinaryPrimitives.ReadInt32BigEndian(icc.AsSpan(entry + 4));

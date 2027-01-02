@@ -146,8 +146,8 @@ public sealed class ArrangeSlicesCommand(SizeI canvasSize, IReadOnlyDictionary<S
             if (!known.Contains(id))
                 throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No slice {id.Value}");
 
-        var visible = rev.Root.Children.Where(c => c.IsVisible).ToImmutableArray();
-        var flattened = SubtreeRasterizer.Render(visible, ctx, opaqueWhite: false);
+        // Every child, the hidden ones too: the compositor skips them with the layers clipped to them.
+        var flattened = SubtreeRasterizer.Render(rev.Root.Children, ctx, opaqueWhite: false);
 
         var blank = TileSurface.CreateUniform(canvasSize, rev.Format, 0ul, ctx.Store);
         TileSurface surface;

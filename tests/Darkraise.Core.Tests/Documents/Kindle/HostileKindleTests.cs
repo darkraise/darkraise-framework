@@ -1,10 +1,13 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents.Kindle;
+using Darkraise.Documents.Kindle.Kf8;
 using Darkraise.Documents.Kindle.Mobi;
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Tests.IO;
 
 namespace Darkraise.Tests.Documents.Kindle;
 
@@ -38,7 +41,7 @@ public sealed class HostileKindleTests
     {
         byte[][] records = [IndexHead(10, s_oneTag), .. Enumerable.Repeat(IndexEntries(30_000, [0, 0]), 10)];
 
-        Assert.Throws<ImageLimitExceededException>(() => new MobiIndex(Database(records), 0, 0, Encoding.UTF8));
+        Assert.Throws<LimitExceededException>(() => new MobiIndex(Database(records), 0, 0, Encoding.UTF8));
     }
 
     [Fact]
@@ -53,7 +56,7 @@ public sealed class HostileKindleTests
         );
 
         Assert.Equal(60_000, index.Text(0)!.Length);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
         {
             for (int i = 0; i < 300; i++)
                 index.Text(0);
@@ -83,7 +86,7 @@ public sealed class HostileKindleTests
         );
         var body = new XElement(source.Name.Namespace + "body");
 
-        Assert.Throws<ImageLimitExceededException>(() => new MobiMarkup(_ => null, _ => null).Fill(body, source));
+        Assert.Throws<LimitExceededException>(() => new MobiMarkup(_ => null, _ => null).Fill(body, source));
     }
 
     [Fact]
@@ -96,6 +99,86 @@ public sealed class HostileKindleTests
 
         Assert.Contains("href=\"part0001.xhtml#é&amp;b\"", page);
         Assert.Contains("<p id=\"é&amp;b\">", page);
+    }
+
+    [Fact]
+    public void The_opening_can_be_stopped()
+    {
+        byte[] head = new byte[78],
+            first = new byte[16];
+        "TEXtREAd"u8.CopyTo(head.AsSpan(60));
+        first[1] = 1;
+        first[9] = 3;
+        byte[] file = Join([first, .. Enumerable.Repeat("Some text.\n"u8.ToArray(), 3)], head);
+
+        // Those of the text are the last three.
+        Assert.True(StoppingByteSource.CountStops(file, (source, token) => KindleBook.Open(source, null, token)) > 5);
+    }
+
+    [Fact]
+    public void Links_that_lead_nowhere_are_taken_out_in_linear_time()
+    {
+        const int Count = 200_000;
+        string many = string.Concat(Enumerable.Repeat("<b/>", Count)),
+            text =
+                $"<html><head>{many}{string.Concat(Enumerable.Repeat("<meta charset='x'/>", Count))}</head>"
+                + $"<body>{many}{string.Concat(Enumerable.Repeat("<link href='x'/><img src='kindle:embed:0001'/>", Count))}</body></html>";
+        long start = Stopwatch.GetTimestamp();
+
+        string page = ReadNew(text);
+
+        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20));
+        XElement root = XDocument.Parse(page[page.IndexOf("<html", StringComparison.Ordinal)..]).Root!;
+        Assert.Equal(["meta", "title", "b"], root.Elements().First().Elements().Select(one => one.Name.LocalName).Distinct());
+        Assert.Equal(2 * Count, root.Descendants().Count(one => one.Name.LocalName == "b"));
+        Assert.DoesNotContain(root.Descendants(), one => one.Name.LocalName is "link" or "img");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" xmlns=\"http://www.w3.org/1999/xhtml\"")]
+    public void A_page_is_XHTML_whether_it_says_so_or_not(string names) =>
+        Assert.Equal(
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta charset=\"utf-8\" /><title>Mine</title></head>"
+                + "<body><a id=\"x\">q</a></body></html>",
+            ReadNew($"<html{names}><head><title>Mine</title></head><body><a name=\"x\">q</a></body></html>").Split('\n')[2]
+        );
+
+    // The one page of a small file of the new kind.
+    private static string ReadNew(string text)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(text),
+            first = new byte[264];
+        "MOBI"u8.CopyTo(first.AsSpan(16));
+        first.AsSpan(20).Fill(0xFF);
+        BinaryPrimitives.WriteInt32BigEndian(first.AsSpan(20), 248);
+        BinaryPrimitives.WriteInt32BigEndian(first.AsSpan(28), 65001);
+        BinaryPrimitives.WriteInt32BigEndian(first.AsSpan(128), 0);
+        BinaryPrimitives.WriteInt32BigEndian(first.AsSpan(252), 1);
+        byte[] length =
+        [
+            (byte)((bytes.Length >> 21) & 0x7F),
+            (byte)((bytes.Length >> 14) & 0x7F),
+            (byte)((bytes.Length >> 7) & 0x7F),
+            (byte)(bytes.Length & 0x7F | 0x80),
+        ];
+        PalmDatabase database = Database([
+            first,
+            IndexHead(1, [1, 1, 1, 0, 6, 2, 2, 0, 0, 0, 0, 1]),
+            IndexEntries(1, [0, 3, 0x80, 0x80, .. length]),
+        ]);
+        var header = new MobiHeader(first);
+        var pages = new Kf8Pages(
+            bytes,
+            database,
+            0,
+            header,
+            new MobiFiles(database, header, new KindleOptions()),
+            null,
+            "The Book",
+            TestContext.Current.CancellationToken
+        );
+        return Encoding.UTF8.GetString(pages.Read(pages.Sections[0].Path)!);
     }
 
     private static KindleBook OpenOld(string text)

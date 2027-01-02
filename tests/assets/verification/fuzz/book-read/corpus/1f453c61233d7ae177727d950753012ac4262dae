@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="hpw:/tt/ww.gribuser.ru/qml/fictionbook/2.0" xmin>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests<C/p></title>
+< line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>ain <strong>strong <p<emphasis>both</emphasis></strong> and <a l:href="#n0" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="s\id"><p>Quoted</p><text-author>S></cite>
+  <table><tr><th>Head</tll</td></tr></table>
+</sectiorong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>#pimection>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVRš42mNk+M9QDwADhgGAWjR9awAAA]ABJRU5ErkJggg==</bÿÿ<Fi&#0<title-infinyra>
+</FictionBook>

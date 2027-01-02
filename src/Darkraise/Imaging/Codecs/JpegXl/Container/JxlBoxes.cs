@@ -51,7 +51,7 @@ internal static class JxlBoxes
             JxlCheckpoints.Check(JxlCheckpoint.Box, position, cancellationToken);
             if (boxes.Count >= limits.MaxBoxes)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG XL box at {position} would be box {boxes.Count + 1}, over the MaxBoxes limit of {limits.MaxBoxes}."
                 );
             }

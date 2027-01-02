@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Testing.Running;
 using Microsoft.Testing.Platform.Builder;
 using Microsoft.Testing.Platform.Helpers;
@@ -20,6 +21,7 @@ public static class DarkraisePlatform
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(cases);
+        WriteRedirectedOutputAsUtf8();
         // A journal's reports are rebuilt by the framework's own host, before and without the platform.
         if (args.Contains("--report-from", StringComparer.Ordinal))
             return await TestHost
@@ -41,5 +43,14 @@ public static class DarkraisePlatform
         if (framework?.ForceExit == true)
             Environment.Exit(code);
         return code;
+    }
+
+    // What reads a redirected stream takes it for UTF-8, as a JSON listing has to be. Windows writes it in the console's code
+    // page, which has no place for most characters and makes a control character of a bullet. The platform's own writer takes
+    // its encoding from Console.Out; the console itself, which others share, stays as it is.
+    private static void WriteRedirectedOutputAsUtf8()
+    {
+        if (Console.IsOutputRedirected && Console.Out.Encoding.CodePage != Encoding.UTF8.CodePage)
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
     }
 }

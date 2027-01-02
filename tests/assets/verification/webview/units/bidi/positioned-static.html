@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Static positions from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section { height: 40px; position: relative; padding: 2px 5px 3px 11px; }
+  .a { position: absolute; width: 31px; height: 10px; background: #ccd; }
+  p { margin: 0; height: 10px; width: 100px; background: #dcc; }
+  .flex, .flexc { display: flex; }
+  .flexc { flex-direction: column; }
+  .grid { display: grid; grid-template-columns: 50px 60px; }
+  td { padding: 0; }
+</style>
+</head>
+<body>
+  <section class="r"><div class="a"></div><p></p><div class="a" style="margin: 0 4px 0 8px"></div></section>
+  <section class="r"><p><b class="a"></b></p><div class="a" style="width: auto"><p></p></div></section>
+  <section class="r"><p class="l"><b class="a"></b></p><p><b class="a l"></b></p></section>
+  <section class="l"><p class="r"><b class="a"></b></p><p class="r" style="width: 20px"><b class="a" style="width: auto"><b style="display: block; width: 45px; height: 5px"></b></b></p></section>
+  <section class="r"><div style="float: left; width: 20px; height: 20px"></div><div style="float: right; width: 30px; height: 20px"></div><div class="a"></div></section>
+  <section class="r flex"><div class="a"></div><div class="a" style="align-self: end"></div></section>
+  <section class="r flex" style="justify-content: center"><div class="a"></div></section>
+  <section class="r flex" style="justify-content: left"><div class="a"></div></section>
+  <section class="r flex" style="justify-content: right"><div class="a"></div></section>
+  <section class="r flex" style="flex-direction: row-reverse"><div class="a"></div></section>
+  <section class="r flexc"><div class="a"></div><div class="a" style="align-self: center; height: 11px"></div><div class="a" style="align-self: flex-end"></div><div class="a l" style="align-self: self-start"></div></section>
+  <section class="r grid"><div class="a"></div><div class="a" style="justify-self: end"></div><div class="a" style="justify-self: center; height: 12px"></div><div class="a l" style="justify-self: self-start; height: 13px"></div><div class="a" style="justify-self: left; height: 14px"></div></section>
+  <section class="r" style="position: static"><div class="grid" style="padding: 0 7px 0 13px"><div class="a"></div><div class="a" style="justify-self: end"></div></div></section>
+  <section class="r"><table style="border-spacing: 3px"><tr><td><p style="width: 40px"></p></td><td><p style="width: 30px"></p><div class="a"></div></td></tr></table></section>
+  <section class="r"><div style="display: table; width: 90px"><div class="a"></div><div style="display: table-row"><div class="a" style="height: 5px"></div><p style="display: table-cell"></p></div></div></section>
+</body>
+</html>

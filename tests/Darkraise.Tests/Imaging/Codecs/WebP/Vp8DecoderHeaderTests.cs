@@ -2,6 +2,7 @@ using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.WebP;
@@ -362,7 +363,7 @@ public sealed class Vp8DecoderHeaderTests
 
         long full = 100;
         var limits = DecodeLimits.Default with { MaxDecompressedBytes = 100 + needed - 1 };
-        Assert.Throws<ImageLimitExceededException>(() => new Vp8Decoder(data, false, limits, ref full));
+        Assert.Throws<LimitExceededException>(() => new Vp8Decoder(data, false, limits, ref full));
         Assert.Equal(100, full);
     }
 }

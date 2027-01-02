@@ -81,7 +81,7 @@ public sealed class HostileDjvuTests
         byte[] shared = Form("DJVI", [.. Enumerable.Repeat(Part("INCL", "s0"u8), 2000)]);
         using DjvuDocument document = Open(Bundle(s_manyNames, [page, .. Enumerable.Repeat(shared, 200)]));
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class HostileDjvuTests
         using DjvuDocument two = Open(Form("DJVU", Info(8, 6), Part("ANTz", s_longNote), Part("ANTz", s_longNote)));
 
         Assert.Equal(9 << 20, Assert.Single(one.Pages[0].GetLinks()).Description.Length);
-        Assert.Throws<ImageLimitExceededException>(() => two.Pages[0].GetLinks());
+        Assert.Throws<LimitExceededException>(() => two.Pages[0].GetLinks());
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class HostileDjvuTests
     {
         using DjvuDocument document = Open(Form("DJVU", Info(1, 1), Part("BG44", [0, 1, 1, 2, 32, 0, 32, 0, 0])));
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
     }
 
     [Fact]
@@ -169,8 +169,8 @@ public sealed class HostileDjvuTests
         using DjvuDocument document = Open(Form("DJVU", Info(40_000, 40_000)));
 
         Assert.Equal(40_000, document.Pages[0].Width);
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render(new DjvuRenderOptions { Scale = 0.01 }));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render(new DjvuRenderOptions { Scale = 0.01 }));
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class HostileDjvuTests
         using DjvuDocument document = Open(file, new DjvuOptions { MaxPixels = 1 << 18 });
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
 
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16 << 20);
     }
@@ -192,7 +192,7 @@ public sealed class HostileDjvuTests
     {
         using DjvuDocument document = Open(Form("DJVU", Info(100, 100)));
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render(new DjvuRenderOptions { Scale = 1e9 }));
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render(new DjvuRenderOptions { Scale = 1e9 }));
     }
 
     [Fact]

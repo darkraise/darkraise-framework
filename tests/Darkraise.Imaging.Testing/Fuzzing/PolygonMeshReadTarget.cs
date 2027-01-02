@@ -10,12 +10,13 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// The <c>polygon-mesh-read</c> target: the whole input is a mesh file, which is read, written and read back, taken through
 /// its steps, measured, posed for its views, written as FBX, which <see cref="FbxReader"/> then has to read, drawn up as a
-/// model and opened from that model again.
+/// model and opened from that model again, its clips too. The first clip is then put on the mesh once more, as it is and as if it
+/// were another figure's, for the input has no folder that a step <c>clip</c> could take a file from.
 /// </summary>
 /// <remarks>
 /// Reading and each step may refuse with a <see cref="FileFormatException"/>, which ends the run. Any other exception is a
 /// finding, and so is a mesh whose own file is refused or says something else, a mesh a step has made larger than allowed or
-/// left with an index, a number, a bone or a weight that is none, more triangles after a step that only takes some away or
+/// left with an index, a number, a bone, a weight or a moment of a clip that is none, more triangles after a step that only takes some away or
 /// lets them be, more open edges than edges, a view from nowhere, and an FBX file that is refused or has another number of
 /// nodes.
 /// </remarks>
@@ -42,6 +43,10 @@ public static class PolygonMeshReadTarget
             MaxViews = 4,
             MaxBones = 36,
             MaxPoses = 6,
+            MaxClips = 3,
+            MaxFrames = 120,
+            MaxBoneFrames = 6_000,
+            MaxMoments = 6,
             MaxCubes = 20_000,
         };
 
@@ -53,6 +58,9 @@ public static class PolygonMeshReadTarget
             [
                 "src/Darkraise/Models/Polygons",
                 "src/Darkraise/Models/Fbx",
+                "src/Darkraise/Models/Inspection",
+                "src/Darkraise/Models/Building/Dice.cs",
+                "src/Darkraise/Models/Building/NamedValues.cs",
                 "src/Darkraise/Models/Comparing/FileNode.cs",
                 "src/Darkraise/Models/Editing/EditTools.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",
@@ -62,6 +70,7 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/Painting/PackedSheet.cs",
                 "src/Darkraise/Models/Painting/SheetPacking.cs",
                 "src/Darkraise/Models/Painting/TextureLayout.cs",
+                "src/Darkraise/Models/Rigging/MotionFaults.cs",
                 "src/Darkraise/Models/Rendering/ModelBounds.cs",
                 "src/Darkraise/Models/Rendering/ModelCamera.cs",
                 "src/Darkraise/Models/Rendering/SoftwareRenderer.cs",
@@ -85,10 +94,12 @@ public static class PolygonMeshReadTarget
                 "src/Darkraise/Models/ModelLimits.cs",
                 "src/Darkraise/Models/ModelReadOptions.cs",
                 "src/Darkraise/Models/ModelExceptions.cs",
+                "src/Darkraise/Models/Gltf/GlbContainer.cs",
                 "src/Darkraise/Models/Gltf/GlbWriter.cs",
                 "src/Darkraise/IO/ByteSource.cs",
                 "src/Darkraise/IO/IByteSource.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
+                "src/Darkraise/IO/LimitExceededException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/PolygonMeshReadTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
@@ -121,6 +132,7 @@ public static class PolygonMeshReadTarget
             int before = work.Mesh.TriangleCount;
             work.Do(step, token);
             Hold(work.Mesh, step, before, limits);
+            Hold(work.Mesh, step.Name, limits);
         }
 
         PolygonMesh mesh = work.Mesh;
@@ -129,7 +141,12 @@ public static class PolygonMeshReadTarget
             throw new InvalidOperationException($"{measures.OpenEdges} open edges of {measures.Edges}, inward {measures.Inward}");
         foreach (PolygonView view in file.Views)
         {
-            _ = view.ModelOf(mesh, token);
+            foreach (PolygonShot shot in view.Shots(mesh, view.ModelOf(mesh, token), token))
+            {
+                if (!float.IsFinite(shot.Camera.Eye.LengthSquared()))
+                    throw new InvalidOperationException($"the picture {shot.Name} is seen from {shot.Camera.Eye}");
+            }
+
             System.Numerics.Vector3 eye = view.CameraOf(mesh).Eye;
             if (!float.IsFinite(eye.LengthSquared()))
                 throw new InvalidOperationException($"the view {view.Name} is seen from {eye}");
@@ -138,9 +155,18 @@ public static class PolygonMeshReadTarget
         using var fbx = new MemoryStream();
         FbxWriter.Write(mesh, fbx, token);
         HoldFbx(mesh, fbx.ToArray(), token);
-        GlbWriter.Write(mesh.ToModel(token), Stream.Null, cancellationToken: token);
-        // Last, for it refuses a mesh whose faces make more corners as triangles than are allowed.
-        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, cancellationToken: token);
+        GlbWriter.Write(mesh.ToSharedModel(token), Stream.Null, cancellationToken: token);
+        for (int clip = 0; clip < mesh.Clips.Count; clip++)
+            FbxWriter.WriteClip(mesh, clip, Stream.Null, token);
+        // Last, for each may refuse: a clip of a figure without limbs, a mesh whose faces make too many corners as triangles.
+        var options = new PolygonModelOptions { Clips = [ModelClips.All], Bound = true };
+        _ = PolygonModel.Open(mesh.ToModel(token), mesh.Name, limits, options, token);
+        if (mesh.Clips.Count == 0)
+            return;
+        var source = new ClipSource("", mesh.Skin!, mesh.Clips[0]);
+        PolygonMesh bare = mesh.With(clips: []);
+        foreach (ClipWay way in Enum.GetValues<ClipWay>())
+            Hold(new ClipStep(source, "again", way).Run(bare, limits, token), source.Clip.Name, limits);
     }
 
     /// <summary>Writes a file and reads it back, which has to be allowed and to say the same, byte for byte.</summary>
@@ -217,6 +243,30 @@ public static class PolygonMeshReadTarget
             foreach (float number in numbers)
                 if (!float.IsFinite(number))
                     throw new InvalidOperationException($"{step.Name} left a {what} of {number}");
+        }
+    }
+
+    /// <summary>Holds the clips against what they may be.</summary>
+    private static void Hold(PolygonMesh mesh, string after, PolygonLimits limits)
+    {
+        foreach (PolygonClip clip in mesh.Clips)
+        {
+            if (clip.Frames < 1 || clip.Frames > limits.MaxFrames || !double.IsFinite(clip.Seconds))
+                throw new InvalidOperationException($"{after} left a clip of {clip.Frames} frames and {clip.Seconds} seconds");
+            foreach (PolygonMotion motion in clip.Motions)
+            {
+                if ((uint)motion.Bone >= (uint)mesh.Skin!.Bones.Count)
+                    throw new InvalidOperationException($"{after} left a clip that moves the bone {motion.Bone}");
+                foreach (System.Numerics.Quaternion turn in motion.Turns.Span)
+                    if (!(MathF.Abs(turn.Length() - 1) < 1e-3f))
+                        throw new InvalidOperationException($"{after} left the turn {turn} in a clip");
+                foreach (System.Numerics.Vector3 place in motion.Places.Span)
+                    if (!float.IsFinite(place.LengthSquared()))
+                        throw new InvalidOperationException($"{after} left the place {place} in a clip");
+                foreach (System.Numerics.Vector3 scale in motion.Scales.Span)
+                    if (!float.IsFinite(scale.LengthSquared()))
+                        throw new InvalidOperationException($"{after} left the scale {scale} in a clip");
+            }
         }
     }
 

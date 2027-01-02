@@ -36,11 +36,11 @@ internal sealed class TarReader : ArchiveReader
     private long _headerBytes;
     private bool _isPax;
 
-    internal TarReader(IByteSource source, ArchiveOptions options)
+    internal TarReader(IByteSource source, ArchiveOptions options, CancellationToken cancellationToken)
     {
         _source = source;
         _options = options;
-        Entries = [.. ReadEntries()];
+        Entries = [.. ReadEntries(cancellationToken)];
     }
 
     internal override ArchiveFormat Format => ArchiveFormat.Tar;
@@ -48,7 +48,7 @@ internal sealed class TarReader : ArchiveReader
     internal static bool IsTar(ReadOnlySpan<byte> start) =>
         start.Length == Block && (IsHeader(start) || !start.ContainsAnyExcept((byte)0));
 
-    internal override OpenedEntry Open(ArchiveEntry entry)
+    internal override OpenedEntry Open(ArchiveEntry entry, CancellationToken cancellationToken)
     {
         TarFile file = _files[entry.Index];
         var stored = new SourceStream(_source, file.At, file.Size);
@@ -78,7 +78,7 @@ internal sealed class TarReader : ArchiveReader
 
     private static MalformedFileException Damaged() => new("A header of the tar archive is damaged.");
 
-    private List<ArchiveEntry> ReadEntries()
+    private List<ArchiveEntry> ReadEntries(CancellationToken cancellationToken)
     {
         var entries = new List<ArchiveEntry>();
         byte[] header = new byte[Block];
@@ -87,6 +87,7 @@ internal sealed class TarReader : ArchiveReader
         long at = 0;
         while (at <= _source.Length - Block && _source.ReadAt(at, header) == Block)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             at += Block;
             if (!header.AsSpan().ContainsAnyExcept((byte)0))
                 break;
@@ -122,7 +123,7 @@ internal sealed class TarReader : ArchiveReader
             }
 
             if (entries.Count == _options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             if (Pax("size") is { } declared && !TryNumber(declared, out size))
                 throw Damaged();
             // Links and folders may name a size that is not there; only pax may keep the content of a hard link.

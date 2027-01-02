@@ -1,8 +1,11 @@
+using System.Runtime.InteropServices;
 using Darkraise.Graphics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Pdf;
+using Darkraise.Pdf.Objects;
+using Darkraise.Pdf.Rendering;
 
 namespace Darkraise.Tests.Pdf;
 
@@ -129,6 +132,33 @@ public class PdfRenderTests
     }
 
     [Fact]
+    public void Triangles_over_each_other_are_work()
+    {
+        const int Triangles = 200;
+        byte[] file = PdfFiles.Show(
+            "/S sh",
+            "/Shading<</S 5 0 R>>",
+            PdfFiles.Stream(
+                "/ShadingType 4/ColorSpace/DeviceGray/BitsPerCoordinate 8/BitsPerComponent 8/BitsPerFlag 8/Decode[0 2000 0 2000 0 1]",
+                string.Concat(Enumerable.Repeat("\0\0\0\0" + "\0\xFF\0\0" + "\0\0\xFF\0", Triangles))
+            )
+        );
+
+        // The page has 480,000 pixels.
+        Render(120_000_000).Dispose();
+        Assert.Throws<LimitExceededException>(() => Render(90_000_000));
+
+        PixelBuffer Render(long work)
+        {
+            using PdfDocument document = PdfDocument.Open(
+                file,
+                new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = work } }
+            );
+            return document.Pages[0].Render(null, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public void Tiles_can_be_far_higher_than_the_page()
     {
         PixelBuffer picture = Draw(
@@ -249,6 +279,8 @@ public class PdfRenderTests
     [InlineData("/OC/All BDC", White)]
     [InlineData("/OC/Not BDC", White)]
     [InlineData("/Other/Hidden BDC", Red)]
+    [InlineData("/OC/Hidden BDC /OC/Shown BDC /a BMC", White)]
+    [InlineData("/OC/Shown BDC /OC/Hidden BDC /OC/Shown BDC 0 0 9 9 re f EMC 0 0 9 9 re f EMC", Red)]
     public void Layers(string mark, string color)
     {
         const string Layers = "[6 0 R 7 0 R]";
@@ -408,7 +440,7 @@ public class PdfRenderTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
     }
 
     [Fact]
@@ -420,7 +452,114 @@ public class PdfRenderTests
         using (PdfDocument plain = PdfDocument.Open(PdfFiles.Show(lines), options))
             plain.Pages[0].Render().Dispose();
         using PdfDocument dashed = PdfDocument.Open(PdfFiles.Show("[0.2] 0 d " + lines), options);
-        Assert.Throws<ImageLimitExceededException>(() => dashed.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => dashed.Pages[0].Render());
+    }
+
+    [Fact]
+    public void Dashes_count_each_time_they_are_set()
+    {
+        string dashes = string.Concat(Enumerable.Repeat("1 ", 20_000));
+        using PdfDocument set = PdfDocument.Open(
+            PdfFiles.Show(string.Concat(Enumerable.Repeat("q /G gs ", 1000)), $"/ExtGState<</G<</D[[{dashes}] 0]>>>>"),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 20_000_000 } }
+        );
+        using PdfDocument drawn = PdfDocument.Open(
+            PdfFiles.Show($"[{dashes}] 0 d " + string.Concat(Enumerable.Repeat("0 0 m 9 0 l S ", 1000))),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 10_000_000 } }
+        );
+
+        Assert.Throws<LimitExceededException>(() => set.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => drawn.Pages[0].Render());
+    }
+
+    [Fact]
+    public void Glyphs_without_an_outline_count_too()
+    {
+        string content =
+            $"0 0 2 2 re W n BT /F 1 Tf 7 Tr ({new string(' ', 10_000)}) Tj ET "
+            + string.Concat(Enumerable.Repeat("q 0 0 9 9 re W n 0 0 5 5 re f Q ", 1000));
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show(content),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 20_000_000 } }
+        );
+
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
+    }
+
+    [Theory]
+    [InlineData("0 0 m ", "0 0 l ", 500_000, "W n ", "q 0 0 9 9 re W n Q ")]
+    [InlineData("", "/a BMC ", 100_000, "", "0 0 1 1 re f ")]
+    [InlineData("", "/OC/L BDC ", 100_000, "", "0 0 1 1 re f ")]
+    public void What_lies_around_many_objects_is_gone_through_once(
+        string start,
+        string around,
+        int count,
+        string end,
+        string inside
+    )
+    {
+        const int Objects = 40_000;
+        string content =
+            start + string.Concat(Enumerable.Repeat(around, count)) + end + string.Concat(Enumerable.Repeat(inside, Objects));
+        using PdfDocument document = PdfDocument.Open(PdfFiles.Show(content, "/Properties<</L<</Type/OCG>>>>"));
+
+        // Each object by itself goes through all of it in a minute or more.
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        document.Pages[0].Render(null, stop.Token).Dispose();
+    }
+
+    [Fact]
+    public void Rows_that_a_picture_does_not_have_take_no_memory()
+    {
+        const int Count = 20,
+            Inks = 64;
+        string names = string.Concat(Enumerable.Range(0, Inks).Select(i => $"/I{i} ")),
+            domain = string.Concat(Enumerable.Repeat("0 1 ", Inks)),
+            pictures = string.Concat(Enumerable.Range(0, Count).Select(i => $"/X{i} {i + 7} 0 R "));
+        string picture = PdfFiles.Stream("/Subtype/Image/Width 131071/Height 1/BitsPerComponent 16/ColorSpace 5 0 R", "ab");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Draw(
+            string.Concat(Enumerable.Range(0, Count).Select(i => $"/X{i} Do ")),
+            $"/XObject<<{pictures}>>",
+            [
+                $"[/DeviceN[{names}]/DeviceGray 6 0 R]",
+                PdfFiles.Stream(
+                    $"/FunctionType 4/Domain[{domain}]/Range[0 1]",
+                    $"{{{string.Concat(Enumerable.Repeat("pop ", Inks - 1))}}}"
+                ),
+                .. Enumerable.Repeat(picture, Count),
+            ]
+        );
+
+        // A row of one of them would be 16 MiB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 96 << 20);
+    }
+
+    [Fact]
+    public void A_fax_that_ends_early_keeps_the_rows_it_has()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Create(PdfFiles.Stream("/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 8000>>", "\u00FF"))
+        );
+        var work = new PdfWork(1 << 24, "test");
+        var stream = Assert.IsType<PdfStream>(document.File.Load(4));
+
+        ImageSamples samples = ImageSamples.Unpack(
+            stream.Decode(work, 1 << 24, cancellationToken),
+            8000,
+            4000,
+            false,
+            new SizeI(1, 1),
+            work,
+            1 << 24,
+            cancellationToken
+        );
+
+        Assert.InRange(samples.Bytes.Length, 1, 16_000);
+        Assert.True(MemoryMarshal.TryGetArray(samples.Bytes, out ArraySegment<byte> kept));
+        Assert.Equal(samples.Bytes.Length, kept.Array!.Length);
     }
 
     [Fact]
@@ -433,12 +572,10 @@ public class PdfRenderTests
                 new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 10_000_000 } }
             )
         )
-            Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+            Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
         using (PdfDocument document = PdfDocument.Open(file))
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
-                document.Pages[0].Render(new PdfRenderOptions { MaxPixels = 479_999 })
-            );
+            Assert.Throws<LimitExceededException>(() => document.Pages[0].Render(new PdfRenderOptions { MaxPixels = 479_999 }));
             Assert.Throws<OperationCanceledException>(() => document.Pages[0].Render(null, new CancellationToken(true)));
         }
 

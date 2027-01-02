@@ -10,7 +10,8 @@ namespace Darkraise.Layout.Paging;
 /// the pages, so that a box that goes on over pages is painted in slices.
 /// </summary>
 /// <remarks>
-/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated.
+/// Text is not broken into lines again: pages differ in height, not in width. A table's head is not repeated. A vertical
+/// document is given in the frame it was laid out in (<see cref="VerticalFlow.ToFrame"/>), where its lines are horizontal.
 /// </remarks>
 internal sealed class Paginator
 {
@@ -18,6 +19,9 @@ internal sealed class Paginator
     internal const float Slack = 1 / 32f;
 
     private const float HiddenAt = 500;
+
+    // Farther than any page is high.
+    private const float OutOfSight = 20_000;
 
     private static readonly CssProperty BreakBefore = CssProperties.Find("break-before")!;
     private static readonly CssProperty BreakAfter = CssProperties.Find("break-after")!;
@@ -27,6 +31,11 @@ internal sealed class Paginator
 
     private readonly PageStack _pages;
     private readonly LayoutContext _context;
+    private readonly WritingMode _mode;
+    private readonly float _height;
+
+    // Style sheets hide things far beside the page too: at its left, and at its right where text runs from there.
+    private readonly float _hiddenFrom;
 
     // How far down something has been put that a page would not be left empty without.
     private float _placed;
@@ -34,10 +43,13 @@ internal sealed class Paginator
     // A place far down is a rounder number.
     private float Give => Math.Max(Slack, _placed * 2.4e-7f);
 
-    private Paginator(PageStack pages, LayoutContext context)
+    private Paginator(PageStack pages, LayoutContext context, LayoutBox root)
     {
+        _hiddenFrom = root.Flow.IsRightToLeft ? root.Width + HiddenAt : float.PositiveInfinity;
         _pages = pages;
         _context = context;
+        _mode = root.Flow.Mode;
+        _height = root.Height;
     }
 
     private enum Break : byte
@@ -52,7 +64,7 @@ internal sealed class Paginator
     /// <summary>Moves the boxes of a document; its size is measured again by the caller.</summary>
     internal static void Run(LayoutBox root, PageStack pages, LayoutContext context)
     {
-        var paginator = new Paginator(pages, context);
+        var paginator = new Paginator(pages, context, root);
         root.Height += paginator.Flow(root, root.Y);
         pages.Reach(Math.Max(paginator._placed, Slack));
     }
@@ -294,7 +306,9 @@ internal sealed class Paginator
             float y = top + line.Top + extra;
             int page = _pages.PageAt(y);
             float room = _pages.HeightOf(page + 1),
-                needed = line.Block is { } inner ? Math.Min(line.Height, NeededBy(inner, room)) : ShownHeight(line);
+                needed = line.Block is { } inner
+                    ? Math.Min(line.Height, NeededBy(inner, room))
+                    : ShownHeight(line) + line.Beyond.Behind;
             for (; nextFloat < floats.Length && (i + 1 == lines.Count || floats[nextFloat].Y < lines[i + 1].Top); nextFloat++)
                 if (floats[nextFloat].Y + floats[nextFloat].Height - line.Top is var beside && beside <= room)
                     needed = Math.Max(needed, beside);
@@ -307,7 +321,9 @@ internal sealed class Paginator
                     at = lines.Count - widows;
                 float by = Math.Max(
                     0,
-                    _pages.TopOf(isCut ? page + 1 : page) - (top + lines[at].Top + (at == i ? extra : shifts[at]))
+                    _pages.TopOf(isCut ? page + 1 : page)
+                        + lines[at].Beyond.Before
+                        - (top + lines[at].Top + (at == i ? extra : shifts[at]))
                 );
                 for (int moved = at; moved < i; moved++)
                     shifts[moved] += by;
@@ -350,8 +366,13 @@ internal sealed class Paginator
         foreach (LayoutBox box in boxes)
         {
             _context.Step(1);
-            // Style sheets hide things far to the left or above the page.
-            if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt)
+            if (_mode != WritingMode.Horizontal && IsHidden(box, top))
+            {
+                (box.X, box.Y) = (-OutOfSight - box.Width, 0);
+                continue;
+            }
+
+            if (top + box.Y + box.Height <= 0 || box.X + box.Width < -HiddenAt || box.X > _hiddenFrom)
                 continue;
             int page = _pages.PageAt(top + box.Y);
             float end = _pages.TopOf(page + 1),
@@ -366,6 +387,14 @@ internal sealed class Paginator
 
         _placed = most;
     }
+
+    // The left and the right, where style sheets hide things, are the ends of the sheet in a vertical document: there they would
+    // make pages, or lie over the text of others.
+    private bool IsHidden(LayoutBox box, float top) =>
+        box.Style.Inset(0, 0) < -HiddenAt
+        || box.Style.Inset(2, 0) < -HiddenAt
+        || top + box.Y + box.Height < -HiddenAt
+        || top + box.Y > Math.Max(_height, _placed) + HiddenAt;
 
     private static List<LayoutBox> Aside(LayoutBox box)
     {
@@ -402,7 +431,7 @@ internal sealed class Paginator
         return bottom > line.Top ? Math.Min(line.Height, bottom - line.Top) : line.Height;
     }
 
-    private static void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
+    private void MoveLines(LayoutBox box, List<LineBox> lines, float[] shifts, float[] ends)
     {
         for (int i = 0; i < lines.Count; i++)
         {
@@ -426,10 +455,51 @@ internal sealed class Paginator
                             rect = rect.Offset(0, ShiftAt(rect.Y + rect.Height / 2));
                     Move(child.Children);
                 }
+                else if (child.IsAnnotation)
+                    MoveAnnotation(child, ShiftAt, 0);
                 else if (!child.IsOutOfFlow)
                     child.Y += ShiftAt(child.IsFloat ? child.Y : child.Y + Math.Min(child.Height, 1) / 2);
                 else if (child.Style.PositionScheme() != "fixed")
                     child.Y += ShiftAt(child.Y);
+            }
+        }
+
+        // With the line of its base, which it can stand above; its other parts with theirs. Around is how far the box it is in moves.
+        void MoveAnnotation(LayoutBox box, Func<float, float> shiftAt, float around)
+        {
+            bool isAbove = box.AnnotationAnchor > 0;
+            float top = box.Y;
+            float shift = shiftAt(top + (isAbove ? box.Height : 0));
+            box.Y += shift - around;
+            if (box.Fragments is not { } parts)
+                return;
+            float[] bottoms = [.. parts.Select(part => part.Bottom - top)];
+            float[] moves = [.. parts.Select(part => shiftAt(isAbove ? part.Bottom : part.Y))];
+            foreach (LineBox line in box.Lines!)
+                InlineLayout.MoveLine(line, 0, ShiftWithin(line.Top + line.Height) - shift);
+            MoveParts(box.Children);
+            for (int i = 0; i < parts.Count; i++)
+                parts[i] = parts[i].Offset(0, moves[i] - around);
+
+            float ShiftWithin(float y)
+            {
+                int at = Array.BinarySearch(bottoms, y - Give);
+                return moves[Math.Min(at >= 0 ? at : ~at, moves.Length - 1)];
+            }
+
+            void MoveParts(List<LayoutBox> children)
+            {
+                foreach (LayoutBox child in children)
+                {
+                    if (child.IsAnnotation)
+                    {
+                        MoveAnnotation(child, ShiftWithin, shift);
+                        continue;
+                    }
+                    foreach (ref LayoutRect rect in CollectionsMarshal.AsSpan(child.Fragments))
+                        rect = rect.Offset(0, ShiftWithin(rect.Y + rect.Height / 2) - shift);
+                    MoveParts(child.Children);
+                }
             }
         }
 
@@ -453,9 +523,14 @@ internal sealed class Paginator
 
     private void Place(float bottom) => _placed = Math.Max(_placed, bottom);
 
-    // What no page ends in: what is not made of boxes, scrolls, or is turned.
-    private static bool IsWhole(LayoutBox box) =>
-        box.Replaced != ReplacedKind.None || Scrolls(box) || box.HidesContent || box.IsTransformed || box.IsButton;
+    // What no page ends in: what is not made of boxes, scrolls, is turned, or has its lines across those of the document.
+    private bool IsWhole(LayoutBox box) =>
+        box.Replaced != ReplacedKind.None
+        || Scrolls(box)
+        || box.HidesContent
+        || box.IsTransformed
+        || box.IsButton
+        || box.Flow.Mode != _mode;
 
     // One that is as high as its content has nothing to scroll: that is how style sheets hold floats.
     private static bool Scrolls(LayoutBox box) =>
@@ -497,7 +572,7 @@ internal sealed class Paginator
         return box.Y + height;
     }
 
-    private static Break Between(List<LayoutBox> children, int at)
+    private Break Between(List<LayoutBox> children, int at)
     {
         Break after = EdgeOf(children[at - 1], isStart: false),
             before = EdgeOf(children[at], isStart: true);
@@ -505,7 +580,7 @@ internal sealed class Paginator
     }
 
     // What the edge of a box asks for, by itself or by the first or last box in it.
-    private static Break EdgeOf(LayoutBox box, bool isStart)
+    private Break EdgeOf(LayoutBox box, bool isStart)
     {
         var found = Break.None;
         for (LayoutBox? at = box; at is not null; )
@@ -516,8 +591,10 @@ internal sealed class Paginator
                 {
                     "avoid" or "avoid-page" => Break.Avoid,
                     "always" or "all" or "page" => Break.Page,
-                    "left" or "verso" => Break.Left,
-                    "right" or "recto" => Break.Right,
+                    "left" => Break.Left,
+                    "right" => Break.Right,
+                    "recto" => _pages.IsRightToLeft ? Break.Left : Break.Right,
+                    "verso" => _pages.IsRightToLeft ? Break.Right : Break.Left,
                     _ => Break.None,
                 };
                 if (asked > found)

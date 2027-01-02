@@ -269,6 +269,7 @@ public sealed class ResourcePathTests
     [InlineData("data:text/css;base64,Ym9keXt9", "body{}", "text/css")]
     [InlineData("data:text/css;charset=utf-8;base64,Ym9k eXt9\n", "body{}", "text/css;charset=utf-8")]
     [InlineData("data:;base64,YQ", "a", "text/plain")]
+    [InlineData("data:;base64,YR==", "a", "text/plain")]
     [InlineData("data:text/plain,caf\u00E9", "caf\u00E9", "text/plain")]
     public void Data_uris_decode(string uri, string text, string mediaType)
     {

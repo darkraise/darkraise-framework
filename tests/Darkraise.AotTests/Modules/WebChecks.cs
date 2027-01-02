@@ -74,7 +74,7 @@ internal static class WebChecks
         var host = new ManualWebHost();
         var options = new WebPageOptions
         {
-            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Read(FontSamples.TrueType).Faces[0]),
         };
         using WebPage page = WebPage.Create(options, host);
         Task<WebLoadResult> load = page.LoadHtml(ScriptedPage, AppContext.BaseDirectory);
@@ -107,7 +107,7 @@ internal static class WebChecks
         var host = new ManualWebHost();
         var options = new WebPageOptions
         {
-            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Read(FontSamples.TrueType).Faces[0]),
         };
         using WebPage page = WebPage.Create(options, host);
         page.LoadHtml(ElementPage, AppContext.BaseDirectory);
@@ -129,7 +129,7 @@ internal static class WebChecks
         var host = new ManualWebHost();
         var options = new WebPageOptions
         {
-            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Read(FontSamples.TrueType).Faces[0]),
         };
         using WebPage page = WebPage.Create(options, host);
         page.LoadHtml(EventPage, AppContext.BaseDirectory);
@@ -190,7 +190,7 @@ internal static class WebChecks
         var host = new ManualWebHost();
         var options = new WebPageOptions
         {
-            TextMeasurer = new FontFileTextMeasurer(FontFile.Load(FontSamples.TrueType).Faces[0]),
+            TextMeasurer = new FontFileTextMeasurer(FontFile.Read(FontSamples.TrueType).Faces[0]),
             SvgRasterizer = new RecordingRasterizer(),
         };
         using WebPage page = WebPage.Create(options, host);

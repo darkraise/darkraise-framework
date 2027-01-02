@@ -51,7 +51,7 @@ internal sealed unsafe class PanasonicStrips
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">A table or a strip is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">The strips or the memory of the decode pass a limit.</exception>
+    /// <exception cref="LimitExceededException">The strips or the memory of the decode pass a limit.</exception>
     public static void Decode(IByteSource source, TiffReader reader, TiffIfd directory, RawFrame frame, RawDecodeContext context)
     {
         int workers = context.WorkersBeside(frame, TableBytes, WindowBits.WindowBytes, MostStrips);
@@ -59,7 +59,7 @@ internal sealed unsafe class PanasonicStrips
         long stored = file._strips.Sum(strip => strip.Length);
         if (stored > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stored} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

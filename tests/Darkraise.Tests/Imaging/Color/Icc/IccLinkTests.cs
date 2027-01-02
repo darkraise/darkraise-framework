@@ -222,7 +222,7 @@ public sealed class IccLinkTests
         Assert.False(Scales(ColorProfile.SRgb, printer, RenderingIntent.RelativeColorimetric, compensate: false));
     }
 
-    private static ColorProfile Parse(IccProfileBuilder builder) => ColorProfile.Parse(builder.Build());
+    private static ColorProfile Parse(IccProfileBuilder builder) => ColorProfile.Read(builder.Build());
 
     private static bool Scales(ColorProfile source, ColorProfile target, RenderingIntent intent, bool compensate) =>
         IccLink.Build(source, target, intent, compensate).ScalesConnectionSpace;

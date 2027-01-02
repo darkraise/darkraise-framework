@@ -145,7 +145,7 @@ internal static class GifBlockReader
             }
 
             if (frames.Count >= limits.MaxFrames)
-                throw new ImageLimitExceededException($"The GIF has more than {limits.MaxFrames} frames, the limit.");
+                throw new LimitExceededException($"The GIF has more than {limits.MaxFrames} frames, the limit.");
             long descriptorOffset = pos;
             int index = frames.Count;
             if (!input.TryRead(pos + 1, descriptor))
@@ -433,7 +433,7 @@ internal static class GifBlockReader
                 if (!input.TryRead(keepLengths ? pos : pos + 1, piece[..take]))
                     return false;
                 if (take > maxBytes - _charged)
-                    throw new ImageLimitExceededException($"The GIF's XMP and ICC metadata pass {maxBytes} bytes, the limit.");
+                    throw new LimitExceededException($"The GIF's XMP and ICC metadata pass {maxBytes} bytes, the limit.");
                 _charged += take;
                 if (length + take > buffer.Length)
                 {

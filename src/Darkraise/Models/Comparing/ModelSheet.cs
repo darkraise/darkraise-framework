@@ -30,6 +30,25 @@ public static class ModelSheet
         int height = UsualHeight,
         bool inColour = false,
         CancellationToken cancellationToken = default
+    ) => Draw(model, turns, height, inColour, out _, cancellationToken);
+
+    /// <summary>Draws the picture and tells its scale, so that pictures of several models can be brought to one.</summary>
+    /// <param name="model">The model, its up +Y and its front +Z.</param>
+    /// <param name="turns">How far the viewer has walked round it for each view, in degrees; <see cref="UsualTurns"/> when null.</param>
+    /// <param name="height">The height of the picture, from 64 to 4,000 pixels.</param>
+    /// <param name="inColour">Whether the model is drawn in its colours, not in grey.</param>
+    /// <param name="pixelsPerMetre">How many pixels a metre has at the model's middle.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The picture as a <see cref="PixelFormat.Bgra8"/> buffer, which the caller disposes.</returns>
+    /// <exception cref="ArgumentException">The model draws nothing.</exception>
+    /// <exception cref="ModelLimitExceededException">The model has too many triangles to draw, or the picture would be too large.</exception>
+    public static PixelBuffer Draw(
+        Model model,
+        IReadOnlyList<double>? turns,
+        int height,
+        bool inColour,
+        out double pixelsPerMetre,
+        CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -44,6 +63,7 @@ public static class ModelSheet
             throw new ArgumentException("The model draws nothing.", nameof(model));
 
         var views = new SideViews(bounds, turns, height);
+        pixelsPerMetre = views.PixelsPerMetre;
         PixelBuffer sheet = SideViews.Sheet(views.Widths.Sum(width => (long)width + SideViews.Gap) - SideViews.Gap, height);
         try
         {

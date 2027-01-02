@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts;
 
@@ -32,7 +33,7 @@ public sealed class FontInstance
     /// <exception cref="MalformedFileException">
     /// The glyph is damaged, away from the default of a variable font without an <c>HVAR</c> table.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph passes one of the limits the font was loaded with, away from the default of a variable font without an
     /// <c>HVAR</c> table.
     /// </exception>
@@ -46,7 +47,7 @@ public sealed class FontInstance
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The side bearing.</returns>
     /// <exception cref="MalformedFileException">The glyph has to be outlined and is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph has to be outlined and passes one of the limits the font was loaded with.
     /// </exception>
     public float GetLeftSideBearing(ushort glyphId) => _data.GetLeftSideBearing(glyphId);
@@ -57,7 +58,7 @@ public sealed class FontInstance
     /// <exception cref="MalformedFileException">
     /// The glyph is damaged, away from the default of a variable font without a <c>VVAR</c> table.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph passes one of the limits the font was loaded with, away from the default of a variable font without a
     /// <c>VVAR</c> table.
     /// </exception>
@@ -67,7 +68,7 @@ public sealed class FontInstance
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The side bearing, or null when the font has no vertical metrics.</returns>
     /// <exception cref="MalformedFileException">The glyph has to be outlined and is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph has to be outlined and passes one of the limits the font was loaded with.
     /// </exception>
     public float? GetTopSideBearing(ushort glyphId) => _data.GetTopSideBearing(glyphId);
@@ -80,13 +81,13 @@ public sealed class FontInstance
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The origin, or null when the font has neither.</returns>
     /// <exception cref="MalformedFileException">The glyph is damaged, in a font without a <c>VORG</c> table.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph passes one of the limits the font was loaded with, in a font without a <c>VORG</c> table.
     /// </exception>
     public float? GetVerticalOrigin(ushort glyphId) => _data.GetVerticalOrigin(glyphId);
 
     // Shaping's metric reads (shaping plan D11): each charges `work` a unit and the outline work it needs, and throws
-    // ImageLimitExceededException, MalformedFileException naming the glyph, or OperationCanceledException.
+    // LimitExceededException, MalformedFileException naming the glyph, or OperationCanceledException.
     internal float GetAdvanceWidth(ushort glyphId, MetricWork work)
     {
         work.Charge(1);
@@ -129,7 +130,7 @@ public sealed class FontInstance
     /// glyph has no outline, such as a space, or the font does not hold it.
     /// </returns>
     /// <exception cref="MalformedFileException">The glyph is damaged. The font's other glyphs may still be sound.</exception>
-    /// <exception cref="ImageLimitExceededException">The glyph passes one of the limits the font was loaded with.</exception>
+    /// <exception cref="LimitExceededException">The glyph passes one of the limits the font was loaded with.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public FontBounds? GetOutline(ushort glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken = default)
     {
@@ -155,7 +156,7 @@ public sealed class FontInstance
     /// programs are damaged, or they ask for the glyphs to be left as they are. The plain outlines then serve.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is out of range.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The font's programs take more steps than a glyph may with the limits the font was loaded with.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>

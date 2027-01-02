@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Effects;
+using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -94,7 +96,30 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         }
 
         ctx.MarkWholeCanvas();
-        return ctx.With(root: root, profile: target.Id);
+        return ctx.With(root: root, profile: target.Id, develop: FollowedDevelop(ctx, root, transform));
+    }
+
+    // Develop renders the base layer from the pixels it captured, so they go to the new profile with the layer.
+    // Camera raw pixels are in the camera's own space and are read through the document's profile; there only the
+    // claim on the base layer's new pixels moves. Null, which keeps the state, where the next entry captures anew.
+    private static DevelopState? FollowedDevelop(CommandContext ctx, GroupLayer root, ColorTransform transform)
+    {
+        if (ctx.Revision.Develop is not { } state || Document.NeedsRecapture(ctx.Revision, state))
+            return null;
+        var before = ((RasterLayer)ctx.RequireLayer(state.BaseLayerId)).Surface;
+        var after = ((RasterLayer)TreeOps.Find(root, state.BaseLayerId)!).Surface;
+        if (ReferenceEquals(before, state.CommittedPixels))
+            state = state with { CommittedPixels = after, CommittedPixelsHash = DevelopPixelDigest.OfSurface(after) };
+        if (state.Source is EmbeddedSource { Capture: var capture })
+            state = state with
+            {
+                Source = new EmbeddedSource(
+                    ReferenceEquals(before, capture)
+                        ? after
+                        : ColorConvert.Convert(capture, transform, ctx.Store, ctx.RecordDelta, ctx.Cancellation)
+                ),
+            };
+        return state;
     }
 
     private sealed class TreeConverter(
@@ -113,7 +138,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
             {
                 children[i] = ConvertNode(children[i]);
             }
-            return group.WithChildren(children.ToImmutable());
+            return (GroupLayer)group.WithChildren(children.ToImmutable()).WithCommon(WithConvertedEffects(group.Common));
         }
 
         // Effect colours (drop shadow, outer glow, stroke paint) live on LayerCommon, which every branch
@@ -205,21 +230,24 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                 case TextLayer text:
                     return text.WithContent(ConvertText(text.Content)).WithCommon(WithConvertedEffects(text.Common));
 
-                case AdjustmentLayer:
+                case AdjustmentLayer adjustment:
                     // D26-adjacent, and doc 03 states it: curve/levels/channel-relative parameters are
                     // not colours. Photoshop leaves them too.
                     SawAdjustmentLayer = true;
-                    return node;
+                    return adjustment.WithCommon(WithConvertedEffects(adjustment.Common));
 
                 default:
-                    return node;
+                    return node.WithCommon(WithConvertedEffects(node.Common));
             }
         }
 
-        private static LayerNode Rebuild(PlacedLayer placed, PlacedContent content) =>
-            placed is LinkedLayer linked
-                ? new LinkedLayer(linked.Common, content, linked.LinkPath)
-                : new PlacedLayer(placed.Common, content);
+        private PlacedLayer Rebuild(PlacedLayer placed, PlacedContent content)
+        {
+            var common = WithConvertedEffects(placed.Common);
+            return placed is LinkedLayer linked
+                ? new LinkedLayer(common, content, linked.LinkPath)
+                : new PlacedLayer(common, content);
+        }
 
         private FillContent ConvertFill(FillContent fill) =>
             fill switch
@@ -254,14 +282,14 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         }
 
         // Stop POSITIONS are geometry along the ramp and must survive untouched; only the colours move.
-        private GradientSpec ConvertGradient(GradientSpec spec)
+        private FillGradientSpec ConvertGradient(FillGradientSpec spec)
         {
             var stops = ImmutableArray.CreateBuilder<GradientStop>(spec.Stops.Length);
             foreach (var stop in spec.Stops)
             {
                 stops.Add(stop with { Color = Convert(stop.Color) });
             }
-            return new GradientSpec(stops.ToImmutable(), spec.Kind);
+            return new FillGradientSpec(stops.ToImmutable(), spec.Kind);
         }
 
         private TextContent ConvertText(TextContent content)
@@ -301,7 +329,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
 
 internal static class ProfileCommandRules
 {
-    // Doc 03:49 — LoadProfile accepts RGB and Gray working/display profiles and CMYK for IMPORT
+    // Doc 03:49 — ColorProfile.Read accepts RGB and Gray working/display profiles and CMYK for IMPORT
     // conversion only; a CMYK, device-link, abstract or named-colour profile is never a document's
     // own profile. Gray is refused too until FR-COLR-05 gives the engine a grayscale document mode:
     // tagging an RGB document with a Gray profile would make every later transform meaningless. An RGB
@@ -321,6 +349,13 @@ internal static class ProfileCommandRules
             throw new ColorManagementException(
                 $"'{ProfileText.Printable(profile.Description)}' converts through lookup tables; only matrix RGB profiles can be "
                     + "assigned to a document."
+            );
+        }
+        if (profile.IccBytes.Length > FormatCaps.IccBytes)
+        {
+            throw new ColorManagementException(
+                $"'{ProfileText.Printable(profile.Description)}' has {profile.IccBytes.Length} bytes, over the "
+                    + $"{FormatCaps.IccBytes}-byte cap of a saved document."
             );
         }
     }

@@ -99,10 +99,10 @@ their ids, named by case id (`ico-decode`: the first five, each behind the selec
 ## The colour target
 
 `icc-profile` takes the whole input as an ICC profile, with no selector byte, and parses it with
-`ColorProfile.Parse` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
+`ColorProfile.Read` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
 and from sRGB as a target at every rendering intent it supports and converts 64 fixed pixels at 16 bits, and the
 first supported intent at 8 bits too. A parse or link may refuse with `MalformedFileException`,
-`UnsupportedFormatException` or `ImageLimitExceededException`; any other exception is a finding. Its store has the
+`UnsupportedFormatException` or `LimitExceededException`; any other exception is a finding. Its store has the
 layout above: an empty `repros/` and ledger, a dictionary of the header, tag and tag-type signatures,
 `seeds/fuzz-worst.icc`, the corpus profile under 1 MiB whose run is slowest (the remarks of `IccProfileTarget.cs`
 record the measurement), and until the first campaign a starting `corpus/` of the first 16 profiles of at most 4,096
@@ -601,15 +601,17 @@ costliest inputs found (`peak-*`); all figures in them are made up. Until the fi
 
 `polygon-mesh-read` takes the whole input as a mesh file (`src/Darkraise/Models/README.md`, "Working on a mesh of any
 faces"). It reads it, writes it and reads that back, which has to give the same bytes; then it does its steps, holds each
-result against the limits (4,000 points and corners, 24 bones, 10 steps, 6 poses, 32 rays, 2 kept meshes, 20,000 cubes for the inside of a figure,
-pictures of 64 texels, 4 views) and
-its numbers, bones and weights against what they may be, measures it, poses it for its views, makes a `Model` of it, opens that again and writes the mesh as FBX, which
-`FbxReader` has to read with as many nodes. A mesh file that names a `model` is refused: the input has no folder. A `FileFormatException` of the reader or of a
+result against the limits (4,000 points and corners, 36 bones, 10 steps, 6 poses, 32 rays, 2 kept meshes, 20,000 cubes for the inside of a figure,
+pictures of 64 texels, 4 views, 3 clips of 120 frames, 6 moments) and
+its numbers, bones, weights and clips against what they may be, measures it, poses it for its views and moments, makes a `Model` of it, opens that again and writes the mesh as FBX, which
+`FbxReader` has to read with as many nodes. A mesh file that names a `model`, or a step that takes a clip from a file, is refused: the input has no folder; so the first
+clip of the mesh is put on it once more, as it is and as if it were another figure's. A `FileFormatException` of the reader or of a
 step ends the run; any other exception is a finding. `seeds/` holds made-up meshes: every step in more than one order, three faces
 on an edge, faces turned against each other or without area, fans that share one point, numbers at the edge of what is
 allowed, a finished thing made lighter with its look baked, one of three in a row cut out, a torn body with a fin and a hole, an
 open sheet, a soup of crumbs, a doll that is given bones, weights and fingers from marks, posed, creased and reduced, a
-signal whose bones are dropped, merged and renamed, a skirt that gets backs, bones that hang on themselves, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
+signal whose bones are dropped, merged and renamed, a skirt that gets backs, a doll with a walk and a fall typed, put on the ground and checked, the signal with two clips given frame by frame, one with a frame too few,
+bones that hang on themselves, a wedge whose numbers are names, sums and a draw, a misspelt step, a model named, meshes past a limit and the costliest found (`peak-*`). Until the first campaign `corpus/`
 holds a copy of `seeds/`.
 
 ## The JBIG2 target

@@ -104,7 +104,7 @@ internal static class TiffMetadataWriter
             reader = TiffReader.Open(source, 0, ExifLimits, ExifHeader);
             first = reader.ReadIfd(reader.FirstIfdOffset);
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             return;
         }
@@ -154,7 +154,7 @@ internal static class TiffMetadataWriter
         {
             return reader.ReadIfd((long)Math.Min(pointer.ValueOrOffset, long.MaxValue));
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             return null;
         }

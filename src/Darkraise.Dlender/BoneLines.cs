@@ -34,7 +34,7 @@ internal static class BoneLines
                 PolygonBone bone = skin.Bones[i];
                 if (at[i] is not Vector2 here)
                     continue;
-                (byte, byte, byte) colour = rim ? Rim : ColourOf(bone.Name);
+                (byte, byte, byte) colour = rim ? Rim : ColourOf(skin.SideOf(i));
                 if (bone.Parent >= 0 && at[bone.Parent] is Vector2 parent)
                     Line(picture, parent, here, (thick / 2) + more, colour);
                 Line(picture, here, here, (thick * 1.6f) + more, colour);
@@ -50,9 +50,9 @@ internal static class BoneLines
         }
     }
 
-    private static (byte, byte, byte) ColourOf(string name) =>
-        name.Contains("Left", StringComparison.OrdinalIgnoreCase) ? Left
-        : name.Contains("Right", StringComparison.OrdinalIgnoreCase) ? Right
+    private static (byte, byte, byte) ColourOf(int side) =>
+        side > 0 ? Left
+        : side < 0 ? Right
         : Middle;
 
     /// <summary>Fills every dot that is no farther than some dots from a line; a line of no length is a round dot.</summary>

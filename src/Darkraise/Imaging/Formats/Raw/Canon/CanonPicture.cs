@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Canon;
 
@@ -21,7 +22,7 @@ internal sealed class CanonPicture
     /// <param name="layout">The pattern, as in <see cref="CanonMargins.Of"/>.</param>
     /// <param name="orientation">The EXIF orientation.</param>
     /// <param name="context">The decode.</param>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public CanonPicture(
         CanonCamera camera,
         int width,

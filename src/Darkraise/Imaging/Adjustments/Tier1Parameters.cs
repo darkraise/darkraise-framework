@@ -7,8 +7,9 @@ public sealed record CurveDefinition(ImmutableArray<PointD> Points)
 {
     public void Validate()
     {
-        if (Points.Length is < 2 or > 16)
-            throw new AdjustmentParameterException($"Curve needs 2..16 points (was {Points.Length})");
+        int count = Points.IsDefault ? 0 : Points.Length;
+        if (count is < 2 or > 16)
+            throw new AdjustmentParameterException($"Curve needs 2..16 points (was {count})");
         for (int i = 0; i < Points.Length; i++)
         {
             AdjustmentParameters.Range("curve.x", Points[i].X, 0, 1);

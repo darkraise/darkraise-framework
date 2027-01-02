@@ -33,6 +33,7 @@ internal sealed unsafe class WasapiOutput : IAudioOutput
     private const int ENotFound = unchecked((int)0x8007_0490);
     private const int DeviceInvalidated = unchecked((int)0x8889_0004);
     private const int ServiceNotRunning = unchecked((int)0x8889_0010);
+    private const int ResourcesInvalidated = unchecked((int)0x8889_0026);
 
     private static readonly Guid ClsidEnumerator = new("bcde0395-e52f-467c-8e3d-c4579291692e");
     private static readonly Guid IidEnumerator = new("a95664d2-9614-4f35-a746-de8db63617e6");
@@ -187,17 +188,15 @@ internal sealed unsafe class WasapiOutput : IAudioOutput
         }
     }
 
-    private static bool IsLost(int result) => result is DeviceInvalidated or ServiceNotRunning or ENotFound;
+    private static bool IsLost(int result) =>
+        result is DeviceInvalidated or ServiceNotRunning or ResourcesInvalidated or ENotFound;
 
-    private static void CheckPlaying(int result)
-    {
-        if (IsLost(result))
-            throw new AudioDeviceLostException();
-        Check(result, "play to the audio device");
-    }
+    private static void CheckPlaying(int result) => Check(result, "play to the audio device");
 
     private static void Check(int result, string action)
     {
+        if (IsLost(result))
+            throw new AudioDeviceLostException();
         if (result < 0)
             throw new InvalidOperationException($"Could not {action} (0x{result:X8}).");
     }
@@ -234,7 +233,7 @@ internal sealed unsafe class WasapiOutput : IAudioOutput
         int result = (
             (delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)Slot(_enumerator, EnumeratorGetDefaultAudioEndpoint)
         )(_enumerator, ERender, EConsole, &device);
-        if (result == ENotFound)
+        if (IsLost(result))
             return 0;
         Check(result, "find the default audio device");
         return device;

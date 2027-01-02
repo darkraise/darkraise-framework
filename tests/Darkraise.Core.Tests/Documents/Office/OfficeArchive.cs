@@ -86,6 +86,8 @@ internal static class OfficeArchive
         return file.ToArray();
     }
 
+    internal static byte[] Save(Action<Stream, CancellationToken> save) => Save(stream => save(stream, CancellationToken.None));
+
     /// <summary>A picture of one point.</summary>
     internal static byte[] Png { get; } =
         Convert.FromBase64String(

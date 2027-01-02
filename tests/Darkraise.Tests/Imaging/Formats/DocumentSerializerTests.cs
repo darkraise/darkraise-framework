@@ -25,7 +25,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 public sealed class DocumentSerializerTests
 {
     [Fact]
-    public void ToManifest_MirrorsLayerTree_AndInlinesUniformTiles()
+    public void ToManifest_MirrorsLayerTree_AndRecordsOnlyThePaintedTile()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
         try
@@ -36,9 +36,11 @@ public sealed class DocumentSerializerTests
             var group = Assert.IsType<DfpGroupDto>(manifest.Root);
             Assert.Equal(2, group.Children.Length);
             Assert.All(group.Children, c => Assert.IsType<DfpRasterDto>(c));
-            // The all-uniform surface inlines every tile; the painted surface records a buffer entry.
-            Assert.Contains(manifest.TileMap.Entries, e => e.Encoding == "Uniform");
-            Assert.Contains(manifest.TileMap.Entries, e => e.Encoding != "Uniform");
+            // Both surfaces are listed, but a tile of zeros is what a reader takes an absent one for.
+            Assert.Equal(2, manifest.Surfaces.Length);
+            var painted = Assert.Single(manifest.TileMap.Entries);
+            Assert.Equal(((DfpRasterDto)group.Children[1]).SurfaceId, painted.SurfaceId);
+            Assert.NotEqual("Uniform", painted.Encoding);
         }
         finally
         {
@@ -206,12 +208,12 @@ public sealed class DocumentSerializerTests
             var rb = (DfpRasterDto)((DfpGroupDto)manifest.Root).Children[1];
             Assert.Equal(ra.SurfaceId, rb.SurfaceId);
 
-            // The shared surface's tiles are recorded exactly once (4 tiles for a 512px surface).
+            // The shared surface's one painted tile is recorded exactly once; its three empty ones are left out.
             int entriesForSurface = 0;
             foreach (var e in manifest.TileMap.Entries)
                 if (e.SurfaceId == ra.SurfaceId)
                     entriesForSurface++;
-            Assert.Equal(4, entriesForSurface);
+            Assert.Equal(1, entriesForSurface);
         }
         finally
         {

@@ -178,6 +178,17 @@ public sealed class BidiHandWrittenTests
     }
 
     [Fact]
+    public void A_separator_before_the_end_of_an_isolate_parts_the_sequence()
+    {
+        // LRI at level 0, b at 2, then a separator, PDI and a letter at 0. BD13 joins two level runs only when the second
+        // begins with the matching PDI, and it begins with the separator. X10: the first sequence ends at the paragraph
+        // level, so LRI lies between R and L and takes the embedding direction (N2); PDI follows the L of level 2.
+        string text = Alef + "\u2066b\u2029\u2069" + Bet;
+        BidiParagraph paragraph = BidiParagraph.Create(text, BidiDirection.LeftToRight);
+        Assert.Equal([1, 0, 2, 0, 0, 1], paragraph.Levels.ToArray());
+    }
+
+    [Fact]
     public void Mirrored_characters_name_their_mirrors()
     {
         Assert.True(BidiParagraph.TryGetMirror('(', out int mirror));

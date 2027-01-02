@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Jbig2;
 
@@ -91,7 +92,7 @@ internal ref struct Jbig2SegmentFields(Jbig2Segment segment, ReadOnlyMemory<byte
     {
         if (width > int.MaxValue || height > int.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JBIG2 bitmap is {width}x{height} pixels; the limit is {limits.MaxWidth}x{limits.MaxHeight}."
             );
         }

@@ -265,7 +265,7 @@ public sealed class ServeRobustnessTests
         var clock = Stopwatch.StartNew();
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, Codecs, Ct));
+            Assert.Throws<LimitExceededException>(() => ImageServer.Serve(source, request, Codecs, Ct));
         }
         finally
         {

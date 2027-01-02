@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Ocr.Models;
 
@@ -54,7 +55,7 @@ internal sealed class CharacterCodes
                 if (!prefix.After.TryGetValue(label, out Prefix? after))
                 {
                     if (++prefixes > MaxPrefixes)
-                        throw new ImageLimitExceededException("The OCR model has more labels than any language needs.");
+                        throw new LimitExceededException("The OCR model has more labels than any language needs.");
                     prefix.After.Add(label, after = new Prefix());
                 }
 

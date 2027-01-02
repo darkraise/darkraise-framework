@@ -13,10 +13,13 @@ internal interface IAudioOutput : IDisposable
     int BufferFrames { get; }
 
     /// <summary>The id of the current default render device, or null when there is none.</summary>
+    /// <exception cref="AudioDeviceLostException">The device went away while it was asked.</exception>
     string? DefaultDeviceId();
 
     /// <summary>Closes any device open, then opens the default one, stopped and empty.</summary>
     /// <returns>False when there is no device to open.</returns>
+    /// <exception cref="AudioDeviceLostException">The device went away while it was opened.</exception>
+    /// <exception cref="InvalidOperationException">The device refused the stream, such as one another program holds alone.</exception>
     bool Open(int sampleRate, int channels);
 
     /// <summary>The frames written and not yet played.</summary>

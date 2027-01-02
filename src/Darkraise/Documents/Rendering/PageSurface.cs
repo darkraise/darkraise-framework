@@ -33,8 +33,29 @@ internal abstract class PageSurface
 
     internal abstract void DrawImage(WebImageFrame frame, string? location, RectD place, ImageSampling sampling);
 
-    /// <summary>Draws text; with no paint it is only there to be found, where that means something.</summary>
+    /// <summary>
+    /// Draws text whose line begins at a place; with no paint it is only there to be found, where that means something. Upright
+    /// letters are on a line that is turned to the right, and are turned back.
+    /// </summary>
+    internal void DrawRun(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
+    {
+        if (!IsUpright(run))
+        {
+            DrawText(text, run, origin, paint);
+            return;
+        }
+
+        Save();
+        Transform(new Matrix3x2D(0, 1, -1, 0, origin.X + run.X, origin.Y + run.Across));
+        DrawText(text, run with { X = 0 }, default, paint);
+        Restore();
+    }
+
+    /// <summary>Draws text whose line begins at a place, with its glyphs as they are.</summary>
     internal abstract void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint);
+
+    /// <summary>Whether the glyphs of a run follow each other down the page, each with its middle under the pen.</summary>
+    protected static bool IsUpright(ShapedTextMeasurer.PlacedRun run) => run.Run.Direction == ShapingDirection.TopToBottom;
 
     /// <summary>Whether the surface takes the file of a picture as it is, so that nobody has to decode it.</summary>
     internal virtual bool HasFile(string location) => false;
@@ -86,8 +107,9 @@ internal sealed class CanvasSurface(Canvas canvas, CancellationToken cancellatio
 
     internal override void DrawText(string text, ShapedTextMeasurer.PlacedRun run, PointD origin, Paint? paint)
     {
+        var start = origin with { X = origin.X + run.X };
         if (paint is not null)
-            run.Font.Painter.Draw(canvas, run.Run, origin with { X = origin.X + run.X }, run.Size, paint, cancellationToken);
+            run.Font.Painter.Draw(canvas, run.Run, start, run.Size, paint, cancellationToken);
     }
 
     internal override void BeginGroup(double opacity, PaintBlend blend)
@@ -118,11 +140,33 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     // How much of a line of hidden text is over the baseline.
     private const double Ascent = 0.8;
 
-    internal override void Save() => page.Save();
+    // Whether the lines of text run down the page, in each state saved and now.
+    private readonly Stack<bool> _wereVertical = [];
+    private bool _isVertical;
 
-    internal override void Restore() => page.Restore();
+    // How far down its line the text that is drawn now begins, and the one before it did, if there was one on the page.
+    private double _down;
+    private double? _before;
 
-    internal override void Transform(Matrix3x2D matrix) => page.Transform(matrix);
+    internal override void Save()
+    {
+        _wereVertical.Push(_isVertical);
+        page.Save();
+    }
+
+    internal override void Restore()
+    {
+        _isVertical = _wereVertical.Pop();
+        page.Restore();
+    }
+
+    internal override void Transform(Matrix3x2D matrix)
+    {
+        if (_isVertical)
+            _down = matrix.Tx;
+        _isVertical |= matrix == new Matrix3x2D(0, -1, 1, 0, 0, 0);
+        page.Transform(matrix);
+    }
 
     internal override void Clip(GraphicsPath path, FillRule rule) => page.Clip(path, rule);
 
@@ -155,14 +199,14 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         GlyphStyle style = run.Font.Style;
         if (style is { Slant: 0, Embolden: 0 })
         {
-            page.DrawText(text, run.Run, start, run.Size, paint);
+            Write(text, run, start, paint);
             return;
         }
 
         // A slant leans over from the baseline, and a pen around the letters makes them bold.
         page.Save();
         page.Transform(new Matrix3x2D(1, -style.Slant, 0, 1, start.X, start.Y));
-        page.DrawText(text, run.Run, default, run.Size, paint);
+        Write(text, run, default, paint);
         if (style.Embolden > 0)
             page.Stroke(OutlineOf(run), new Stroke(style.Embolden * run.Size) { Join = LineJoin.Round }, paint);
         page.Restore();
@@ -190,18 +234,89 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
         return false;
     }
 
+    // Readers put texts that begin at one height in order from left to right, as those of one line, so that lines down the page
+    // would change places with each other: the end of each is a text of its own, which begins elsewhere. They see from two
+    // letters, and not from one, which way a text runs; for a single one they ask the whole page, and take the first text on it
+    // to be as high as a line: that one is a letter.
+    private void Write(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint? paint)
+    {
+        GlyphRun whole = run.Run;
+        if (!_isVertical)
+        {
+            page.DrawText(text, whole, start, run.Size, paint);
+            return;
+        }
+
+        double down = whole.Direction == ShapingDirection.TopToBottom ? _down : start.X;
+        int first = _before is null ? SecondOf(whole.Glyphs.Span) : 0,
+            last = EndOf(whole.Glyphs.Span, isFirst: !(down > _before));
+        _before = down;
+        int from = 0;
+        foreach (int to in (ReadOnlySpan<int>)[first, last, whole.Glyphs.Length])
+        {
+            if (to <= from)
+                continue;
+            start = page.DrawText(text, to - from == whole.Glyphs.Length ? whole : Part(from, to), start, run.Size, paint);
+            from = to;
+        }
+
+        GlyphRun Part(int from, int to)
+        {
+            ReadOnlyMemory<ShapedGlyph> own = whole.Glyphs[from..to];
+            int first = int.MaxValue,
+                most = 0,
+                next = whole.Start + whole.Length;
+            foreach (ShapedGlyph glyph in own.Span)
+                (first, most) = (Math.Min(first, glyph.Cluster), Math.Max(most, glyph.Cluster));
+            foreach (ShapedGlyph glyph in whole.Glyphs.Span)
+                if (glyph.Cluster > most)
+                    next = Math.Min(next, glyph.Cluster);
+            return new GlyphRun(whole.Font, whole.Direction, whole.Script, first, next - first, own.ToArray());
+        }
+    }
+
+    // Where the second cluster of glyphs begins, or 0 where there is none.
+    private static int SecondOf(ReadOnlySpan<ShapedGlyph> glyphs)
+    {
+        for (int i = 1; i < glyphs.Length; i++)
+            if (glyphs[i].Cluster != glyphs[0].Cluster)
+                return i;
+        return 0;
+    }
+
+    // Where the last two clusters of glyphs begin, or 0 where they are all there is. The single letter that three would leave can
+    // be read as a line of its own, which does no harm where it begins one.
+    private static int EndOf(ReadOnlySpan<ShapedGlyph> glyphs, bool isFirst)
+    {
+        int end = 0;
+        for (int i = glyphs.Length - 1, clusters = 1; i > 0; i--)
+        {
+            if (glyphs[i].Cluster == glyphs[i - 1].Cluster)
+                continue;
+            clusters++;
+            if (clusters == 3)
+                end = i;
+            if (clusters == (isFirst ? 3 : 4))
+                return end;
+        }
+
+        return 0;
+    }
+
     private GraphicsPath OutlineOf(ShapedTextMeasurer.PlacedRun run)
     {
         var path = new PathBuilder();
         double scale = run.Size / run.Font.UnitsPerEm,
-            x = 0;
+            x = 0,
+            y = 0;
         foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
         {
             path.AddPath(
                 run.Font.Plain.GetOutline(glyph.GlyphId, cancellationToken),
-                new Matrix3x2D(run.Size, 0, 0, run.Size, x + glyph.XOffset * scale, -glyph.YOffset * scale)
+                new Matrix3x2D(run.Size, 0, 0, run.Size, x + glyph.XOffset * scale, y - glyph.YOffset * scale)
             );
             x += glyph.XAdvance * scale;
+            y -= glyph.YAdvance * scale;
         }
 
         return path.ToPath();
@@ -210,10 +325,17 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     // The letters are seen in the picture and found in hidden text.
     private void DrawColorGlyphs(string text, ShapedTextMeasurer.PlacedRun run, PointD start, Paint paint)
     {
-        double width = WidthOf(run) + run.Size,
-            height = 2 * run.Size,
-            scale = Math.Min(GlyphPixels / (double)run.Size, MostGlyphPixels / width);
-        var place = new RectD(start.X - run.Size / 2, start.Y - 1.4 * run.Size, width, height);
+        bool isUpright = IsUpright(run);
+        double length = LengthOf(run) + run.Size,
+            scale = Math.Min(GlyphPixels / (double)run.Size, MostGlyphPixels / length),
+            width = isUpright ? 2 * run.Size : length,
+            height = isUpright ? length : 2 * run.Size;
+        var place = new RectD(
+            start.X - (isUpright ? run.Size : run.Size / 2),
+            start.Y - (isUpright ? run.Size / 2 : 1.4 * run.Size),
+            width,
+            height
+        );
         using PixelBuffer pixels = PixelBuffer.Allocate(
             Math.Max(1, (int)Math.Ceiling(width * scale)),
             Math.Max(1, (int)Math.Ceiling(height * scale)),
@@ -237,23 +359,33 @@ internal sealed class PdfSurface(PdfPageWriter page, PdfPictures pictures, Cance
     {
         if (run.Run.Font.Face.Format != FontFormat.NoOutlines)
         {
-            page.DrawText(text, run.Run, start, run.Size, paint: null);
+            Write(text, run, start, paint: null);
             return;
         }
 
         // A font of pictures alone cannot be in the file.
-        if (run.Size > 0 && run.Run.Length > 0)
-            page.AddHiddenText(
-                text.Substring(run.Run.Start, run.Run.Length),
-                new RectD(start.X, start.Y - run.Size * Ascent, Math.Max(WidthOf(run), run.Size / 4), run.Size)
-            );
+        if (!(run.Size > 0) || run.Run.Length == 0)
+            return;
+        string hidden = text.Substring(run.Run.Start, run.Run.Length);
+        double length = Math.Max(LengthOf(run), run.Size / 4);
+        if (!IsUpright(run))
+        {
+            page.AddHiddenText(hidden, new RectD(start.X, start.Y - run.Size * Ascent, length, run.Size));
+            return;
+        }
+
+        // Upright letters are found on a line down the page.
+        page.Save();
+        page.Transform(new Matrix3x2D(0, -1, 1, 0, start.X, start.Y));
+        page.AddHiddenText(hidden, new RectD(0, -run.Size / 2, length, run.Size));
+        page.Restore();
     }
 
-    private static double WidthOf(ShapedTextMeasurer.PlacedRun run)
+    private static double LengthOf(ShapedTextMeasurer.PlacedRun run)
     {
         double advance = 0;
         foreach (ShapedGlyph glyph in run.Run.Glyphs.Span)
-            advance += glyph.XAdvance;
+            advance += glyph.XAdvance - glyph.YAdvance;
         return advance * run.Size / run.Font.UnitsPerEm;
     }
 }

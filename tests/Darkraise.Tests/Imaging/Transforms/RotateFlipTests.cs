@@ -4,6 +4,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Goldens;
@@ -487,6 +488,26 @@ public sealed class RotateFlipTests
         Assert.True(layer.Surface.Size.Width > 200); // the layer surface grew to the rotated bounds
     }
 
+    // The sine of such an angle is not quite 0 or 1.
+    [Theory]
+    [InlineData(180, 200, 100)]
+    [InlineData(-90, 100, 200)]
+    [InlineData(270, 100, 200)]
+    public async Task RotateCanvasArbitrary_ByAStraightAngle_AddsNoColumnOrRow(double degrees, int width, int height)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var rt = NewRuntime();
+        var doc = DocFromRevision(
+            rt,
+            Rev(new SizeI(200, 100), ColorDepth.Bpc8, Raster(1, Noise(rt, 200, 100, ColorDepth.Bpc8, 9u), new PointI(0, 0)))
+        );
+
+        Assert.True((await doc.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, degrees), null, ct)).Succeeded);
+
+        Assert.Equal(new SizeI(width, height), doc.CurrentRevision.CanvasSize);
+        Assert.Equal(new SizeI(width, height), Layer(doc, 1).Surface.Size);
+    }
+
     [Fact]
     public async Task RotateCanvasArbitrary_OverLimit_FailsTypedBeforeMutating()
     {
@@ -598,5 +619,106 @@ public sealed class RotateFlipTests
 
         await doc.CloseAsync();
         Assert.Equal(baseline, rt.Store.Pool.ResidentBytes); // every rented tile released
+    }
+
+    // ---- masks: what lies past a mask's surface is its default value -------------------------------
+
+    private static TileSurface Opaque(EngineRuntime rt, SizeI size) =>
+        TileSurface.CreateUniform(size, TileFormat.Bgra8, 0xFF336699ul, rt.Store);
+
+    private static LayerMask UniformMask(EngineRuntime rt, SizeI size, byte value, byte outside, PointI offset = default) =>
+        new(
+            MaskSurface.FromSurface(TileSurface.CreateUniform(size, TileFormat.Alpha8, value, rt.Store)),
+            outside,
+            offset,
+            enabled: true,
+            linkedToLayer: true
+        );
+
+    private static async Task<int[]> Alphas(Document doc, DocumentCommand command)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var result = await doc.ExecuteAsync(command, null, ct);
+        Assert.True(result.Succeeded, result.Failure?.Message);
+        var size = doc.CurrentRevision.CanvasSize;
+        using var pin = doc.PinForComposite();
+        using var read = doc.Composite.ReadCompositeRegion(
+            pin.Revision,
+            pin.Stamp,
+            new RectI(0, 0, size.Width, size.Height),
+            ct: ct
+        );
+        var alphas = new int[size.Width * size.Height];
+        for (int i = 0; i < alphas.Length; i++)
+            alphas[i] = read.Pixels[(i * 4) + 3];
+        return alphas;
+    }
+
+    public static TheoryData<string> MaskedCommands =>
+        ["canvas", "straighten", "layer", "free", "free-scale", "perspective", "image-size", "trim"];
+
+    private static DocumentCommand MaskedCommand(string name) =>
+        name switch
+        {
+            "canvas" => new RotateCanvasCommand(RotationKind.Arbitrary, 45),
+            "straighten" => new CropCommand(new RectD(20, 20, 100, 100), 10, false, ResampleFilter.Bicubic),
+            "layer" => new RotateLayersCommand([new LayerId(1)], RotationKind.Arbitrary, 30),
+            "free" => new LayerTransformCommand(
+                [new LayerId(1)],
+                Matrix3x2D.Rotation(0.5, new PointD(75, 75)),
+                ResampleFilter.Bicubic
+            ),
+            "free-scale" => new LayerTransformCommand([new LayerId(1)], Matrix3x2D.Scale(1.3, 0.9), ResampleFilter.Bicubic),
+            "perspective" => new LayerHomographyTransformCommand(
+                [new LayerId(1)],
+                new Homography(1, 0.1, 3, 0.05, 1, 2, 0.0002, 0.0001, 1),
+                ResampleFilter.Bicubic
+            ),
+            "image-size" => new ResizeImageCommand(new SizeI(97, 113), ResampleFilter.Bicubic),
+            _ => new CropCommand(new RectD(0, 0, 60, 60), 0, true, ResampleFilter.Bicubic),
+        };
+
+    // A mask that reveals everything, inside its surface and past it, changes nothing, however it is moved. It lies
+    // inside the canvas, so its edges are not the picture's.
+    [Theory]
+    [MemberData(nameof(MaskedCommands))]
+    public async Task ARevealAllMask_HidesNothingAfterAnyTransform(string name)
+    {
+        await using var rt = NewRuntime();
+        var canvas = new SizeI(150, 150);
+        var offset = new PointI(-125, -125);
+        async Task<int[]> Run(LayerMask? mask)
+        {
+            var layer = Raster(1, Opaque(rt, new SizeI(400, 400)), offset, mask);
+            return await Alphas(DocFromRevision(rt, Rev(canvas, ColorDepth.Bpc8, layer)), MaskedCommand(name));
+        }
+
+        var bare = await Run(null);
+        var masked = await Run(UniformMask(rt, new SizeI(70, 60), 255, 255, new PointI(65, 70)));
+
+        Assert.Contains(255, bare);
+        Assert.Equal(bare, masked);
+    }
+
+    // The opposite mask, which hides past its surface, still ends where the turned surface ends.
+    [Fact]
+    public async Task AMaskThatHidesOutsideItsSurface_StillDoesAfterARotation()
+    {
+        await using var rt = NewRuntime();
+        var layer = Raster(
+            1,
+            Opaque(rt, new SizeI(400, 400)),
+            new PointI(-125, -125),
+            UniformMask(rt, new SizeI(60, 60), 255, 0, new PointI(45, 45))
+        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(150, 150), ColorDepth.Bpc8, layer));
+
+        var alphas = await Alphas(doc, new RotateCanvasCommand(RotationKind.Arbitrary, 45));
+
+        int width = doc.CurrentRevision.CanvasSize.Width;
+        int middle = width / 2;
+        Assert.Equal(255, alphas[(middle * width) + middle]);
+        Assert.Equal(0, alphas[((middle - 28) * width) + middle - 28]); // inside the bounding box, outside the turned mask
+        Assert.InRange(alphas.Sum(a => a / 255.0), 3500, 3700);
     }
 }

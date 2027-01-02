@@ -67,8 +67,9 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         return collector.Scan(Id, new HeifScan(top, meta, model, rotation, mirror));
     }
 
-    // Every item of a rewritten kind goes; a replaced kind keeps the id of the item the read reported and moves its data
-    // to the new mdat, or adds an item that describes the primary one (HeifMetaWriter).
+    // A replaced kind keeps the id of the item the read reported and moves its data to the new mdat, or adds an item that
+    // describes the primary one (HeifMetaWriter); a further item of the kind that describes the primary picture goes with
+    // the old data, one that describes another picture stays. A removed kind goes with every item.
     public MakerNoteOutcome? Rewrite(
         ContainerScan scan,
         ResolvedEdit edit,
@@ -101,23 +102,108 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         byte[]? exif = null;
         if (edit.Exif.Action == BlockAction.Replace)
         {
-            // A multi-extent Exif item was read from a copy, so its deferred values are in that copy's coordinates.
-            byte[]? copied = Describing(model, "Exif", null) is { Extents.Count: not 1 } ? scan.Set.ToBlocks().Exif : null;
-            using var block = copied is null ? null : ByteSource.FromMemory(copied);
-            (byte[] tiff, outcome) = ExifLayout.Write(edit.Exif.Value!, ExifLayoutMode.KeepBase, block ?? source, warnings);
-            exif = [0, 0, 0, 0, .. tiff];
+            (exif, outcome) = ExifItem(scan, Describing(model, "Exif", null), edit.Exif.Value!, warnings);
         }
 
         byte[]? xmp = edit.Xmp.Action == BlockAction.Replace ? edit.Xmp.Value!.ToBytes() : null;
         var removed = new HashSet<uint>();
         var replaced = new Dictionary<uint, byte[]>();
         var added = new List<HeifNewItem>();
-        Change(model, "Exif", null, edit.Exif.Action, exif, removed, replaced, added);
-        Change(model, "mime", XmpContentType, edit.Xmp.Action, xmp, removed, replaced, added);
-        var changes = new HeifItemChanges(removed, replaced, added, edit.Icc);
+        bool wholeExif = (edit.RemovedKinds & MetadataKinds.Exif) != 0;
+        bool wholeXmp = (edit.RemovedKinds & MetadataKinds.Xmp) != 0;
+        Change(model, "Exif", null, edit.Exif.Action, exif, wholeExif, removed, replaced, added);
+        Change(model, "mime", XmpContentType, edit.Xmp.Action, xmp, wholeXmp, removed, replaced, added);
         var reader = Open(source, options.Limits, cancellationToken);
+        if (edit.RemovesPosition)
+        {
+            RemovePositions(scan, state, reader, options, warnings, removed, replaced, cancellationToken);
+        }
+
+        var changes = new HeifItemChanges(removed, replaced, added, edit.Icc);
         HeifMetaWriter.Plan(reader, state, changes, cancellationToken).Write(output, cancellationToken);
         return outcome;
+    }
+
+    // The Exif item's payload: a 4-byte offset of 0, then the block. A multi-extent item was read from a copy, so its
+    // deferred values are in that copy's coordinates.
+    private static (byte[] Payload, MakerNoteOutcome? Outcome) ExifItem(
+        ContainerScan scan,
+        HeifItem? item,
+        ExifData exif,
+        List<MetadataWarning> warnings
+    )
+    {
+        byte[]? copied = item is { Extents.Count: not 1 } ? scan.Set.ToBlocks().Exif : null;
+        using var block = copied is null ? null : ByteSource.FromMemory(copied);
+        var (tiff, outcome) = ExifLayout.Write(exif, ExifLayoutMode.KeepBase, block ?? scan.Source, warnings);
+        return ([0, 0, 0, 0, .. tiff], outcome);
+    }
+
+    // The items that describe the file's other pictures, read as the primary's are and written again where they hold a
+    // position. The blocks of all of them count against one MaxTotalBytes, because items may share their extents.
+    private void RemovePositions(
+        ContainerScan scan,
+        HeifScan state,
+        IsoBmffReader reader,
+        MetadataWriteOptions options,
+        List<MetadataWarning> warnings,
+        HashSet<uint> removed,
+        Dictionary<uint, byte[]> replaced,
+        CancellationToken cancellationToken
+    )
+    {
+        var model = state.Model;
+        var idat = reader
+            .Children(state.Meta, skipPayloadBytes: 4)
+            .Where(b => b.TypeName == "idat")
+            .Select(b => (IsoBox?)b)
+            .FirstOrDefault();
+        var reported = new[] { Describing(model, "Exif", null)?.Id, Describing(model, "mime", XmpContentType)?.Id };
+        var edit = new MetadataEdit().RemoveGps();
+        var limits = options.Limits;
+        foreach (var item in model.Items)
+        {
+            bool isExif = Is(item, "Exif", null);
+            if ((!isExif && !Is(item, "mime", XmpContentType)) || reported.Contains(item.Id) || removed.Contains(item.Id))
+            {
+                continue;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var collector = new BlockCollector(scan.Source, new MetadataReadOptions { Limits = limits }, cancellationToken);
+            if (isExif)
+            {
+                ReadExif(collector, item, idat, scan.Source.Length);
+            }
+            else
+            {
+                ReadXmp(collector, item, idat, scan.Source.Length);
+            }
+
+            limits = limits with { MaxTotalBytes = limits.MaxTotalBytes - collector.TotalBytes };
+            var described = collector.Scan(Id, null);
+            if (described.Blocks.Count == 0 && item.Located)
+            {
+                throw new MalformedFileException(
+                    $"The metadata item {item.Id} of another picture cannot be located, so it may keep a position the edit removes."
+                );
+            }
+
+            var change = MetadataWriter.Resolve(described, edit, options, cancellationToken);
+            RewriteCopy.WarnReplaced(described, change, warnings);
+            if ((isExif ? change.Exif.Action : change.Xmp.Action) == BlockAction.Remove)
+            {
+                removed.Add(item.Id);
+            }
+            else if (change.Exif.Value is { } exif)
+            {
+                replaced[item.Id] = ExifItem(described, item, exif, warnings).Payload;
+            }
+            else if (change.Xmp.Value is { } xmp)
+            {
+                replaced[item.Id] = xmp.ToBytes();
+            }
+        }
     }
 
     private static IsoBmffReader Open(IByteSource source, MetadataLimits limits, CancellationToken cancellationToken) =>
@@ -139,6 +225,7 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         string? contentType,
         BlockAction action,
         byte[]? data,
+        bool isWholeKind,
         HashSet<uint> removed,
         Dictionary<uint, byte[]> replaced,
         List<HeifNewItem> added
@@ -152,7 +239,10 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         var kept = data is null ? null : Describing(model, type, contentType);
         foreach (var item in model.Items.Where(i => Is(i, type, contentType) && i.Id != kept?.Id))
         {
-            removed.Add(item.Id);
+            if (isWholeKind || !DescribesAnother(item, model.PrimaryItemId))
+            {
+                removed.Add(item.Id);
+            }
         }
 
         if (data is null)
@@ -168,6 +258,12 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         {
             replaced[kept.Id] = data;
         }
+    }
+
+    private static bool DescribesAnother(HeifItem item, uint primary)
+    {
+        var described = item.References.Where(r => r.Type == "cdsc").SelectMany(r => r.To).ToList();
+        return described.Count > 0 && !described.Contains(primary);
     }
 
     private static bool Is(HeifItem item, string type, string? contentType) =>

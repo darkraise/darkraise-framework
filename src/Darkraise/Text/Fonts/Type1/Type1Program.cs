@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Type1;
 
@@ -136,7 +137,7 @@ internal sealed class Type1Program
     {
         if (depth == _work.Limits.MaxSubroutineDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The glyph nests subroutines more than {_work.Limits.MaxSubroutineDepth} levels deep."
             );
         }

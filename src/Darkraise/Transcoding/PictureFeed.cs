@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Media;
+using Darkraise.Media.Streaming;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 
@@ -12,6 +13,9 @@ internal sealed class PictureFeed : IDisposable
     // How many decoded pictures wait for each encoder.
     private const int MostWaiting = 3;
 
+    // Encoders count in this unit.
+    private const int UnitsPerSecond = 90_000;
+
     private readonly VideoReader _reader;
     private readonly double? _rate;
     private readonly SourceTimes _times;
@@ -21,7 +25,12 @@ internal sealed class PictureFeed : IDisposable
     private long _lastTime = -1;
     private long _lastPlace = -1;
 
-    private PictureFeed(VideoReader reader, double? rate, SourceTimes times) => (_reader, _rate, _times) = (reader, rate, times);
+    // When the picture has been shown that was read last, whether it was handed on or not.
+    private TimeSpan _end;
+
+    // No two pictures are nearer than a unit, so a higher rate leaves none out.
+    private PictureFeed(VideoReader reader, double? rate, SourceTimes times) =>
+        (_reader, _rate, _times) = (reader, rate < UnitsPerSecond ? rate : null, times);
 
     /// <summary>How large the pictures are when they are upright.</summary>
     internal (int Width, int Height) Size { get; private set; }
@@ -79,7 +88,7 @@ internal sealed class PictureFeed : IDisposable
             Stopping = cancellationToken,
         };
         VideoPacketEncoder encoder = VideoPacketEncoder.Create(options, width, height);
-        var scaler = new PictureScaler(width, height, Track.Rotation, color, options.ThreadCount);
+        var scaler = new PictureScaler(width, height, Track.Rotation, color, options.ThreadCount) { Source = Color };
         MediaTrack track = encoder.Track with { Language = Track.Language, Name = Track.Name, IsDefault = Track.IsDefault };
         return new Encoding(track, queue, scaler, encoder, cancellationToken);
     }
@@ -127,15 +136,20 @@ internal sealed class PictureFeed : IDisposable
         _first = null;
         while (frame is not null)
         {
+            VideoFrame? next;
+            TimeSpan nextTime;
             using (frame)
             {
+                next = ReadNext(out nextTime, cancellationToken);
+                // The last one stays until those that were left out behind it have been shown too.
+                TimeSpan duration = next is null && _end > time ? _end - time : frame.Duration;
                 foreach (BlockingCollection<VideoFrame> queue in _queues)
-                    queue.Add(frame.Share(time, frame.Color), cancellationToken);
+                    queue.Add(frame.Share(time, frame.Color, duration), cancellationToken);
             }
 
             Count++;
             report?.Invoke(time);
-            frame = ReadNext(out time, cancellationToken);
+            (frame, time) = (next, nextTime);
         }
 
         foreach (BlockingCollection<VideoFrame> queue in _queues)
@@ -145,13 +159,15 @@ internal sealed class PictureFeed : IDisposable
     // Reads the next picture that is shown: one that begins before the video does is shown from its start.
     private VideoFrame? ReadNext(out TimeSpan time, CancellationToken cancellationToken)
     {
-        // Encoders count in this unit, and files that tell times in thousandths put pictures a little before their places.
-        const int UnitsPerSecond = 90_000;
+        // Files that tell times in thousandths put pictures a little before their places.
         const double NearSeconds = 0.002;
         while (_reader.TryRead(out VideoFrame? frame, cancellationToken))
         {
             time = _times.Shift(frame.Time);
-            if (time < TimeSpan.Zero && time + frame.Duration > TimeSpan.Zero)
+            // Damaged files may tell any duration.
+            TimeSpan end = time + TimeSpan.FromTicks(Math.Min(frame.Duration.Ticks, long.MaxValue / 2));
+            _end = end;
+            if (time < TimeSpan.Zero && end > TimeSpan.Zero)
                 time = TimeSpan.Zero;
             long units = MediaTimeBase.PerSecond(UnitsPerSecond).FromTimeSpan(time);
             long place = _rate is { } rate ? (long)((time.TotalSeconds + NearSeconds) * rate) : long.MaxValue;

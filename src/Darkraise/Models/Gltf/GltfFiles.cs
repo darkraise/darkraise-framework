@@ -1,3 +1,4 @@
+using Darkraise.IO;
 using static Darkraise.Models.Gltf.GltfJson;
 
 namespace Darkraise.Models.Gltf;
@@ -49,7 +50,7 @@ internal sealed class GltfFiles(ModelReadOptions options, ModelBudget budget)
             throw Malformed("a data URI is not base64.");
         ReadOnlySpan<char> payload = uri.AsSpan(marker + Base64Marker.Length);
         var data = new byte[(payload.Length / 4 * 3) + 3];
-        if (!Convert.TryFromBase64Chars(payload, data, out int written))
+        if (!LenientBase64.TryDecode(payload, data, out int written))
             throw Malformed("a data URI's base64 is invalid.");
         return data[..written];
     }

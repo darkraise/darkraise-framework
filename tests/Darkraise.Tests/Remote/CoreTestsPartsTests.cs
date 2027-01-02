@@ -148,7 +148,7 @@ public sealed partial class CoreTestsPartsTests
     private static void AssertCompiles(string[] files)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string host = Path.Combine(Folder, "bin", configuration, "net10.0");
+        string host = Path.Combine(Folder, "bin", configuration, "net11.0");
         string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         IEnumerable<string> libraries = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)

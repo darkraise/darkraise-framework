@@ -10,7 +10,9 @@ namespace Darkraise.Win32UI.Imaging;
 // to the last method this stage calls; earlier uncalled methods are zero-parameter slot-holders, because
 // an uncalled COM method still occupies exactly one slot and a skipped slot corrupts every later offset.
 // All methods are [PreserveSig] returning the raw HRESULT so each call is checked explicitly (>= 0) and
-// no by-copy return is mistaken for an error code.
+// no by-copy return is mistaken for an error code. Interfaces handed out get a wrapper of their own, because
+// ComObject.FinalRelease does nothing on the shared wrappers of the default marshaller, and a decoder kept until a
+// finalizer runs keeps its whole copy of the file.
 internal static partial class Wic
 {
     internal const int ClsctxInprocServer = 0x1;
@@ -132,7 +134,7 @@ internal partial interface IWICImagingFactory
         nint stream,
         nint vendorGuid, // NULL => no vendor preference
         int metadataOptions,
-        out IWICBitmapDecoder decoder
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapDecoder>))] out IWICBitmapDecoder decoder
     ); // slot 4
 
     [PreserveSig]
@@ -145,21 +147,23 @@ internal partial interface IWICImagingFactory
     int CreateDecoder(
         in Guid containerFormat,
         nint vendorGuid, // NULL => no vendor preference
-        out IWICBitmapDecoder decoder
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapDecoder>))] out IWICBitmapDecoder decoder
     ); // slot 7
 
     [PreserveSig]
     int CreateEncoder(
         in Guid containerFormat,
         nint vendorGuid, // NULL => no vendor preference
-        out IWICBitmapEncoder encoder
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapEncoder>))] out IWICBitmapEncoder encoder
     ); // slot 8
 
     [PreserveSig]
     int CreatePalette(); // slot 9
 
     [PreserveSig]
-    int CreateFormatConverter(out IWICFormatConverter converter); // slot 10
+    int CreateFormatConverter(
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICFormatConverter>))] out IWICFormatConverter converter
+    ); // slot 10
 
     [PreserveSig]
     int CreateBitmapScaler(); // slot 11
@@ -252,7 +256,10 @@ internal partial interface IWICBitmapDecoder
     int GetFrameCount(out uint count); // slot 12
 
     [PreserveSig]
-    int GetFrame(uint index, out IWICBitmapFrameDecode frame); // slot 13
+    int GetFrame(
+        uint index,
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapFrameDecode>))] out IWICBitmapFrameDecode frame
+    ); // slot 13
 }
 
 // IWICBitmapSource — the shared base (slots 3-7). GetSize/GetPixelFormat/CopyPixels are used; GetResolution
@@ -393,7 +400,10 @@ internal partial interface IWICMetadataBlockReader
     int GetCount(out uint count); // slot 4
 
     [PreserveSig]
-    int GetReaderByIndex(uint index, out IWICMetadataReader reader); // slot 5
+    int GetReaderByIndex(
+        uint index,
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICMetadataReader>))] out IWICMetadataReader reader
+    ); // slot 5
 
     [PreserveSig]
     int GetEnumerator(); // slot 6
@@ -475,7 +485,7 @@ internal partial interface IWICComponentFactory : IWICImagingFactory
         in Guid metadataFormat,
         nint vendorGuid, // NULL => no vendor preference
         uint options,
-        out IWICMetadataWriter writer
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICMetadataWriter>))] out IWICMetadataWriter writer
     ); // slot 30
 }
 
@@ -562,7 +572,10 @@ internal partial interface IWICBitmapEncoder
     int SetPreview(); // slot 9
 
     [PreserveSig]
-    int CreateNewFrame(out IWICBitmapFrameEncode frame, out nint encoderOptions); // slot 10
+    int CreateNewFrame(
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapFrameEncode>))] out IWICBitmapFrameEncode frame,
+        out nint encoderOptions
+    ); // slot 10
 
     [PreserveSig]
     int Commit(); // slot 11

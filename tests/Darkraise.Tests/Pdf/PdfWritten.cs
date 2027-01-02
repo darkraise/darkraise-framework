@@ -15,7 +15,7 @@ internal static class PdfWritten
 
     internal static ShapingFont Load(string font = Sans) =>
         ShapingFont.Create(
-            FontFile.Load(File.ReadAllBytes(VerificationAssets.Path($"conformance/fonts/cases/{font}"))).Faces[0].DefaultInstance
+            FontFile.Read(File.ReadAllBytes(VerificationAssets.Path($"conformance/fonts/cases/{font}"))).Faces[0].DefaultInstance
         );
 
     internal static byte[] Write(string name, Action<PdfWriter> write, PdfWriterOptions? options = null)

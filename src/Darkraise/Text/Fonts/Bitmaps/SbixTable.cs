@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Bitmaps;
 
@@ -44,7 +45,7 @@ internal sealed class SbixTable : BitmapStrikes
         long header = StrikeHeader + ((glyphCount + 1L) * 4);
         if (count > MaxStrikes)
         {
-            throw new ImageLimitExceededException($"The {Structure} declares {count} strikes; the limit is {MaxStrikes}.");
+            throw new LimitExceededException($"The {Structure} declares {count} strikes; the limit is {MaxStrikes}.");
         }
 
         if (count > reader.Remaining / 4)
@@ -109,7 +110,7 @@ internal sealed class SbixTable : BitmapStrikes
                 height = reader.ReadUInt32();
             if (width > ushort.MaxValue || height > ushort.MaxValue)
             {
-                throw new ImageLimitExceededException($"The picture of glyph {glyphId} has {width} by {height} pixels.");
+                throw new LimitExceededException($"The picture of glyph {glyphId} has {width} by {height} pixels.");
             }
 
             int size = GetSize(strike);

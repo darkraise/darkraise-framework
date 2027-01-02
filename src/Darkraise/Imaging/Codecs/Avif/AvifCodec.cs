@@ -25,9 +25,10 @@ internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> C
 /// colour space, reported by <see cref="ImageInfo.Cicp"/> and <see cref="ImageInfo.IccProfile"/>; the clean aperture is
 /// applied and <c>irot</c>/<c>imir</c> are reported as <see cref="ImageInfo.Orientation"/>, never applied. Film grain is
 /// added unless <see cref="DecodeRequest.ApplyFilmGrain"/> is false. A sequence is delivered as an
-/// animation, and of an image in layers the highest, unless the file selects another.
+/// animation, with the EXIF and XMP of the primary item beside it (left out, with the warning
+/// <c>avif.metadata-ignored</c>, when they cannot be read), and of an image in layers the highest, unless the file selects another.
 /// <see cref="DecodeRequest.TargetSize"/> is ignored. Failures are <see cref="MalformedFileException"/>,
-/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>.
+/// <see cref="UnsupportedFormatException"/> and <see cref="LimitExceededException"/>.
 /// </remarks>
 public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
 {
@@ -109,7 +110,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <returns>The description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -131,7 +132,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the image.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
@@ -151,13 +152,14 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the image.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid AVIF file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         var budget = new HeifDecodeBudget(request.Limits);
         return AvifImage
@@ -176,6 +178,8 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// to Y'CbCr by <see cref="AvifEncoderOptions.Matrix"/>. Alpha is written as an auxiliary 4:0:0 image at
     /// <see cref="AvifEncoderOptions.AlphaQuality"/>, unless a still's alpha is entirely opaque; the ICC profile, EXIF
     /// (with the frame's orientation) and XMP of <see cref="EncoderOptions.Metadata"/> are written beside the image.
+    /// A sequence stores its delays in whole milliseconds; one whose delays are all 0 is written with 1 ms for each, since
+    /// a repeated sequence of no length is not valid.
     /// </summary>
     /// <remarks>Options that are not <see cref="AvifEncoderOptions"/> encode with its defaults and their metadata.</remarks>
     /// <param name="frames">The frames, each in a format of <see cref="EncodeFormats"/>.</param>
@@ -184,7 +188,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <param name="cancellationToken">Cancels the encode; nothing is written once it is cancelled.</param>
     /// <exception cref="ArgumentException">
     /// There is no frame, a frame is outside <see cref="EncodeFormats"/> or differs from the first in size or format, the
-    /// EXIF block has no TIFF header, the file would need more than 127 item properties, or a still's file would be
+    /// EXIF block has no TIFF header, a sequence is over 65,535 pixels a side, the file would need more than 127 item properties, or a still's file would be
     /// larger than the largest array.
     /// </exception>
     /// <exception cref="NotSupportedException">A sequence's first frame would lie beyond 4 GiB in the file.</exception>

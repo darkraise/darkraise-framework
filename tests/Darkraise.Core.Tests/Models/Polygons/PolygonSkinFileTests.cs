@@ -171,8 +171,9 @@ public sealed class PolygonSkinFileTests
 
     [Theory]
     [InlineData("\"apart\": true", "apart:")]
+    [InlineData("\"bound\": true", "bound:")]
     [InlineData("\"leave\": []", "leave:")]
-    public void ApartAndLeave_AreForAModelAlone(string key, string place) =>
+    public void ApartBoundAndLeave_AreForAModelAlone(string key, string place) =>
         Assert.StartsWith(place, Assert.Throws<MalformedFileException>(() => Read($"{Triangle}, {key}")).Message);
 
     [Fact]

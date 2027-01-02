@@ -2,6 +2,7 @@ using System.Text;
 using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 
@@ -209,9 +210,10 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
     }
 
     // Where in a run the character starts whose near edge is the nearest one to a point, or the run's length for its end.
-    internal static int UnitAt(TextRunItem run, float x) => UnitAt(run.Text.AsMemory(), run.Advances, 0, run.X, x);
+    internal static int UnitAt(TextRunItem run, float x) =>
+        UnitAt(run.Text.AsMemory(), run.Advances, 0, run.X, RunPlaces.Of(run).Across(x));
 
-    // The text's advances start at an index of the list.
+    // The text's advances start at an index of the list, and x is that of the walk along the run (RunPlaces).
     internal static int UnitAt(ReadOnlyMemory<char> text, IReadOnlyList<float> advances, int from, float left, float x)
     {
         foreach ((int start, float? width) in Widths(text, advances, from))
@@ -613,7 +615,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles, b
 
     private static bool IsInline(ComputedStyle style) =>
         style.GetPropertyValue("display") is var display
-        && (display.StartsWith("inline", StringComparison.Ordinal) || display is "contents" or "ruby" or "none");
+        && (display.StartsWith("inline", StringComparison.Ordinal) || display is "contents" or "ruby" or "ruby-text" or "none");
 
     // user-select is not inherited, but auto under none is none (CSS UI 4 §6.1): the nearest value that is not auto
     // decides.

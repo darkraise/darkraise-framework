@@ -14,6 +14,8 @@
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
 #   tools/test.sh --project core --program framework --no-build   one of core's three programs alone: tests
 #                                                  (Darkraise.Tests), acceptance or framework; without filter text
+#   tools/test.sh --project core --program tests --part 1/2 --no-build   half of the program tests or framework: of
+#                                                  tests, 1 is Darkraise.Imaging.Tests and below, 2 everything else
 #   tools/test.sh --timeout 3600                   budget per test process in seconds (default 1800); a whole
 #                                                  Darkraise.Tests.Git run under another session's load takes ~26 min: give it 3600
 #   tools/test.sh --trx <dir>                      also write one TRX file per test process into <dir>
@@ -41,7 +43,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ARGS=("$@")
 
-TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""; PROGRAM=""
+TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""; PROGRAM=""; PART=""
 SHARDS=(); EXCLUDES=()
 bad_arguments() { echo "$1" >&2; exit 2; }
 needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
@@ -55,6 +57,9 @@ while [ $# -gt 0 ]; do
         tests|acceptance|framework) ;;
         *) bad_arguments "--program takes tests, acceptance or framework, not '$PROGRAM'" ;;
       esac ;;
+    --part)
+      needs_value "$@"; PART="$2"; shift 2
+      case "$PART" in 1/2|2/2) ;; *) bad_arguments "--part takes 1/2 or 2/2, not '$PART'" ;; esac ;;
     --shard) needs_value "$@"; SHARDS+=("$2"); shift 2 ;;
     --exclude-trait) needs_value "$@"; EXCLUDES+=("$2"); shift 2 ;;
     -c) needs_value "$@"; CONFIG="$2"; shift 2 ;;
@@ -62,7 +67,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -70,6 +75,9 @@ done
 
 if [ -n "$PROGRAM" ] && { [ "$PROJECT" != core ] || [ -z "$NOBUILD" ] || [ -n "$TEXT" ]; }; then
   bad_arguments "--program goes with --project core and --no-build, without filter text"
+fi
+if [ -n "$PART" ] && [ "$PROGRAM" != tests ] && [ "$PROGRAM" != framework ]; then
+  bad_arguments "--part goes with --program tests or framework"
 fi
 [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || bad_arguments "--timeout takes seconds, not '$TIMEOUT'"
 case "$CONFIG" in ""|Debug|Release) ;; *) bad_arguments "-c takes Debug or Release, not '$CONFIG'" ;; esac
@@ -133,6 +141,12 @@ if [ -n "$TEXT" ]; then
 else
   for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do SIMPLE+=(--filter-not-trait "$trait"); done
 fi
+# Two filters for the namespace: xUnit's matches it exactly, and with a wildcard only what is below it.
+case "$PROGRAM ${PART%/2}" in
+  "tests 1") SIMPLE+=(--filter-namespace Darkraise.Imaging.Tests --filter-namespace "Darkraise.Imaging.Tests.*") ;;
+  "tests 2") SIMPLE+=(--filter-not-namespace Darkraise.Imaging.Tests --filter-not-namespace "Darkraise.Imaging.Tests.*") ;;
+  "framework "[12]) NATIVE_ARGS+=(--shard "$PART") ;;
+esac
 
 # Sets FILTER_ARGS for one test process. $1: the namespace, empty for a whole suite. $2: with filter text,
 # the classes the listing found directly in that namespace, space separated.
@@ -382,7 +396,7 @@ for suite in "${SUITES[@]}"; do
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"
   elif [ "$suite" = core ]; then
     run_core "$exe" "$ROOT/tests/Darkraise.Acceptance.Tests/bin/$config/$SUITE_TFM/Darkraise.Acceptance.Tests$EXE_SUFFIX" \
-      "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX"
+      "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net11.0/darkraise-core-tests$EXE_SUFFIX"
   else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
   elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi

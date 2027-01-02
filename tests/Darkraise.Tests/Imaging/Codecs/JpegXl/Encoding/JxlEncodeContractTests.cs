@@ -1,6 +1,7 @@
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Modular;
@@ -128,5 +129,48 @@ public sealed class JxlEncodeContractTests
 
         Assert.Equal((3072, 2048), (mosaic.Width, mosaic.Height));
         Assert.Equal(last.GetRow(0, 511)[..2304].ToArray(), mosaic.GetRow(0, 2047)[(2304 * 3)..].ToArray());
+    }
+
+    // A header can count ticks of 1,024 seconds, so 32 bits of them pass what a TimeSpan holds.
+    [Theory]
+    [InlineData(1_000u, 10_240_000_000_000L)]
+    [InlineData(1_000_000_000u, long.MaxValue)]
+    [InlineData(4_000_000_000u, long.MaxValue)]
+    public void A_delay_past_the_longest_time_is_the_longest_time(uint duration, long ticks)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(8, 8, PixelFormat.Rgb8);
+        JxlCodecMetadata still = JxlFileWriter.Describe(8, 8, 8, JxlFileWriter.ExactColours(false, false), false, false, 1);
+        JxlEncodedFrame frame = JxlFrameEncoder.EncodeLossless(
+            image,
+            still,
+            new JxlEncoderParameters(JxlFrameKind.Lossless, 0, 3),
+            CancellationToken.None
+        );
+        var animated = still with { Image = still.Image with { Animation = new JxlAnimationHeader(1, 1024, 0, false) } };
+        Assert.True(JxlFileWriter.TryWriteImageHeader(animated, null, out byte[] header, CancellationToken.None));
+        using var file = new MemoryStream();
+        JxlFileWriter.Write(
+            file,
+            animated,
+            0,
+            header,
+            [
+                frame with
+                {
+                    Header = frame.Header with { Duration = duration, IsLast = false },
+                },
+                frame with
+                {
+                    Header = frame.Header with { Duration = 1, IsLast = true },
+                },
+            ],
+            new JxlFileBoxes(null, null, null),
+            CancellationToken.None
+        );
+
+        using var source = Darkraise.IO.ByteSource.FromMemory(file.ToArray());
+        ImageInfo info = new JpegXlCodec().Identify(source, DecodeLimits.Default, CancellationToken.None);
+
+        Assert.Equal(TimeSpan.FromTicks(ticks), info.Animation!.FrameDelays[0]);
     }
 }

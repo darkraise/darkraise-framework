@@ -8,6 +8,7 @@ using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Darkraise.IO;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Imaging.Recovery;
 
@@ -233,7 +234,7 @@ internal sealed class RecoveryStore
         var warns = new List<ImportWarning>();
         DocumentRevision revision;
         using (var resolver = new RecoveryTileResolver(_dir, manifest, runtime.Store, new DeflateTileCodec()))
-            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder, out unknownNodes);
+            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder, runtime.DevelopSources, out unknownNodes);
         warnings = warns.Count == 0 ? ImmutableArray<ImportWarning>.Empty : [.. warns];
         _generation = pointer.Generation;
         return revision;
@@ -241,8 +242,15 @@ internal sealed class RecoveryStore
 
     public void Delete()
     {
-        if (Directory.Exists(_dir))
-            Directory.Delete(_dir, recursive: true);
+        try
+        {
+            if (Directory.Exists(_dir))
+                Directory.Delete(_dir, recursive: true);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Somebody else deleted it meanwhile: a discard and the save of the recovered document may meet here.
+        }
     }
 
     // doc 11 §Recovery-on-relaunch flow (Task 20): a cheap, defensive peek at this store's head — pointer
@@ -394,12 +402,20 @@ internal sealed class RecoveryStore
         RecoveryTileResolver resolver,
         Action<ImportWarning> warn,
         Formats.Raw.IRawDecoder? rawDecoder,
+        DevelopSourceFiles developSources,
         out DfpUnknownNodeSidecar unknownNodes
     )
     {
         try
         {
-            return new DfpDocumentSerializer().FromManifest(manifest, resolver, warn, out unknownNodes, rawDecoder: rawDecoder);
+            return new DfpDocumentSerializer().FromManifest(
+                manifest,
+                resolver,
+                warn,
+                out unknownNodes,
+                rawDecoder: rawDecoder,
+                developSources: developSources
+            );
         }
         catch (Exception ex) when (IsManifestDataError(ex))
         {
@@ -665,9 +681,10 @@ internal sealed class RecoverySnapshotCollector : ISurfaceCollector
 
 // Read-side inverse of RecoverySnapshotCollector: a tile's Chunk field names the GENERATION whose flat
 // tiles-gNNNN.bin holds it, so resolving one manifest's surfaces may open several generation files.
-// Each generation file is read once and cached — in practice most tiles settle in an early generation
+// Each generation file is opened once and stays open — in practice most tiles settle in an early generation
 // and never move again, so a load touches a small number of distinct files regardless of how many
-// generations the document has been through. That per-generation caching is where this diverges from
+// generations the document has been through — and each tile's range is read on its own, because a full
+// snapshot of a large document is a file of many gigabytes. That is where this diverges from
 // ZipTileResolver, which reads one container's chunk stream; the surface-identity half below is the same
 // contract, because both resolvers invert the same reference-deduped writer.
 //
@@ -677,11 +694,14 @@ internal sealed class RecoverySnapshotCollector : ISurfaceCollector
 // autosave generation record those tiles twice, compounding on every cycle.
 internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
 {
+    private const int MaxOpenFiles = 64;
+
     private readonly string _dir;
     private readonly ITileCodec _codec;
     private readonly TileStore _store;
     private readonly Dictionary<int, List<DfpTileEntry>> _bySurface = new();
-    private readonly Dictionary<int, byte[]> _generationCache = new();
+    private readonly Dictionary<int, SafeFileHandle> _files = new();
+    private byte[] _tile = [];
     private readonly Dictionary<int, TileSurface> _built = new();
 
     public RecoveryTileResolver(string dir, DfpManifest manifest, TileStore store, ITileCodec codec)
@@ -761,6 +781,13 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
             return;
         }
 
+        // No tile encodes to more than the codec's own bound.
+        if (entry.Length > _codec.MaxEncodedLength(format))
+            throw new MalformedFileException(
+                $"Tile ({entry.TileX},{entry.TileY}) of surface {entry.SurfaceId} declares {entry.Length} bytes; "
+                    + $"an encoded tile has at most {_codec.MaxEncodedLength(format)}."
+            );
+
         var stored = Slice(entry);
         uint actual = Crc32.Compute(stored);
         if (actual != entry.Crc32)
@@ -776,35 +803,60 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
 
     private ReadOnlySpan<byte> Slice(DfpTileEntry entry)
     {
-        byte[] file = GetGenerationFile(entry.Chunk);
-        // Offset is bounded against the file BEFORE the sum is formed, so a hostile near-long.MaxValue
-        // offset cannot overflow the range check into a false pass.
-        if (entry.Offset < 0 || entry.Length < 0 || entry.Offset > file.Length || entry.Offset + entry.Length > file.Length)
-            throw new MalformedFileException(
-                $"Tile slice ({entry.Offset}, {entry.Length}) runs outside its {file.Length}-byte "
-                    + $"generation {entry.Chunk} file."
-            );
-        return file.AsSpan((int)entry.Offset, entry.Length);
-    }
-
-    private byte[] GetGenerationFile(int generation)
-    {
-        if (_generationCache.TryGetValue(generation, out var cached))
-            return cached;
-        if (generation < 0)
-            throw new MalformedFileException($"Tile map references negative generation {generation}.");
-        string name = $"tiles-g{generation:D4}.bin";
-        byte[] bytes;
+        if (entry.Chunk < 0)
+            throw new MalformedFileException($"Tile map references negative generation {entry.Chunk}.");
+        string name = $"tiles-g{entry.Chunk:D4}.bin";
         try
         {
-            bytes = File.ReadAllBytes(Path.Combine(_dir, name));
+            var file = OpenGenerationFile(entry.Chunk, name);
+            long length = RandomAccess.GetLength(file);
+            // Offset is bounded against the file BEFORE the sum is formed, so a hostile near-long.MaxValue
+            // offset cannot overflow the range check into a false pass.
+            if (entry.Offset < 0 || entry.Length < 0 || entry.Offset > length || entry.Offset + entry.Length > length)
+                throw new MalformedFileException(
+                    $"Tile slice ({entry.Offset}, {entry.Length}) runs outside its {length}-byte "
+                        + $"generation {entry.Chunk} file."
+                );
+            if (_tile.Length < entry.Length)
+                _tile = new byte[entry.Length];
+            var tile = _tile.AsSpan(0, entry.Length);
+            for (int read = 0; read < tile.Length; )
+            {
+                int count = RandomAccess.Read(file, tile[read..], entry.Offset + read);
+                if (count == 0)
+                    throw new EndOfStreamException();
+                read += count;
+            }
+            return tile;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not FileFormatException)
         {
             throw new MalformedFileException($"The recovery store is missing generation file '{name}'.", ex);
         }
-        _generationCache[generation] = bytes;
-        return bytes;
+    }
+
+    private SafeFileHandle OpenGenerationFile(int generation, string name)
+    {
+        if (_files.TryGetValue(generation, out var open))
+            return open;
+        if (_files.Count == MaxOpenFiles)
+            CloseFiles();
+        var file = File.OpenHandle(
+            Path.Combine(_dir, name),
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read | FileShare.Delete,
+            FileOptions.RandomAccess
+        );
+        _files[generation] = file;
+        return file;
+    }
+
+    private void CloseFiles()
+    {
+        foreach (var file in _files.Values)
+            file.Dispose();
+        _files.Clear();
     }
 
     // doc-10 TileEncoding is extensible at the container level; the recovery store, like DfpReader, only
@@ -822,5 +874,6 @@ internal sealed class RecoveryTileResolver : ITileResolver, IDisposable
         foreach (var surface in _built.Values)
             surface.ReleaseAll();
         _built.Clear();
+        CloseFiles();
     }
 }

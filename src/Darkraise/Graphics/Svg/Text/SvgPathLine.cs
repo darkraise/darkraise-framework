@@ -8,6 +8,9 @@ internal sealed class SvgPathLine
     // Between two of these places a curve is almost as fast as its parameter says.
     private const int Parts = 32;
 
+    /// <summary>What a curve takes in memory, in numbers of eight bytes.</summary>
+    internal const int CurveSize = 50;
+
     private readonly List<Curve> _curves = [];
 
     internal SvgPathLine(GraphicsPath path)

@@ -440,7 +440,10 @@ internal static class Jpeg2000Encoder
             CancellationToken cancellationToken
         )
         {
-            long bits = header.Components.Sum(component => (long)header.Tile.Width * header.Tile.Height * component.Precision);
+            // The nominal tile may be far larger than the picture, and its bits more than 64 bits count.
+            Int128 bits =
+                (Int128)header.Tile.Width * header.Tile.Height * header.Components.Sum(component => (long)component.Precision);
+            long samples = (long)Math.Min(uint.MaxValue, (double)bits * 1.4 / 8);
             int componentHeader = 6 + 5 + (parameters.Precincts.Count > 0 ? parameters.Levels + 1 : 0);
             long headers = 12L * parts + 2L * (header.Components.Count - 1) * componentHeader + 13;
             long reserved = 0;
@@ -451,7 +454,7 @@ internal static class Jpeg2000Encoder
                 reserved = 6 * ((packets + 16381) / 16382) + headers + 1;
                 headers += reserved;
             }
-            long buffer = Math.Min(uint.MaxValue, (long)(bits * 1.4 / 8) + 500 + headers);
+            long buffer = Math.Min(uint.MaxValue, samples + 500 + headers);
             return buffer - 12 - 4 - reserved;
         }
 

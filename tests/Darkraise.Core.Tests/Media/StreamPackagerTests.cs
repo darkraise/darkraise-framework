@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Streaming;
@@ -336,6 +335,60 @@ public class StreamPackagerTests
         Assert.Equal(video.Packets.Count, Read(package.Load("video-1")).Count);
     }
 
+    [Theory]
+    [InlineData(MediaCodecs.H264)]
+    [InlineData(MediaCodecs.Vp9)]
+    public void The_samples_of_a_segment_last_until_the_next_one_begins(string codec)
+    {
+        SampleTrack video = MediaRoundTripTests.Uneven(SampleTracks.Create(codec, 8)),
+            sound = SampleTracks.Create(MediaCodecs.Aac, 8);
+        sound = sound with { Packets = [.. sound.Packets.Where((_, i) => i % 5 != 3)] };
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Mp4, null, video, sound));
+
+        MediaRoundTripTests.AssertAddsUp(package.Load("video-1"), 1, video.Packets.Count);
+        MediaRoundTripTests.AssertAddsUp(package.Load("audio-1"), 1, sound.Packets.Count);
+        Assert.All(
+            package.Files.Where(file =>
+                file.Key.StartsWith("video-1/", StringComparison.Ordinal) && file.Key.EndsWith(".m4s", StringComparison.Ordinal)
+            ),
+            file =>
+                Assert.True(
+                    Read([.. package.Files["video-1/init.mp4"], .. file.Value])[0].IsKey,
+                    $"{file.Key} does not begin with a key."
+                )
+        );
+    }
+
+    [Fact]
+    public void Packets_that_are_not_heard_make_no_segment_and_no_time()
+    {
+        // Those that are not heard would fill another segment.
+        const int Heard = 100,
+            Unheard = 60,
+            Packet = 960;
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Opus, 4);
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Matroska,
+            null,
+            sound with
+            {
+                Packets =
+                [
+                    .. sound
+                        .Packets.Take(Heard + Unheard)
+                        .Select(
+                            (packet, i) =>
+                                i < Heard ? packet : packet with { Duration = 0, Cut = Packet * 1_000_000_000L / 48_000 }
+                        ),
+                ],
+            }
+        );
+        Package package = Create(s_short with { SegmentDuration = TimeSpan.FromSeconds(1) }, file);
+
+        Assert.Equal((Heard * Packet - 312) / 48_000.0, package.Result.Duration.TotalSeconds, 2);
+        Assert.Equal(2, package.Result.Renditions[0].SegmentCount);
+    }
+
     [Fact]
     public void The_peak_is_that_of_segments_that_last_as_long_as_was_asked()
     {
@@ -413,7 +466,7 @@ public class StreamPackagerTests
         byte[] file = SampleTracks.Write(MediaFormat.Matroska, null, SampleTracks.Create(MediaCodecs.H264, 1), text, text);
 
         // Neither track is too long alone.
-        Assert.Throws<ImageLimitExceededException>(() => Create(s_short, file));
+        Assert.Throws<LimitExceededException>(() => Create(s_short, file));
     }
 
     [Fact]
@@ -421,21 +474,7 @@ public class StreamPackagerTests
     {
         SampleTrack video = SampleTracks.Create(MediaCodecs.H264, 6),
             sound = SampleTracks.Create(MediaCodecs.Flac, 4);
-        long late = sound.Track.TimeBase.FromTimeSpan(TimeSpan.FromSeconds(1.5));
-        sound = sound with
-        {
-            Packets =
-            [
-                .. sound.Packets.Select(packet =>
-                    packet with
-                    {
-                        Time = packet.Time + late,
-                        DecodeTime = packet.DecodeTime + late,
-                    }
-                ),
-            ],
-        };
-        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, sound));
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, Later(sound, 1.5)));
 
         List<MediaPacket> packets = Read(package.Load("audio-1"), out MediaTrack track);
         Assert.InRange(track.TimeBase.ToTimeSpan(packets[0].Time).TotalSeconds, 1.499, 1.501);
@@ -445,6 +484,51 @@ public class StreamPackagerTests
             .Where(line => line.StartsWith("#EXTINF:", StringComparison.Ordinal))
             .Sum(line => double.Parse(line[8..^1], CultureInfo.InvariantCulture));
         Assert.InRange(told, 5.4, 5.7);
+    }
+
+    // A piece of a longer recording keeps the times that it had there.
+    [Theory]
+    [InlineData(MediaFormat.Matroska, false)]
+    [InlineData(MediaFormat.Matroska, true)]
+    [InlineData(MediaFormat.Mp4, false)]
+    [InlineData(MediaFormat.MpegTs, false)]
+    public void A_package_begins_at_0_wherever_its_sources_do(MediaFormat format, bool hasText)
+    {
+        const double Begin = 36_000;
+        SampleTrack[] tracks = [SampleTracks.Create(MediaCodecs.H264, 6), Later(SampleTracks.Create(MediaCodecs.Aac, 4), 1.5)];
+        if (hasText)
+            tracks = [.. tracks, SampleTracks.Create(MediaCodecs.SubRip, 4)];
+        byte[] file = Write(0),
+            late = Write(Begin);
+
+        Package package = Create(s_short, late, late),
+            expected = Create(s_short, file, file);
+
+        Assert.InRange(package.Result.Duration.TotalSeconds, 5.9, 6.2);
+        Assert.Equal(expected.Files.Keys, package.Files.Keys);
+        foreach (string name in expected.Files.Keys.Where(name => Path.GetExtension(name) is ".m3u8" or ".mpd" or ".vtt"))
+            Assert.Equal(expected.Text(name), package.Text(name));
+
+        byte[] Write(double begin) =>
+            SampleTracks.Write(
+                format,
+                new MediaWriteOptions { IsFragmented = format == MediaFormat.Mp4 },
+                [.. tracks.Select(track => Later(track, begin))]
+            );
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.SubRip)]
+    [InlineData(MediaCodecs.Aac)]
+    public void Tracks_that_have_nothing_are_left_out(string codec)
+    {
+        SampleTrack video = SampleTracks.Create(MediaCodecs.H264, 2),
+            empty = SampleTracks.Create(codec, 2) with { Packets = [] };
+
+        Package package = Create(s_short, SampleTracks.Write(MediaFormat.Matroska, null, video, empty));
+
+        Assert.Equal(["video-1"], package.Result.Renditions.Select(one => one.Id));
+        Assert.Equal([(0, codec)], package.Result.LeftOut.Select(one => (one.Source, one.Track.Codec)));
     }
 
     [Fact]
@@ -477,7 +561,7 @@ public class StreamPackagerTests
             string source = Path.Combine(folder.FullName, "video-1.mp4");
             byte[] file = File(2, MediaCodecs.H264);
             System.IO.File.WriteAllBytes(source, file);
-            using (MediaReader reader = MediaReader.OpenFile(source))
+            using (MediaReader reader = MediaReader.Open(source))
             {
                 StreamPackager.Write([reader], Path.Combine(folder.FullName, "out"), s_short);
                 Assert.Throws<IOException>(() =>
@@ -530,6 +614,24 @@ public class StreamPackagerTests
             CodecStrings.Of(SampleTracks.Create(MediaCodecs.Aac, 1).Track with { CodecData = new byte[] { 0x2B, 0x92, 0x08, 0 } })
         );
         Assert.Null(CodecStrings.Of(av1 with { CodecData = default }));
+    }
+
+    private static SampleTrack Later(SampleTrack track, double seconds)
+    {
+        long late = track.Track.TimeBase.FromTimeSpan(TimeSpan.FromSeconds(seconds));
+        return track with
+        {
+            Packets =
+            [
+                .. track.Packets.Select(packet =>
+                    packet with
+                    {
+                        Time = packet.Time + late,
+                        DecodeTime = packet.DecodeTime + late,
+                    }
+                ),
+            ],
+        };
     }
 
     private static SampleTrack In(string language, string codec)

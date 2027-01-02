@@ -284,4 +284,112 @@ public sealed class ExportServiceTests
         }
         return (store, revision);
     }
+
+    private static readonly ExportSettings PngSettings = new(
+        "png",
+        new PngOptions(PixelDepthOption.Bpc8, true),
+        Resize: null,
+        MetadataPolicy.StripAll,
+        ExportColorMode.KeepWorkingProfile
+    );
+
+    [Fact]
+    public async Task EstimateSizeAsync_ACallerThatCancels_CancelsOnlyItself()
+    {
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 1024);
+        try
+        {
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+            using var first = new CancellationTokenSource();
+            using var third = new CancellationTokenSource();
+            Task<long> cancelledFirst = svc.EstimateSizeAsync(revision, PngSettings, first.Token);
+            Task<long> stays = svc.EstimateSizeAsync(revision, PngSettings, CancellationToken.None);
+            Task<long> cancelledThird = svc.EstimateSizeAsync(revision, PngSettings, third.Token);
+            first.Cancel();
+            third.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledFirst);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledThird);
+            Assert.True(await stays > 0);
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
+
+    [Fact]
+    public async Task EstimateSizeAsync_AfterEveryCallerCancelled_StartsAgain()
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+        using (var only = new CancellationTokenSource())
+        {
+            Task<long> cancelled = svc.EstimateSizeAsync(revision, PngSettings, only.Token);
+            // CancelAsync waits for a thread of the pool, and the estimate could end before it gets one.
+            only.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+        }
+
+        Assert.True(await svc.EstimateSizeAsync(revision, PngSettings, TestContext.Current.CancellationToken) > 0);
+        revision.Release();
+        Assert.True(
+            SpinWait.SpinUntil(() => store.Pool.ResidentBytes == 0, TimeSpan.FromSeconds(30)),
+            "the cancelled estimate still holds the revision"
+        );
+    }
+
+    [Theory]
+    [InlineData(ResizeAxis.LongEdge, 0)]
+    [InlineData(ResizeAxis.Width, -5)]
+    [InlineData(ResizeAxis.Percent, double.NaN)]
+    [InlineData(ResizeAxis.Height, double.PositiveInfinity)]
+    public async Task ExportAsync_WithASizeThatIsNone_IsRefused(ResizeAxis axis, double value)
+    {
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 40);
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
+        try
+        {
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+            var settings = PngSettings with { Resize = new ResizeOnExport(axis, value, ResampleFilter.Bilinear) };
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken)
+            );
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                svc.EstimateSizeAsync(revision, settings, TestContext.Current.CancellationToken)
+            );
+
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+            revision.Release();
+        }
+    }
+
+    [Theory]
+    [InlineData(ResizeAxis.LongEdge, 25_000)]
+    [InlineData(ResizeAxis.LongEdge, 40_000)]
+    [InlineData(ResizeAxis.Percent, 1e300)]
+    public async Task ExportAsync_OverTheDocumentLimits_IsRefused(ResizeAxis axis, double value)
+    {
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 40);
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
+        try
+        {
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+            var settings = PngSettings with { Resize = new ResizeOnExport(axis, value, ResampleFilter.Nearest) };
+
+            await Assert.ThrowsAsync<DocumentLimitException>(() =>
+                svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken)
+            );
+        }
+        finally
+        {
+            File.Delete(path);
+            revision.Release();
+        }
+    }
 }

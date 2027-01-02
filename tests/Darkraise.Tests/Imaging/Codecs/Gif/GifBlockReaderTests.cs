@@ -316,7 +316,7 @@ public sealed class GifBlockReaderTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Walk(file, limits));
+            Assert.Throws<LimitExceededException>(() => Walk(file, limits));
         }
         finally
         {

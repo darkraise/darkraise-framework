@@ -3,6 +3,7 @@ using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Codecs;
 using Darkraise.Media.Matroska;
 using Darkraise.Media.Ogg;
 
@@ -42,6 +43,44 @@ public sealed class MediaHostileTests
         }
     }
 
+    // So many bytes of 255 that their sum is over the largest number.
+    private const int TooMany = int.MaxValue / byte.MaxValue + 2;
+
+    [Fact]
+    public void Lengths_of_Opus_that_are_too_large_for_a_number_end_the_piece()
+    {
+        const int PacketBytes = 188,
+            HeadLength = 4;
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Opus);
+        using var file = new MemoryStream();
+        file.Write(SampleTracks.Write(MediaFormat.MpegTs, null, sound));
+        byte[] piece = new byte[TooMany + 20];
+        ((ReadOnlySpan<byte>)[0, 0, 1, 0xBD, 0, 0, 0x84, 0x80, 5, 0x21, 0, 1, 0, 1, 0x7F, 0xE0]).CopyTo(piece);
+        piece.AsSpan(16, TooMany).Fill(byte.MaxValue);
+        for (int at = 0, i = 0; at < piece.Length; at += PacketBytes - HeadLength, i++)
+        {
+            byte[] packet = new byte[PacketBytes];
+            ((ReadOnlySpan<byte>)[0x47, (byte)(at == 0 ? 0x41 : 1), 0, (byte)(0x10 | i & 15)]).CopyTo(packet);
+            piece.AsSpan(at, Math.Min(PacketBytes - HeadLength, piece.Length - at)).CopyTo(packet.AsSpan(HeadLength));
+            file.Write(packet);
+        }
+
+        using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file.ToArray()));
+
+        Assert.Equal(sound.Packets.Count, MediaRoundTripTests.ReadAll(reader).Count);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Lengths_of_the_headers_of_Vorbis_that_are_too_large_for_a_number_are_refused(byte headers)
+    {
+        byte[] data = [headers, .. new byte[TooMany], 0, .. new byte[64]];
+        data.AsSpan(1, TooMany).Fill(byte.MaxValue);
+
+        Assert.Null(PacketLacing.Split(data));
+    }
+
     [Fact]
     public void A_file_of_nothing_but_beginnings_behind_another_is_refused()
     {
@@ -56,7 +95,7 @@ public sealed class MediaHostileTests
             file.AddRange(page);
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => MediaReader.Open(ByteSource.FromMemory(file.ToArray())));
+        Assert.Throws<LimitExceededException>(() => MediaReader.Open(ByteSource.FromMemory(file.ToArray())));
     }
 
     [Fact]
@@ -72,9 +111,9 @@ public sealed class MediaHostileTests
     {
         IByteSource file = ByteSource.FromMemory(SampleFiles.Create()[name]);
 
-        Assert.Throws<ImageLimitExceededException>(() => ReadWith(new MediaLimits { MaxPacketBytes = 20 }));
+        Assert.Throws<LimitExceededException>(() => ReadWith(new MediaLimits { MaxPacketBytes = 20 }));
         if (name is not ("ivf" or "adts"))
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 ReadWith(new MediaLimits { MaxTracks = name.StartsWith("ts", StringComparison.Ordinal) ? 1 : 0 })
             );
 
@@ -153,7 +192,7 @@ public sealed class MediaHostileTests
             new MediaReadOptions { Limits = new MediaLimits { MaxPacketBytes = 4 * FrameBytes } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => reader.TryRead(out _));
+        Assert.Throws<LimitExceededException>(() => reader.TryRead(out _));
     }
 
     [Fact]

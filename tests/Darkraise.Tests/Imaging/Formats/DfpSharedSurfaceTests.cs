@@ -89,10 +89,10 @@ public sealed class DfpSharedSurfaceTests
             Assert.Equal(first.Length, second.Length);
             AssertSameEntries(first, second);
 
-            // Independently derived: the document's only surface is 512x512, so its grid is 2x2 and the
-            // whole re-saved tile map is four entries — not the eight a split surface writes.
+            // Independently derived: the document's only surface has one painted tile, and empty tiles are left
+            // out, so the whole re-saved tile map is one entry — not the two a split surface writes.
             var manifest = ReadManifest(second);
-            Assert.Equal(4, manifest.TileMap.Entries.Length);
+            Assert.Single(manifest.TileMap.Entries);
             var ra = (DfpRasterDto)((DfpGroupDto)manifest.Root).Children[0];
             var rb = (DfpRasterDto)((DfpGroupDto)manifest.Root).Children[1];
             Assert.Equal(ra.SurfaceId, rb.SurfaceId);

@@ -1,7 +1,7 @@
 using System.Globalization;
 using Darkraise.Documents.Rendering;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Documents.Rendering;
 
@@ -305,7 +305,7 @@ public sealed class BookPagesTests
         Assert.False(pages.IsComplete);
 
         using var closed = new MemoryBook(("a.xhtml", "")) { Refused = "a.xhtml" };
-        Assert.Throws<ImageLimitExceededException>(() => new BookRenderer(closed, MemoryBook.SmallPages).Open(0));
+        Assert.Throws<LimitExceededException>(() => new BookRenderer(closed, MemoryBook.SmallPages).Open(0));
     }
 
     [Fact]

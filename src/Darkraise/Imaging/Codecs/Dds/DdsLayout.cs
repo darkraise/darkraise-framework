@@ -42,7 +42,7 @@ internal sealed class DdsLayout
         if (read < HeaderBytes || !HasSignature(header))
             throw new MalformedFileException("Not a DDS file: the signature or header size is wrong.");
         if (source.Length > limits.MaxInputBytes)
-            throw new ImageLimitExceededException($"The DDS file is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
+            throw new LimitExceededException($"The DDS file is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
 
         uint flags = U32(header, 8);
         int height = Dimension(U32(header, 12), "height");
@@ -74,7 +74,7 @@ internal sealed class DdsLayout
             if (items == 0)
                 throw new MalformedFileException("The DDS DX10 header declares an array of 0 items.");
             if (items > limits.MaxFrames)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The DDS file holds {items} array items; the limit is {limits.MaxFrames} frames."
                 );
             arraySize = (int)items;
@@ -131,7 +131,7 @@ internal sealed class DdsLayout
 
         limits.CheckImage(width, height);
         if (depth > limits.MaxFrames)
-            throw new ImageLimitExceededException($"The DDS volume has {depth} slices; the limit is {limits.MaxFrames} frames.");
+            throw new LimitExceededException($"The DDS volume has {depth} slices; the limit is {limits.MaxFrames} frames.");
 
         // Some writers leave the mip count set without DDSD_MIPMAPCOUNT, so the count alone decides; 0 means one level.
         int maxMips = 1 + (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)Math.Max(width, Math.Max(height, depth))));
@@ -146,9 +146,7 @@ internal sealed class DdsLayout
             perFace += Math.Max(1, depth >> mip);
         long count = perFace * faces.Length * arraySize;
         if (count > limits.MaxFrames)
-            throw new ImageLimitExceededException(
-                $"The DDS file holds {count} sub-images; the limit is {limits.MaxFrames} frames."
-            );
+            throw new LimitExceededException($"The DDS file holds {count} sub-images; the limit is {limits.MaxFrames} frames.");
 
         int dataOffset = dx10 ? Dx10HeaderBytes : HeaderBytes;
         var subImages = new DdsSubImage[count];
@@ -164,22 +162,22 @@ internal sealed class DdsLayout
                 {
                     int w = Math.Max(1, width >> mip);
                     int h = Math.Max(1, height >> mip);
-                    long bytes = checked(format.RowBytes(w) * format.StoredRows(h));
+                    long rowBytes = format.RowBytes(w);
+                    int rows = format.StoredRows(h);
                     for (int slice = 0; slice < Math.Max(1, depth >> mip); slice++)
                     {
                         subImages[frame] = new DdsSubImage(frame, item, face, mip, slice, w, h);
                         offsets[frame] = position;
-                        position = checked(position + bytes);
+                        if (rowBytes > (source.Length - position) / rows)
+                            throw new MalformedFileException(
+                                $"The DDS pixel data is truncated: the file is {source.Length} bytes and sub-image {frame} needs {rows} rows of {rowBytes} bytes at {position}."
+                            );
+                        position += rowBytes * rows;
                         frame++;
                     }
                 }
             }
         }
-        if (position > source.Length)
-            throw new MalformedFileException(
-                $"The DDS pixel data is truncated: the file is {source.Length} bytes and its sub-images need {position}."
-            );
-
         var texture = new DdsTextureInfo
         {
             FormatName = format.Name,

@@ -43,10 +43,22 @@ public static class TextureEncoding
             _ => Math.Min(options.MipCount, MipChain.LevelCount(source.Width, source.Height)),
         };
         mipOptions = (mipOptions ?? new MipOptions { SrgbCorrect = options.Srgb }) with { MaxLevels = levels };
-        IReadOnlyList<PixelBuffer> chain = MipChain.Generate(source, mipOptions, cancellationToken);
+        // A premultiplied texture's levels are filtered from the multiplied pixels, so each is the average of what is
+        // stored above it. The channels of a normal map are a direction, which is filtered as it is.
+        bool premultiplied = options.Alpha == DdsAlphaHandling.Premultiplied && !mipOptions.NormalMap;
+        var writer = new DdsWriter(options with { Layout = DdsFrameLayout.MipLevels }, premultiplied);
+        using PixelBuffer? multiplied = premultiplied ? DdsWriter.Premultiply(source, cancellationToken) : null;
+        IReadOnlyList<PixelBuffer> chain = MipChain.GenerateLevels(
+            multiplied ?? source,
+            mipOptions,
+            premultiplied,
+            cancellationToken
+        );
         try
         {
-            DdsEncoder.Encode(chain, output, options with { Layout = DdsFrameLayout.MipLevels }, cancellationToken);
+            foreach (PixelBuffer level in chain)
+                writer.Add(level, cancellationToken);
+            writer.Finish(output, cancellationToken);
         }
         finally
         {

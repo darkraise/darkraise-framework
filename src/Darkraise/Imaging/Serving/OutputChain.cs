@@ -180,7 +180,7 @@ internal sealed class SourceProfile(ColorProfileLimits limits, CancellationToken
             _failure = null;
             try
             {
-                _profile = ColorProfile.Parse(icc, limits, cancellationToken);
+                _profile = ColorProfile.Read(icc, limits, cancellationToken);
             }
             catch (FileFormatException failure)
             {

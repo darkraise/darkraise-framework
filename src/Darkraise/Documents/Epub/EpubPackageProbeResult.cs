@@ -40,6 +40,10 @@ public sealed class EpubPackageMetadata
 
 public sealed class EpubPackageProbeOptions
 {
+    /// <summary>
+    /// The most files that an archive around an EPUB may have. Of several EPUB files in it the probe reads the first;
+    /// <see cref="EpubPackageEditor"/> refuses an archive that has any other file.
+    /// </summary>
     public int MaximumWrapperEntryCount { get; init; } = 1;
     public long MaximumWrapperUncompressedBytes { get; init; } = 64L * 1024 * 1024;
     public long MaximumXmlDocumentBytes { get; init; } = 2L * 1024 * 1024;

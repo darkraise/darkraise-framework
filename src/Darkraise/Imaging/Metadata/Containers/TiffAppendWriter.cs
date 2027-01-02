@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Metadata.Xmp;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
 
@@ -53,6 +54,10 @@ internal sealed class TiffAppendWriter
 
     // Whether the walk looks for such a directory alone, because nothing is appended.
     private bool _isSearch;
+
+    // Whether the walk also refuses an XMP packet with a position, IFD0's apart, and the bytes of the packets it read.
+    private bool _refusesXmpPosition;
+    private long _packetBytes;
 
     private TiffAppendWriter(
         IByteSource source,
@@ -109,6 +114,25 @@ internal sealed class TiffAppendWriter
     {
         var writer = new TiffAppendWriter(source, limits, warnings, cancellationToken);
         writer.Run(before, after, exifAction, removedPointers, output);
+    }
+
+    // A position is read from IFD0 alone, and removed from there alone, so one in another page or a SubIFD is refused.
+    public static void RefuseOtherPositions(
+        IByteSource source,
+        ExifData file,
+        MetadataLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        var search = new TiffAppendWriter(source, limits, [], cancellationToken)
+        {
+            _isSearch = true,
+            _refusesXmpPosition = true,
+            _outputLength = source.Length,
+        };
+        search.ReadStored(file);
+        search._removed.Add(ExifTags.GpsIfd);
+        search.Keep(file.Without(ExifIfdKind.Ifd0, ExifTags.GpsIfd), []);
     }
 
     private void Run(ExifData before, ExifData after, BlockAction exifAction, IReadOnlySet<ushort> removedPointers, Stream output)
@@ -182,7 +206,7 @@ internal sealed class TiffAppendWriter
 
             if (!Big && fields.Count > ushort.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The {kind} directory would hold {fields.Count} entries, more than a classic TIFF IFD can."
                 );
             }
@@ -201,7 +225,7 @@ internal sealed class TiffAppendWriter
 
         if (!Big && cursor > 1L << 32)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The rewritten classic TIFF would take {cursor} bytes, past the 4 GiB its 32-bit offsets reach; rewrite it as BigTIFF first."
             );
         }
@@ -312,7 +336,7 @@ internal sealed class TiffAppendWriter
     {
         if (pointer.Count > (ulong)_limits.MaxIfds)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pointer tag 0x{pointer.Tag:X4} at {pointer.EntryOffset} names {pointer.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
             );
         }
@@ -401,7 +425,7 @@ internal sealed class TiffAppendWriter
 
             if (!Big && entry.Count > uint.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF tag 0x{entry.Tag:X4} holds {entry.Count} values, more than a classic TIFF entry counts."
                 );
             }
@@ -540,7 +564,7 @@ internal sealed class TiffAppendWriter
 
         if (width < 8 && (ulong)value > uint.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pointer at {offset} holds 32 bits, too few for the new directory's offset {value}."
             );
         }
@@ -661,12 +685,43 @@ internal sealed class TiffAppendWriter
             );
         }
 
+        if (_refusesXmpPosition && entry.Tag == ExifTags.Xmp && entry != _stored[ExifIfdKind.Ifd0].Find(ExifTags.Xmp))
+        {
+            RefuseXmpPosition(entry);
+        }
+
         if (IsPointer(entry))
         {
             foreach (long offset in Offsets(entry))
             {
                 Follow(offset, depth, isChain: entry.Tag == ExifTags.SubIfds);
             }
+        }
+    }
+
+    private void RefuseXmpPosition(TiffEntry entry)
+    {
+        long size = (long)UInt128.Min(entry.StoredSize, (UInt128)long.MaxValue);
+        if (entry.IsInline || entry.ValueOrOffset >= (ulong)_source.Length)
+        {
+            return;
+        }
+
+        if (size > _limits.MaxBlockBytes || size > _limits.MaxTotalBytes - _packetBytes)
+        {
+            throw new LimitExceededException(
+                $"The XMP packet of tag 0x{entry.Tag:X4} at {entry.EntryOffset} takes {size} bytes, over the MaxBlockBytes or MaxTotalBytes limit, so it is not searched for a position."
+            );
+        }
+
+        _packetBytes += size;
+        byte[] packet = RewriteCopy.Read(_source, (long)entry.ValueOrOffset, size, _cancellationToken);
+        var xmp = XmpReader.Read(packet, new MetadataReadOptions { Limits = _limits }, [], _cancellationToken);
+        if (xmp is not { IsIncomplete: false } || !ReferenceEquals(MwgWriter.WriteXmp(xmp, MwgSlots.Gps, null), xmp))
+        {
+            throw new MalformedFileException(
+                $"The XMP packet of tag 0x{entry.Tag:X4} at {entry.EntryOffset} belongs to another page or a SubIFD and holds a position or does not parse, so it would stay in the file."
+            );
         }
     }
 
@@ -678,14 +733,14 @@ internal sealed class TiffAppendWriter
             _cancellationToken.ThrowIfCancellationRequested();
             if (_followed.Count > _limits.MaxIfds)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF names more than {_limits.MaxIfds} IFDs, over the MaxIfds cap, at {offset}."
                 );
             }
 
             if (depth > _limits.MaxNestingDepth)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The IFD at {offset} nests deeper than the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
                 );
             }

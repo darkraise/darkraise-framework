@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using Darkraise.Helpers;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Games.SpaceRanger.Res.Compression;
 
@@ -40,7 +40,7 @@ internal sealed class TokenCheckedStream(Stream inner, CancellationToken cancell
                 $"The {formatName} header declares {declaredSize} bytes, more than one array holds."
             );
         if (declaredSize > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The {formatName} stream declares {declaredSize} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 

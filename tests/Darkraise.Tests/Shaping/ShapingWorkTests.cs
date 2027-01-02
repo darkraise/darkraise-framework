@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Shaping;
 using Xunit;
 using static Darkraise.Tests.Fonts.SfntBuilder;
@@ -9,7 +9,7 @@ namespace Darkraise.Tests.Shaping;
 /// <summary>
 /// Work HarfBuzz leaves uncharged and plain text or a small table can make quadratic, each charged to the call's
 /// operation cap (shaping plan D11): without the charge each flood here finishes, slowly and deaf to its token; with
-/// it the call fails with <see cref="ImageLimitExceededException"/>.
+/// it the call fails with <see cref="LimitExceededException"/>.
 /// </summary>
 public sealed class ShapingWorkTests
 {
@@ -23,7 +23,7 @@ public sealed class ShapingWorkTests
         ShapingFont font = LineFonts.Create((0x5B0, 0x5B0, 0), (0x5D0, 0x5D0, 500));
         var options = new ShapingOptions { Flags = ShapingFlags.RemoveDefaultIgnorables };
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(20_000), options));
+        Assert.Throws<LimitExceededException>(() => Shape(font, Text(20_000), options));
         Assert.Equal(101, Shape(font, Text(100), options).Glyphs.Length);
 
         static string Text(int n) => new string('\u2060', n) + "\u05D0" + new string('\u05B0', n);
@@ -35,7 +35,7 @@ public sealed class ShapingWorkTests
     {
         ShapingFont font = LineFonts.Create((0x915, 0x915, 500), (0x93E, 0x93F, 200));
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(40_000)));
+        Assert.Throws<LimitExceededException>(() => Shape(font, Text(40_000)));
         Assert.Equal(201, Shape(font, Text(100)).Glyphs.Length);
 
         static string Text(int n) => "\u0915" + string.Concat(Enumerable.Repeat("\u093E\u093F", n));
@@ -53,7 +53,7 @@ public sealed class ShapingWorkTests
         ShapingFont font = LineFonts.Create((0x1B13, 0x1B13, 500), (0x1B3E, 0x1B3E, 200));
         var options = new ShapingOptions { ClusterLevel = level };
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(40_000), options));
+        Assert.Throws<LimitExceededException>(() => Shape(font, Text(40_000), options));
         Assert.Equal(101, Shape(font, Text(100), options).Glyphs.Length);
 
         static string Text(int n) => "\u1B13" + new string('\u1B3E', n);
@@ -68,7 +68,7 @@ public sealed class ShapingWorkTests
         ShapingFont font = LineFonts.Create((0xE01, 0xE01, 500), (0xE32, 0xE33, 300), (0xE48, 0xE48, 0), (0xE4D, 0xE4D, 0));
         var options = new ShapingOptions { ClusterLevel = level };
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(40_000), options));
+        Assert.Throws<LimitExceededException>(() => Shape(font, Text(40_000), options));
         Assert.Equal(301, Shape(font, Text(100), options).Glyphs.Length);
 
         static string Text(int n) => "\u0E01" + string.Concat(Enumerable.Repeat("\u0E48\u0E33", n));
@@ -104,7 +104,7 @@ public sealed class ShapingWorkTests
     {
         string text = new('a', 100);
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(20_000), text));
+        Assert.Throws<LimitExceededException>(() => Shape(Font(20_000), text));
         Assert.Equal(100, Shape(Font(1_000), text).Glyphs.Length);
 
         static ShapingFont Font(int rules)
@@ -130,7 +130,7 @@ public sealed class ShapingWorkTests
         ShapingFont font = LineFonts.Create((0x1000, 0x1000, 500), (0x1031, 0x1031, 200), (0x1039, 0x1039, 0));
         var options = new ShapingOptions { ClusterLevel = ShapingClusterLevel.Characters };
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, Text(10_000), options));
+        Assert.Throws<LimitExceededException>(() => Shape(font, Text(10_000), options));
         Assert.Equal(301, Shape(font, Text(100), options).Glyphs.Length);
 
         static string Text(int n) => "\u1000" + string.Concat(Enumerable.Repeat("\u1039\u1000", n)) + new string('\u1031', n);
@@ -163,7 +163,7 @@ public sealed class ShapingWorkTests
                 Shape(font, text, new ShapingOptions { ClusterLevel = ShapingClusterLevel.Characters });
                 return true;
             }
-            catch (ImageLimitExceededException)
+            catch (LimitExceededException)
             {
                 return false;
             }
@@ -179,7 +179,7 @@ public sealed class ShapingWorkTests
         byte[] gsub = Table("syrc", [("stch", [0])], new Lookup(2, 0, Multiple((1, [3, 4, 3]))));
         var limits = new ShapingLimits { MaxGlyphFactor = int.MaxValue };
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(60_000), SyriacWord));
+        Assert.Throws<LimitExceededException>(() => Shape(Font(60_000), SyriacWord));
         Assert.InRange(Shape(Font(500), SyriacWord).Glyphs.Length, 4_000, 6_000);
 
         ShapingFont Font(int width) =>
@@ -196,7 +196,7 @@ public sealed class ShapingWorkTests
     {
         string text = new('\u0915', 100);
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(1_000), text));
+        Assert.Throws<LimitExceededException>(() => Shape(Font(1_000), text));
         Assert.Equal(100, Shape(Font(100), text).Glyphs.Length);
 
         static ShapingFont Font(int lookups)

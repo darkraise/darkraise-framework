@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging;
 
 namespace Darkraise.IO.Containers;
 
@@ -27,7 +26,7 @@ internal sealed class AllocationBudget(ContainerLimits limits)
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (count > Array.MaxLength)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{structure} at {offset} declares {count} values, over the Array.MaxLength cap of {Array.MaxLength}"
             );
         }
@@ -35,14 +34,14 @@ internal sealed class AllocationBudget(ContainerLimits limits)
         long bytes = checked(count * Unsafe.SizeOf<T>());
         if (bytes > limits.MaxValueBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{structure} at {offset} needs {bytes} bytes, over the MaxValueBytes cap of {limits.MaxValueBytes}"
             );
         }
 
         if (bytes > limits.MaxTotalBytes - _allocated)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"{structure} at {offset} needs {bytes} bytes with {_allocated} already allocated, over the MaxTotalBytes cap of {limits.MaxTotalBytes}"
             );
         }

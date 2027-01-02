@@ -346,10 +346,21 @@ internal static class PolygonChecks
         ["RightLeg"] = new(-0.08f, 0, 0.43f),
     };
 
-    private static PolygonMesh Rigged()
+    private static PolygonMesh Rigged() => Doll(null, "").Mesh;
+
+    /// <summary>The doll with bones, and what more steps made of it.</summary>
+    /// <param name="steps">The steps after those that give it bones, as a mesh file has them.</param>
+    internal static PolygonWork Done(string steps) => Doll(null, ", " + steps);
+
+    private static PolygonWork Doll(string? elbow, string steps)
     {
-        PolygonMeshFile file = Read(Doll(null));
-        return file.Steps.Aggregate(file.Mesh, (mesh, step) => step.Run(mesh));
+        PolygonMeshFile file = Read(
+            Doll(elbow).Replace("""{ "do": "weights" }""", """{ "do": "weights" }""" + steps, StringComparison.Ordinal)
+        );
+        var work = new PolygonWork(file.Mesh);
+        foreach (PolygonStep step in file.Steps)
+            work.Do(step);
+        return work;
     }
 
     /// <summary>The doll's file: one side of it marked on a picture of its front, 200 dots a side.</summary>

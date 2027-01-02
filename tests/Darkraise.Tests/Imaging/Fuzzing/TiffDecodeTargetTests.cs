@@ -25,7 +25,7 @@ public sealed class TiffDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget TiffDecode =>
@@ -160,7 +160,7 @@ public sealed class TiffDecodeTargetTests(ITestOutputHelper output)
     {
         FuzzVerdict verdict = Evaluate(File.ReadAllBytes(StorePath("seeds", "fuzz-worst.tif")), FuzzOracle.ReplayDeadline);
         Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
-        Assert.Equal(typeof(ImageLimitExceededException).FullName, verdict.ExceptionType);
+        Assert.Equal(typeof(LimitExceededException).FullName, verdict.ExceptionType);
         Assert.Contains("MaxMetadataBytes", verdict.Message ?? "", StringComparison.Ordinal);
     }
 

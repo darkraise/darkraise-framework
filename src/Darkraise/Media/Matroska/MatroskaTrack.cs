@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Media.Codecs;
 
 namespace Darkraise.Media.Matroska;
@@ -224,6 +225,9 @@ internal sealed class MatroskaTrack
         return !isPrivate && _hasCueHead ? data.ToArray() : data;
     }
 
+    /// <summary>Forgets the frames before, behind a place that was sought.</summary>
+    internal void Reset() => _samples?.Reset();
+
     /// <summary>How long a frame lasts when its block does not say; 0 when that is not known.</summary>
     internal double DurationOf(ReadOnlySpan<byte> frame)
     {
@@ -327,7 +331,7 @@ internal sealed class MatroskaTrack
         }
     }
 
-    internal static ImageLimitExceededException TooLong(MediaLimits limits) =>
+    internal static LimitExceededException TooLong(MediaLimits limits) =>
         new($"A packet of the media file has more than {limits.MaxPacketBytes} bytes.");
 
     private static byte[] Inflate(ReadOnlyMemory<byte> data, MediaLimits limits, long most)

@@ -28,8 +28,8 @@ public sealed class Type1ScopeTests
         byte[] font = new Type1Builder { Dictionary = entry, Glyphs = [(".notdef", Code("0 250 hsbw endchar"))] }.Build();
         using IByteSource source = ByteSource.FromMemory(font);
 
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.Load(font, cancellationToken: Token));
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.Read(font, cancellationToken: Token));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.ReadInfo(source, new FontReadOptions(), Token));
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public sealed class Type1ScopeTests
     {
         byte[] font = new Type1Builder { Header = header, Glyphs = [(".notdef", Code("0 250 hsbw endchar"))] }.Build();
 
-        Exception? raised = Record.Exception(() => FontFile.Load(font, cancellationToken: Token));
+        Exception? raised = Record.Exception(() => FontFile.Read(font, cancellationToken: Token));
 
         Assert.Equal(isRead ? null : typeof(UnsupportedFormatException), raised?.GetType());
     }
@@ -50,9 +50,9 @@ public sealed class Type1ScopeTests
     [Fact]
     public void The_format_option_does_not_take_Type1()
     {
-        Assert.Throws<ArgumentException>(() => new FontLoadOptions { Format = FontFormat.Type1 });
+        Assert.Throws<ArgumentException>(() => new FontReadOptions { Format = FontFormat.Type1 });
         Assert.Throws<UnsupportedFormatException>(() =>
-            FontFile.Load(Encoding.ASCII.GetBytes("%!PS-AdobeFont-1.0"), new FontLoadOptions { Format = FontFormat.Cff }, Token)
+            FontFile.Read(Encoding.ASCII.GetBytes("%!PS-AdobeFont-1.0"), new FontReadOptions { Format = FontFormat.Cff }, Token)
         );
     }
 }

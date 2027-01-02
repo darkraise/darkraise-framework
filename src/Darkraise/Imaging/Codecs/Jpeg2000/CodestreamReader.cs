@@ -144,7 +144,7 @@ internal static class CodestreamReader
             long most = Math.Max(limits.MaxPixels / PixelsPerResolution, MinResolutions);
             return total <= most
                 ? least
-                : throw new ImageLimitExceededException(
+                : throw new LimitExceededException(
                     $"The JPEG 2000 codestream's tiles count as {total} resolutions with their progression changes; the limit is {most}."
                 );
         }
@@ -401,7 +401,7 @@ internal static class CodestreamReader
         private void Keep(long bytes)
         {
             if (bytes > limits.MaxMetadataBytes - _metadata)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG 2000 codestream's headers need more than the limit of {limits.MaxMetadataBytes} bytes."
                 );
             AllocationHook.Report(bytes);

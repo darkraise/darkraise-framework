@@ -4,7 +4,7 @@
        the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <!-- The name to which core and the test support grant their internals. -->
     <AssemblyName>darkraise-core-tests</AssemblyName>
     <RootNamespace>Darkraise.Tests</RootNamespace>
@@ -37,10 +37,10 @@
   <!-- No ProjectReference: tools/remote-check.sh builds these when a source of theirs is newer, and never otherwise. -->
   <ItemGroup>
     <Reference Include="Darkraise">
-      <HintPath>../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll</HintPath>
+      <HintPath>../../src/Darkraise/bin/without-remote/net11.0/Darkraise.dll</HintPath>
     </Reference>
     <Reference Include="Darkraise.Testing">
-      <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
+      <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net11.0/Darkraise.Testing.dll</HintPath>
     </Reference>
     <Analyzer Condition="'$(RemoteCheckPart)' != 'analyzers'" Include="../../src/Darkraise.Testing.Generators/bin/$(Configuration)/netstandard2.0/Darkraise.Testing.Generators.dll" />
   </ItemGroup>

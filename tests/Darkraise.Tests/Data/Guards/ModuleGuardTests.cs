@@ -102,12 +102,12 @@ public sealed class ModuleGuardTests
             "System.Collections",
             "System.Linq.Expressions",
             "Newtonsoft.Json",
-            "Microsoft.Extensions.Logging.Abstractions",
+            "Microsoft.Extensions.Logging",
         ]);
 
         Assert.Equal(
             [
-                new GuardViolation("G7", "", "", "", "Microsoft.Extensions.Logging.Abstractions"),
+                new GuardViolation("G7", "", "", "", "Microsoft.Extensions.Logging"),
                 new GuardViolation("G7", "", "", "", "Newtonsoft.Json"),
             ],
             found

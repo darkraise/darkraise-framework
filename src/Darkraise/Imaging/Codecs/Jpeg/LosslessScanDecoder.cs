@@ -232,15 +232,22 @@ internal sealed class JpegSampleStore
     public ushort[][] Planes { get; }
 
     /// <summary>Allocates the planes of <paramref name="frame"/> once their size is checked against the limit.</summary>
-    /// <exception cref="ImageLimitExceededException">The planes would pass <see cref="DecodeLimits.MaxDecompressedBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">
+    /// The planes would pass <see cref="DecodeLimits.MaxDecompressedBytes"/>, or one of them <see cref="Array.MaxLength"/> samples.
+    /// </exception>
     public static JpegSampleStore Create(JpegFrame frame, DecodeLimits limits)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(limits);
         long bytes = frame.Components.Sum(c => (long)c.BlocksPerLine * c.BlockRows * sizeof(ushort));
         if (bytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG's sample store needs {bytes} bytes; the limit is {limits.MaxDecompressedBytes}."
+            );
+        long largest = frame.Components.Max(c => (long)c.BlocksPerLine * c.BlockRows);
+        if (largest > Array.MaxLength)
+            throw new LimitExceededException(
+                $"A plane of the lossless JPEG has {largest} samples; the limit is {Array.MaxLength}."
             );
         return new JpegSampleStore([
             .. frame.Components.Select(c => AllocationHook.Allocate<ushort>((long)c.BlocksPerLine * c.BlockRows)),

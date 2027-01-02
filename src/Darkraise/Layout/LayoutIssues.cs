@@ -35,6 +35,9 @@ internal enum LayoutIssueKind : byte
 
     // Containers took other sizes after LayoutLimits.MaxContainerPasses layouts: the last styles stand.
     ContainerPasses,
+
+    // Something that would be vertical, or is in vertical text, is laid out horizontally, or otherwise than it says.
+    WritingMode,
 }
 
 /// <summary>What layout could not show, deduplicated by kind and subject, for the page report.</summary>
@@ -50,6 +53,14 @@ internal static class LayoutLimits
 
     // Box layouts one pass may make before flex and grid layout stop measuring (D6: linear work in the box count).
     internal const int MaxBoxLayouts = 500_000;
+
+    // Changes of writing mode inside each other that are laid out: a box past them keeps the mode of its container. Each costs a
+    // layout of its content more, and a deeper stack.
+    internal const int MaxFlowChanges = 8;
+
+    // Annotations inside each other that stand beside their bases: one in more of them is text of its line. Each takes a deeper
+    // stack than a box does.
+    internal const int MaxAnnotationDepth = 8;
 
     // Layouts one update may make for the rules that ask for the size of a container: one for each level of containers
     // whose answers change.

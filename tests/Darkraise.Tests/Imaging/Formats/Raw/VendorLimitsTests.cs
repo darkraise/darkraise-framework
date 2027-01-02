@@ -27,7 +27,7 @@ public class VendorLimitsTests
         DecodeLimits limits = DecodeLimits.Default with { MaxPixels = 1000 };
 
         long requested = CompactMakers.Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 s_decoder.DecodeCameraSpace(source, limits, new CountingSink(), TestContext.Current.CancellationToken)
             )
         );
@@ -107,7 +107,7 @@ public class VendorLimitsTests
             Exception? failure = Record.Exception(() =>
                 s_decoder.DecodeCameraSpace(ByteSource.FromMemory(file), limits, new CountingSink(), CancellationToken.None)
             );
-            if (failure is not (null or RawDecodeException or ImageLimitExceededException))
+            if (failure is not (null or RawDecodeException or LimitExceededException))
                 Assert.Fail($"{tag} = {number}: {failure}");
         }
 
@@ -125,7 +125,7 @@ public class VendorLimitsTests
         void Check(Action read)
         {
             Exception? failure = Record.Exception(read);
-            Assert.True(failure is null or RawDecodeException or ImageLimitExceededException, $"{what}: {failure}");
+            Assert.True(failure is null or RawDecodeException or LimitExceededException, $"{what}: {failure}");
         }
     }
 

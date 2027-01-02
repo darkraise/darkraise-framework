@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tables, flex boxes and grids with words of both directions</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body > div { width: 451px; margin-bottom: 4px; background: #eee; }
+  table { border-spacing: 3px; }
+  td, th { padding: 1px 7px 2px 3px; border: 1px solid; text-align: start; }
+  .c { border-collapse: collapse; }
+  .c td { border-inline-start: 5px solid; }
+  .f { display: flex; gap: 9px; }
+  .g { display: grid; grid-template-columns: 101px 1fr auto; gap: 5px; }
+  .f > div, .g > div { background: #ccd; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><table style="width: 403px"><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="rtl"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="ltr"><table><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="rtl"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="ltr"><table class="c" style="width: 403px"><caption><b>אב</b> <b>cd</b> <b>12</b></caption><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="rtl"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="ltr" class="f"><div><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div><div dir="rtl"><b>12</b> <b>הו</b> <b>ef</b></div>אב cd<div><b>זח</b></div></div>
+  <div dir="ltr" class="f" style="flex-wrap: wrap; justify-content: space-between"><div><b>אב</b> <b>cd</b> <b>12</b></div><div><b>הו</b></div><div><b>ef</b> <b>זח</b> <b>גד</b></div><div><b>12</b> <b>ab</b></div><div><b>חט</b></div></div>
+  <div dir="ltr" class="g"><div><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div><div dir="rtl"><b>12</b> <b>הו</b> <b>ef</b></div><div style="justify-self: start"><b>זח</b> <b>ab</b></div><div style="justify-self: self-end" dir="rtl"><b>גד</b></div><div style="grid-column: span 2"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div></div>
+  <div dir="rtl"><table style="width: 403px"><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="ltr"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="rtl"><table><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="ltr"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="rtl"><table class="c" style="width: 403px"><caption><b>אב</b> <b>cd</b> <b>12</b></caption><tr><td><b>אב</b> <b>cd</b></td><td><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></td><td dir="ltr"><b>12</b> <b>הו</b> <b>ef</b></td></tr><tr><th colspan="2"><b>זח</b> <b>(ab)</b></th><td><b>גד</b></td></tr></table></div>
+  <div dir="rtl" class="f"><div><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div><div dir="ltr"><b>12</b> <b>הו</b> <b>ef</b></div>אב cd<div><b>זח</b></div></div>
+  <div dir="rtl" class="f" style="flex-wrap: wrap; justify-content: space-between"><div><b>אב</b> <b>cd</b> <b>12</b></div><div><b>הו</b></div><div><b>ef</b> <b>זח</b> <b>גד</b></div><div><b>12</b> <b>ab</b></div><div><b>חט</b></div></div>
+  <div dir="rtl" class="g"><div><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div><div dir="ltr"><b>12</b> <b>הו</b> <b>ef</b></div><div style="justify-self: start"><b>זח</b> <b>ab</b></div><div style="justify-self: self-end" dir="ltr"><b>גד</b></div><div style="grid-column: span 2"><b>ab</b> <b>אבג</b> <b>cde</b> <b>דהוז</b> <b>12</b> <b>fg</b> <b>חט</b> <b>hijk</b> <b>למנ</b></div></div>
+</body>
+</html>

@@ -18,6 +18,7 @@ internal sealed partial class SvgConverter
     {
         if (node.Elements.FirstOrDefault() is not { } child || (state.IsInClip && child.Name == "symbol"))
             return;
+        _work.Charge(child.Length);
         var context = new SvgPaintContext(false);
         State inner = state with
         {

@@ -6,6 +6,8 @@ namespace Darkraise.Models.Editing;
 /// Retargeting between skeletons whose rest poses differ (a T-pose library on an A-pose body): each mapped bone is
 /// turned to point where its source bone points in the model's space, keeping the source bone's twist about its own
 /// length, instead of copying its turn from rest, which would carry the difference of the rest poses into every frame.
+/// Skeletons that look different ways are first turned about the model's Y to look the same way, by the line from one hip to
+/// the other.
 /// </summary>
 public static class PoseRetarget
 {
@@ -73,6 +75,7 @@ public static class PoseRetarget
                 direction[t] = found[0];
         }
 
+        Quaternion facing = Facing(target, sourceRest, targetRest, targetToSource, targetHips);
         int[] order = [.. HierarchyOrder(target)];
         var local = new Matrix4x4[source.Nodes.Count];
         var world = new Matrix4x4[source.Nodes.Count];
@@ -101,19 +104,29 @@ public static class PoseRetarget
                 }
 
                 Quaternion targetRestWorld = Rotation(targetRest[t]);
-                Quaternion turn = Quaternion.Normalize(Rotation(world[s]) * Quaternion.Inverse(Rotation(sourceRest[s])));
+                Quaternion turn = Quaternion.Normalize(
+                    facing * Rotation(world[s]) * Quaternion.Inverse(Rotation(sourceRest[s])) * Quaternion.Inverse(facing)
+                );
                 Quaternion wanted;
                 if (direction.TryGetValue(t, out (int SourceChild, int TargetChild) d))
                 {
-                    Vector3 sourceRestDirection = Unit(sourceRest[d.SourceChild].Translation - sourceRest[s].Translation);
-                    Vector3 sourceDirection = Unit(world[d.SourceChild].Translation - world[s].Translation);
+                    Vector3 sourceRestDirection = Vector3.Transform(
+                        Unit(sourceRest[d.SourceChild].Translation - sourceRest[s].Translation),
+                        facing
+                    );
+                    Vector3 sourceDirection = Vector3.Transform(
+                        Unit(world[d.SourceChild].Translation - world[s].Translation),
+                        facing
+                    );
                     Vector3 targetRestDirection = Unit(targetRest[d.TargetChild].Translation - targetRest[t].Translation);
-                    // The source's twist about its own length, carried to the target's length.
-                    Quaternion sourceSwing = FromTo(sourceRestDirection, sourceDirection);
-                    Quaternion twist = Quaternion.Normalize(Quaternion.Inverse(sourceSwing) * turn);
-                    float angle = TwistAngle(twist, sourceRestDirection);
-                    Quaternion targetTwist = Quaternion.CreateFromAxisAngle(targetRestDirection, angle);
-                    wanted = Quaternion.Normalize(FromTo(targetRestDirection, sourceDirection) * targetTwist * targetRestWorld);
+                    // Laid along the source's bone at rest and then turned as that is, twist and all; what is left is that the
+                    // source's child may not stay at the end of its bone.
+                    wanted = Quaternion.Normalize(
+                        FromTo(Vector3.Transform(sourceRestDirection, turn), sourceDirection)
+                            * turn
+                            * FromTo(targetRestDirection, sourceRestDirection)
+                            * targetRestWorld
+                    );
                 }
                 else
                 {
@@ -130,7 +143,8 @@ public static class PoseRetarget
             }
 
             // The hips move from rest as the source's do, in the hips' parent space, scaled to the target's height.
-            Vector3 moved = (world[sourceHips].Translation - sourceRest[sourceHips].Translation) * hipsRatio;
+            Vector3 moved =
+                Vector3.Transform(world[sourceHips].Translation - sourceRest[sourceHips].Translation, facing) * hipsRatio;
             int hipsParent = target.Nodes[targetHips].Parent;
             Vector3 inParent =
                 hipsParent >= 0 && Matrix4x4.Invert(targetRest[hipsParent], out Matrix4x4 inverse)
@@ -164,7 +178,12 @@ public static class PoseRetarget
                 Values = hipsTranslation,
             }
         );
-        return new ModelAnimation { Name = name ?? clip.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = name ?? clip.Name,
+            Channels = channels,
+            Rate = clip.Rate,
+        };
     }
 
     /// <summary>The angle between two bones' directions at rest, in degrees: how far apart two rest poses are.</summary>
@@ -193,12 +212,37 @@ public static class PoseRetarget
         return Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(dot));
     }
 
-    // The signed angle of a rotation about an axis, from its twist part.
-    private static float TwistAngle(Quaternion q, Vector3 axis)
+    // What turns the source about Y to look where the target looks. The hips' line runs between the two bones that hang on the
+    // hips and are farthest apart, seen from above.
+    private static Quaternion Facing(
+        Model target,
+        Matrix4x4[] sourceRest,
+        Matrix4x4[] targetRest,
+        Dictionary<int, int> targetToSource,
+        int targetHips
+    )
     {
-        var v = new Vector3(q.X, q.Y, q.Z);
-        float along = Vector3.Dot(v, axis);
-        return 2 * MathF.Atan2(along, q.W);
+        int[] legs =
+        [
+            .. targetToSource.Keys.Where(t =>
+                IsBelow(target, t, targetHips)
+                && !targetToSource.Keys.Any(o => IsBelow(target, o, targetHips) && IsBelow(target, t, o))
+            ),
+        ];
+        (float most, float turn) = (1e-4f, 0);
+        foreach (int a in legs)
+        {
+            foreach (int b in legs)
+            {
+                Vector3 own = targetRest[b].Translation - targetRest[a].Translation;
+                Vector3 its = sourceRest[targetToSource[b]].Translation - sourceRest[targetToSource[a]].Translation;
+                float across = MathF.Min(new Vector2(own.X, own.Z).Length(), new Vector2(its.X, its.Z).Length());
+                if (a < b && across > most)
+                    (most, turn) = (across, MathF.Atan2(its.Z, its.X) - MathF.Atan2(own.Z, own.X));
+            }
+        }
+
+        return Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn);
     }
 
     private static IEnumerable<int> Descendants(Model model, int node)

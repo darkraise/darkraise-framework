@@ -14,7 +14,12 @@ namespace Darkraise.Graphics.Svg.Scene;
 
 internal sealed partial class SvgConverter
 {
-    private readonly Dictionary<SvgNode, (SvgPaint Paint, double Opacity)?> _servers = [];
+    private readonly Shared<(SvgPaint Paint, double Opacity)?> _servers = new();
+
+    private static readonly Stroke PlainPen = new();
+
+    // Pens by the text of their dashes, where that comes to the same for every element.
+    private readonly Dictionary<string, Stroke> _pens = [];
 
     private SvgFill? GetFill(SvgNode node, bool hasArea, State state)
     {
@@ -49,8 +54,9 @@ internal sealed partial class SvgConverter
         double miter = node.Find("stroke-miterlimit")?.GetNumber("stroke-miterlimit") ?? 4,
             offset = FindLength(node, "stroke-dashoffset", state, 0);
         double opacity = node.Find("stroke-opacity")?.GetOpacity("stroke-opacity") ?? 1;
-        var pen = new Stroke(width)
+        Stroke pen = GetDashedPen(node, state) with
         {
+            Width = width,
             Cap = node.FindValue("stroke-linecap") switch
             {
                 "round" => LineCap.Round,
@@ -65,26 +71,46 @@ internal sealed partial class SvgConverter
                 _ => LineJoin.Miter,
             },
             MiterLimit = Math.Max(miter, 1),
-            Dashes = GetDashes(node, state),
             DashOffset = double.IsFinite(offset) ? offset : 0,
         };
         return new SvgStroke(paint.Paint, paint.Opacity * opacity, pen, paint.Context);
     }
 
-    private double[] GetDashes(SvgNode node, State state)
+    // A pen with the dashes that the nearest element with some has.
+    private Stroke GetDashedPen(SvgNode node, State state)
     {
         if (node.Ancestors.FirstOrDefault(outer => outer.Has("stroke-dasharray")) is not { } owner)
-            return [];
+            return PlainPen;
         string text = owner.Get("stroke-dasharray")!;
-        _work.Charge(text.Length * 8L);
+        _work.ChargeReading(text);
+        if (_pens.TryGetValue(text, out Stroke? known))
+            return known;
         var reader = new SvgReader(text);
         var dashes = new List<double>();
+        bool isAbsolute = true;
         while (reader.TryReadListLength(out SvgLength length))
+        {
+            _work.AddNumbers(1);
+            isAbsolute &= length.Unit is not (SvgUnit.Em or SvgUnit.Ex or SvgUnit.Percent);
             dashes.Add(ToUser(length, owner, "stroke-dasharray", state));
+        }
+
         double sum = dashes.Sum();
-        if (dashes.Exists(dash => !(dash >= 0)) || !(sum > 0) || !double.IsFinite(sum))
-            return [];
-        return dashes.Count % 2 == 0 ? [.. dashes] : [.. dashes, .. dashes];
+        Stroke pen = PlainPen;
+        if (!dashes.Exists(dash => !(dash >= 0)) && sum > 0 && double.IsFinite(sum))
+        {
+            if (dashes.Count % 2 != 0)
+            {
+                _work.AddNumbers(dashes.Count);
+                dashes.AddRange(dashes);
+            }
+
+            pen = new Stroke { Dashes = dashes };
+        }
+
+        if (isAbsolute)
+            _pens.Add(text, pen);
+        return pen;
     }
 
     private (SvgPaint Paint, double Opacity, SvgPaintContext? Context)? GetPaint(
@@ -97,8 +123,10 @@ internal sealed partial class SvgConverter
         switch (value.Kind)
         {
             case SvgPaintKind.ContextFill:
+                state.Influence.AddContext();
                 return state.ContextFill is { } fill ? (fill.Paint, 1, fill.Context) : null;
             case SvgPaintKind.ContextStroke:
+                state.Influence.AddContext();
                 return state.ContextStroke is { } stroke ? (stroke.Paint, 1, stroke.Context) : null;
             case SvgPaintKind.CurrentColor:
                 return Solid(owner.Find("color")?.GetColor("color") ?? SvgColors.Black);
@@ -133,14 +161,15 @@ internal sealed partial class SvgConverter
     // A gradient or a pattern, or the one colour that a gradient with too few stops comes to.
     private (SvgPaint Paint, double Opacity)? GetServer(SvgNode node, State state)
     {
-        if (_servers.TryGetValue(node, out (SvgPaint, double)? known))
+        if (_servers.TryGet(node, state, out (SvgPaint, double)? known))
             return known;
+        state = state.ForShared();
         Enter();
         _open.Add(node);
         (SvgPaint, double)? server = node.Name == "pattern" ? GetPattern(node, state) : GetGradient(node, state);
         _open.Remove(node);
         _depth--;
-        _servers[node] = server;
+        _servers.Add(node, state, server);
         return server;
     }
 
@@ -151,6 +180,7 @@ internal sealed partial class SvgConverter
         {
             if (link.Name is not ("linearGradient" or "radialGradient"))
                 return null;
+            _work.Charge(link.Children.Count);
             if (link.Elements.Any(child => child.Name == "stop"))
             {
                 holder = link;
@@ -202,11 +232,13 @@ internal sealed partial class SvgConverter
     {
         var stops = new List<Stop>();
         double before = 0;
+        _work.Charge(gradient.Children.Count);
         foreach (SvgNode node in gradient.Elements)
         {
             if (node.Name != "stop")
                 continue;
             _work.AddElement();
+            _work.Charge(node.Length);
             double offset = node.GetLength("offset") switch
             {
                 { Unit: SvgUnit.None } number => number.Number,
@@ -281,7 +313,7 @@ internal sealed partial class SvgConverter
     {
         foreach (SvgNode link in _tree.Links(node))
         {
-            _work.Charge(8);
+            _work.Charge(8 + link.Length);
             yield return link;
         }
     }

@@ -30,18 +30,26 @@ public sealed class DjvuBook : IBook
     /// <param name="document">The document.</param>
     /// <param name="options">How its pages become pictures; null for <see cref="DjvuBookOptions.Default"/>.</param>
     /// <param name="title">The title of a document that does not say one.</param>
+    /// <param name="cancellationToken">Ends the reading of the document.</param>
     /// <exception cref="FileFormatException">The document is damaged, or a file of it is not there.</exception>
     /// <exception cref="IOException">The document cannot be read.</exception>
-    public DjvuBook(DjvuDocument document, DjvuBookOptions? options = null, string? title = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public DjvuBook(
+        DjvuDocument document,
+        DjvuBookOptions? options = null,
+        string? title = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(document);
         _document = document;
         _options = options ?? DjvuBookOptions.Default;
-        Metadata = ReadMetadata(document.GetMetadata(), title);
+        Metadata = ReadMetadata(document.GetMetadata(cancellationToken), title);
         var sections = new BookSection[document.Pages.Count];
         var resources = new List<BookResource>(sections.Length * 2);
         for (int i = 0; i < sections.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             sections[i] = new BookSection(DocumentOf(i), "application/xhtml+xml") { IsFixedLayout = true };
             bool isInk = IsInk(document.Pages[i]);
             string picture = PictureOf(i, isInk);
@@ -52,7 +60,7 @@ public sealed class DjvuBook : IBook
         }
 
         (Sections, Resources) = (sections, resources);
-        Navigation = [.. document.GetOutline().Select(ToNavigation)];
+        Navigation = [.. document.GetOutline(cancellationToken).Select(ToNavigation)];
         CoverPath = resources.Count > 1 ? resources[1].Path : null;
     }
 
@@ -75,14 +83,21 @@ public sealed class DjvuBook : IBook
     /// <param name="path">Its file, whose name is the title of a document that does not say one.</param>
     /// <param name="options">How its pages become pictures; null for <see cref="DjvuBookOptions.Default"/>.</param>
     /// <param name="documentOptions">The limits; null for <see cref="DjvuOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="FileFormatException">The file is no DjVu document that can be read.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static DjvuBook Open(string path, DjvuBookOptions? options = null, DjvuOptions? documentOptions = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static DjvuBook Open(
+        string path,
+        DjvuBookOptions? options = null,
+        DjvuOptions? documentOptions = null,
+        CancellationToken cancellationToken = default
+    )
     {
-        DjvuDocument document = DjvuDocument.Open(path, documentOptions);
+        DjvuDocument document = DjvuDocument.Open(path, documentOptions, cancellationToken);
         try
         {
-            return new DjvuBook(document, options, Path.GetFileNameWithoutExtension(path));
+            return new DjvuBook(document, options, Path.GetFileNameWithoutExtension(path), cancellationToken);
         }
         catch
         {

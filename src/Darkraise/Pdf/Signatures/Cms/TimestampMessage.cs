@@ -69,7 +69,8 @@ internal sealed class TimestampMessage
                 writer.WriteOctetString(digest);
             }
 
-            writer.WriteIntegerUnsigned(nonce);
+            ReadOnlySpan<byte> number = nonce.TrimStart((byte)0);
+            writer.WriteIntegerUnsigned(number.IsEmpty ? [0] : number);
             writer.WriteBoolean(true);
         }
 

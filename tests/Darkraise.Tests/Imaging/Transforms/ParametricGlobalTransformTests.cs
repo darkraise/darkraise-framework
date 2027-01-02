@@ -10,6 +10,7 @@ using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
+using Darkraise.Imaging.Vector;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -134,6 +135,158 @@ public sealed class ParametricGlobalTransformTests
                 sy += y;
             }
         return (count, count > 0 ? sx / count : 0, count > 0 ? sy / count : 0);
+    }
+
+    // ── Every canvas command moves every kind of layer by the same map ─────────────────────────────
+
+    private static ShapeLayer RedShape(uint id, RectD rect) =>
+        new(Common(id), new ShapeContent(new RectangleGeometry(rect, 0), new SolidPaint(Red), null, Matrix3x2D.Identity));
+
+    public static TheoryData<string> CanvasCommands => ["canvas", "crop", "straighten", "rotate"];
+
+    private static DocumentCommand CanvasCommand(string name) =>
+        name switch
+        {
+            "canvas" => new ResizeCanvasCommand(new SizeI(240, 260), CanvasAnchor.Center, null),
+            "crop" => new CropCommand(new RectD(50, 40, 140, 130), 0, false, ResampleFilter.Bilinear),
+            "straighten" => new CropCommand(new RectD(30, 40, 150, 140), 7, false, ResampleFilter.Bilinear),
+            _ => new RotateCanvasCommand(RotationKind.Arbitrary, 20),
+        };
+
+    // A shape, a placed picture and a raster over the same rectangle must still cover the same rectangle.
+    [Theory]
+    [MemberData(nameof(CanvasCommands))]
+    public async Task ACanvasCommand_MovesShapesAndPlacedPicturesWithTheRaster_AndUndoBringsThemBack(string name)
+    {
+        await using var engine = NewEngine();
+        var canvas = new SizeI(200, 200);
+        var rect = new EngineRectI(100, 90, 40, 30);
+        TileSurface Red40() =>
+            TileSurface.CreateUniform(new SizeI(rect.Width, rect.Height), TileFormat.Bgra8, 0xFFFF0000ul, engine.Store);
+        LayerNode[] layers =
+        [
+            new RasterLayer(Common(2), Red40(), new PointI(rect.X, rect.Y)),
+            RedShape(3, new RectD(rect.X, rect.Y, rect.Width, rect.Height)),
+            new PlacedLayer(
+                Common(4),
+                new PlacedContent { Source = Red40(), Transform = Matrix3x2D.Translation(rect.X, rect.Y) }
+            ),
+        ];
+        var reference = await Box(layers[0]);
+        Assert.NotEqual(rect, reference.After);
+        foreach (var layer in layers[1..])
+        {
+            var moved = await Box(layer);
+            Assert.Equal(rect, moved.Before);
+            Assert.InRange(moved.After.X - reference.After.X, -1, 1);
+            Assert.InRange(moved.After.Y - reference.After.Y, -1, 1);
+            Assert.InRange(moved.After.Right - reference.After.Right, -1, 1);
+            Assert.InRange(moved.After.Bottom - reference.After.Bottom, -1, 1);
+            Assert.Equal(rect, moved.Undone);
+        }
+
+        async Task<(EngineRectI Before, EngineRectI After, EngineRectI Undone)> Box(LayerNode layer)
+        {
+            var doc = DocWith(engine, canvas, UniformRaster(1, White, canvas, engine.Store), layer);
+            var before = RedBox(doc);
+            var result = await doc.ExecuteAsync(CanvasCommand(name), null, Ct);
+            Assert.True(result.Succeeded, result.Failure?.Message);
+            var after = RedBox(doc);
+            await doc.History.UndoAsync(Ct);
+            return (before, after, RedBox(doc));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CanvasCommands))]
+    public async Task ACanvasCommand_MovesTextWithTheRaster(string name)
+    {
+        await using var engine = NewEngine();
+        var canvas = new SizeI(200, 200);
+        var text = new TextLayer(Common(2), InkText("IH", new PointD(90, 80)));
+        var shot = DocWith(engine, canvas, UniformRaster(1, White, canvas, engine.Store), text);
+        var before = Ink(RenderProbe.RenderRegion(shot, new EngineRectI(0, 0, 200, 200), ct: Ct), 128);
+        Assert.True(before.Count > 20);
+        var marker = new RasterLayer(
+            Common(2),
+            TileSurface.CreateUniform(new SizeI(5, 5), TileFormat.Bgra8, 0xFFFF0000ul, engine.Store),
+            new PointI((int)Math.Round(before.Cx) - 2, (int)Math.Round(before.Cy) - 2)
+        );
+        var markerDoc = DocWith(engine, canvas, UniformRaster(1, White, canvas, engine.Store), marker);
+
+        Assert.True((await shot.ExecuteAsync(CanvasCommand(name), null, Ct)).Succeeded);
+        Assert.True((await markerDoc.ExecuteAsync(CanvasCommand(name), null, Ct)).Succeeded);
+
+        var size = shot.CurrentRevision.CanvasSize;
+        // The canvas's corners outside the turned picture are transparent, not ink.
+        var filled = shot.CurrentRevision.Root.Children[1];
+        var onWhite = DocWith(engine, size, UniformRaster(1, White, size, engine.Store), filled);
+        var after = Ink(RenderProbe.RenderRegion(onWhite, new EngineRectI(0, 0, size.Width, size.Height), ct: Ct), 128);
+        var expected = RedBox(markerDoc);
+        Assert.InRange(after.Cx - (expected.X + (expected.Width - 1) / 2.0), -1.5, 1.5);
+        Assert.InRange(after.Cy - (expected.Y + (expected.Height - 1) / 2.0), -1.5, 1.5);
+    }
+
+    [Fact]
+    public async Task RevealAll_BringsBackAShapeThatACropLeftOutside()
+    {
+        await using var engine = NewEngine();
+        var canvas = new SizeI(200, 200);
+        var doc = DocWith(engine, canvas, RedShape(2, new RectD(150, 160, 40, 20)));
+        await doc.ExecuteAsync(new CropCommand(new RectD(20, 30, 100, 100), 0, false, ResampleFilter.Bilinear), null, Ct);
+
+        Assert.True((await doc.ExecuteAsync(new RevealAllCommand(), null, Ct)).Succeeded);
+
+        Assert.Equal(new SizeI(170, 150), doc.CurrentRevision.CanvasSize);
+        Assert.Equal(new EngineRectI(130, 130, 40, 20), RedBox(doc));
+    }
+
+    // 100 * (245 / 100.0) and 100 * (440 / 100.0) are a rounding error above the whole number.
+    [Theory]
+    [InlineData(245)]
+    [InlineData(440)]
+    public async Task RevealAll_LeavesTheCanvas_WhenAScaledShapeEndsAtItsEdge(int side)
+    {
+        await using var engine = NewEngine();
+        var doc = DocWith(engine, new SizeI(100, 100), RedShape(2, new RectD(0, 0, 100, 100)));
+        await doc.ExecuteAsync(new ResizeImageCommand(new SizeI(side, side), ResampleFilter.Bilinear), null, Ct);
+        Assert.Equal(new SizeI(side, side), doc.CurrentRevision.CanvasSize);
+
+        await doc.ExecuteAsync(new RevealAllCommand(), null, Ct);
+
+        Assert.Equal(new SizeI(side, side), doc.CurrentRevision.CanvasSize);
+    }
+
+    [Fact]
+    public async Task RevealAll_LeavesOutAShapeThatPaintsNothing()
+    {
+        await using var engine = NewEngine();
+        var shape = RedShape(2, new RectD(500, 0, 100, 100));
+        var unpainted = new ShapeLayer(shape.Common, shape.Content with { Fill = null });
+        var doc = DocWith(engine, new SizeI(300, 300), unpainted);
+
+        await doc.ExecuteAsync(new RevealAllCommand(), null, Ct);
+
+        Assert.Equal(new SizeI(300, 300), doc.CurrentRevision.CanvasSize);
+    }
+
+    // The box around the pixels that are more red than not.
+    private static EngineRectI RedBox(Document doc)
+    {
+        var size = doc.CurrentRevision.CanvasSize;
+        var pixels = RenderProbe.RenderRegion(doc, new EngineRectI(0, 0, size.Width, size.Height), ct: Ct);
+        int x0 = int.MaxValue,
+            y0 = int.MaxValue,
+            x1 = -1,
+            y1 = -1;
+        for (int y = 0; y < size.Height; y++)
+        for (int x = 0; x < size.Width; x++)
+        {
+            if (pixels.SampleAt(x, y, 0) < 128 || pixels.SampleAt(x, y, 1) > 127 || pixels.SampleAt(x, y, 3) < 128)
+                continue;
+            (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
+        }
+        return x1 < 0 ? default : new EngineRectI(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
 
     // ── Facet A: Move / nudge shifts the glyphs AND the linked mask follows registered ────────────

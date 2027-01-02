@@ -107,9 +107,9 @@ public sealed class PngMetadataLimitTests
         if (name == "icc-inflated")
             Assert.True(inflating.Length - 12 <= 300, $"The iCCP body is {inflating.Length - 12} bytes.");
 
-        ImageLimitExceededException? thrown = null;
+        LimitExceededException? thrown = null;
         var reports = RecordAllocations(() =>
-            thrown = Assert.Throws<ImageLimitExceededException>(() =>
+            thrown = Assert.Throws<LimitExceededException>(() =>
                 Codec.Identify(source, new DecodeLimits { MaxMetadataBytes = cap }, Ct)
             )
         );

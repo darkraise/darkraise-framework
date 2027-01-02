@@ -107,6 +107,54 @@ public sealed class MediaFoundationAudioDecoderTests
     }
 
     [Fact]
+    public void A_system_without_Media_Foundation_refuses_the_file_as_unsupported()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has Media Foundation; a system without its libraries is needed.");
+        using var source = ByteSource.FromMemory(new byte[64]);
+
+        Assert.Throws<UnsupportedFormatException>(() =>
+            new MediaFoundationAudioDecoder().Open(source, AudioDecodeOptions.Default)
+        );
+    }
+
+    [Fact]
+    public void A_read_cancelled_midway_loses_no_frame()
+    {
+        byte[] file = File.ReadAllBytes(Tone);
+        using AudioStream first = OpenHere(file);
+        float[] whole = ReadAll(first);
+
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            using AudioStream stream = OpenHere(file);
+            var buffer = new float[whole.Length];
+            using var cancelling = new CancellationTokenSource();
+            using var started = new ManualResetEventSlim();
+            int spins = attempt * 2000;
+            var canceller = new Thread(() =>
+            {
+                started.Wait();
+                Thread.SpinWait(spins);
+                cancelling.Cancel();
+            });
+            canceller.Start();
+            started.Set();
+            int read = 0;
+            try
+            {
+                read = stream.Read(buffer, cancelling.Token);
+            }
+            catch (OperationCanceledException) { }
+            canceller.Join();
+
+            Assert.Equal(read, stream.Position);
+            float[] rest = ReadAll(stream);
+            Assert.Equal(whole.Length, read + rest.Length);
+            Assert.True(rest.AsSpan().SequenceEqual(whole.AsSpan(read)), $"the frames after {read} are not the next ones");
+        }
+    }
+
+    [Fact]
     public void AddWindowsAudio_registers_a_registry_with_the_mp3_decoder_last()
     {
         var container = new ServiceContainer();
@@ -119,6 +167,9 @@ public sealed class MediaFoundationAudioDecoderTests
     }
 
     private static AudioStream Open() => AudioDecoderRegistry.CreateDefault().WithWindowsAudio().OpenFile(Tone);
+
+    private static AudioStream OpenHere(byte[] file) =>
+        new MediaFoundationAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
 
     private static float[] ReadAll(AudioStream stream)
     {

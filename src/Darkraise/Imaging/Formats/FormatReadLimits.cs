@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Documents;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -29,7 +30,7 @@ internal sealed record FormatReadLimits(long MaxCanvasPixels, int MaxLayers, lon
     internal void Charge(ref long decoded, long bytes)
     {
         if (bytes > MaxDecodedBytes - decoded)
-            throw new ImageLimitExceededException($"The file decodes to more than the {MaxDecodedBytes}-byte limit.");
+            throw new LimitExceededException($"The file decodes to more than the {MaxDecodedBytes}-byte limit.");
         decoded += bytes;
     }
 }

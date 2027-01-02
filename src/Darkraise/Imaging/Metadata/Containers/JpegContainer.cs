@@ -78,7 +78,7 @@ internal sealed class JpegContainer : IMetadataContainer
         JpegSegment? mpf = null;
         JpegSegment? xmp = null;
         bool exifSeen = false;
-        var extended = new List<ReadOnlyMemory<byte>>();
+        var extended = new List<(long Offset, ReadOnlyMemory<byte> Data)>();
         var icc = new List<JpegSegment>();
         var photoshop = new List<JpegSegment>();
         Span<byte> prefix = stackalloc byte[ExtendedXmpSignature.Length];
@@ -119,7 +119,7 @@ internal sealed class JpegContainer : IMetadataContainer
                     long chunk = segment.BodyLength - ExtendedXmpSignature.Length;
                     if (collector.Admit(MetadataWarningKind.Xmp, chunk, segment.Offset))
                     {
-                        extended.Add(collector.Read(segment.BodyOffset + ExtendedXmpSignature.Length, chunk));
+                        extended.Add((segment.Offset, collector.Read(segment.BodyOffset + ExtendedXmpSignature.Length, chunk)));
                     }
 
                     break;
@@ -159,10 +159,113 @@ internal sealed class JpegContainer : IMetadataContainer
         return new JpegScan(segments, mpf, scanStart);
     }
 
+    // The first picture takes the edit; the pictures behind it take what removes a block or the position, each keeping its
+    // length where it can, because an index in the first picture's XMP may name it.
     public MakerNoteOutcome? Rewrite(
         ContainerScan scan,
         ResolvedEdit edit,
         Stream output,
+        MetadataWriteOptions options,
+        List<MetadataWarning> warnings,
+        CancellationToken cancellationToken
+    )
+    {
+        // Every segment is built and checked before the first byte is written.
+        var source = scan.Source;
+        var walk = (JpegScan)scan.State!;
+        var first = Change(scan, 0, edit, options, warnings, cancellationToken);
+        var others = new List<Picture>();
+        if (edit.ForOtherPictures() is { } removals)
+        {
+            foreach (var (start, picture) in OtherPictures(source, walk, options, warnings, cancellationToken))
+            {
+                var resolved = MetadataWriter.Resolve(picture, removals, options, cancellationToken);
+                RewriteCopy.WarnReplaced(picture, resolved, warnings);
+                var changed = Change(picture, start, resolved, options, warnings, cancellationToken);
+                if (changed.IsChanged)
+                {
+                    if (changed.Delta < 0)
+                    {
+                        // Fill bytes before the next marker (T.81 B.1.1.2).
+                        byte[] fill = new byte[-changed.Delta];
+                        fill.AsSpan().Fill(0xFF);
+                        changed.Pieces.Add(new Piece(-1, fill.Length, fill));
+                    }
+
+                    others.Add(changed);
+                }
+            }
+        }
+
+        var pieces = first.Pieces;
+        if (first.MpfPiece >= 0)
+        {
+            var piece = pieces[first.MpfPiece];
+            long stored = walk.Mpf!.Value.Offset;
+            long gap = stored - piece.From;
+            byte[] bytes = ReadRange(source, piece.From, piece.Length, cancellationToken);
+            byte[] patched = (byte[])bytes.Clone();
+            try
+            {
+                UpdateMpf(patched.AsSpan((int)gap), stored, first.Delta, first.MpfAt + gap - stored, others);
+                bytes = patched;
+            }
+            catch (MalformedFileException e)
+            {
+                // A malformed MPF segment points at nothing the edit can follow: it is kept as stored, as the read
+                // keeps it, rather than failing every edit of the file.
+                warnings.Add(
+                    new MetadataWarning(
+                        MetadataWarningKind.Container,
+                        stored,
+                        e.GetType().Name,
+                        $"The MPF segment is kept as stored, its entries not moved: {e.Message}"
+                    )
+                );
+            }
+
+            pieces[first.MpfPiece] = new Piece(-1, bytes.Length, bytes);
+        }
+
+        long copied = first.Tail;
+        foreach (var other in others)
+        {
+            pieces.Add(new Piece(copied, other.Start + 2 - copied, null));
+            pieces.AddRange(other.Pieces);
+            copied = other.Tail;
+        }
+
+        pieces.Add(new Piece(copied, source.Length - copied, null));
+        output.Write([0xFF, 0xD8]);
+        foreach (var piece in pieces)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (piece.Bytes is { } bytes)
+            {
+                output.Write(bytes);
+            }
+            else
+            {
+                Copy(source, piece.From, piece.Length, output, cancellationToken);
+            }
+        }
+
+        return first.Outcome;
+    }
+
+    // One picture's segments after an edit: the output between its SOI and Tail, the source offset behind its last
+    // segment. MpfPiece is the piece that holds its MPF segment, or -1, and MpfAt where that piece starts in the output.
+    private sealed record Picture(long Start, long Tail, List<Piece> Pieces, int MpfPiece, long MpfAt, MakerNoteOutcome? Outcome)
+    {
+        public bool IsChanged => Pieces.Any(p => p.Bytes is not null) || Delta != 0;
+
+        public long Delta => Pieces.Sum(p => p.Length) - (Tail - Start - 2);
+    }
+
+    private static Picture Change(
+        ContainerScan scan,
+        long start,
+        ResolvedEdit edit,
         MetadataWriteOptions options,
         List<MetadataWarning> warnings,
         CancellationToken cancellationToken
@@ -197,7 +300,6 @@ internal sealed class JpegContainer : IMetadataContainer
             }
         }
 
-        // Every segment is built and checked before the first byte is written.
         MakerNoteOutcome? outcome = null;
         var replacements = new Dictionary<MetadataKinds, List<byte[]>>();
         if (edit.Exif.Action != BlockAction.Keep || edit.Thumbnail.Action != BlockAction.Keep)
@@ -221,64 +323,148 @@ internal sealed class JpegContainer : IMetadataContainer
             replacements[MetadataKinds.Iptc] = IptcSegments(source, photoshop, edit.Iptc, options, warnings, cancellationToken);
         }
 
-        var pieces = Assemble(walk, kinds, replacements, source.Length, out int mpfPiece, out long mpfAt);
-        long delta = pieces.Sum(p => p.Length) + 2 - source.Length;
-        if (mpfPiece >= 0)
+        var located = scan.ReadOffsets();
+        var dropped = kinds.Where(k => edit.DropsUnread(k.Value, k.Key, located)).Select(k => k.Key).ToHashSet();
+        var pieces = Assemble(walk, kinds, replacements, dropped, start, out long tail, out int mpfPiece, out long mpfAt);
+        return new Picture(start, tail, pieces, mpfPiece, mpfAt, outcome);
+    }
+
+    // The JPEGs behind the first one: those its MPF index names, and those that start where the picture before them ends,
+    // which files without an index hold too (a gain or depth map). An entry that names no picture is a warning.
+    private static List<(long Start, ContainerScan Scan)> OtherPictures(
+        IByteSource source,
+        JpegScan walk,
+        MetadataWriteOptions options,
+        List<MetadataWarning> warnings,
+        CancellationToken cancellationToken
+    )
+    {
+        var named = IndexedPictures(source, walk.Mpf, cancellationToken);
+        var starts = new SortedSet<long>(named.Where(s => StartsPicture(source, s)));
+        var found = new List<(long Start, ContainerScan Scan)>();
+        var read = new MetadataReadOptions { Limits = options.Limits };
+        long searched = walk.ScanStart;
+        while (true)
         {
-            var piece = pieces[mpfPiece];
-            long gap = walk.Mpf!.Value.Offset - piece.From;
-            byte[] bytes = ReadRange(source, piece.From, piece.Length, cancellationToken);
-            byte[] patched = (byte[])bytes.Clone();
-            try
+            starts.RemoveWhere(s => s < searched);
+            if (PictureEnd(source, searched, cancellationToken) is { } end && StartsPicture(source, end))
             {
-                UpdateMpf(patched.AsSpan((int)gap), walk.Mpf.Value.Offset, delta, mpfAt + gap - walk.Mpf.Value.Offset);
-                bytes = patched;
+                starts.Add(end);
             }
-            catch (MalformedFileException e)
+
+            if (starts.Count == 0)
             {
-                // A malformed MPF segment points at nothing the edit can follow: it is kept as stored, as the read
-                // keeps it, rather than failing every edit of the file.
-                warnings.Add(
-                    new MetadataWarning(
-                        MetadataWarningKind.Container,
-                        walk.Mpf.Value.Offset,
-                        e.GetType().Name,
-                        $"The MPF segment is kept as stored, its entries not moved: {e.Message}"
-                    )
+                break;
+            }
+
+            long start = starts.Min;
+
+            if (found.Count >= options.Limits.MaxItems)
+            {
+                throw new LimitExceededException(
+                    $"The JPEG file holds more than {options.Limits.MaxItems} pictures, over the MaxItems limit."
                 );
             }
 
-            pieces[mpfPiece] = new Piece(-1, bytes.Length, bytes);
+            var collector = new BlockCollector(source, read, cancellationToken);
+            var picture = Collect(source, start, source.Length, collector, read, cancellationToken);
+            if (collector.HasContainerWarning)
+            {
+                throw new MalformedFileException(
+                    $"The segments of the picture at {start}, behind the first one, break, so what the edit removes may stay in it: {collector.Warnings[^1].Message}"
+                );
+            }
+
+            found.Add((start, collector.Scan("jpeg", picture)));
+            searched = picture.ScanStart;
         }
 
-        output.Write([0xFF, 0xD8]);
-        foreach (var piece in pieces)
+        foreach (long missing in named.Except(found.Select(f => f.Start)))
+        {
+            warnings.Add(
+                new MetadataWarning(
+                    MetadataWarningKind.Container,
+                    walk.Mpf!.Value.Offset,
+                    nameof(MalformedFileException),
+                    $"The MPF index names a picture at {missing}, where none starts, so no metadata is removed there."
+                )
+            );
+        }
+
+        return found;
+    }
+
+    private static bool StartsPicture(IByteSource source, long offset)
+    {
+        Span<byte> soi = stackalloc byte[2];
+        return source.ReadAt(offset, soi) == 2 && soi[0] == 0xFF && soi[1] == 0xD8;
+    }
+
+    // The offset behind the EOI marker of the picture whose first SOS is at position, or of the SOI that cuts it off;
+    // null when the data ends or breaks first.
+    private static long? PictureEnd(IByteSource source, long position, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[CopyBuffer];
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (piece.Bytes is { } bytes)
+            int read = source.ReadAt(position, buffer);
+            int at = 0;
+            while (at < read)
             {
-                output.Write(bytes);
-            }
-            else
-            {
-                Copy(source, piece.From, piece.Length, output, cancellationToken);
-            }
-        }
+                int marker = buffer.AsSpan(at, read - at).IndexOf((byte)0xFF);
+                at = marker < 0 ? read : at + marker;
+                if (at + 4 > read)
+                {
+                    break;
+                }
 
-        return outcome;
+                switch (buffer[at + 1])
+                {
+                    case 0xFF:
+                        at++;
+                        break;
+                    case 0xD8:
+                        return position + at;
+                    case 0xD9:
+                        return position + at + 2;
+                    case 0x00 or 0x01 or (>= 0xD0 and <= 0xD7):
+                        at += 2;
+                        break;
+                    default:
+                        int length = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(at + 2));
+                        if (length < 2)
+                        {
+                            return null;
+                        }
+
+                        at += 2 + length;
+                        break;
+                }
+            }
+
+            if (at == 0)
+            {
+                return read >= 2 && buffer[0] == 0xFF && buffer[1] == 0xD9 ? position + 2 : null;
+            }
+
+            position += at;
+        }
     }
 
     // One element of the output after SOI: a source range [From, From + Length) or new bytes.
     private readonly record struct Piece(long From, long Length, byte[]? Bytes);
 
-    // The output after SOI: each segment with the fill bytes before it, a replaced kind's new segments at its first
-    // old segment's place and the old ones dropped, a new kind's segments after the leading APP0 and EXIF segments in
-    // the order EXIF, XMP, ICC, IPTC, then the rest of the file from the first SOS on.
+    // The output of the picture that starts at start, from behind its SOI to tail, the end of its last segment: each
+    // segment with the fill bytes before it, a replaced kind's new segments at its first old segment's place and the old
+    // ones dropped, a new kind's segments after the leading APP0 and EXIF segments in the order EXIF, XMP, ICC, IPTC.
     private static List<Piece> Assemble(
         JpegScan walk,
         Dictionary<long, MetadataKinds> kinds,
         Dictionary<MetadataKinds, List<byte[]>> replacements,
-        long length,
+        HashSet<long> dropped,
+        long start,
+        out long tail,
         out int mpfPiece,
         out long mpfAt
     )
@@ -288,7 +474,7 @@ internal sealed class JpegContainer : IMetadataContainer
         var placed = new HashSet<MetadataKinds>();
         mpfPiece = -1;
         mpfAt = 0;
-        long written = 2;
+        long written = start + 2;
         void Add(Piece piece)
         {
             pieces.Add(piece);
@@ -318,7 +504,7 @@ internal sealed class JpegContainer : IMetadataContainer
             insertAt++;
         }
 
-        long end = 2;
+        long end = start + 2;
         for (int i = 0; i <= walk.Segments.Count; i++)
         {
             if (i == insertAt)
@@ -342,7 +528,7 @@ internal sealed class JpegContainer : IMetadataContainer
             {
                 Place(kind);
             }
-            else
+            else if (!dropped.Contains(segment.Offset))
             {
                 if (walk.Mpf is { } mpf && mpf.Offset == segment.Offset)
                 {
@@ -356,7 +542,7 @@ internal sealed class JpegContainer : IMetadataContainer
             end = segment.End;
         }
 
-        Add(new Piece(end, length - end, null));
+        tail = end;
         return pieces;
     }
 
@@ -409,7 +595,7 @@ internal sealed class JpegContainer : IMetadataContainer
 
         if (block.Length > MaxSegmentBody - ExifSignature.Length)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The EXIF block takes {block.Length} bytes, more than the {MaxSegmentBody - ExifSignature.Length} one JPEG APP1 segment holds."
             );
         }
@@ -489,7 +675,7 @@ internal sealed class JpegContainer : IMetadataContainer
         var (main, chunks, _) = ExtendedXmp.Split(change.Value!);
         if (main.Length > ExtendedXmp.MaxMainBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The main XMP packet takes {main.Length} bytes after moving every property it can to extended XMP, more than the {ExtendedXmp.MaxMainBytes} one JPEG APP1 segment holds."
             );
         }
@@ -511,7 +697,7 @@ internal sealed class JpegContainer : IMetadataContainer
         int count = (int)((profile.LongLength + MaxIccChunk - 1) / MaxIccChunk);
         if (count > 255)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ICC profile takes {profile.Length} bytes, {count} JPEG APP2 chunks; at most 255 chunks can be counted."
             );
         }
@@ -548,7 +734,7 @@ internal sealed class JpegContainer : IMetadataContainer
         {
             Dropped(
                 $"they take {total} bytes, past MaxBlockBytes ({options.Limits.MaxBlockBytes})",
-                nameof(ImageLimitExceededException)
+                nameof(LimitExceededException)
             );
         }
         else if (photoshop.Count > 0)
@@ -599,26 +785,48 @@ internal sealed class JpegContainer : IMetadataContainer
             );
     }
 
-    // The MPF segment's MP entries after the primary image changed by delta bytes and the MP header moved by moved:
-    // the primary's size grows by delta, every other image's offset (from the MP header) by delta - moved.
-    private static void UpdateMpf(Span<byte> segment, long offset, long delta, long moved)
+    // Where the pictures start that the MPF index names, the first one apart; none when the index is malformed.
+    private static List<long> IndexedPictures(IByteSource source, JpegSegment? mpf, CancellationToken cancellationToken)
     {
-        var tiff = segment[(4 + MpfSignature.Length)..];
-        if (tiff.Length < 8 || !(tiff.StartsWith("II*\0"u8) || tiff.StartsWith("MM\0*"u8)))
+        var starts = new List<long>();
+        if (mpf is not { } segment)
         {
-            throw new MalformedFileException($"The MPF segment at {offset} has no MP header.");
+            return starts;
         }
 
-        bool little = tiff[0] == (byte)'I';
-        uint R32(ReadOnlySpan<byte> at) =>
-            little ? BinaryPrimitives.ReadUInt32LittleEndian(at) : BinaryPrimitives.ReadUInt32BigEndian(at);
-        ushort R16(ReadOnlySpan<byte> at) =>
-            little ? BinaryPrimitives.ReadUInt16LittleEndian(at) : BinaryPrimitives.ReadUInt16BigEndian(at);
+        int skip = MpfSignature.Length;
+        byte[] tiff = ReadRange(source, segment.BodyOffset + skip, segment.BodyLength - skip, cancellationToken);
+        try
+        {
+            var (little, at, count) = MpEntries(tiff, segment.Offset);
+            for (int k = 1; k < count; k++)
+            {
+                if (U32(tiff.AsSpan(at + (16 * k) + 8), little) is not 0 and var offset)
+                {
+                    starts.Add(segment.BodyOffset + skip + offset);
+                }
+            }
+        }
+        catch (MalformedFileException)
+        {
+            // Rewrite warns of it where it updates the index.
+        }
+
+        return starts;
+    }
+
+    // The MPF segment's MP entries after the first picture changed by delta bytes, the MP header moved by moved and the
+    // others changed: a picture's size grows by its own change, its offset (from the MP header) by those before it.
+    private static void UpdateMpf(Span<byte> segment, long offset, long delta, long moved, List<Picture> others)
+    {
+        int skip = 4 + MpfSignature.Length;
+        var tiff = segment[skip..];
+        var (little, at, count) = MpEntries(tiff, offset);
         void W32(Span<byte> at, long value)
         {
             if (value is < 0 or > uint.MaxValue)
             {
-                throw new ImageLimitExceededException($"An MP entry of the MPF segment at {offset} would point past 32 bits.");
+                throw new LimitExceededException($"An MP entry of the MPF segment at {offset} would point past 32 bits.");
             }
 
             if (little)
@@ -631,43 +839,65 @@ internal sealed class JpegContainer : IMetadataContainer
             }
         }
 
-        long ifd = R32(tiff[4..]);
-        if (ifd + 2 > tiff.Length || ifd + 2 + (12L * R16(tiff[(int)ifd..])) > tiff.Length)
+        for (int k = 0; k < count; k++)
+        {
+            var mp = tiff[(at + (16 * k))..];
+            long size = U32(mp[4..], little),
+                from = U32(mp[8..], little);
+            if (k == 0)
+            {
+                W32(mp[4..], size + delta);
+            }
+            else if (from != 0)
+            {
+                long start = offset + skip + from;
+                W32(mp[4..], size + others.Where(o => o.Start == start).Sum(o => o.Delta));
+                W32(mp[8..], from + delta - moved + others.Where(o => o.Start < start).Sum(o => o.Delta));
+            }
+        }
+    }
+
+    // The byte order of the MP header, and where in it the MP entries are and how many; no entry when it holds no index.
+    private static (bool Little, int At, int Count) MpEntries(ReadOnlySpan<byte> tiff, long offset)
+    {
+        if (tiff.Length < 8 || !(tiff.StartsWith("II*\0"u8) || tiff.StartsWith("MM\0*"u8)))
+        {
+            throw new MalformedFileException($"The MPF segment at {offset} has no MP header.");
+        }
+
+        bool little = tiff[0] == (byte)'I';
+        long ifd = U32(tiff[4..], little);
+        if (ifd + 2 > tiff.Length || ifd + 2 + (12L * U16(tiff[(int)ifd..], little)) > tiff.Length)
         {
             throw new MalformedFileException($"The MP index IFD of the MPF segment at {offset} lies outside the segment.");
         }
 
-        for (int i = 0; i < R16(tiff[(int)ifd..]); i++)
+        for (int i = 0; i < U16(tiff[(int)ifd..], little); i++)
         {
             var entry = tiff[((int)ifd + 2 + (12 * i))..];
-            if (R16(entry) != MpEntryTag)
+            if (U16(entry, little) != MpEntryTag)
             {
                 continue;
             }
 
-            long size = R32(entry[4..]);
-            long values = size <= 4 ? ifd + 2 + (12 * i) + 8 : R32(entry[8..]);
+            long size = U32(entry[4..], little);
+            long values = size <= 4 ? ifd + 2 + (12 * i) + 8 : U32(entry[8..], little);
             if (size % 16 != 0 || values + size > tiff.Length)
             {
                 throw new MalformedFileException($"The MP entries of the MPF segment at {offset} lie outside the segment.");
             }
 
-            for (int k = 0; k < size / 16; k++)
-            {
-                var mp = tiff[(int)(values + (16 * k))..];
-                if (k == 0)
-                {
-                    W32(mp[4..], R32(mp[4..]) + delta);
-                }
-                else if (R32(mp[8..]) != 0)
-                {
-                    W32(mp[8..], R32(mp[8..]) + delta - moved);
-                }
-            }
-
-            return;
+            return (little, (int)values, (int)(size / 16));
         }
+
+        return (little, 0, 0);
     }
+
+    private static uint U32(ReadOnlySpan<byte> at, bool little) =>
+        little ? BinaryPrimitives.ReadUInt32LittleEndian(at) : BinaryPrimitives.ReadUInt32BigEndian(at);
+
+    private static ushort U16(ReadOnlySpan<byte> at, bool little) =>
+        little ? BinaryPrimitives.ReadUInt16LittleEndian(at) : BinaryPrimitives.ReadUInt16BigEndian(at);
 
     private static byte[] Segment(byte marker, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> data)
     {
@@ -784,7 +1014,7 @@ internal sealed class JpegContainer : IMetadataContainer
 
                 if (segments.Count >= options.Limits.MaxBoxes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The JPEG holds more than {options.Limits.MaxBoxes} segments before its image data, over the MaxBoxes limit."
                     );
                 }

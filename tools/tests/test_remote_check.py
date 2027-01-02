@@ -10,8 +10,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIBRARIES = {
-    "Darkraise": "src/Darkraise/bin/without-{module}/net10.0/Darkraise.dll",
-    "Darkraise.Testing": "src/Darkraise.Testing/bin/Release/net10.0/Darkraise.Testing.dll",
+    "Darkraise": "src/Darkraise/bin/without-{module}/net11.0/Darkraise.dll",
+    "Darkraise.Testing": "src/Darkraise.Testing/bin/Release/net11.0/Darkraise.Testing.dll",
     "Darkraise.Testing.Generators": "src/Darkraise.Testing.Generators/bin/Release/netstandard2.0/Darkraise.Testing.Generators.dll",
 }
 SOURCES = ["Directory.Build.props", "global.json", ".editorconfig", "src/Darkraise/Logging/Logger.cs", "src/Darkraise/Logging/Old.cs",
@@ -30,7 +30,7 @@ case "$*" in
   *Win32UI.Remote.Dev.csproj*RemoteCheckPart=analyzers*)
     [ "$FAIL" != windows-analyzers ] || { echo "d.cs(1,2): error CS0122: Not yours [/x/y.csproj]"; exit 1; } ;;
   *Win32UI.Remote.Dev.csproj*RemoteCheckPart=program*)
-    [ -f tests/Darkraise.Remote.Dev/bin/Release/net10.0/darkraise-core-tests.dll ] || { echo "error CS0006: no module"; exit 1; }
+    [ -f tests/Darkraise.Remote.Dev/bin/Release/net11.0/darkraise-core-tests.dll ] || { echo "error CS0006: no module"; exit 1; }
     [ "$FAIL" != windows-program ] || { echo "e.cs(3,4): error CS0103: No such port [/x/y.csproj]"; exit 1; } ;;
   *Win32UI.Remote.Dev.dll*--list*) echo "Half.Test" ;;
   *Win32UI.Remote.Dev.dll*)
@@ -38,11 +38,11 @@ case "$*" in
     [ "$FAIL" != windows-tests ] || { echo "FAIL Half.Test 0.1 s"; exit 1; }; echo "result: 3 passed, 0 failed" ;;
   *CheckPart=analyzers*) [ "$FAIL" != analyzers ] || { echo "a.cs(1,2): error CA1822: Mark it [/x/y.csproj]"; exit 1; } ;;
   *CheckPart=program*) [ "$FAIL" != program ] || { echo "b.cs(3,4): error CS0103: No such name [/x/y.csproj]"; exit 1; }
-    d=$(dirname "$2")/bin/Release/net10.0; mkdir -p "$d"; echo new > "$d/darkraise-core-tests.dll" ;;
+    d=$(dirname "$2")/bin/Release/net11.0; mkdir -p "$d"; echo new > "$d/darkraise-core-tests.dll" ;;
   "build src/"*)
     [ "$FAIL" != libraries ] || { echo "c.cs(5,6): error CS1002: ; expected [/x/y.csproj]"; exit 1; }
-    p=${2#src/}; p=${p%%/*}; f=Release/net10.0; [ "$p" != Darkraise.Testing.Generators ] || f=Release/netstandard2.0
-    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; "Darkraise "*-p:WithoutNet=true*) f=without-net/net10.0 ;; esac
+    p=${2#src/}; p=${p%%/*}; f=Release/net11.0; [ "$p" != Darkraise.Testing.Generators ] || f=Release/netstandard2.0
+    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net11.0 ;; "Darkraise "*-p:WithoutNet=true*) f=without-net/net11.0 ;; esac
     [ -n "$KEEP" ] || { mkdir -p "src/$p/bin/$f"; echo new > "src/$p/bin/$f/$p.dll"; } ;;
   restore*) mkdir -p "$(dirname "$2")/obj"; echo '{}' > "$(dirname "$2")/obj/project.assets.json" ;;
   *darkraise-core-tests.dll*) [ "$FAIL" != tests ] || { echo "FAIL Some.Test 0.1 s"; exit 1; }; echo "result: 5 passed, 0 failed" ;;
@@ -190,7 +190,7 @@ class ModuleCheck:
         self.assertIn(f"<IntermediateOutputPath>obj/without-{self.MODULE}/</IntermediateOutputPath>", without[0][1])
         self.assertEqual([";".join(f"{folder}/**" for folder in self.FOLDERS)], re.findall(r'<Compile Remove="(.*)" />', without[1][1]))
         program = read(os.path.join(ROOT, "tests", f"Darkraise.{self.NAME}.Dev", f"Darkraise.{self.NAME}.Dev.csproj"))
-        self.assertEqual([f"../../src/Darkraise/bin/without-{self.MODULE}/net10.0/Darkraise.dll"],
+        self.assertEqual([f"../../src/Darkraise/bin/without-{self.MODULE}/net11.0/Darkraise.dll"],
                          re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
         for folder in self.FOLDERS:
             self.assertIn(f'<Compile Include="../../src/Darkraise/{folder}/**/*.cs"', program)

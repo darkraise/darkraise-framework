@@ -759,7 +759,7 @@
   },
   {
    "id": "gen-item-frame-cap",
-   "difference": "libavif decodes it; the decoder refuses it with ImageLimitExceededException",
+   "difference": "libavif decodes it; the decoder refuses it with LimitExceededException",
    "ruling": "D10: more than 8 frame headers in one temporal unit"
   },
   {

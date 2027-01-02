@@ -30,7 +30,14 @@ internal sealed partial class MobiPages : IKindlePages
     private readonly string? _language;
     private readonly List<Page> _pages = [];
 
-    internal MobiPages(byte[] bytes, MobiHeader header, MobiFiles files, MobiIndex? contents, BookMetadata metadata)
+    internal MobiPages(
+        byte[] bytes,
+        MobiHeader header,
+        MobiFiles files,
+        MobiIndex? contents,
+        BookMetadata metadata,
+        CancellationToken cancellationToken
+    )
     {
         (_encoding, _files) = (header.Encoding, files);
         (_title, _language) = (metadata.Title ?? "Untitled", metadata.Languages is [var language, ..] ? language : null);
@@ -38,6 +45,7 @@ internal sealed partial class MobiPages : IKindlePages
         var places = new SortedSet<int>();
         foreach (Match link in LinkPattern().Matches(text))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (places.Count < MaxLinks && int.TryParse(link.Groups[1].Value, CultureInfo.InvariantCulture, out int place))
                 places.Add(Math.Min(place, text.Length));
         }
@@ -48,7 +56,7 @@ internal sealed partial class MobiPages : IKindlePages
                 places.Add(Math.Min(place, text.Length));
         }
 
-        Divide(text, places);
+        Divide(text, places, cancellationToken);
         Sections = [.. _pages.Select(page => new BookSection(page.Path, MediaTypes.Xhtml))];
         Resources = [new BookResource(StylePath, MediaTypes.Css)];
         Navigation = MobiNavigation.Read(contents, entry => entry.Value(1) is { } place ? Find(place) : null);
@@ -69,12 +77,13 @@ internal sealed partial class MobiPages : IKindlePages
         return _pages.Find(page => page.Path == path) is { } found ? Encoding.UTF8.GetBytes(Write(found)) : null;
     }
 
-    private void Divide(string text, SortedSet<int> places)
+    private void Divide(string text, SortedSet<int> places, CancellationToken cancellationToken)
     {
         var starts = new List<int> { 0 };
         int from = 0;
         foreach (Match pageBreak in BreakPattern().Matches(text))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (starts.Count == MaxPages)
                 break;
             // What has nothing to show stays with what follows it.
@@ -87,6 +96,7 @@ internal sealed partial class MobiPages : IKindlePages
             starts.RemoveAt(starts.Count - 1);
         for (int i = 0; i < starts.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int start = starts[i],
                 end = i + 1 < starts.Count ? starts[i + 1] : text.Length;
             var names = new Dictionary<int, string>();

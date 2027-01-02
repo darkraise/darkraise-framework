@@ -6,7 +6,7 @@ namespace Darkraise.Documents.Epub.Checking;
 /// Parses XHTML content documents offline: the XHTML 1.0 and 1.1 doctypes resolve to embedded copies of the W3C
 /// character entity sets, so <c>&amp;nbsp;</c> and its kin parse, and every other external reference is refused.
 /// </summary>
-public static class XhtmlEntities
+internal static class XhtmlEntities
 {
     private const string EntitiesDtd = "xhtml-entities.dtd";
     private const string Xhtml1Dtd = "http://www.w3.org/TR/xhtml1/DTD/";

@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Archives.Compression;
+using Darkraise.Archives.Reading;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.SevenZip;
 
@@ -14,7 +16,7 @@ internal sealed class SevenZipCrypto(string? password)
 
     private readonly Dictionary<string, byte[]> _keys = [];
 
-    internal Stream Open(Stream input, byte[] properties)
+    internal Stream Open(Stream input, byte[] properties, WorkBudget work)
     {
         if (password is null)
             throw ArchivePasswordException.Of(null);
@@ -38,12 +40,12 @@ internal sealed class SevenZipCrypto(string? password)
 
         byte[] start = new byte[16];
         vector.CopyTo(start);
-        return new AesStream(input, KeyOf(power, salt), start);
+        return new AesStream(input, KeyOf(power, salt, work), start);
     }
 
     private static MalformedFileException Damaged() => new("The 7z archive does not say well how it is encrypted.");
 
-    private byte[] KeyOf(int power, ReadOnlySpan<byte> salt)
+    private byte[] KeyOf(int power, ReadOnlySpan<byte> salt, WorkBudget work)
     {
         string name = $"{power}/{Convert.ToHexString(salt)}";
         if (_keys.TryGetValue(name, out byte[]? known))
@@ -58,15 +60,15 @@ internal sealed class SevenZipCrypto(string? password)
         else
         {
             if (power > MaxPower)
-                throw new ImageLimitExceededException($"The key of the 7z archive takes 2^{power} rounds.");
-            Derive(power, salt, secret, key);
+                throw new LimitExceededException($"The key of the 7z archive takes 2^{power} rounds.");
+            Derive(power, salt, secret, key, work);
         }
 
         _keys[name] = key;
         return key;
     }
 
-    private static void Derive(int power, ReadOnlySpan<byte> salt, byte[] secret, byte[] key)
+    private static void Derive(int power, ReadOnlySpan<byte> salt, byte[] secret, byte[] key, WorkBudget work)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         int round = salt.Length + secret.Length + 8,
@@ -80,6 +82,7 @@ internal sealed class SevenZipCrypto(string? password)
 
         for (long done = 0, all = 1L << power; done < all; )
         {
+            work.ThrowIfCancelled();
             int count = (int)Math.Min(rounds, all - done);
             for (int i = 0; i < count; i++)
                 BinaryPrimitives.WriteInt64LittleEndian(batch.AsSpan(((i + 1) * round) - 8), done + i);

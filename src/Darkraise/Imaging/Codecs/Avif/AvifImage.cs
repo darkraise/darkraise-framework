@@ -21,6 +21,7 @@ internal sealed class AvifImage
 {
     public const string FormatId = "avif";
     private const string ColourUnspecified = "heif.colour-unspecified";
+    private const string MetadataIgnored = "avif.metadata-ignored";
 
     private readonly IByteSource _source;
     private readonly HeifDecodeBudget _budget;
@@ -108,7 +109,7 @@ internal sealed class AvifImage
 
         if (chosen.Colour.Samples.SampleCount > budget.Limits.MaxFrames)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The image sequence has {chosen.Colour.Samples.SampleCount} frames; the limit is {budget.Limits.MaxFrames}."
             );
         }
@@ -350,6 +351,7 @@ internal sealed class AvifImage
             );
         }
 
+        (byte[]? exif, byte[]? xmp) = TrackMetadata(colourTrack.IccProfile?.LongLength ?? 0, warnings, cancellationToken);
         AnimationInfo? animation = null;
         if (Animated)
         {
@@ -380,9 +382,30 @@ internal sealed class AvifImage
             Animation = animation,
             Cicp = _trackColour,
             IccProfile = colourTrack.IccProfile,
+            Exif = exif,
+            Xmp = xmp,
             Warnings = warnings,
         };
         return _trackInfo;
+    }
+
+    // The meta box beside the tracks, whose primary item stands for the sequence, holds its EXIF and XMP. The frames
+    // decode without it, so one that is damaged, or uses what the reader does not support, costs the metadata alone.
+    private (byte[]? Exif, byte[]? Xmp) TrackMetadata(
+        long profileBytes,
+        List<DecodeWarning> warnings,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return HeifImageReader.ReadExifAndXmp(_source, _budget, profileBytes, cancellationToken);
+        }
+        catch (FileFormatException damage) when (damage is MalformedFileException or UnsupportedFormatException)
+        {
+            warnings.Add(new DecodeWarning(MetadataIgnored, $"The EXIF and XMP of the sequence were left out: {damage.Message}"));
+            return default;
+        }
     }
 
     // libavif's repetition count as AnimationInfo's plays: infinite is 0 (forever), unknown (no edts) plays once.
@@ -437,14 +460,14 @@ internal sealed class AvifImage
         DecodeLimits limits = _budget.Limits;
         if (sample.Size > limits.MaxItemBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"track {track.Id}'s sample {index} declares {sample.Size} bytes, over the MaxItemBytes cap of {limits.MaxItemBytes}."
             );
         }
 
         if (sample.Size > limits.MaxInputBytes - _inputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"track {track.Id}'s sample {index} brings the bytes read to {_inputBytes + sample.Size}, over the MaxInputBytes cap of {limits.MaxInputBytes}."
             );
         }

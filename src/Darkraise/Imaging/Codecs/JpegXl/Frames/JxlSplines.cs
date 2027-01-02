@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 
@@ -66,7 +67,7 @@ internal sealed class JxlSplines
         long maxControlPoints = Math.Min(MaxNumControlPoints, numPixels / MaxNumControlPointsPerPixelRatio);
         if (numSplines > maxControlPoints || numSplines + 1 > maxControlPoints)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A JPEG XL frame holds {numSplines + 1} splines where it admits {maxControlPoints} control points."
             );
         }
@@ -491,7 +492,7 @@ internal sealed class JxlSplines
             // A step that float rounding shortens to nothing would add points forever; libjxl has no such stop.
             if (output.Count >= bound - 1)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"A JPEG XL spline yields more than the {bound} points its length allows, its coordinates past float precision."
                 );
             }
@@ -631,7 +632,7 @@ internal sealed class JxlSplines
                 manhattanDistance += (ulong)(Math.Abs(currentDeltaX) + Math.Abs(currentDeltaY));
                 if (manhattanDistance > areaLimit)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"A JPEG XL spline reaches a Manhattan distance of {manhattanDistance} past {areaLimit}."
                     );
                 }
@@ -688,7 +689,7 @@ internal sealed class JxlSplines
             totalEstimatedArea += widthEstimate * manhattanDistance;
             if (totalEstimatedArea > areaLimit)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG XL splines reach an estimated area of {totalEstimatedArea} past {areaLimit}."
                 );
             }
@@ -715,7 +716,7 @@ internal sealed class JxlSplines
         private static ulong CeilLog2Nonzero(ulong x) =>
             x == 1 ? 0UL : (ulong)(64 - System.Numerics.BitOperations.LeadingZeroCount(x - 1));
 
-        private static ImageLimitExceededException TooManyControlPoints(long count, long limit) =>
+        private static LimitExceededException TooManyControlPoints(long count, long limit) =>
             new($"A JPEG XL frame holds {count} spline control points where it admits {limit}.");
     }
 }

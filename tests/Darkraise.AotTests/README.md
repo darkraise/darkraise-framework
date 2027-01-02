@@ -80,7 +80,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 516 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 528 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into
@@ -104,7 +104,7 @@ host and the hosted x64 runners have AVX2, which `-p:IlcInstructionSet=x86-64-v3
 
 ```bash
 export AOT_OUT=$(mktemp -d) AOT_V3=$(mktemp -d)
-systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2'
+systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 -nodeReuse:false && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2 -nodeReuse:false'
 dotnet build-server shutdown
 "$AOT_OUT/darkraise-aot" --expect v128
 "$AOT_V3/darkraise-aot" --expect v128,v256

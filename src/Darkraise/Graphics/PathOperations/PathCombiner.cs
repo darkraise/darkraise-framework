@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -116,7 +116,7 @@ internal sealed class PathCombiner
     private void Check(int points)
     {
         if (points > _maxPoints)
-            throw new ImageLimitExceededException($"The combined paths have more than {_maxPoints} points.");
+            throw new LimitExceededException($"The combined paths have more than {_maxPoints} points.");
     }
 
     private void Step(int count = 1)
@@ -124,7 +124,7 @@ internal sealed class PathCombiner
         long before = _steps;
         _steps += count;
         if (_steps > _maxPoints * StepsPerPoint)
-            throw new ImageLimitExceededException("The combined paths cross each other too often.");
+            throw new LimitExceededException("The combined paths cross each other too often.");
         if (before >> 16 != _steps >> 16)
             _cancellationToken.ThrowIfCancellationRequested();
     }

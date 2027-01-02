@@ -1,9 +1,11 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Kindle.Mobi;
 
 /// <summary>The unpacked text of a book, which grows up to a limit.</summary>
-internal sealed class TextBuffer(long max)
+/// <param name="max">The limit.</param>
+/// <param name="cancellationToken">Ends the unpacking.</param>
+internal sealed class TextBuffer(long max, CancellationToken cancellationToken)
 {
     private byte[] _bytes = new byte[1 << 16];
 
@@ -38,6 +40,8 @@ internal sealed class TextBuffer(long max)
     {
         if (++Steps > max)
             throw TooLong();
+        if (Steps % 4096 == 0)
+            cancellationToken.ThrowIfCancellationRequested();
     }
 
     private void Ensure(int count)
@@ -48,5 +52,5 @@ internal sealed class TextBuffer(long max)
             Array.Resize(ref _bytes, (int)Math.Min(Array.MaxLength, Math.Max(_bytes.Length * 2L, (long)Length + count)));
     }
 
-    private ImageLimitExceededException TooLong() => new($"The text of the book has more than {max} bytes.");
+    private LimitExceededException TooLong() => new($"The text of the book has more than {max} bytes.");
 }

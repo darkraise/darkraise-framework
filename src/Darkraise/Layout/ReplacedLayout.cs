@@ -53,7 +53,7 @@ internal static class ReplacedLayout
 {
     // The size of a replaced box that has none of its own (CSS 2.1 §10.3.2).
     internal const float DefaultWidth = 300;
-    private const float DefaultHeight = 150;
+    internal const float DefaultHeight = 150;
 
     // Chrome's overlay-free scrollbar, at the scale of the display.
     private const float ScrollbarWidth = 15;
@@ -408,7 +408,8 @@ internal static class ReplacedLayout
 
     // The used content width and height (CSS 2.1 §10.3.2, §10.4 and §10.6.2): each is held to its own limits, and one the sheet
     // does not give follows the other through the ratio. Width and height are the specified content sizes, null for auto; the
-    // limits are content sizes too, and the edges the borders and padding on each axis.
+    // limits are content sizes too, and the edges the borders and padding on each axis. One with a ratio alone is as wide as the
+    // room, or as high as the one down the page where its own writing mode is vertical.
     internal static (float Width, float Height) Size(
         LayoutBox box,
         LayoutContext context,
@@ -417,7 +418,8 @@ internal static class ReplacedLayout
         float available,
         (float Min, float Max) widths,
         (float Min, float Max) heights,
-        (float Width, float Height) edges
+        (float Width, float Height) edges,
+        float? availableDown = null
     )
     {
         ComputedStyle style = box.Style;
@@ -428,10 +430,11 @@ internal static class ReplacedLayout
                 Clamp(height ?? naturalHeight ?? DefaultHeight, heights)
             );
         float Follow(float h) => style.Transfer(h, ratio, edges.Width, edges.Height);
-        float w = Clamp(
-            width ?? naturalWidth ?? (naturalHeight is { } natural ? Follow(natural) : Math.Max(0, available)),
-            widths
-        );
+        float fallback =
+            naturalHeight is { } natural ? Follow(natural)
+            : availableDown is { } down ? Follow(Clamp(Math.Max(0, down), heights))
+            : Math.Max(0, available);
+        float w = Clamp(width ?? naturalWidth ?? fallback, widths);
         float h = Clamp(height ?? style.Transfer(w, 1 / ratio, edges.Height, edges.Width), heights);
         return (width is null ? Clamp(Follow(h), widths) : w, h);
     }

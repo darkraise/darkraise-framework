@@ -104,7 +104,7 @@ internal sealed class X3fRows
     /// <param name="frame">The frame.</param>
     /// <param name="heldBytes">What the decode holds beside the frame and the rows' own tables.</param>
     /// <param name="context">The decode.</param>
-    /// <exception cref="ImageLimitExceededException">The memory beside the frame does not feed one worker.</exception>
+    /// <exception cref="LimitExceededException">The memory beside the frame does not feed one worker.</exception>
     /// <exception cref="MalformedFileException">The rows are damaged.</exception>
     public void Decode(RawFrame frame, long heldBytes, RawDecodeContext context)
     {

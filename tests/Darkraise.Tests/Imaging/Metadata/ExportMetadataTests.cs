@@ -285,7 +285,7 @@ public sealed class ExportMetadataTests
     {
         byte[] exif = ExifWithSubIfds(257);
         var blocks = new ImageMetadata(Exif: exif);
-        Assert.Throws<ImageLimitExceededException>(() => MetadataReader.Parse(blocks));
+        Assert.Throws<LimitExceededException>(() => MetadataReader.Parse(blocks));
 
         var (kept, keptWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.Preserve);
         var (dropped, droppedWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.StripLocation);
@@ -364,5 +364,33 @@ public sealed class ExportMetadataTests
     {
         using IByteSource source = ByteSource.FromMemory(file);
         return MetadataReader.Read(source, cancellationToken: Ct);
+    }
+
+    [Fact]
+    public void NoLocation_removes_location_properties_below_the_top_level()
+    {
+        byte[] packet = System.Text.Encoding.UTF8.GetBytes(
+            """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+                xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"
+                xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/">
+            <xmpMM:Pantry><rdf:Bag><rdf:li rdf:parseType="Resource">
+            <photoshop:City>Hanoi</photoshop:City><photoshop:Credit>A name</photoshop:Credit>
+            <xmpMM:Ingredients><rdf:Bag><rdf:li rdf:parseType="Resource">
+            <Iptc4xmpCore:Location>The old quarter</Iptc4xmpCore:Location><xmpMM:DocumentID>one</xmpMM:DocumentID>
+            </rdf:li></rdf:Bag></xmpMM:Ingredients>
+            </rdf:li></rdf:Bag></xmpMM:Pantry>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            """
+        );
+
+        ImageMetadata kept = MetadataFilter.Apply(new ImageMetadata(Xmp: packet), MetadataScope.NoLocation);
+
+        string text = System.Text.Encoding.UTF8.GetString(kept.Xmp!);
+        Assert.DoesNotContain("Hanoi", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The old quarter", text, StringComparison.Ordinal);
+        Assert.Contains("A name", text, StringComparison.Ordinal);
+        Assert.Contains("one", text, StringComparison.Ordinal);
     }
 }

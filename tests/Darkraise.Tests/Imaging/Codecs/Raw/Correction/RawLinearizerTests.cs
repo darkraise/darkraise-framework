@@ -261,7 +261,7 @@ public class RawLinearizerTests
         AllocationHook.Requested = bytes => asked += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Apply(picture, two, Limited(1799)));
+            Assert.Throws<LimitExceededException>(() => Apply(picture, two, Limited(1799)));
             Assert.Equal(0, asked);
         }
         finally
@@ -270,7 +270,7 @@ public class RawLinearizerTests
         }
 
         Apply(Picture(10, 10, 3, new ushort[300]), two, Limited(1800)).Dispose();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             RawLinearizer.Apply(Picture(10, 10, 3, new ushort[300]), two, Limited(1800), heldBytes: 601)
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -295,7 +295,7 @@ public class RawLinearizerTests
         using RawFrame accepted = Make();
 
         Assert.Equal(400, RawLinearizer.BufferBytes(refused));
-        Assert.Throws<ImageLimitExceededException>(() => RawLinearizer.Linearize(refused, Limited(599)));
+        Assert.Throws<LimitExceededException>(() => RawLinearizer.Linearize(refused, Limited(599)));
         RawLinearizer.Linearize(accepted, Limited(600)).Dispose();
     }
 
@@ -317,7 +317,7 @@ public class RawLinearizerTests
         AllocationHook.Requested = bytes => asked += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => RawLinearizer.Linearize(refused, Limited(1200 + Rows - 1)));
+            Assert.Throws<LimitExceededException>(() => RawLinearizer.Linearize(refused, Limited(1200 + Rows - 1)));
             Assert.Equal(0, asked);
             RawLinearizer.Linearize(accepted, Limited(1200 + Rows)).Dispose();
             Assert.Equal(Rows, asked);
@@ -337,7 +337,7 @@ public class RawLinearizerTests
         RawFrameFacts facts = Facts(new RectI(0, 0, Width, 1), Identity);
         using RawFrame frame = RawFrame.Create(Width, 1, 1, false, facts, limits);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             RawLinearizer.Linearize(frame, RawCorpusCase.Context() with { Limits = limits })
         );
     }
@@ -371,7 +371,7 @@ public class RawLinearizerTests
         using RawPicture picture = Apply(Picture(10, 10, 1, samples), Corrections(most), context);
 
         Assert.Equal(samples, Samples(picture));
-        Assert.Throws<ImageLimitExceededException>(() => Apply(Picture(10, 10, 1, samples), Corrections(most + 1), context));
+        Assert.Throws<LimitExceededException>(() => Apply(Picture(10, 10, 1, samples), Corrections(most + 1), context));
     }
 
     [Theory]

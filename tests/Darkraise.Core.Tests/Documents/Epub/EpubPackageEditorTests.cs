@@ -681,6 +681,35 @@ public sealed class EpubPackageEditorTests : IDisposable
             Assert.Contains(message, result.Message!);
     }
 
+    [Theory]
+    [InlineData("OEBPS/my page.xhtml")]
+    [InlineData("OEBPS/my%20page.xhtml")]
+    public async Task ReplaceDocumentsAsync_refuses_an_encrypted_file_under_both_its_names(string path)
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(
+            source,
+            EpubPackageFixture.Create(archive =>
+            {
+                EpubPackageFixture.Write(archive, "OEBPS/my%20page.xhtml", [1]);
+                EpubPackageFixture.Write(
+                    archive,
+                    "META-INF/encryption.xml",
+                    EpubPackageFixture.Encrypt("http://www.idpf.org/2008/embedding", "OEBPS/my%20page.xhtml")
+                );
+            })
+        );
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { [path] = [2] }
+        );
+
+        Assert.False(result.Success);
+        Assert.Contains("is encrypted", result.Message!);
+    }
+
     [Fact]
     public async Task ReplaceDocumentsAsync_keeps_the_limits_of_the_editor()
     {

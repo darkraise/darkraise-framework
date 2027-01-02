@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
@@ -56,6 +57,7 @@ public sealed record ChannelPackOptions
 public static class ChannelPacking
 {
     private const int C = TexturePixels.Channels;
+    private static readonly PixelFormat GrayFloat = new(ColorModel.Gray, SampleType.Float32);
 
     /// <summary>
     /// Builds an <see cref="PixelFormat.Rgba8"/> texture whose channels come from up to four images. The result has the
@@ -246,7 +248,8 @@ public static class ChannelPacking
             cancellationToken
         );
 
-    // One channel of an image as a width x height plane, resized when the image has another size.
+    // One channel of an image as a width x height plane, resized when the image has another size. The channel is taken
+    // out first: resized with its image it would be weighted by the alpha, which is data of its own here.
     private static float[] ReadChannel(
         PixelBuffer image,
         TextureChannel channel,
@@ -255,55 +258,52 @@ public static class ChannelPacking
         CancellationToken cancellationToken
     )
     {
-        PixelBuffer? resized = null;
-        try
-        {
-            if (image.Width != width || image.Height != height)
+        int sourceWidth = image.Width;
+        float[] plane = new float[sourceWidth * image.Height];
+        TexturePixels.Rows(
+            sourceWidth,
+            image.Height,
+            y =>
             {
-                resized = Resampler.Resize(
-                    image,
-                    new SizeI(width, height),
-                    new ResampleOptions { Filter = ResampleFilter.Bilinear },
-                    cancellationToken
-                );
-                image = resized;
-            }
-            PixelBuffer from = image;
-            float[] plane = new float[width * height];
-            TexturePixels.Rows(
-                width,
-                height,
-                y =>
+                float[] row = System.Buffers.ArrayPool<float>.Shared.Rent(sourceWidth * C);
+                try
                 {
-                    float[] row = System.Buffers.ArrayPool<float>.Shared.Rent(width * C);
-                    try
+                    TexturePixels.ReadRow(image, y, row);
+                    for (int x = 0; x < sourceWidth; x++)
                     {
-                        TexturePixels.ReadRow(from, y, row);
-                        for (int x = 0; x < width; x++)
+                        int p = x * C;
+                        plane[(y * sourceWidth) + x] = channel switch
                         {
-                            int p = x * C;
-                            plane[(y * width) + x] = channel switch
-                            {
-                                TextureChannel.Red => row[p],
-                                TextureChannel.Green => row[p + 1],
-                                TextureChannel.Blue => row[p + 2],
-                                TextureChannel.Alpha => row[p + 3],
-                                _ => TexturePixels.Luminance(row[p], row[p + 1], row[p + 2]),
-                            };
-                        }
+                            TextureChannel.Red => row[p],
+                            TextureChannel.Green => row[p + 1],
+                            TextureChannel.Blue => row[p + 2],
+                            TextureChannel.Alpha => row[p + 3],
+                            _ => TexturePixels.Luminance(row[p], row[p + 1], row[p + 2]),
+                        };
                     }
-                    finally
-                    {
-                        System.Buffers.ArrayPool<float>.Shared.Return(row);
-                    }
-                },
-                cancellationToken
-            );
+                }
+                finally
+                {
+                    System.Buffers.ArrayPool<float>.Shared.Return(row);
+                }
+            },
+            cancellationToken
+        );
+        if (sourceWidth == width && image.Height == height)
             return plane;
-        }
-        finally
-        {
-            resized?.Dispose();
-        }
+
+        using PixelBuffer stored = PixelBuffer.Allocate(sourceWidth, image.Height, GrayFloat);
+        for (int y = 0; y < image.Height; y++)
+            plane.AsSpan(y * sourceWidth, sourceWidth).CopyTo(MemoryMarshal.Cast<byte, float>(stored.GetRow(0, y)));
+        using PixelBuffer resized = Resampler.Resize(
+            stored,
+            new SizeI(width, height),
+            new ResampleOptions { Filter = ResampleFilter.Bilinear },
+            cancellationToken
+        );
+        float[] result = new float[width * height];
+        for (int y = 0; y < height; y++)
+            MemoryMarshal.Cast<byte, float>(resized.GetRow(0, y))[..width].CopyTo(result.AsSpan(y * width, width));
+        return result;
     }
 }

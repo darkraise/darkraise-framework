@@ -5,6 +5,7 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -709,7 +710,7 @@ public sealed class FuzzHarnessAcceptanceTests
     private static (string Name, Func<Exception> Make)[] TypedFormatErrors() =>
         [
             ("malformed", () => new MalformedFileException("bad chunk")),
-            ("limit", () => new ImageLimitExceededException("too wide")),
+            ("limit", () => new LimitExceededException("too wide")),
             ("unsupported", () => new UnsupportedFormatException("no such format")),
             ("unavailable", () => new CodecUnavailableException("no backend")),
             ("raw", () => new RawDecodeException("raw failure")),

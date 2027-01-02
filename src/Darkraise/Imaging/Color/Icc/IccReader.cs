@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Color.Icc;
 
@@ -17,7 +18,7 @@ internal static class IccReader
     {
         ArgumentNullException.ThrowIfNull(limits);
         if (icc.Length > limits.MaxProfileBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ICC profile is {icc.Length} bytes, more than the limit of {limits.MaxProfileBytes}."
             );
         if (icc.IsEmpty)
@@ -29,9 +30,7 @@ internal static class IccReader
 
         uint count = BinaryPrimitives.ReadUInt32BigEndian(bytes[HeaderBytes..]);
         if (count > limits.MaxTags)
-            throw new ImageLimitExceededException(
-                $"The ICC profile declares {count} tags, more than the limit of {limits.MaxTags}."
-            );
+            throw new LimitExceededException($"The ICC profile declares {count} tags, more than the limit of {limits.MaxTags}.");
         if (HeaderBytes + 4 + (count * 12L) > bytes.Length)
             throw new MalformedFileException("The ICC tag table runs past the end of the profile.");
 

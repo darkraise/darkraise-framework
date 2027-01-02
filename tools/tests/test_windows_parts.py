@@ -37,8 +37,10 @@ def build(target):
 
 # Each part's steps that build or test, in their order, with the whole command.
 COMMANDS = {
-    "windows (core)": {**build(UNIT_TESTS), "SQLite engine tests": SQLITE, "Core tests": CORE.format("tests")},
-    "windows (framework)": {**build(FRAMEWORK_TESTS), "Core tests": CORE.format("framework")},
+    "windows (core 1)": {**build(UNIT_TESTS), "SQLite engine tests": SQLITE, "Core tests": CORE.format("tests --part 1/2")},
+    "windows (core 2)": {**build(UNIT_TESTS), "Core tests": CORE.format("tests --part 2/2")},
+    "windows (framework 1)": {**build(FRAMEWORK_TESTS), "Core tests": CORE.format("framework --part 1/2")},
+    "windows (framework 2)": {**build(FRAMEWORK_TESTS), "Core tests": CORE.format("framework --part 2/2")},
     "windows (solution)": {
         **build(SOLUTION),
         "Core tests": CORE.format("acceptance"),
@@ -49,7 +51,7 @@ COMMANDS = {
     },
     "windows-data (jit)": {
         **build(UNIT_TESTS),
-        "Data tests": "dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi"
+        "Data tests": "dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll --no-ansi"
         ' --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx'
         " --results-directory " + RESULTS + 'data"',
     },
@@ -79,8 +81,10 @@ SERVERS = [
 SERVERS_END = ["Stop database server", "Installed server unchanged"]
 END = ["Summary", "Upload test results"]
 STEPS = {
-    "windows (core)": ["Restore", "Build", "SQLite engine tests", "Core tests", *END],
-    "windows (framework)": ["Restore", "Build", "Core tests", *END],
+    "windows (core 1)": ["Restore", "Build", "SQLite engine tests", "Core tests", *END],
+    "windows (core 2)": ["Restore", "Build", "Core tests", *END],
+    "windows (framework 1)": ["Restore", "Build", "Core tests", *END],
+    "windows (framework 2)": ["Restore", "Build", "Core tests", *END],
     "windows (solution)": ["Restore", "Build", "Core tests", "Win32UI tests", "Imaging editor tests", *END],
     "windows-data (jit)": ["Restore", "Build", *SERVERS, "Data tests", *SERVERS_END, *END],
     "windows-data (aot)": [
@@ -108,8 +112,10 @@ LIMITS = {
     "Data sample (win-x64)": 15,
 }
 ARTIFACTS = {
-    "windows (core)": "test-results-core",
-    "windows (framework)": "test-results-framework",
+    "windows (core 1)": "test-results-core 1",
+    "windows (core 2)": "test-results-core 2",
+    "windows (framework 1)": "test-results-framework 1",
+    "windows (framework 2)": "test-results-framework 2",
     "windows (solution)": "test-results-solution",
     "windows-data (jit)": "test-results-data-jit",
     "windows-data (aot)": "test-results-data-aot",
@@ -194,7 +200,7 @@ class WindowsPartsTests(unittest.TestCase):
             }
             self.assertEqual(COMMANDS[name], commands, name)
 
-    def test_each_program_of_the_core_suite_is_in_one_part(self):
+    def test_the_programs_of_the_core_suite_run_whole_once(self):
         with open(os.path.join(ROOT, "tools", "test.sh"), encoding="utf-8") as f:
             script = f.read()
         started = set(re.findall(r"\bwants (\w+)", script))
@@ -203,9 +209,10 @@ class WindowsPartsTests(unittest.TestCase):
             program
             for job, matrix in self.parts.values()
             for step in run(job, matrix)
-            for program in re.findall(r"--program (\S+)", resolve(step.get("run", ""), matrix))
+            for program in re.findall(r"--program (\S+(?: --part \S+)?)", resolve(step.get("run", ""), matrix))
         ]
-        self.assertEqual(sorted(started), sorted(programs))
+        halves = [f"{program} --part {part}" for program in ("framework", "tests") for part in ("1/2", "2/2")]
+        self.assertEqual(sorted([*(started - {"framework", "tests"}), *halves]), sorted(programs))
 
     def test_a_red_step_takes_no_other_test_with_it(self):
         for name, red, still in (
@@ -222,7 +229,14 @@ class WindowsPartsTests(unittest.TestCase):
                 self.assertIn(step, ran, f"{name}: {red} is red")
 
     def test_nothing_is_tested_that_was_not_built(self):
-        for name in ("windows (core)", "windows (framework)", "windows (solution)", "windows-data (jit)"):
+        for name in (
+            "windows (core 1)",
+            "windows (core 2)",
+            "windows (framework 1)",
+            "windows (framework 2)",
+            "windows (solution)",
+            "windows-data (jit)",
+        ):
             for red in ("Restore", "Build"):
                 ran = names(run(*self.parts[name], red={red}))
                 self.assertEqual([], [step for step in ran if "tests" in step or step.startswith("Start ")], f"{name}: {red}")

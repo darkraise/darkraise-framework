@@ -58,7 +58,7 @@ public sealed class ExifEntry
     /// <summary>Returns the value's bytes, reading them from <paramref name="source"/> when the entry is deferred.</summary>
     /// <param name="source">The source the entry was read from; used only when the entry is deferred.</param>
     /// <returns>A copy of the value's bytes.</returns>
-    /// <exception cref="ImageLimitExceededException">The value is too large for one array.</exception>
+    /// <exception cref="LimitExceededException">The value is too large for one array.</exception>
     /// <exception cref="MalformedFileException">The source ends before the value does.</exception>
     public byte[] ReadValue(IByteSource source)
     {
@@ -71,7 +71,7 @@ public sealed class ExifEntry
         ulong size = (ulong)TiffEntry.TypeSize(Type);
         if (Count > (ulong)Array.MaxLength / size)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"EXIF tag 0x{Tag:X4} holds {Count} values of type {Type}, more than one array can hold."
             );
         }

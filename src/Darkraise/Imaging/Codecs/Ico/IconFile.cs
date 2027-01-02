@@ -136,7 +136,7 @@ internal sealed class IconFile
         if (count == 0)
             throw new MalformedFileException("The icon directory lists no image.");
         if (count > limits.MaxFrames)
-            throw new ImageLimitExceededException($"The icon directory lists {count} images; the limit is {limits.MaxFrames}.");
+            throw new LimitExceededException($"The icon directory lists {count} images; the limit is {limits.MaxFrames}.");
         int directoryBytes = EntryBytes * count;
         if (HeaderBytes + directoryBytes > source.Length)
             throw new MalformedFileException("The icon directory is truncated.");
@@ -235,6 +235,7 @@ internal sealed class IconFile
     )
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         IconFile icon = Read(source, request.Limits, cursor, cancellationToken);
         int count = icon._frames.Length;
@@ -264,7 +265,7 @@ internal sealed class IconFile
                 );
             long pixels = (long)width * height;
             if (pixels > (limit - charged) / 4)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"Frame {index} of the icon decodes to four bytes for each of its {width}x{height} pixels, after "
                         + $"{charged} bytes of the frames before it; the limit is {limit} bytes."
                 );
@@ -272,7 +273,7 @@ internal sealed class IconFile
             charged += pixels * 4;
             long bandBytes = (long)width * 4 * Math.Min(BandRows, height);
             if (bandBytes > Array.MaxLength)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"A band of frame {index} of the icon needs {bandBytes} bytes, more than one buffer can hold."
                 );
 

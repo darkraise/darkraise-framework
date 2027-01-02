@@ -140,6 +140,11 @@ internal sealed class TiffContainer : IMetadataContainer
         }
 
         target = WithBlocks(target, file, edit, source, options, warnings);
+        if (edit.RemovesPosition)
+        {
+            TiffAppendWriter.RefuseOtherPositions(source, file, options.Limits, cancellationToken);
+        }
+
         TiffAppendWriter.Write(
             source,
             file,
@@ -234,7 +239,7 @@ internal sealed class TiffContainer : IMetadataContainer
         var outcome = jpeg.Rewrite(inner, cameraEdit, rewritten, options, warnings, cancellationToken);
         if (rewritten.Length > uint.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The rewritten JpgFromRaw takes {rewritten.Length} bytes, more than a TIFF entry counts."
             );
         }
@@ -331,14 +336,14 @@ internal sealed class TiffContainer : IMetadataContainer
         {
             if (stored.IsDeferred && stored.Count > (ulong)options.Limits.MaxBlockBytes)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The Photoshop resources take {stored.Count} bytes, past MaxBlockBytes ({options.Limits.MaxBlockBytes})."
                 );
             }
 
             irb = IrbBlock.Parse(stored.ReadValue(source));
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             // With tag 33723 present the IRB is not the IPTC block, so it is kept as stored. Without it the IRB is
             // the IPTC block that did not read, which the writer lets an edit only remove or, with
@@ -414,7 +419,7 @@ internal sealed class TiffContainer : IMetadataContainer
         {
             return ExifLayout.Write(data, ExifLayoutMode.ChangeBase, source, collector.Warnings).Block;
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
         {
             collector.Fail(MetadataWarningKind.Exif, exif.Origin?.Start ?? 0, e);
             return null;
@@ -443,7 +448,7 @@ internal sealed class TiffContainer : IMetadataContainer
                     new MetadataWarning(
                         MetadataWarningKind.Exif,
                         entry.ValueOffset,
-                        nameof(ImageLimitExceededException),
+                        nameof(LimitExceededException),
                         $"EXIF tag 0x{entry.Tag:X4}'s value of {entry.Count} items at {entry.ValueOffset} was not loaded, so the laid-out EXIF block leaves it out."
                     )
                 );

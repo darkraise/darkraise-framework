@@ -87,7 +87,7 @@ public sealed class CompositeSampler
             foreach (var tile in TileMath.TilesCovering(region))
             {
                 ct.ThrowIfCancellationRequested();
-                compositor.CompositeRootTileBelow(revision, tile, stopBefore, tileBuf); // backdrop below the node
+                compositor.CompositeRootTileBelow(revision, tile, stopBefore, tileBuf, ct); // backdrop below the node
                 CopyTileOverlap(tileBuf, tile, region, dst, stride, bpp);
             }
             return new CompositeReadLease(dst, dst.Length, stride, revision.Format);

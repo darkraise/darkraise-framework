@@ -159,7 +159,7 @@ public sealed class CodecRobustnessTests
         }
     }
 
-    private static bool IsClean(Exception? thrown) => thrown is null or MalformedFileException or ImageLimitExceededException;
+    private static bool IsClean(Exception? thrown) => thrown is null or MalformedFileException or LimitExceededException;
 
     private static IEnumerable<(string Name, IImageCodec Codec, byte[] File)> Fixtures()
     {

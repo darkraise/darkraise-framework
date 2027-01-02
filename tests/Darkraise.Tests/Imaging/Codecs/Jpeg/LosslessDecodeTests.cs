@@ -31,6 +31,18 @@ public sealed class LosslessDecodeTests
             .Eoi()
             .ToArray();
 
+    // Raised limits let the size through, but no array holds the plane.
+    [Fact]
+    public void A_plane_that_no_array_holds_is_a_limit()
+    {
+        var limits = new DecodeLimits { MaxPixels = long.MaxValue, MaxDecompressedBytes = long.MaxValue };
+        using var source = ByteSource.FromMemory(Gray(16, 50_000, 50_000, 1, 0, [0]));
+
+        Assert.Throws<LimitExceededException>(() =>
+            new JpegCodec().Decode(source, new DecodeRequest { Limits = limits }, new NativeSink(), CancellationToken.None)
+        );
+    }
+
     // jdlossls.c: the first row predicts from the left, starting at 2^(P-Pt-1); every later row starts from the sample
     // above; the rest use the scan's predictor over Ra (left), Rb (above) and Rc (above left).
     private static int[] Undifference(int predictor, int width, int height, int precision, int pt, int[] differences)

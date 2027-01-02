@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Cameras;
@@ -64,8 +63,8 @@ public class WorkingMemoryTests
         using IByteSource source = CameraStream.Source(new byte[64]);
         using RawFrame frame = CameraStream.Frame(16, Rows);
 
-        Assert.IsType<ImageLimitExceededException>(Record.Exception(() => Decode(Needed - 1)));
-        Assert.IsNotType<ImageLimitExceededException>(Record.Exception(() => Decode(Needed)));
+        Assert.IsType<LimitExceededException>(Record.Exception(() => Decode(Needed - 1)));
+        Assert.IsNotType<LimitExceededException>(Record.Exception(() => Decode(Needed)));
 
         void Decode(long beside) =>
             SamsungRowTableDecoder.Decode(source, new RawStream(1, 60, 12), 4, frame, Limited(frame, beside));

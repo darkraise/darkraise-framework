@@ -27,7 +27,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
     /// (null for every normal composite). With no preview, <see cref="Scale"/> is 1 and every leaf reads
     /// exactly what it read before this existed.
     /// </summary>
-    internal readonly record struct Walk(double Ppi, PreviewWalk? Preview)
+    internal readonly record struct Walk(double Ppi, PreviewWalk? Preview, CancellationToken Cancellation)
     {
         internal double Scale => Preview?.Scale ?? 1.0;
     }
@@ -38,13 +38,19 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
     private static MaskSampling.TileCache? MaskCache(LayerNode owner, LayerMask? mask, in Walk w) =>
         mask is null ? null : new MaskSampling.TileCache(mask, w.Preview?.MaskView(owner, mask));
 
-    public bool CompositeRootTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+    /// <summary>Composites one level-0 tile of the revision into <paramref name="dst"/>.</summary>
+    /// <param name="revision">The revision; the caller keeps it alive.</param>
+    /// <param name="tile">The tile, in canvas tiles.</param>
+    /// <param name="dst">Receives the tile's pixels.</param>
+    /// <param name="ct">Cancels the tile between two of its layers and inside a layer's effects.</param>
+    /// <returns>Whether any pixel of the tile is covered.</returns>
+    public bool CompositeRootTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
     {
         float[] acc = ArrayPool<float>.Shared.Rent(T * T * 4);
         try
         {
             Array.Clear(acc, 0, T * T * 4); // transparent (rule 8 over transparency)
-            CompositeChildren(revision.Root.Children, tile, acc, new Walk(revision.Ppi, null));
+            CompositeChildren(revision.Root.Children, tile, acc, new Walk(revision.Ppi, null, ct));
             return CompositeKernels.Quantize(acc.AsSpan(0, T * T * 4), dst, T * T, _is16);
         }
         finally
@@ -58,14 +64,15 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         TransformPreview preview,
         int level,
         TileIndex tile,
-        Span<byte> dst
+        Span<byte> dst,
+        CancellationToken ct = default
     )
     {
         float[] acc = ArrayPool<float>.Shared.Rent(T * T * 4);
         try
         {
             Array.Clear(acc, 0, T * T * 4);
-            CompositeChildren(revision.Root.Children, tile, acc, new Walk(revision.Ppi, new PreviewWalk(preview, level)));
+            CompositeChildren(revision.Root.Children, tile, acc, new Walk(revision.Ppi, new PreviewWalk(preview, level), ct));
             return CompositeKernels.Quantize(acc.AsSpan(0, T * T * 4), dst, T * T, _is16);
         }
         finally
@@ -78,7 +85,13 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
     // reaches stopBefore — that node and everything above it in its scope contribute nothing (doc 06
     // §AdjustmentInput). The descent follows the stop's ancestor path so pass-through groups share the
     // backdrop while isolated groups and clip units confine it to their own scope.
-    public bool CompositeRootTileBelow(DocumentRevision revision, TileIndex tile, LayerId stopBefore, Span<byte> dst)
+    public bool CompositeRootTileBelow(
+        DocumentRevision revision,
+        TileIndex tile,
+        LayerId stopBefore,
+        Span<byte> dst,
+        CancellationToken ct = default
+    )
     {
         if (revision.PathOf(stopBefore) is not { } path)
             throw new InvalidLayerOperationException(
@@ -89,7 +102,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         try
         {
             Array.Clear(acc, 0, T * T * 4);
-            CompositeBelowStop(revision.Root.Children, tile, acc, path, 0, new Walk(revision.Ppi, null));
+            CompositeBelowStop(revision.Root.Children, tile, acc, path, 0, new Walk(revision.Ppi, null, ct));
             return CompositeKernels.Quantize(acc.AsSpan(0, T * T * 4), dst, T * T, _is16);
         }
         finally
@@ -229,6 +242,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
 
     private void CompositeItem(Item item, TileIndex tile, float[] acc, in Walk w)
     {
+        w.Cancellation.ThrowIfCancellationRequested();
         switch (item)
         {
             case NodeItem { Node: var n } when n.IsVisible: // rule 1: invisible contributes nothing
@@ -344,7 +358,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             span.Clear(); // transparent outside coverage; the writer fills the whole region regardless
             int baseX = tile.X * T,
                 baseY = tile.Y * T;
-            content.RasterizeToBuffer(new RectI(baseX, baseY, T, T), w.Scale, span, docFormat, CancellationToken.None);
+            content.RasterizeToBuffer(new RectI(baseX, baseY, T, T), w.Scale, span, docFormat, w.Cancellation);
             using var maskCache = MaskCache(node, node.Mask, w);
             for (int py = 0; py < T; py++)
             for (int px = 0; px < T; px++)
@@ -415,7 +429,8 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
 
     // Reduced-opacity or masked pass-through group (rule 7): children still see the real backdrop
     // (R starts as a copy of B, not transparent), but the group's opacity/mask apply once to the
-    // combined result rather than to each child individually — R is lerped back into acc per pixel.
+    // combined result rather than to each child individually — R is lerped back into acc per pixel, in
+    // premultiplied space: acc is straight alpha, and the colour of a transparent pixel is no colour to mix in.
     private void CompositePassThroughReduced(GroupLayer g, TileIndex tile, float[] acc, in Walk w)
     {
         var r = Rent();
@@ -431,8 +446,19 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             byte cov8 = maskCache?.Coverage8(baseX + px, baseY + py) ?? 255;
             float m = cov8 * (1f / 255f) * g.Opacity;
             int o = i * 4;
-            for (int c = 0; c < 4; c++)
-                acc[o + c] += (r[o + c] - acc[o + c]) * m;
+            float below = acc[o + 3],
+                above = r[o + 3];
+            if (below == above)
+            {
+                for (int c = 0; c < 3; c++)
+                    acc[o + c] += (r[o + c] - acc[o + c]) * m;
+                continue;
+            }
+            float alpha = below + ((above - below) * m);
+            float share = alpha > 0f ? above * m / alpha : 0f;
+            for (int c = 0; c < 3; c++)
+                acc[o + c] += (r[o + c] - acc[o + c]) * share;
+            acc[o + 3] = alpha;
         }
         Return(r);
     }
@@ -486,6 +512,14 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             _ => false, // groups, adjustments, and the dormant fill/live-filter carriers
         };
 
+    // What a pixel of the work region takes while its effects are rendered: two bytes of coverage, and about as much
+    // again for the distances and the blur's steps.
+    private const int EffectBytesPerPixel = 4;
+
+    // The work regions of all the tiles in flight, of every document: a tile with the largest effect takes a hundred
+    // megabytes, and a render runs one tile on each processor.
+    private static readonly WorkGate EffectGate = new(256L << 20);
+
     // Renders the content + its effects as one unit (doc 07): the layer's masked alpha is extracted over the
     // tile inflated by MeasureOutset (so offset shadows and blur halos beyond the content are covered), the
     // below-content passes (Drop Shadow, Outer Glow) blend UNDER the content, the content composites over
@@ -498,12 +532,14 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         int size = T + (2 * outset);
         int workX = (tile.X * T) - outset;
         int workY = (tile.Y * T) - outset;
-        var cover = ExtractMaskedCover(node, workX, workY, size, w);
+        long bytes = (long)size * size * EffectBytesPerPixel;
+        EffectGate.Enter(bytes, w.Cancellation);
         var unit = Rent();
         try
         {
+            var cover = ExtractMaskedCover(node, workX, workY, size, w);
             Array.Clear(unit, 0, T * T * 4);
-            var ctx = new EffectRenderContext(cover, size, size, outset, unit, stack, w.Scale);
+            var ctx = new EffectRenderContext(cover, outset, unit, stack, w.Scale, w.Cancellation);
             LayerEffectRenderer.RenderBelowContent(in ctx);
             CompositeContentInto(node, tile, unit, w);
             LayerEffectRenderer.RenderAboveContent(in ctx);
@@ -511,6 +547,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         }
         finally
         {
+            EffectGate.Leave(bytes);
             Return(unit);
         }
     }
@@ -551,9 +588,9 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
     // The layer's masked alpha over the work region as a Q16 coverage field (row-major, size × size). Reads
     // cross tiles freely and honor the layer offset; the mask is applied so effects derive from the masked
     // shape (doc 07). Off-content pixels stay 0.
-    private int[] ExtractMaskedCover(LayerNode node, int workX, int workY, int size, in Walk w)
+    private CoverField ExtractMaskedCover(LayerNode node, int workX, int workY, int size, in Walk w)
     {
-        var cover = new int[size * size];
+        var cover = new CoverField(size, size);
         switch (node)
         {
             case RasterLayer r:
@@ -580,7 +617,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         return cover;
     }
 
-    private void ExtractRasterCover(RasterLayer r, int workX, int workY, int size, int[] cover, in Walk w)
+    private void ExtractRasterCover(RasterLayer r, int workX, int workY, int size, CoverField cover, in Walk w)
     {
         if (w.Preview is { } preview && preview.TakesRaster(r))
         {
@@ -596,6 +633,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         using var maskCache = MaskCache(r, r.Mask, w);
         foreach (var idx in TileMath.TilesCovering(layerRect))
         {
+            w.Cancellation.ThrowIfCancellationRequested();
             int tileX0 = idx.X * T,
                 tileY0 = idx.Y * T;
             int x0 = Math.Max(layerRect.X, tileX0),
@@ -607,15 +645,18 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             try
             {
                 for (int ly = y0; ly < y1; ly++)
-                for (int lx = x0; lx < x1; lx++)
                 {
-                    int a16 = uniform ? UniformAlphaQ16(uval) : ReadTileAlphaQ16(lease!, ((ly - tileY0) * T) + (lx - tileX0));
-                    if (a16 <= 0)
-                        continue;
-                    int cx = lx + r.Offset.X,
-                        cy = ly + r.Offset.Y;
-                    int mask8 = maskCache?.Coverage8(cx, cy) ?? 255;
-                    cover[((cy - workY) * size) + (cx - workX)] = mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255;
+                    var row = cover.Row(x0 - lx0, ly - ly0, x1 - x0);
+                    for (int lx = x0; lx < x1; lx++)
+                    {
+                        int a16 = uniform ? UniformAlphaQ16(uval) : ReadTileAlphaQ16(lease!, ((ly - tileY0) * T) + (lx - tileX0));
+                        if (a16 <= 0)
+                            continue;
+                        int cx = lx + r.Offset.X,
+                            cy = ly + r.Offset.Y;
+                        int mask8 = maskCache?.Coverage8(cx, cy) ?? 255;
+                        row[lx - x0] = (ushort)(mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255);
+                    }
                 }
             }
             finally
@@ -625,22 +666,29 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         }
     }
 
-    private static void ExtractPreviewRasterCover(RasterLayer r, int workX, int workY, int size, int[] cover, in Walk w)
+    private static void ExtractPreviewRasterCover(RasterLayer r, int workX, int workY, int size, CoverField cover, in Walk w)
     {
         using var sampler = new PreviewRasterSampler(w.Preview!, r);
         using var maskCache = MaskCache(r, r.Mask, w);
         for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
         {
-            if (!sampler.Sample(workX + x, workY + y, out _, out _, out _, out float a))
-                continue;
-            int a16 = (int)Math.Round(a * 65535f);
-            if (a16 <= 0)
-                continue;
-            int mask8 = maskCache?.Coverage8(workX + x, workY + y) ?? 255;
-            cover[(y * size) + x] = mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255;
+            w.Cancellation.ThrowIfCancellationRequested();
+            var row = cover.Row(0, y, size);
+            for (int x = 0; x < size; x++)
+            {
+                if (!sampler.Sample(workX + x, workY + y, out _, out _, out _, out float a))
+                    continue;
+                int a16 = (int)Math.Round(a * 65535f);
+                if (a16 <= 0)
+                    continue;
+                int mask8 = maskCache?.Coverage8(workX + x, workY + y) ?? 255;
+                row[x] = (ushort)(mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255);
+            }
         }
     }
+
+    // Colour is drawn with the coverage and takes several times its memory, so a large region is drawn in bands.
+    private const int MaxRasterizedPixels = 1 << 20;
 
     private void ExtractParametricCover(
         LayerNode node,
@@ -648,27 +696,34 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
         int workX,
         int workY,
         int size,
-        int[] cover,
+        CoverField cover,
         in Walk w
     )
     {
         int bpp = docFormat.BytesPerPixel;
-        byte[] buf = ArrayPool<byte>.Shared.Rent(size * size * bpp);
+        int band = Math.Clamp(MaxRasterizedPixels / size, 1, size);
+        byte[] buf = ArrayPool<byte>.Shared.Rent(size * band * bpp);
         try
         {
-            var span = buf.AsSpan(0, size * size * bpp);
-            span.Clear();
-            content.RasterizeToBuffer(new RectI(workX, workY, size, size), w.Scale, span, docFormat, CancellationToken.None);
             using var maskCache = MaskCache(node, node.Mask, w);
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
+            for (int top = 0; top < size; top += band)
             {
-                int i = (y * size) + x;
-                int a16 = ReadBufferAlphaQ16(span, i);
-                if (a16 <= 0)
-                    continue;
-                int mask8 = maskCache?.Coverage8(workX + x, workY + y) ?? 255;
-                cover[i] = mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255;
+                int rows = Math.Min(band, size - top);
+                var span = buf.AsSpan(0, size * rows * bpp);
+                span.Clear();
+                content.RasterizeToBuffer(new RectI(workX, workY + top, size, rows), w.Scale, span, docFormat, w.Cancellation);
+                for (int y = 0; y < rows; y++)
+                {
+                    var row = cover.Row(0, top + y, size);
+                    for (int x = 0; x < size; x++)
+                    {
+                        int a16 = ReadBufferAlphaQ16(span, (y * size) + x);
+                        if (a16 <= 0)
+                            continue;
+                        int mask8 = maskCache?.Coverage8(workX + x, workY + top + y) ?? 255;
+                        row[x] = (ushort)(mask8 == 255 ? a16 : ((a16 * mask8) + 127) / 255);
+                    }
+                }
             }
         }
         finally
@@ -744,7 +799,7 @@ public sealed class LayerCompositor(TileFormat docFormat, ITextBackend? text)
             r.Surface.Size.Height,
             tile,
             acc,
-            new Walk(0, null)
+            new Walk(0, null, CancellationToken.None)
         );
 
     // Walks the tile in runs rather than pixels. A run is the longest stretch of one canvas row that

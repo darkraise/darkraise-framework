@@ -18,7 +18,7 @@ internal sealed class AvifPushSession : IPushEncodeSession
     private readonly bool _keepReconstructions;
     private readonly List<byte[]> _colour = [];
     private readonly List<byte[]> _alpha = [];
-    private readonly List<long> _durations = [];
+    private List<long> _durations = [];
     private readonly List<Av1Picture> _colourReconstructions = [];
     private readonly List<Av1Picture> _alphaReconstructions = [];
     private Pending? _first;
@@ -103,6 +103,9 @@ internal sealed class AvifPushSession : IPushEncodeSession
             return;
         }
 
+        // A repeated sequence that takes no time is one no reader accepts, so a sequence without delays gets the shortest.
+        if (_durations.TrueForAll(duration => duration == 0))
+            _durations = [.. Enumerable.Repeat(1L, _durations.Count)];
         Av1EncodeSettings settings = SequenceSettings(AvifCodec.Settings(_format, _options));
         var colour = new AvifTrack(AvifCodec.Item(_colour[0], settings, _size), _colour);
         Av1EncodeSettings alphaSettings = AlphaSettings(settings);
@@ -177,6 +180,13 @@ internal sealed class AvifPushSession : IPushEncodeSession
         {
             throw new ArgumentException(
                 $"Every frame of an AVIF sequence is {_size.Width}x{_size.Height} {_format}; this one is {size.Width}x{size.Height} {buffer.Format}.",
+                _paramName
+            );
+        }
+        else if (Math.Max(size.Width, size.Height) > ushort.MaxValue)
+        {
+            throw new ArgumentException(
+                $"An AVIF sequence is at most {ushort.MaxValue} pixels a side; this one is {size.Width}x{size.Height}.",
                 _paramName
             );
         }

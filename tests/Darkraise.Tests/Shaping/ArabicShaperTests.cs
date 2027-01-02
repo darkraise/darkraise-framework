@@ -13,7 +13,7 @@ public sealed class ArabicShaperTests
     {
         // BEH, FATHA, BEH with only the FATHA shaped: the pre-context leaves the joining state willing to join and the
         // run has no joining character of its own, so the post-context's step has no previous glyph to mark.
-        ShapingFont font = ShapingFont.Create(FontFile.Load(new SfntBuilder().Glyphs([], []).Build()).Faces[0].DefaultInstance);
+        ShapingFont font = ShapingFont.Create(FontFile.Read(new SfntBuilder().Glyphs([], []).Build()).Faces[0].DefaultInstance);
 
         GlyphRun run = TextShaper.Shape(
             font,

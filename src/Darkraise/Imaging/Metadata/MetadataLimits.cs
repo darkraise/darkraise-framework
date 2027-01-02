@@ -1,7 +1,9 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Metadata;
 
 /// <summary>
-/// The sizes a metadata read or rewrite refuses with <see cref="ImageLimitExceededException"/> before allocating for
+/// The sizes a metadata read or rewrite refuses with <see cref="LimitExceededException"/> before allocating for
 /// them. A per-block cap passed in a lenient read drops that block with a warning; a structural cap always throws.
 /// </summary>
 public sealed record MetadataLimits
@@ -44,7 +46,7 @@ public sealed record MetadataLimits
     /// <summary>The most ISO-BMFF or JPEG XL boxes walked in one file.</summary>
     public int MaxBoxes { get; init; } = 100_000;
 
-    /// <summary>The most items in one HEIF <c>meta</c> box.</summary>
+    /// <summary>The most items in one HEIF <c>meta</c> box, and the most pictures an edit searches behind the first of a JPEG.</summary>
     public int MaxItems { get; init; } = 10_000;
 
     /// <summary>The largest EXIF value loaded with its directory; a larger one is read from the source on demand.</summary>

@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using System.Text;
+using Darkraise.IO;
 using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Codecs.Avif.Container;
@@ -167,7 +168,7 @@ internal static class AvifTrackReader
                     // a later profile and an auxiliary track's are not metadata the decoder delivers.
                     if (icc is null && auxFor == 0 && child.PayloadSize - 4 > limits.MaxMetadataBytes && IsProfile(reader, child))
                     {
-                        throw new ImageLimitExceededException(
+                        throw new LimitExceededException(
                             $"box 'colr' at {child.Offset} declares {child.PayloadSize} payload bytes, over the MaxMetadataBytes cap of {limits.MaxMetadataBytes}."
                         );
                     }
@@ -394,7 +395,7 @@ internal static class AvifTrackReader
     {
         if (box.PayloadSize > limits.MaxItemBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"box '{box.TypeName}' at {box.Offset} declares {box.PayloadSize} payload bytes, over the MaxItemBytes cap of {limits.MaxItemBytes}."
             );
         }

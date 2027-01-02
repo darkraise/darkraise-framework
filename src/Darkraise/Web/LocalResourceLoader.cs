@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.IO;
 
 namespace Darkraise.Web;
 
@@ -271,14 +272,10 @@ internal static class DataUri
             if (text.Length % 4 == 1)
                 return Unreadable("The data: URI's base64 is not valid.");
             text = text.PadRight(text.Length + (4 - text.Length % 4) % 4, '=');
-            try
-            {
-                bytes = Convert.FromBase64String(text);
-            }
-            catch (FormatException)
-            {
+            var data = new byte[text.Length / 4 * 3];
+            if (!LenientBase64.TryDecode(text, data, out int count))
                 return Unreadable("The data: URI's base64 is not valid.");
-            }
+            bytes = data[..count];
         }
         if (bytes.Length > maxBytes)
             return ResourceLoadResult.Failed(ResourceFailure.TooLarge, $"The data: URI is larger than {maxBytes} bytes.");

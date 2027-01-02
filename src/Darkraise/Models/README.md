@@ -159,8 +159,9 @@ and the empty nodes as children of the mesh with place, turn and scale. The mesh
 and in metres. Colours go in linear as they are, which suits an engine that takes them for data such as shade; `FbxReader`
 takes FBX colours for sRGB and gives other values back. A mesh without normals gets its own by point, marks are left out,
 and the same mesh gives the same bytes. A mesh with bones brings its skeleton under an empty node named by
-`PolygonSkin.Armature`, the weights and the bind pose; both nodes are turned upright then, and the points stay Z up. Clips
-are not written: use `GlbWriter` for a model that has some.
+`PolygonSkin.Armature`, the weights and the bind pose; both nodes are turned upright then, and the points stay Z up. Its clips
+become takes, one key a frame; `FbxWriter.WriteClip` writes one of them with the skeleton alone. A mesh without clips gives the same
+bytes as before there were any.
 
 ## Working on a mesh of any faces
 
@@ -176,9 +177,11 @@ Model drawn = mesh.ToModel();
 
 `PolygonMesh` (namespace `Darkraise.Models.Polygons`) is a mesh as a modelling tool holds it: metres, Z up, faces of any
 number of corners that share points, and UVs, colours and normals for each corner. `PolygonMeshFile` reads and writes it as
-JSON, together with steps to do to it; `PolygonFormat.Page` explains every key and `PolygonFormat.Example` is a whole small
-file. A row of numbers may be a list or base64 of little-endian 32-bit values, which rounds nothing. `ToModel()` gives the
-triangles, Y up, to everything here that takes a `Model`.
+JSON, together with steps to do to it. `PolygonFormat.Overview` is the short page that lists the others,
+`PolygonFormat.PageOf(name)` gives one of `PolygonFormat.Names`, a page for each step (`Steps`) and some by subject,
+`PolygonFormat.Page` all of them, and `PolygonFormat.Example` is a whole small file. A row of numbers may be a list or base64
+of little-endian 32-bit values, which rounds nothing. `ToModel()` gives the triangles, Y up, to everything here that takes a
+`Model`.
 
 Each step gives a new mesh and leaves the old one as it is:
 
@@ -279,6 +282,48 @@ spreads that over the skin. `PolygonFormat.RigExample` is a whole file for the s
 the camera for `SoftwareRenderer`. It may show a pose, be framed by some bones or by a part of the mesh's box, and leave out
 faces seen from behind, as a game does. `dlender mesh` draws the bones over it when `Bones` is set.
 
+### Giving a figure clips
+
+```csharp
+PolygonMeshFile file = PolygonMeshFile.Read(path);
+var work = new PolygonWork(file.Mesh);
+foreach (PolygonStep step in file.Steps)
+    work.Do(step);
+
+ClipCheck check = work.Checks[0];
+double strays = check.Standing.Feet.Max(foot => foot.Strays);
+for (int clip = 0; clip < work.Mesh.Clips.Count; clip++)
+{
+    using FileStream output = File.Create(Path.Combine(folder, $"new@{work.Mesh.Clips[clip].Name}.fbx"));
+    FbxWriter.WriteClip(work.Mesh, clip, output);
+}
+```
+
+`PolygonMesh.Clips` holds clips as `PolygonClip`: a name, frames a second, and for each bone that moves its turn and place in every
+frame, in the mesh's space. Those of an opened model come along when `PolygonModelOptions.Clips` names them (`"clips": ["*"]` in a
+file), each at its own rate; steps that change the bones change them too, and `PoseStep`, `SkeletonStep` and `WeightsStep` refuse a
+mesh that has any. `PolygonFormat.TypedExample` is a whole file for the sample, `PolygonFormat.MovedExample` one with a clip from
+another figure. The steps for them:
+
+- `ClipStep` takes the clip of a `ClipSource`: `ClipWay.AsItIs` onto the same skeleton frame for frame, `ClipWay.Moved` onto another
+  two-legged figure, whatever its bones are called, however it rests and wherever it looks. Which bone is which comes from the usual
+  names (`FigureBones`) or from `Bones`. `Loop` closes one that is to run round.
+  `ClipStep.Grip` closes the hands of a figure with fingers when a moved clip has none.
+- `AnimateStep` makes a clip of a few typed poses (`PoseKey`): shift of the hips, turns, limbs aimed at a direction, feet in
+  leg lengths and how far the fingers close. The numbers are shares of the figure, so one file fits every two-legged figure.
+  `PoseFoot.Under` brings a foot under its hip joint, for a run on a figure that stands astride.
+- `GroundStep` puts the soles on the ground and holds a standing foot where it came down, or for a walk on the spot where it has to
+  be at that speed. On the spot it lets one of two feet that slide or are dragged at once wait until the other is down, so that one
+  stands, leaves a jump alone, and lets a foot that turns while it stands all through a loop take a step. `Lies` is for a figure that falls.
+- `CheckStep` adds a `ClipCheck` to `PolygonWork.Checks`: the seam of a loop, when each foot stands (`StandingMoments`) and how far
+  it slides, the depth of the soles, and torn edges.
+
+`FbxWriter.Write` writes all clips as takes beside the mesh and `FbxWriter.WriteClip` one with the skeleton alone, as Unity takes
+them for a Generic figure. For a Humanoid it needs `FbxWriter.WriteHumanoidClip`, which puts a speck of skin at each bone (`--humanoid`
+beside `--clips` in `dlender mesh`): without it Unity refuses the character's avatar, and makes a wrong one from the file. Each
+character gets files of its own, imported with its own avatar (Copy From Other Avatar), so that the feet stand on the ground. `GlbWriter` writes them with the `Model` of `ToModel()`. A `PolygonView` with a `Clip` and
+`Moments` draws one picture a moment. A file that was saved in the middle of a movement shows its figure so: `PolygonModelOptions.Bound` opens it as its skin was bound.
+
 A step that cannot be done throws `MalformedFileException`, and one past `PolygonLimits` `ModelLimitExceededException`; both name
 the step by its number.
 
@@ -350,7 +395,8 @@ moved ones replaced (linear rotations are spherical, the shorter way), and a tim
 first or last key. `World` composes them down the hierarchy. `IPreparedModel.Pose` moves a prepared model to those
 transforms: a mesh follows its node, and a skinned primitive is deformed by linear-blend skinning, each joint's matrix
 being its inverse bind matrix then its world transform, which replaces the transform of the node holding the mesh.
-`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins,
+`Prepare` draws a skinned primitive in the rest pose. `ModelAnimation.FramesPerSecond()` tells a clip's rate, as an FBX file states
+it or as its keys lie. `Bounds` stays the rest pose's, and a model with neither skins,
 clips nor morph targets ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and
 `Deform` do the skinning for a caller of their own.
 
@@ -378,7 +424,9 @@ for (int node = 0; node < model.Nodes.Count; node++)
 
 morphs.SetByName(model, "Smile", 1);
 prepared.Pose(world, morphs);
-``` The Khronos models of the glTF conformance set hold the sampling to reference poses
+```
+
+The Khronos models of the glTF conformance set hold the sampling to reference poses
 that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
 eight times per clip, within 1e-4).
 
@@ -405,7 +453,8 @@ File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
 The namespaces `Darkraise.Models.Comparing`, `.Building`, `.Painting` and `.Rigging` measure a figure's reference pictures,
 hold a model against them, and build, paint and rig a figure out of a file of plain numbers. Their public types are marked
 `[Experimental("DRMODEL001")]` and may still change; a project that uses them sets `NoWarn` for that id. The program
-`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line.
+`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line; what it
+adds is told in [From the command line](#from-the-command-line).
 
 Everything is measured as it is read off a picture, in dots: x from the figure's middle towards its own left, y towards
 its back, rows downwards. A `ReferenceView.Turn` says how far the viewer has walked round the figure: 0 is the front, 90
@@ -479,7 +528,8 @@ of `hair` is two or three parts: one all round, whose locks sweep round the head
 the round (`arc`) on a hull of its own whose tips `lean` to one side.
 
 The file's `views` may name the reference pictures, in the file or in one of their own, and then `FigureFile.References`
-holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
+holds them; without pictures it needs `metresPerDot` and `groundRow` alone. A picture or a file of views is looked for from the
+folder of the file that names it, or by a whole path of this computer; a path of the network or of a device is refused.
 
 `FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
 first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles
@@ -487,6 +537,32 @@ and the typed numbers of each part and the share of raw input (`RawShare`): a gr
 were typed, and what lies on a guide of that kind. Its `Guides` are the parts that others lie on and that are not in the
 model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
 before that had the same pictures and the same things measured; programs that build into one folder at the same time wait for each other there.
+
+### Values with a name, sums and chance
+
+```csharp
+var set = new Dictionary<string, string> { ["wide"] = "24" };
+for (int seed = 1; seed <= 3; seed++)
+{
+    set["seed"] = $"{seed}";
+    FigureFile file = FigureFile.Read(bytes, name => ByteSource.FromFile(Path.Combine(folder, name)), set);
+    using FileStream output = File.Create(Path.Combine(folder, $"bag-{seed}.glb"));
+    GlbWriter.Write(FigureBuilder.Build(file).Model, output);
+}
+```
+
+A parts file and a mesh file may give names to numbers and texts under a key `named`:
+`"named": { "wide": 20, "half": "=wide/2", "lean": "=any(-4, 4)", "cloth": "#5A78B8" }`. Elsewhere in the file a text that begins
+with `=` is a sum of numbers and names with `+ - * /` and brackets, also as a key that is a number (`"=top+12": [...]`), and a name
+alone may stand for a text. It is worked out before the reader looks at the file, so ranges, refusals and the count of typed numbers
+are those of the number typed out, and a file without `named` is read as it always was. `any(a, b)` stands in `named` alone and draws
+a number between the two from the value called `seed` and from its own name: the same seed gives the same file on every system, and
+another name moves no draw. A part's own `"seed"` takes `"=seed"`.
+
+`FigureFile.Read` and `PolygonMeshFile.Read` take other values for the names of a file, as the sample does, and `UsesSeed` says
+whether another seed could change anything. A name the file does not have is refused with the nearest, but for `seed`, which is always
+there. `Round.Set` keeps what was set beside a round's file, and `RoundLog.Add` takes several rounds at once, all or none. Pages:
+`FigureFormat.Page("named")` and `PolygonFormat.PageOf("named")`.
 
 ## Painting a figure
 
@@ -567,6 +643,23 @@ taken apart into its connected pieces with `ModelPieces.TakeApart` first. `metre
 pictures take a thousandth of the figure's height. `MotionSheet.Draw` shows eight moments from the front and from its left:
 look at them too, because a stiff or odd walk is no fault that can be measured.
 
+## From the command line
+
+`dlender --help` tells the commands in a few lines and `dlender help <command>` the options of one; `dlender format` and
+`dlender format mesh` list the pages on the parts file and the mesh file, of which one call prints as many as it names
+(`dlender format mesh animate ground views`). Every answer is JSON. For the work of an agent, which pays for what it reads and for
+every call:
+
+- `--since <file>` (`look`, `build`, `compare`, `mesh`) keeps the answer in that file and tells only what changed since the one kept
+  there; `"same"` names what did not. What is wrong is told every time, changed or not.
+- `--set wide=26` (`build`, `mesh`) takes another value for a name of the file and leaves the file as it is.
+- `--variant slim:wide=14 --variant broad:wide=26`, or `--seeds 1-8`, makes several things of one file in one call: up to 16 of
+  `build`, each in a folder of its own and a round of its own, up to 64 of `mesh`, each with its name behind that of the files. All
+  files are put in place, or none. A line on the error output says when one is done.
+- `--sheet <file>` (`mesh`) puts the pictures of all views, moments and variants into one PNG of at most 1,900 by 1,900 pixels,
+  numbered, with further files for what does not fit; `build` writes `variants.png` by itself, all figures at one scale.
+  `PictureSheet` (`Darkraise.Models.Comparing`) makes such a sheet of any pictures.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
@@ -586,10 +679,11 @@ A parts file and the pictures it names are held the same way by `BuildLimits`, w
 `ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, the side of the
 painted sheet, views, the pixels and the sides of a picture and polygon points, each checked before memory is taken for it.
 The pictures that layers of paint name share the pixels of the views. A part has at most 64 layers and 32 blends of bones,
-a figure 256 bones. What is wrong ends in a `FileFormatException` whose message names the
-place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
-a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
-beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
+a figure 256 bones. `named` holds 256 names, a sum 200 characters and brackets 16 deep, and what the sums come out as may not
+be larger than a file may be. What is wrong ends in a `FileFormatException` whose message names the place in the file (such as
+`parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take a `CancellationToken` as
+well. The files a parts file names are opened by the caller's function, or by the path overload beside the file, which does
+not keep a path inside that folder: give untrusted files to the overload with the function.
 
 A mesh file is held by `PolygonLimits`: 64 MB, 256 MB and 2,000,000 FBX records for a model it names, 1,000,000 points and corners, after rounding too, 8
 UV and 4 colour layers, 64 materials and marks, 4,096 nodes, 512 bones, 16 steps, 64 poses, 3 levels, 1,024 rays, and pictures of 8,192 texels a

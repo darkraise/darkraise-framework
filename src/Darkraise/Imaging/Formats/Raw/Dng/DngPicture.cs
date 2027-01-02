@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Dng;
 
@@ -27,7 +28,7 @@ internal readonly record struct DngPicture(int Width, int Height, int Channels, 
     public bool HasColor => IsMosaic || Channels == 3;
 
     /// <exception cref="UnsupportedFormatException">The samples are of a form the decoder does not take.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public static DngPicture Read(DngDirectory raw, DecodeLimits limits)
     {
         long width = raw.Integer(DngTags.ImageWidth) ?? 0;
@@ -36,7 +37,7 @@ internal readonly record struct DngPicture(int Width, int Height, int Channels, 
             throw new MalformedFileException($"The raw picture is {width}x{height} pixels.");
         if (width > int.MaxValue || height > int.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw picture is {width}x{height} pixels; the limit is {limits.MaxWidth}x{limits.MaxHeight}."
             );
         }

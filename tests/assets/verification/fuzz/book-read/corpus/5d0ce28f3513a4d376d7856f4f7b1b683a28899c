@@ -1,0 +1,12 @@
+<?xml versÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿion="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>tion>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><l=st-name>Ray</lÔst-name></translator>
+<sequence name="Tests" number="1"/>
+</title-info>
+<document-info>
+<author><nickn<ol start="ame>maker<fore all</p><text-author>Someone</text-author></ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ><t text text text textor>Spea

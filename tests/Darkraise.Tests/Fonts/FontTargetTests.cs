@@ -3,6 +3,7 @@ using System.Reflection;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
 
@@ -147,7 +148,7 @@ public sealed class FontTargetTests
     {
         Assert.True(FontRun.IsExpected(new MalformedFileException("")));
         Assert.True(FontRun.IsExpected(new UnsupportedFormatException("")));
-        Assert.True(FontRun.IsExpected(new ImageLimitExceededException("")));
+        Assert.True(FontRun.IsExpected(new LimitExceededException("")));
         Assert.False(FontRun.IsExpected(new InvalidOperationException()));
     }
 
@@ -249,7 +250,7 @@ public sealed class FontTargetTests
 
     private static byte[] Table(ReadOnlyMemory<byte> font, string tag)
     {
-        Assert.True(FontFile.Load(font, cancellationToken: Token).Faces[0].TryGetTable(tag, out ReadOnlyMemory<byte> table));
+        Assert.True(FontFile.Read(font, cancellationToken: Token).Faces[0].TryGetTable(tag, out ReadOnlyMemory<byte> table));
         return table.ToArray();
     }
 }

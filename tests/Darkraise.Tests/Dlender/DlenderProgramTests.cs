@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Darkraise.Dlender;
 using Darkraise.Imaging.Codecs;
@@ -6,6 +7,7 @@ using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Polygons;
 using Darkraise.Tests.Models.Comparing;
 using Darkraise.Tests.Models.Rigging;
 
@@ -45,7 +47,10 @@ public sealed class DlenderProgramTests : IDisposable
     [InlineData("build", "doll.json", "--strict=yes")]
     [InlineData("build", "front=a.png")]
     [InlineData("format", "lofd")]
-    [InlineData("format", "loft", "tube")]
+    [InlineData("format", "loft", "tub")]
+    [InlineData("format", "mesh", "animat")]
+    [InlineData("format", "animate")]
+    [InlineData("help", "bild")]
     public void Wrong_arguments_give_2_and_a_sentence(params string[] arguments)
     {
         (int code, JsonElement answer) = Run(arguments);
@@ -222,6 +227,20 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Build_refuses_a_picture_of_the_network()
+    {
+        const string Named = """
+            { "dlender": 1, "parts": [ { "name": "a", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 9, 1]] } ], "views": {
+              "metresPerDot": 0.01, "groundRow": 200, "front": { "picture": "//server/share/front.png", "centre": 50 } } }
+            """;
+
+        (int code, JsonElement answer) = Run("build", Write("named.json", Named), "--out", In("out"));
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("a file on this computer", answer.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void What_is_not_measured_is_said_with_its_reason()
     {
         string coloured = WriteColoured("right.glb");
@@ -240,6 +259,28 @@ public sealed class DlenderProgramTests : IDisposable
             ["outlines", "colours", "face", "motion"],
             doll.GetProperty("notMeasured").EnumerateObject().Select(one => one.Name)
         );
+    }
+
+    [Fact]
+    public void Of_several_clips_the_one_that_is_measured_is_named()
+    {
+        string file = Write(
+            "flag.json",
+            """
+            { "version": 1, "points": [0, 0, 0, 0.4, 0, 0, 0.4, 0, 2, 0, 0, 2], "sizes": [4], "corners": [0, 1, 2, 3], "materials": [{ "name": "a" }],
+              "bones": [{ "name": "pole", "place": [0, 0, 0] }], "weights": { "bones": [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0], "values": [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0] },
+              "clips": [{ "name": "wave", "rate": 25, "frames": 2, "bones": { "pole": { "turns": [0, 0, 0, 1, 0, 0, 0.6, 0.8], "places": [0, 0, 0, 0, 0, 0] } } },
+                        { "name": "bow", "rate": 25, "frames": 2, "bones": { "pole": { "turns": [0, 0, 0, 1, 0.6, 0, 0, 0.8], "places": [0, 0, 0, 0, 0, 0] } } }] }
+            """
+        );
+        (int written, JsonElement made) = Run("mesh", file, "--glb", In("flag.glb"));
+        Assert.True(written == 0, made.ToString());
+
+        (_, JsonElement answer) = Run("compare", In("flag.glb"), "--views", WriteViews(), "--out", In("out"));
+
+        string why = answer.GetProperty("notMeasured").GetProperty("otherClips").GetString()!;
+        Assert.Contains("2 clips", why, StringComparison.Ordinal);
+        Assert.Contains("'wave' alone", why, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -697,7 +738,12 @@ public sealed class DlenderProgramTests : IDisposable
         (int code, JsonElement wrong) = Run("build", misspelt, "--out", In("out"));
         Write("doll.json", FigureFormat.Doll);
         using var output = new StringWriter();
-        int stopped = DlenderProgram.Run(["build", doll, "--out", In("out")], output, new CancellationToken(true));
+        int stopped = DlenderProgram.Run(
+            ["build", doll, "--out", In("out")],
+            output,
+            TextWriter.Null,
+            new CancellationToken(true)
+        );
 
         Assert.Equal((1, 1), (code, stopped));
         Assert.StartsWith(
@@ -875,9 +921,9 @@ public sealed class DlenderProgramTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["format"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["format"], output, TextWriter.Null, CancellationToken.None));
         foreach (string name in FigureFormat.Names)
-            Assert.Equal(0, DlenderProgram.Run(["format", name], output, CancellationToken.None));
+            Assert.Equal(0, DlenderProgram.Run(["format", name], output, TextWriter.Null, CancellationToken.None));
 
         Assert.Contains(FigureFormat.Doll, output.ToString(), StringComparison.Ordinal);
         Assert.Contains("over 95 %", output.ToString(), StringComparison.Ordinal);
@@ -887,25 +933,106 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
-    public void Help_is_no_mistake()
+    public void Format_prints_several_pages_of_both_files_and_none_twice()
     {
-        using var output = new StringWriter();
+        Assert.Equal(Joined(FigureFormat.Page("loft"), FigureFormat.Page("hair")), Printed("format", "loft", "hair", "loft"));
+        Assert.Equal(Joined(FigureFormat.Page("loft"), PolygonFormat.Overview), Printed("format", "loft", "mesh"));
+        Assert.Equal(PolygonFormat.Page, Printed("format", "mesh", "ground", "all"));
 
-        Assert.Equal(0, DlenderProgram.Run(["--help"], output, CancellationToken.None));
+        string both = Printed("format", "bones", "mesh", "bones", "ground", "bones");
+        Assert.EndsWith(Joined(PolygonFormat.PageOf("bones"), PolygonFormat.PageOf("ground")), both, StringComparison.Ordinal);
+        Assert.Contains(FigureFormat.Page("bones").Split('\n', 2)[1], both, StringComparison.Ordinal);
 
-        Assert.Contains("dlender look", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("dlender build", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("dlender compare", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("dlender-look", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("\"specks\"", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("dlender format views", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("\"poking\" is a fault", output.ToString(), StringComparison.Ordinal);
-        Assert.Contains("\"sinking\" is none", output.ToString(), StringComparison.Ordinal);
-        string numbers = output.ToString().Split("4000")[1].Split("1000")[0];
+        static string Joined(params string[] pages) => string.Join(Environment.NewLine + Environment.NewLine, pages);
+    }
+
+    [Fact]
+    public void A_page_that_both_files_have_tells_of_the_other()
+    {
+        string[] both = [.. FigureFormat.Names.Intersect(PolygonFormat.Names)];
+
+        Assert.Equal(["bones", "named", "rig", "views"], both.Order(StringComparer.Ordinal));
+        foreach (string name in both)
+            Assert.Contains($"dlender format mesh {name}", Printed("format", name).Split('\n')[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("format mesh", Printed("format", "loft").Split('\n')[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_that_is_not_there_is_answered_with_the_way_to_the_nearest()
+    {
+        Assert.Contains("dlender format mesh animate ground", Error("format", "animate", "ground"), StringComparison.Ordinal);
+        Assert.Contains("'animate'", Error("format", "mesh", "animat"), StringComparison.Ordinal);
+        Assert.Contains("'loft'", Error("format", "mesh", "loft"), StringComparison.Ordinal);
+        Assert.Contains("dlender format loft", Error("format", "mesh", "loft"), StringComparison.Ordinal);
+        Assert.Contains("'build'", Error("help", "bild"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Help_is_no_mistake_and_leads_to_every_command()
+    {
+        string help = Printed("--help");
+
+        Assert.Equal(help, Printed("help"));
+        Assert.Equal(help, Printed("-h"));
+        foreach (string word in new[] { "build", "mesh", "look", "compare", "format", "help answer", "format mesh" })
+            Assert.Contains($"dlender {word} ", help, StringComparison.Ordinal);
+        foreach (string topic in HelpText.Topics.Keys)
+        {
+            Assert.Equal(HelpText.Topics[topic], Printed("help", topic));
+            if (topic != "answer")
+                Assert.Equal(HelpText.Topics[topic], Printed(topic, "--help"));
+        }
+
+        Assert.Equal(HelpText.Topics["mesh"], Printed("mesh", "chair.json", "--help"));
+        Assert.EndsWith(HelpText.Topics["answer"], Printed("help", "mesh", "answer"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Help_of_a_command_tells_all_there_is_to_know()
+    {
+        Assert.Contains("dlender-look", Printed("help", "look"), StringComparison.Ordinal);
+        Assert.Contains("dlender format views", Printed("help", "compare"), StringComparison.Ordinal);
+        string answer = Printed("help", "answer");
+        foreach (string words in new[] { "\"specks\"", "\"poking\" is a fault", "\"sinking\" is none", "\"from\"", "\"inward\"" })
+            Assert.Contains(words, answer, StringComparison.Ordinal);
+        string build = Printed("help", "build");
+        string numbers = build.Split("4000")[1].Split("1000")[0];
         Assert.Contains("views", numbers, StringComparison.Ordinal);
-        string only = output.ToString().Split("--only <part>")[1].Split("--zoom")[0];
+        string only = build.Split("--only <part>")[1].Split("--zoom")[0];
         foreach (string word in new[] { "outlines", "colours", "copied", "walk" })
             Assert.Contains(word, only, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_option_a_command_knows_stands_in_its_help()
+    {
+        foreach ((string name, Func<Arguments, TextWriter, CancellationToken, Answer> command) in DlenderProgram.Commands)
+        {
+            // An option that is not there is refused once the command has asked for all that are.
+            Arguments arguments = Arguments.Parse(["--no-such-option=1"]);
+            Assert.Throws<ArgumentsException>(() => command(arguments, TextWriter.Null, CancellationToken.None));
+
+            Assert.NotEmpty(arguments.Known);
+            string help = Printed("help", name);
+            foreach (string option in arguments.Known.Append(Since.Option))
+                Assert.Contains(option + " ", help, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void What_is_read_first_is_short()
+    {
+        Assert.True(Bytes(Printed("--help")) <= 3500, $"--help has {Bytes(Printed("--help"))} bytes");
+        // What a clip needs, as the kick of 2026-12-29 did: 61,554 bytes before there were pages.
+        int kick = new string[][]
+        {
+            ["--help"],
+            ["format", "mesh"],
+            ["format", "mesh", "typing", "animate", "ground", "check", "views"],
+        }.Sum(call => Bytes(Printed(call)));
+        Assert.True(kick <= 28_000, $"a clip needs {kick} bytes of help");
+
+        static int Bytes(string text) => Encoding.UTF8.GetByteCount(text.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -913,11 +1040,30 @@ public sealed class DlenderProgramTests : IDisposable
     {
         using var output = new StringWriter();
 
-        int code = DlenderProgram.Run(["look", WriteViews(), "--out", In("out")], output, new CancellationToken(true));
+        int code = DlenderProgram.Run(
+            ["look", WriteViews(), "--out", In("out")],
+            output,
+            TextWriter.Null,
+            new CancellationToken(true)
+        );
 
         Assert.Equal(1, code);
         Assert.Contains("stopped", output.ToString(), StringComparison.Ordinal);
         Assert.False(Directory.Exists(In("out")));
+    }
+
+    private static string Printed(params string[] arguments)
+    {
+        using var output = new StringWriter();
+        Assert.Equal(0, DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None));
+        return output.ToString()[..^Environment.NewLine.Length];
+    }
+
+    private static string Error(params string[] arguments)
+    {
+        (int code, JsonElement answer) = Run(arguments);
+        Assert.Equal(2, code);
+        return answer.GetProperty("errors")[0].GetString()!;
     }
 
     private string Refused(params string[] arguments)
@@ -931,7 +1077,7 @@ public sealed class DlenderProgramTests : IDisposable
     private static (int Code, JsonElement Answer) Run(params string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

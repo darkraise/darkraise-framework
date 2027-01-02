@@ -36,6 +36,24 @@ internal sealed class CharacterRanges
         return new CharacterRanges([.. bounds]);
     }
 
+    public static CharacterRanges Union(IEnumerable<CharacterRanges> fonts)
+    {
+        var bounds = new List<int>();
+        foreach (int[] range in fonts.SelectMany(font => font._bounds.Chunk(2)).OrderBy(range => range[0]))
+        {
+            if (bounds.Count > 0 && range[0] <= bounds[^1] + 1)
+            {
+                bounds[^1] = Math.Max(bounds[^1], range[1]);
+            }
+            else
+            {
+                bounds.AddRange(range);
+            }
+        }
+
+        return new CharacterRanges([.. bounds]);
+    }
+
     public bool Contains(int codePoint)
     {
         int at = Array.BinarySearch(_bounds, codePoint);

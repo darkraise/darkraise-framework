@@ -194,7 +194,7 @@ public class LeafMosReaderTests
     {
         byte[] records = [.. Enumerable.Repeat(Record("CamProf_name", ""), 4097).SelectMany(record => record)];
 
-        Assert.Throws<ImageLimitExceededException>(() => Read(Tiff(4, 2, 1, records)));
+        Assert.Throws<LimitExceededException>(() => Read(Tiff(4, 2, 1, records)));
     }
 
     // Each record holds the next one; those too deep are not looked at, and the file is read without them.

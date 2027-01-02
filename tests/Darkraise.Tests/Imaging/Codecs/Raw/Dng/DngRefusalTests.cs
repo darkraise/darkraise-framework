@@ -15,7 +15,7 @@ public class DngRefusalTests
     [Theory]
     [InlineData("refuse-cut", typeof(MalformedFileException))]
     [InlineData("refuse-white-below-black", typeof(MalformedFileException))]
-    [InlineData("refuse-huge", typeof(ImageLimitExceededException))]
+    [InlineData("refuse-huge", typeof(LimitExceededException))]
     [InlineData("refuse-staggered-layout", typeof(UnsupportedFormatException))]
     [InlineData("refuse-cfa-four-colours", typeof(UnsupportedFormatException))]
     [InlineData("refuse-linear-four", typeof(UnsupportedFormatException))]
@@ -48,7 +48,7 @@ public class DngRefusalTests
         ["differences of floats on integers"] = (typeof(UnsupportedFormatException), raw => raw.Set(259, 3, 8).Set(317, 3, 3)),
         ["part of a block"] = (typeof(MalformedFileException), raw => raw.Set(259, 3, 52546).Set(50974, 3, 3, 3)),
         ["more bytes than a decode may read"] = (
-            typeof(ImageLimitExceededException),
+            typeof(LimitExceededException),
             raw =>
                 raw.Set(259, 3, 52546)
                     .Set(278, 4, 160)
@@ -111,7 +111,7 @@ public class DngRefusalTests
         });
         DecodeLimits limits = DecodeLimits.Default with { MaxDecompressedBytes = limit };
 
-        long requested = DngTestFile.Requested(() => Assert.Throws<ImageLimitExceededException>(() => Frame(file, limits)));
+        long requested = DngTestFile.Requested(() => Assert.Throws<LimitExceededException>(() => Frame(file, limits)));
         long forSize = DngTestFile.Requested(() => Assert.Equal(new(100, 100), DngTestFile.Size(file)));
 
         Assert.InRange(requested, least, most);
@@ -141,8 +141,8 @@ public class DngRefusalTests
         long held = strip.SegmentWidth * strip.SegmentHeight * 2 + 16 + tables.Length;
         DecodeLimits Limit(long bytes) => DecodeLimits.Default with { MaxDecompressedBytes = bytes };
 
-        Assert.Throws<ImageLimitExceededException>(() => DngTestFile.Structure(file).ReadLayout(Limit(held - 1)));
-        Assert.Throws<ImageLimitExceededException>(() => Frame(file, Limit(held + 100)));
+        Assert.Throws<LimitExceededException>(() => DngTestFile.Structure(file).ReadLayout(Limit(held - 1)));
+        Assert.Throws<LimitExceededException>(() => Frame(file, Limit(held + 100)));
         Frame(file, Limit(held + 1_000_000));
     }
 
@@ -182,8 +182,8 @@ public class DngRefusalTests
             return;
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => Layout(256, 322, 323));
-        Assert.Throws<ImageLimitExceededException>(() => Layout(257, 323, 322));
+        Assert.Throws<LimitExceededException>(() => Layout(256, 322, 323));
+        Assert.Throws<LimitExceededException>(() => Layout(257, 323, 322));
     }
 
     // A codec decodes whole tiles: with a small JPEG XL stream for every tile, the first three layouts took 4 to 26 seconds.
@@ -221,7 +221,7 @@ public class DngRefusalTests
         if (read)
             Assert.Equal(tiles, DngTestFile.Structure(file).ReadLayout(limits).Offsets.Length);
         else
-            Assert.Throws<ImageLimitExceededException>(() => Frame(file, limits));
+            Assert.Throws<LimitExceededException>(() => Frame(file, limits));
     }
 
     [Fact]
@@ -231,8 +231,8 @@ public class DngRefusalTests
             DngTestFile.Build(raw => raw.Entry(330, 4, [.. Enumerable.Range(0, subIfds).Select(i => (ulong)(2 + i))]));
 
         Assert.Equal(new(DngTestFile.Width, DngTestFile.Height), DngTestFile.Size(File(63)));
-        Assert.Throws<ImageLimitExceededException>(() => DngTestFile.Size(File(64)));
-        Assert.Throws<ImageLimitExceededException>(() => DngTestFile.Size(File(65)));
+        Assert.Throws<LimitExceededException>(() => DngTestFile.Size(File(64)));
+        Assert.Throws<LimitExceededException>(() => DngTestFile.Size(File(65)));
     }
 
     [Fact]
@@ -246,9 +246,7 @@ public class DngRefusalTests
             });
 
         Assert.Equal(new(DngTestFile.Width, DngTestFile.Height), DngTestFile.Size(File(4096)));
-        long requested = DngTestFile.Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => DngTestFile.Size(File(4097)))
-        );
+        long requested = DngTestFile.Requested(() => Assert.Throws<LimitExceededException>(() => DngTestFile.Size(File(4097))));
         Assert.InRange(requested, 0, 4096);
     }
 
@@ -262,7 +260,7 @@ public class DngRefusalTests
             DngTestFile.Build(raw => raw.Opcodes(list, [.. Enumerable.Repeat((6, (uint[])[0, 0, 6, 8]), opcodes)]));
 
         Assert.Equal(new(DngTestFile.Width, DngTestFile.Height), DngTestFile.Size(File(1024)));
-        Assert.Throws<ImageLimitExceededException>(() => DngTestFile.Size(File(1025)));
+        Assert.Throws<LimitExceededException>(() => DngTestFile.Size(File(1025)));
     }
 
     [Fact]
@@ -270,7 +268,7 @@ public class DngRefusalTests
     {
         byte[] file = File.ReadAllBytes(RawCorpusCase.Get("refuse-huge").FilePath);
 
-        long requested = DngTestFile.Requested(() => Assert.Throws<ImageLimitExceededException>(() => Frame(file)));
+        long requested = DngTestFile.Requested(() => Assert.Throws<LimitExceededException>(() => Frame(file)));
 
         Assert.InRange(requested, 0, 4096);
     }
@@ -405,9 +403,7 @@ public class DngRefusalTests
 
     [Fact]
     public void A_side_past_the_range_of_an_integer_is_refused() =>
-        Assert.Throws<ImageLimitExceededException>(() =>
-            DngTestFile.Size(DngTestFile.Build(raw => raw.Set(256, 4, uint.MaxValue)))
-        );
+        Assert.Throws<LimitExceededException>(() => DngTestFile.Size(DngTestFile.Build(raw => raw.Set(256, 4, uint.MaxValue))));
 
     // Whatever stands in one byte, the public decoder decodes the file or fails as it says it does.
     [Theory]
@@ -439,7 +435,7 @@ public class DngRefusalTests
             {
                 file[at] = value;
                 Exception? failure = Failure();
-                Assert.True(failure is null or RawDecodeException or ImageLimitExceededException, $"{value} at {at}: {failure}");
+                Assert.True(failure is null or RawDecodeException or LimitExceededException, $"{value} at {at}: {failure}");
             }
 
             file[at] = sound;

@@ -157,7 +157,7 @@ namespace Darkraise.Imaging.Documents
         /// The runtime has the engine's own decoder, which does not read the file's camera raw format; only the header was read.
         /// </exception>
         /// <exception cref="RawDecodeException">The file is damaged, or is no camera raw file the decoder reads.</exception>
-        /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+        /// <exception cref="LimitExceededException">The file passes a limit.</exception>
         public async Task<OpenResult> OpenRawAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
@@ -349,7 +349,7 @@ namespace Darkraise.Imaging.Documents
                             : Pixels.PixelFormat.Bgra8,
                     Limits = ColorProfileLimits.From(limits),
                 };
-                ColorProfile profile = ColorProfile.Parse(icc, options.Limits, ct);
+                ColorProfile profile = ColorProfile.Read(icc, options.Limits, ct);
                 bool converts =
                     !profile.IsMatrixShaper
                     && identified.PixelFormat.Layout == Pixels.PixelLayout.Interleaved
@@ -545,7 +545,9 @@ namespace Darkraise.Imaging.Documents
             if (!parentVisible || !node.IsVisible)
                 return false;
             if (node is GroupLayer group)
-                return group.Children.Any(child => RendersSomething(child, parentVisible: true));
+                return group
+                    .Children.Where((_, i) => !TreeOps.IsCutToNothing(group.Children, i))
+                    .Any(child => RendersSomething(child, parentVisible: true));
             return true;
         }
 
@@ -665,7 +667,7 @@ namespace Darkraise.Imaging.Documents
 
             try
             {
-                var profile = ColorEngine.LoadProfile(iccBytes);
+                var profile = ColorProfile.Read(iccBytes);
                 if (!profile.IsMatrixShaper)
                 {
                     return ColorProfileId.SRgb;

@@ -132,6 +132,37 @@ public sealed class BudgetTests
     }
 
     [Fact]
+    public async Task UndoBytes_AreTheSumOverTheOpenDocuments()
+    {
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        Task<Document> NewDoc() =>
+            e.Documents.CreateAsync(
+                new SizeI(512, 512),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.Transparent,
+                Ct
+            );
+        var a = await NewDoc();
+        var b = await NewDoc();
+        for (int i = 0; i < 3; i++)
+            await a.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), (byte)(i + 1)), ct: Ct);
+        Assert.Equal(2 * OneTile, e.Memory.Status.UndoBytes);
+
+        for (int i = 0; i < 2; i++)
+            await b.ExecuteAsync(new FillTileCommand(new TileIndex(1, 1), (byte)(i + 1)), ct: Ct);
+        Assert.Equal(3 * OneTile, e.Memory.Status.UndoBytes);
+
+        await e.Documents.CloseAsync(a.Id);
+        Assert.Equal(OneTile, e.Memory.Status.UndoBytes);
+        await e.Documents.CloseAsync(b.Id);
+        Assert.Equal(0, e.Memory.Status.UndoBytes);
+    }
+
+    [Fact]
     public async Task TwoHundredSteps_UndoAll_RestoresInitialStateBitExact_NoEvictions()
     {
         await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(

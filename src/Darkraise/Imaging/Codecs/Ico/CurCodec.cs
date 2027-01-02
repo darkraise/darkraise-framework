@@ -62,7 +62,7 @@ public sealed class CurCodec : IImageCodec
     /// <param name="cancellationToken">Checked for each directory entry and each band of at most 256 rows.</param>
     /// <returns>What <see cref="Identify"/> returns, with the warnings of a PNG image decoded.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses it.</exception>
-    /// <exception cref="ImageLimitExceededException">The frame's four bytes per pixel pass <see cref="DecodeLimits.MaxDecompressedBytes"/>.</exception>
+    /// <exception cref="LimitExceededException">The frame's four bytes per pixel pass <see cref="DecodeLimits.MaxDecompressedBytes"/>.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
         IconFile.Decode(source, cursor: true, Info.Id, request, sink, cancellationToken);
 
@@ -79,7 +79,7 @@ public sealed class CurCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">
     /// The first frame does not exist, or the region misses a frame; the frames before that one were delivered.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// A frame takes the bytes delivered past the limit; the frames before it were delivered.
     /// </exception>
     public ImageInfo DecodeFrames(
@@ -93,7 +93,8 @@ public sealed class CurCodec : IImageCodec
     /// Writes the frames as the images of one cursor file, one directory entry per frame in the order given. A frame
     /// whose width or height is at least <see cref="IcoEncoderOptions.PngThreshold"/> is stored as a PNG file, as
     /// <see cref="Png.PngCodec"/> writes it with its default options; any other is a bitmap at
-    /// <see cref="IcoEncoderOptions.Depth"/> with its mask. Delays and metadata are not written.
+    /// <see cref="IcoEncoderOptions.Depth"/> with its mask. Delays, metadata and
+    /// <see cref="PixelBuffer.Orientation"/> are not written: the pixels are stored as they are held.
     /// </summary>
     /// <remarks>
     /// Options that are not <see cref="CurEncoderOptions"/> write a hotspot of (0, 0) for every frame, and options that

@@ -1,4 +1,5 @@
-﻿using Darkraise.Win32UI.Graphics;
+﻿using Darkraise.Layout.Text;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Tests;
@@ -74,7 +75,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         string FontFamily,
         float EmSize,
         int FontStyle,
-        TextCluster[] Clusters
+        TextCluster[] Clusters,
+        TextRunContext? Context = null
     );
 
     internal readonly record struct RecordedGlyphs(
@@ -98,9 +100,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
     // Process-wide, because a painter may draw a run shaped on one recorder into another.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShapedText, string> ShapedTexts = new();
 
-    public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters)
+    public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters) =>
+        ((IShapedTextContext)this).Shape(text, fontFamily, emSize, fontStyle, clusters, context: null);
+
+    ShapedText IShapedTextContext.Shape(
+        string text,
+        string fontFamily,
+        float emSize,
+        int fontStyle,
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context
+    )
     {
-        Shapes.Add(new RecordedShape(text, fontFamily, emSize, fontStyle, clusters.ToArray()));
+        Shapes.Add(new RecordedShape(text, fontFamily, emSize, fontStyle, clusters.ToArray(), context));
         float advance = 0;
         foreach (TextCluster cluster in clusters)
             advance += cluster.Advance;

@@ -5,8 +5,6 @@ using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Vector;
-// The Ops.Paint pair, not the same-named fill-layer types in Darkraise.Imaging.Documents.
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;
 

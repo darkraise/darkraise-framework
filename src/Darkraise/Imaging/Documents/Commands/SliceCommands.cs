@@ -10,7 +10,7 @@ public sealed class AddSliceCommand(Slice slice) : DocumentCommand
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         var slices = ctx.Revision.Slices;
-        SliceRules.RequirePositive(slice.Bounds);
+        SliceRules.RequireBounds(slice.Bounds);
         foreach (var existing in slices)
             if (existing.Id == slice.Id)
                 throw SliceRules.DuplicateId();
@@ -35,7 +35,7 @@ public sealed class UpdateSliceCommand(SliceId id, string? name, RectI? bounds) 
         if (i < 0)
             throw new InvalidLayerOperationException(LayerOperationError.UnknownLayer, $"No slice {id.Value}");
         if (bounds is { } b)
-            SliceRules.RequirePositive(b);
+            SliceRules.RequireBounds(b);
         var current = slices[i];
         var updated = current with { Name = name ?? current.Name, Bounds = bounds ?? current.Bounds };
         if (updated == current)
@@ -69,7 +69,7 @@ public sealed class SetSlicesCommand(ImmutableArray<Slice> slices) : DocumentCom
         var seen = new HashSet<SliceId>();
         foreach (var slice in next)
         {
-            SliceRules.RequirePositive(slice.Bounds);
+            SliceRules.RequireBounds(slice.Bounds);
             if (!seen.Add(slice.Id))
                 throw SliceRules.DuplicateId();
         }
@@ -81,10 +81,12 @@ public sealed class SetSlicesCommand(ImmutableArray<Slice> slices) : DocumentCom
 
 internal static class SliceRules
 {
-    public static void RequirePositive(RectI bounds)
+    public static void RequireBounds(RectI bounds)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0)
             throw new InvalidSliceException("Slice bounds must have a positive width and height.");
+        if ((long)bounds.X + bounds.Width > int.MaxValue || (long)bounds.Y + bounds.Height > int.MaxValue)
+            throw new InvalidSliceException("Slice bounds reach past the largest coordinate.");
     }
 
     public static InvalidSliceException DuplicateId() => new("Slice ids must be unique.");

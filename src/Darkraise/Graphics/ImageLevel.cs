@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -18,7 +18,7 @@ internal sealed class ImageLevel
         (Width, Height) = (width, height);
         long count = (long)width * height;
         if (count * 4 > Array.MaxLength)
-            throw new ImageLimitExceededException($"A picture of {width}x{height} pixels is too large to paint with.");
+            throw new LimitExceededException($"A picture of {width}x{height} pixels is too large to paint with.");
         if (floats)
             _floats = new Vector4[count];
         else

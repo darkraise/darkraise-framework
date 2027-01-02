@@ -102,7 +102,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
 
         FuzzVerdict refused = Evaluate(ServingTarget.Target, AnimatedGif(512, 64, flat: true));
         Assert.Equal(FuzzKind.Pass, refused.Kind);
-        Assert.Equal(typeof(ImageLimitExceededException).FullName, refused.ExceptionType);
+        Assert.Equal(typeof(LimitExceededException).FullName, refused.ExceptionType);
     }
 
     // D17: the costliest JPEG XL source the serve admits, three 408x408 VarDCT frames with EPF, Gaborish and photon
@@ -144,7 +144,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
 
         FuzzVerdict refused = Evaluate(ServingTarget.Target, ProgressiveJpegTiff(2048));
         Assert.Equal(FuzzKind.Pass, refused.Kind);
-        Assert.Equal(typeof(ImageLimitExceededException).FullName, refused.ExceptionType);
+        Assert.Equal(typeof(LimitExceededException).FullName, refused.ExceptionType);
     }
 
     private static byte[] ProgressiveJpegTiff(int side)
@@ -186,7 +186,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     [InlineData(typeof(ArgumentOutOfRangeException), "count", FuzzKind.Crash)]
     [InlineData(typeof(NullReferenceException), null, FuzzKind.Crash)]
     [InlineData(typeof(InvalidOperationException), null, FuzzKind.Crash)]
-    [InlineData(typeof(ImageLimitExceededException), null, FuzzKind.Pass)]
+    [InlineData(typeof(LimitExceededException), null, FuzzKind.Pass)]
     [InlineData(typeof(UnsupportedFormatException), null, FuzzKind.Pass)]
     [InlineData(typeof(CodecUnavailableException), null, FuzzKind.Pass)]
     [InlineData(typeof(FileFormatException), null, FuzzKind.Pass)]

@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.IO;
@@ -10,7 +9,10 @@ public static class ByteSource
     /// <param name="memory">The bytes.</param>
     public static IByteSource FromMemory(ReadOnlyMemory<byte> memory) => new MemorySource(memory);
 
-    /// <summary>A source over the file at <paramref name="path"/>, opened for shared reading until disposed.</summary>
+    /// <summary>
+    /// A source over the file at <paramref name="path"/>, opened for shared reading until disposed. The file may be replaced or
+    /// deleted meanwhile; the source goes on with what was in it.
+    /// </summary>
     /// <param name="path">The file path.</param>
     public static IByteSource FromFile(string path)
     {
@@ -25,7 +27,7 @@ public static class ByteSource
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="maxBufferedBytes">The most bytes a non-seekable stream may buffer.</param>
-    /// <exception cref="ImageLimitExceededException">A non-seekable stream holds more than the cap.</exception>
+    /// <exception cref="LimitExceededException">A non-seekable stream holds more than the cap.</exception>
     public static IByteSource FromStream(Stream stream, long maxBufferedBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -46,7 +48,7 @@ public static class ByteSource
                 {
                     if (stream.ReadByte() >= 0)
                     {
-                        throw new ImageLimitExceededException($"The stream holds more than {limit} bytes.");
+                        throw new LimitExceededException($"The stream holds more than {limit} bytes.");
                     }
 
                     break;
@@ -97,7 +99,13 @@ public static class ByteSource
 
         public FileSource(string path)
         {
-            _handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            _handle = File.OpenHandle(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                FileOptions.RandomAccess
+            );
             try
             {
                 Length = RandomAccess.GetLength(_handle);

@@ -4879,7 +4879,7 @@
    },
    "expected": {
     "outcome": "exception",
-    "exception": "ImageLimitExceededException"
+    "exception": "LimitExceededException"
    },
    "ruling": "D10: more than 8 frame headers in one temporal unit",
    "frames": [
@@ -9806,7 +9806,7 @@
    ],
    "expected": {
     "outcome": "exception",
-    "exception": "ImageLimitExceededException"
+    "exception": "LimitExceededException"
    },
    "ruling": "D10: more than 8 frame headers in one temporal unit",
    "frames": [],

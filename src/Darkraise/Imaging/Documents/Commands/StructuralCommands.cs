@@ -19,6 +19,7 @@ public sealed class AddLayerCommand(LayerNode layer, LayerInsertion at) : Docume
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
         DocumentLimits.ValidateLayerCount(ctx.Revision.NodeCount + 1);
+        DocumentLimits.ValidateLayer(layer);
         var placed = layer.WithCommon(layer.Common with { ContentVersion = ctx.NextContentVersion() });
         var root = TreeOps.Insert(ctx.Revision.Root, placed, at);
         ctx.MarkWholeCanvas();
@@ -241,7 +242,7 @@ public sealed class DuplicateLayersCommand(ImmutableArray<LayerId> ids) : Docume
         var common = node.Common with
         {
             Id = ctx.NewLayerId(),
-            Name = isTop ? node.Name + " copy" : node.Name,
+            Name = isTop ? DocumentLimits.CopyName(node.Name) : node.Name,
             ContentVersion = ctx.NextContentVersion(),
         };
         if (node is not GroupLayer g)
@@ -317,6 +318,7 @@ public sealed class SetLayerPropertiesCommand(LayerId id, LayerPropertyChanges c
                 ContentVersion = ctx.NextContentVersion(),
             }
         );
+        DocumentLimits.ValidateOpacity(next.Common);
         ctx.MarkWholeCanvas();
         return ctx.With(root: TreeOps.Replace(ctx.Revision.Root, id, next));
     }

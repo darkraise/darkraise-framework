@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub.Validation;
 
@@ -147,7 +148,7 @@ internal sealed class ArchiveRules(ValidationContext context, string name)
         _expanded += entry.Length;
         if (_expanded > limits.MaxExpandedBytes)
             throw new InvalidDataException($"The book has more than {limits.MaxExpandedBytes} bytes.");
-        using Stream stream = entry.Open();
+        using Stream stream = entry.OpenRead();
         byte[] bytes = new byte[Math.Min(entry.Length, (entry.CompressedLength * MaxRatio) + 64)];
         int count = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
         return count == bytes.Length ? bytes : bytes[..count];

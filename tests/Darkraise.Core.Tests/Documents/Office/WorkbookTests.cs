@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Darkraise.Documents.Office;
 using Darkraise.Documents.Office.Spreadsheet;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Documents.Office;
 
@@ -161,7 +162,7 @@ public sealed class WorkbookTests
             ("xl/sharedStrings.xml", $"<sst {OfficeArchive.Sheet}><si><t>{new string('a', 200_000)}</t></si></sst>")
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => workbook.Sheets[0].GetText());
+        Assert.Throws<LimitExceededException>(() => workbook.Sheets[0].GetText());
         Assert.Equal(3000, workbook.Sheets[0].ReadRows().Count());
     }
 
@@ -229,6 +230,28 @@ public sealed class WorkbookTests
         Assert.Equal(5.0, sheet["B1"].Value);
         Assert.Equal("\"[\"&1", sheet["C1"].Formula);
         Assert.Empty(again.Names);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1048577, 1)]
+    [InlineData(1, 16385)]
+    public void Links_and_notes_that_are_on_no_cell_are_not_saved(int row, int column)
+    {
+        var nowhere = new CellAddress(row, column);
+        CellAddress first = CellAddress.Parse("A1");
+        using var workbook = new Workbook();
+        Worksheet sheet = workbook.AddSheet("A");
+        foreach (CellRange range in (CellRange[])[new(nowhere, nowhere), new(first, nowhere), new(nowhere, first)])
+        {
+            sheet.Links.Add(new SheetLink(range, "https://example.com"));
+            Assert.Throws<InvalidOperationException>(() => Save(workbook));
+            sheet.Links.Clear();
+        }
+
+        sheet.Notes.Add(new SheetNote(nowhere, "Note"));
+        Assert.Throws<InvalidOperationException>(() => Save(workbook));
     }
 
     [Theory]
@@ -343,6 +366,6 @@ public sealed class WorkbookTests
             $"<sheetData><row r=\"1\"><c r=\"A1\"><f t=\"shared\" si=\"0\">\"{new string('a', 8000)}\"</f></c>"
                 + $"{string.Concat(Enumerable.Repeat("<c><f t=\"shared\" si=\"0\"/></c>", 5000))}</row></sheetData>"
         );
-        Assert.Throws<ImageLimitExceededException>(() => shared.Sheets[0].ReadRows().Count());
+        Assert.Throws<LimitExceededException>(() => shared.Sheets[0].ReadRows().Count());
     }
 }

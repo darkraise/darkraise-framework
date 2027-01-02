@@ -48,7 +48,7 @@ public sealed class HardwareFingerprint
     private static string CpuBrandString()
     {
         // CPUID leaves 0x80000002..0x80000004 hold the 48-char brand string — in-box, AOT-safe,
-        // no registry/WMI and no package on the plain net10.0 harness (doc 14 §Benchmark harness NFR-01 pin).
+        // no registry/WMI and no package on the plain net11.0 harness (doc 14 §Benchmark harness NFR-01 pin).
         if (!X86Base.IsSupported)
             return "unknown";
         var sb = new StringBuilder(48);

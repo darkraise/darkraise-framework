@@ -171,7 +171,7 @@ public sealed class IccConformanceTests
         IccMalformedProfile row = Corpus.Value.Malformed.Single(m => m.File == file);
         Apply(Corpus.Value.Availability(row.File));
 
-        Exception? raised = Record.Exception(() => ColorProfile.Parse(IccCorpus.ReadFile(row.File)));
+        Exception? raised = Record.Exception(() => ColorProfile.Read(IccCorpus.ReadFile(row.File)));
 
         Assert.True(raised is not null, $"{file} parsed; the list expects {row.Exception}");
         Assert.True(
@@ -206,11 +206,11 @@ public sealed class IccConformanceTests
         };
 
         Assert.Equal(IccCorpus.ReadFile(file), profile.ToIcc().ToArray());
-        Assert.Same(profile, ColorProfile.Parse(IccCorpus.ReadFile(file)));
+        Assert.Same(profile, ColorProfile.Read(IccCorpus.ReadFile(file)));
     }
 
     private static ColorProfile Profile(string file) =>
-        Profiles.GetOrAdd(file, static name => ColorProfile.Parse(IccCorpus.ReadFile(name)));
+        Profiles.GetOrAdd(file, static name => ColorProfile.Read(IccCorpus.ReadFile(name)));
 
     // The samples in the source format: a 16-bit file as it is, its 8-bit form (every sample is a level times 257),
     // or the float file.

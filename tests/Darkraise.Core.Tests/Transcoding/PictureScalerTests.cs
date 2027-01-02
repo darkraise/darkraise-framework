@@ -1,5 +1,5 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Darkraise.Tests.Video.Encoders;
 using Darkraise.Transcoding;
 using Darkraise.Video;
@@ -91,7 +91,7 @@ public sealed class PictureScalerTests
         using VideoFrame frame = MovingPictures.MakeFrame(2, 30_000, 0, 25);
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PictureScaler(4_000, 2, 0, s_color, 1).Scale(frame, TimeSpan.Zero).Dispose()
         );
 
@@ -139,6 +139,34 @@ public sealed class PictureScalerTests
 
         Assert.All(scaled.ReadPlane(0), sample => Assert.Equal(235, sample));
         Assert.All(scaled.ReadPlane(1), sample => Assert.Equal(128, sample));
+    }
+
+    // One that tells only which numbers are black and white leaves the rest to the video.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    public void Pictures_that_tell_no_colours_have_those_of_the_video(int? matrix)
+    {
+        var small = new CicpColour(6, 6, 6, false);
+        using VideoFrame told = Make(small),
+            untold = Make(matrix is { } own ? new CicpColour(2, 2, own, false) : null);
+        var scaler = new PictureScaler(48, 32, 0, s_color, 1) { Source = small };
+
+        using VideoFrame expected = scaler.Scale(told, TimeSpan.Zero),
+            scaled = scaler.Scale(untold, TimeSpan.Zero);
+
+        Assert.NotEqual(told.ReadPlane(0)[0], expected.ReadPlane(0)[0]);
+        for (int plane = 0; plane < 3; plane++)
+            Assert.Equal(expected.ReadPlane(plane), scaled.ReadPlane(plane));
+
+        static VideoFrame Make(CicpColour? color)
+        {
+            var picture = new Picture<ushort>((96, 64), (48, 32), (48, 32));
+            picture.Planes[0].AsSpan().Fill(100);
+            picture.Planes[1].AsSpan().Fill(90);
+            picture.Planes[2].AsSpan().Fill(200);
+            return new VideoFrame(picture, 96, 64, 8, ChromaFormat.Yuv420, color);
+        }
     }
 
     [Fact]

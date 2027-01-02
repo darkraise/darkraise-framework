@@ -227,7 +227,7 @@ class RuleTests(Repository):
             "docs/guides/b.md",
             "[--minimum-expected-tests N], 20,000 empty tests, runs on xUnit, xUnit v3, `tests/A`, gate 15 runs the tests, "
             "exit 75 when tests wait, gates 15 and 16 run tests, exit 75: no tests ran, on .NET 10 the tests, "
-            "in .NET 10. The tests, net10.0/core-tests.dll\n",
+            "in .NET 10. The tests, net11.0/core-tests.dll\n",
         )
         self.assertEqual([], problems(self.root))
 

@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
@@ -12,9 +13,9 @@ public sealed class WicMetadataAllowanceTests
         var allowance = new WicMetadataAllowance(new DecodeLimits { MaxMetadataBytes = 100 });
 
         Assert.Equal(60, allowance.Allocate(60, "colour profile").Length);
-        Assert.Throws<ImageLimitExceededException>(() => allowance.Allocate(41, "metadata block"));
+        Assert.Throws<LimitExceededException>(() => allowance.Allocate(41, "metadata block"));
         Assert.Equal(40, allowance.Allocate(40, "metadata block").Length);
-        Assert.Throws<ImageLimitExceededException>(() => allowance.Allocate(1, "metadata block"));
+        Assert.Throws<LimitExceededException>(() => allowance.Allocate(1, "metadata block"));
     }
 
     [Theory]
@@ -24,7 +25,7 @@ public sealed class WicMetadataAllowanceTests
     {
         var allowance = new WicMetadataAllowance(new DecodeLimits { MaxMetadataBytes = long.MaxValue });
 
-        Assert.Throws<ImageLimitExceededException>(() => allowance.Allocate(bytes, "metadata block"));
+        Assert.Throws<LimitExceededException>(() => allowance.Allocate(bytes, "metadata block"));
     }
 
     [Fact]

@@ -121,7 +121,7 @@ public sealed class JpegRewriteTests
         using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
         var edit = new MetadataEdit().SetExifEntry(ExifIfdKind.Exif, ExifTags.UserComment, 7, 70_000, new byte[70_000]);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(source, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 
@@ -359,7 +359,7 @@ public sealed class JpegRewriteTests
         using var output = new MemoryStream();
         using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(
                 source,
                 output,
@@ -416,6 +416,209 @@ public sealed class JpegRewriteTests
         MetadataSet set = Read(output);
         using IByteSource bytes = ByteSource.FromMemory(output);
         Assert.Equal(thumbnail, Assert.Single(set.Thumbnails).ReadBytes(bytes));
+    }
+
+    private const string ExifSchema = "http://ns.adobe.com/exif/1.0/";
+
+    public enum LaterPictures
+    {
+        InTheMpfIndex,
+        BehindTheFirstAlone,
+        WithAStaleIndex,
+    }
+
+    // A preview or a gain map behind the first picture carries its own EXIF and XMP.
+    [Theory]
+    [InlineData(LaterPictures.InTheMpfIndex)]
+    [InlineData(LaterPictures.BehindTheFirstAlone)]
+    [InlineData(LaterPictures.WithAStaleIndex)]
+    public void Remove_gps_takes_the_position_from_every_picture(LaterPictures kind)
+    {
+        byte[] plain = Picture(new MetadataEdit());
+        byte[] located = Picture(Located().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "a\0"u8.ToArray()));
+        byte[][] pictures = [plain, located, plain, located];
+        (byte[] source, long[] starts) = kind switch
+        {
+            LaterPictures.InTheMpfIndex => Several(pictures, gap: 5, isIndexed: true),
+            LaterPictures.BehindTheFirstAlone => Several(pictures, gap: 0, isIndexed: false),
+            _ => Several(pictures, gap: 0, isIndexed: true, indexError: 3),
+        };
+        byte[] latitude = [0, 0, 0, 48, 0, 0, 0, 1, 0, 0, 0, 51];
+        Assert.True(source.AsSpan().IndexOf(latitude) > 0);
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(source, new MetadataEdit().RemoveGps());
+
+        Assert.Equal(source.Length, output.Length);
+        Assert.Equal(-1, output.AsSpan().IndexOf(latitude));
+        Assert.Equal(-1, output.AsSpan().IndexOf("GPSLatitude"u8));
+        for (int i = 0; i < pictures.Length; i++)
+        {
+            int end = i + 1 < starts.Length ? (int)starts[i + 1] : output.Length;
+            byte[] picture = output[(int)starts[i]..end];
+            Assert.Equal([0xFF, 0xD8], picture[..2]);
+            MetadataSet set = Read(picture);
+            Assert.Null(set.Properties.Gps);
+            Assert.Equal(i % 2 == 1, set.Exif?.Ifd0.Find(ExifTags.Artist) is not null);
+            AssertSamePixels(plain, picture);
+        }
+
+        Assert.Equal(kind == LaterPictures.WithAStaleIndex ? 3 : 0, result.Warnings.Count);
+        if (kind != LaterPictures.BehindTheFirstAlone)
+        {
+            Assert.Equal(MpEntries(source).Entries, MpEntries(output).Entries);
+        }
+    }
+
+    // A packet in its short form may take more bytes once it is written again, so the pictures behind it move.
+    [Fact]
+    public void Mpf_entries_follow_a_later_picture_that_grows()
+    {
+        byte[] plain = Picture(new MetadataEdit());
+        string attributes = string.Concat(Enumerable.Range(0, 60).Select(i => $" t:a{i}='{i}'"));
+        byte[] packet = Encoding.UTF8.GetBytes(
+            "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+                + $"<rdf:Description xmlns:t='t:' xmlns:e='{ExifSchema}' e:GPSLatitude='1,2N'{attributes}/></rdf:RDF></x:xmpmeta>"
+        );
+        byte[] body = [.. XmpSignature, .. packet];
+        byte[] tight =
+        [
+            .. plain[..2],
+            0xFF,
+            0xE1,
+            (byte)((body.Length + 2) >> 8),
+            (byte)(body.Length + 2),
+            .. body,
+            .. plain[2..],
+        ];
+        byte[][] pictures = [Picture(Located()), tight, plain, tight];
+        (byte[] source, _) = Several(pictures, gap: 5, isIndexed: true);
+
+        (byte[] output, _) = Rewrite(source, new MetadataEdit().RemoveGps());
+
+        Assert.Equal(-1, output.AsSpan().IndexOf("GPSLatitude"u8));
+        var (header, entries) = MpEntries(output);
+        Assert.True(entries[1].Size > tight.Length, "The packet did not grow.");
+        long at = 0;
+        for (int i = 0; i < pictures.Length; i++)
+        {
+            Assert.Equal(i == 0 ? 0 : at, i == 0 ? 0 : header + entries[i].Offset);
+            byte[] picture = output.AsSpan((int)at, (int)entries[i].Size).ToArray();
+            Assert.Equal([0xFF, 0xD9], picture[^2..]);
+            Assert.Null(Read(picture).Properties.Gps);
+            AssertSamePixels(plain, picture);
+            at += picture.Length + 5;
+        }
+
+        Assert.Equal(output.Length, at);
+    }
+
+    [Fact]
+    public void Removed_kinds_go_from_every_picture_and_other_edits_change_the_first()
+    {
+        byte[] located = Picture(Located());
+        (byte[] source, long[] starts) = Several([located, located], gap: 0, isIndexed: true);
+
+        (byte[] stripped, _) = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp));
+        (byte[] described, _) = Rewrite(source, new MetadataEdit().SetDescription("Harbour"));
+
+        Assert.Equal(-1, stripped.AsSpan().IndexOf(ExifSignature));
+        Assert.Equal(-1, stripped.AsSpan().IndexOf(XmpSignature));
+        AssertSamePixels(located, SecondImage(stripped));
+        Assert.Equal("Harbour", Read(described).Properties.Description);
+        Assert.Equal(source[(int)starts[1]..], SecondImage(described));
+    }
+
+    [Fact]
+    public void A_later_picture_that_cannot_be_searched_refuses_a_removal()
+    {
+        byte[] plain = Picture(new MetadataEdit());
+        byte[] located = Picture(Located());
+        byte[] broken = [.. located];
+        int exif = broken.AsSpan().IndexOf(ExifSignature) + ExifSignature.Length;
+        BinaryPrimitives.WriteUInt32BigEndian(broken.AsSpan(exif + 4), 0xFFFF_FF00);
+        (byte[] unreadable, _) = Several([plain, broken], gap: 0, isIndexed: true);
+        (byte[] cut, long[] starts) = Several([plain, located], gap: 0, isIndexed: true);
+        cut = cut[..((int)starts[1] + 40)];
+
+        Assert.Throws<MalformedFileException>(() => Rewrite(unreadable, new MetadataEdit().RemoveGps()));
+        Assert.Throws<MalformedFileException>(() => Rewrite(cut, new MetadataEdit().RemoveGps()));
+        Assert.NotEmpty(Rewrite(unreadable, new MetadataEdit().SetRating(3)).Output);
+
+        var replace = new MetadataWriteOptions { ReplaceUnreadableBlocks = true };
+        (byte[] output, MetadataWriteResult result) = Rewrite(unreadable, new MetadataEdit().RemoveGps(), replace);
+        Assert.Null(Read(SecondImage(output)).Exif);
+        Assert.Contains(result.Warnings, w => w.Kind == MetadataWarningKind.Exif);
+    }
+
+    [Fact]
+    public void Remove_gps_copies_a_file_without_a_position()
+    {
+        byte[] plain = Picture(new MetadataEdit().SetRating(3));
+        (byte[] source, _) = Several([plain, plain], gap: 0, isIndexed: true);
+
+        Assert.Equal(source, Rewrite(source, new MetadataEdit().RemoveGps()).Output);
+    }
+
+    private static MetadataEdit Located() =>
+        new MetadataEdit()
+            .SetGps(48.8583, 2.2945, 35)
+            .SetXmpProperty(ExifSchema, "GPSLatitude", XmpProperty.Simple("48,51.498N"))
+            .SetXmpProperty(ExifSchema, "GPSLongitude", XmpProperty.Simple("2,17.67E"));
+
+    private static byte[] Picture(MetadataEdit edit)
+    {
+        using var buffer = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(16, 16, Darkraise.Imaging.Pixels.PixelFormat.Gray8);
+        buffer.GetPlane(0).Span.Fill(90);
+        using var file = new MemoryStream();
+        new Darkraise.Imaging.Codecs.Jpeg.JpegCodec().Encode(
+            [new EncodeFrame(buffer)],
+            file,
+            new Darkraise.Imaging.Codecs.Jpeg.JpegEncoderOptions(),
+            TestContext.Current.CancellationToken
+        );
+        return Rewrite(file.ToArray(), edit).Output;
+    }
+
+    // The pictures with gap zero bytes behind each, and where each starts; indexed, the first holds an MPF segment that
+    // names them all, each indexError bytes off.
+    private static (byte[] File, long[] Starts) Several(byte[][] pictures, int gap, bool isIndexed, int indexError = 0)
+    {
+        const int Header = 10;
+        int entriesAt = 8 + 2 + (3 * 12) + 4;
+        int segment = isIndexed ? 8 + entriesAt + (16 * pictures.Length) : 0;
+        var starts = new long[pictures.Length];
+        long at = pictures[0].Length + segment + gap;
+        for (int i = 1; i < pictures.Length; i++)
+        {
+            starts[i] = at;
+            at += pictures[i].Length + gap;
+        }
+
+        var file = new List<byte>(pictures[0][..2]);
+        if (isIndexed)
+        {
+            file.AddRange([0xFF, 0xE2, (byte)((segment - 2) >> 8), (byte)(segment - 2), .. "MPF\0MM\0*"u8, .. U32(8), 0, 3]);
+            file.AddRange([0xB0, 0x00, 0, 7, .. U32(4), .. "0100"u8]);
+            file.AddRange([0xB0, 0x01, 0, 4, .. U32(1), .. U32((uint)pictures.Length)]);
+            file.AddRange([0xB0, 0x02, 0, 7, .. U32((uint)(16 * pictures.Length)), .. U32((uint)entriesAt), .. U32(0)]);
+            for (int i = 0; i < pictures.Length; i++)
+            {
+                uint size = (uint)(pictures[i].Length + (i == 0 ? segment : 0));
+                file.AddRange([.. U32(0), .. U32(size), .. U32(i == 0 ? 0 : (uint)(starts[i] - Header + indexError)), .. U32(0)]);
+            }
+        }
+
+        file.AddRange(pictures[0][2..]);
+        file.AddRange(new byte[gap]);
+        foreach (byte[] picture in pictures[1..])
+        {
+            file.AddRange(picture);
+            file.AddRange(new byte[gap]);
+        }
+
+        return ([.. file], starts);
+
+        static byte[] U32(uint value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
     }
 
     private static (byte[] Output, MetadataWriteResult Result) Rewrite(

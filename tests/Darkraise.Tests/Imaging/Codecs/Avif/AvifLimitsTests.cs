@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
@@ -10,7 +11,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
-// A5 and D10: each cap refuses an input one past it with ImageLimitExceededException. Each row finds the smallest value
+// A5 and D10: each cap refuses an input one past it with LimitExceededException. Each row finds the smallest value
 // of the cap at which a commit case still decodes, then decodes with one less: the size caps are refused before a plane
 // of the image is requested, and the decompressed-bytes cap before any one request exceeds it (a codec refunds the
 // working memory it lets go, so the requests of a grid's tiles add up to more than the cap they each fit under).
@@ -46,7 +47,7 @@ public sealed class AvifLimitsTests
         long smallest = SmallestDecoding(file, cap, identify: true);
         var (error, largest) = Decode(file, With(cap, smallest - 1), identify: true);
         Assert.True(
-            error is ImageLimitExceededException,
+            error is LimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
         if (cap is nameof(DecodeLimits.MaxWidth) or nameof(DecodeLimits.MaxHeight) or nameof(DecodeLimits.MaxPixels))
@@ -77,7 +78,7 @@ public sealed class AvifLimitsTests
         long smallest = SmallestDecoding(file, cap, identify: false);
         var (error, largest) = Decode(file, With(cap, smallest - 1), identify: false);
         Assert.True(
-            error is ImageLimitExceededException,
+            error is LimitExceededException,
             $"{cap} {smallest - 1}: {error?.GetType().Name ?? "decoded"}: {error?.Message}"
         );
         AssertNoPlaneRequested(smallestPlane, largest);
@@ -121,7 +122,7 @@ public sealed class AvifLimitsTests
         }
 
         var (error, largest) = Decode(file, With(cap, coded - 1), identify: false);
-        var refused = Assert.IsType<ImageLimitExceededException>(error);
+        var refused = Assert.IsType<LimitExceededException>(error);
         Assert.Contains($"{coded} pixels {(width ? "wide" : "tall")}", refused.Message, StringComparison.Ordinal);
         AssertNoPlaneRequested(smallestPlane, largest);
     }
@@ -166,7 +167,7 @@ public sealed class AvifLimitsTests
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using IByteSource source = ByteSource.FromMemory(file);
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             new AvifCodec().DecodeFrames(source, new DecodeRequest(), new NullFrames(), timeout.Token)
         );
         Assert.Contains($"{count} frames", refused.Message, StringComparison.Ordinal);
@@ -211,7 +212,26 @@ public sealed class AvifLimitsTests
 
         Assert.NotEmpty(DecodeStream(units, With(cap, at)));
         Exception? error = Record.Exception(() => DecodeStream(units, With(cap, at - 1)));
-        Assert.True(error is ImageLimitExceededException, $"{id} {cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
+        Assert.True(error is LimitExceededException, $"{id} {cap} {at - 1}: {error?.GetType().Name ?? "decoded"}");
+    }
+
+    // Raised limits let the size through, but no array holds the superblock-aligned luma plane.
+    [Fact]
+    public void An_AV1_plane_that_no_array_holds_is_a_limit()
+    {
+        var sequence = new SequenceHeader();
+        static FrameHeader Frame(int width, int height) =>
+            new()
+            {
+                UpscaledWidth = width,
+                FrameHeight = height,
+                MiCols = (width + 3) / 4,
+                MiRows = (height + 3) / 4,
+            };
+
+        Av1Decoder.CheckPlane(sequence, Frame(46_272, 46_336));
+        Assert.Throws<LimitExceededException>(() => Av1Decoder.CheckPlane(sequence, Frame(46_336, 46_345)));
+        Assert.Throws<LimitExceededException>(() => Av1Decoder.CheckPlane(sequence, Frame(50_000, 50_000)));
     }
 
     private static List<Av1DecodedFrame> DecodeStream(List<byte[]> units, DecodeLimits? limits)
@@ -248,13 +268,13 @@ public sealed class AvifLimitsTests
         DecodeLimits under = With(cap, icc.Length - 1);
         using (IByteSource source = ByteSource.FromMemory(file))
         {
-            var identified = Assert.Throws<ImageLimitExceededException>(() =>
+            var identified = Assert.Throws<LimitExceededException>(() =>
                 new AvifCodec().Identify(source, under, CancellationToken.None)
             );
             Assert.Contains(site, identified.Message, StringComparison.Ordinal);
         }
 
-        var refused = Assert.IsType<ImageLimitExceededException>(Decode(file, under, identify: false).Error);
+        var refused = Assert.IsType<LimitExceededException>(Decode(file, under, identify: false).Error);
         Assert.Contains(site, refused.Message, StringComparison.Ordinal);
     }
 
@@ -283,9 +303,7 @@ public sealed class AvifLimitsTests
         var decoder = new Av1Decoder();
         foreach (byte[] unit in units[..over])
             decoder.Decode(unit, 0, unit.Length, CancellationToken.None);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            decoder.Decode(units[over], 0, units[over].Length, CancellationToken.None)
-        );
+        Assert.Throws<LimitExceededException>(() => decoder.Decode(units[over], 0, units[over].Length, CancellationToken.None));
     }
 
     private static int Headers(byte[] unit)

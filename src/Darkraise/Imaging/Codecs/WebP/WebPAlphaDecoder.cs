@@ -114,9 +114,9 @@ internal static class WebPAlphaDecoder
 
         long bytes = (long)plane.Length * sizeof(uint);
         if (bytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The ALPH lossless data needs {bytes} bytes, past the largest buffer.");
+            throw new LimitExceededException($"The ALPH lossless data needs {bytes} bytes, past the largest buffer.");
         if (charged + bytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ALPH lossless data needs {bytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += bytes;

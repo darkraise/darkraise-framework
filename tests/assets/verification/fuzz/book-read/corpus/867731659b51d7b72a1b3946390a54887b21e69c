@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre컴컴컴컴컴컴컴컴컴훖-info>
+</description>
+<body>
+<title><stanza>ook</p><p>of Teseone</text-author></epigraph>
+tIon>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n0"><titlp1<>><e/p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/pngbody>
+<binGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBookor <a l:href="https://ex<tr>ample.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></titAAEAAAABCAYAAAAfFcSAAAJADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBooksub>O, <code>x = 1</code></p></section>
+</sectIon>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><titlp1<>><e/p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/pngbody>
+<binrkJggg==</binary>
+</FictionBooksub>O, <code>x = 1</code></p></section>
+</sectIon>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><titlp1<>><e/p></title><p>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/pngbody>
+<binGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

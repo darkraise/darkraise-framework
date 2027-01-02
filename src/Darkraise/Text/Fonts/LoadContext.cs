@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts.Sfnt;
 
 namespace Darkraise.Text.Fonts;
@@ -18,7 +18,7 @@ internal sealed class LoadContext(FontLimits limits, CancellationToken cancellat
     {
         if (bytes > limits.MaxDecompressedBytes - _unpacked)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The {structure} unpacks to {bytes} bytes with {_unpacked} already unpacked; the limit is "
                     + $"{limits.MaxDecompressedBytes}."
             );

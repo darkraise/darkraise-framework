@@ -96,6 +96,31 @@ file sealed class RecordingHandler : IInteractiveHandler
     }
 }
 
+// Reads its input at the start and again at the end of the first call, which waits in between.
+file sealed class RereadingHandler : IInteractiveHandler, IDisposable
+{
+    public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public readonly ManualResetEventSlim Leave = new();
+    public readonly List<(object?, object?)> Seen = [];
+
+    public void Dispose() => Leave.Dispose();
+
+    public void OnUpdate(in InteractiveInputValue input, InteractiveContext ctx)
+    {
+        var first = input.Parameters;
+        Entered.TrySetResult();
+        Leave.Wait(TimeSpan.FromSeconds(60));
+        Seen.Add((first, input.Parameters));
+    }
+
+    public TileSurface Commit(CommandContext ctx, out TileDeltaSet delta)
+    {
+        using var w = ctx.OpenWriter(((RasterLayer)ctx.Revision.Root.Children[0]).Surface);
+        w.GetTileSpan(new TileIndex(0, 0))[0] = 0x22;
+        return w.Complete(out delta);
+    }
+}
+
 file sealed class ThrowingUpdateHandler : IInteractiveHandler
 {
     public void OnUpdate(in InteractiveInputValue input, InteractiveContext ctx) =>
@@ -627,5 +652,24 @@ public sealed class InteractiveSessionTests
 
         Assert.NotNull(session);
         Assert.Equal("ILCE-6400", Assert.IsType<RawFileSource>(doc.CurrentRevision.Develop!.Source).Camera.Model);
+    }
+
+    [Fact]
+    public async Task LatestWins_TheHandlersInputStaysAsItWasWhenTheCallBegan()
+    {
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
+        var doc = await NewDoc(e);
+        using var handler = new RereadingHandler();
+        using var s = doc.BeginInteractive(new InteractiveDescriptor("Scrub", InteractiveCoalescing.LatestWins), handler);
+
+        s.Update(InteractiveInput.Parameters(1));
+        await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        s.Update(InteractiveInput.Parameters(2));
+        handler.Leave.Set();
+        await s.CommitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([(1, 1), (2, 2)], handler.Seen);
     }
 }

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -56,6 +55,8 @@ public sealed partial class DocumentManager
     )
     {
         DocumentLimits.Validate(size);
+        if (!double.IsFinite(ppi) || ppi <= 0)
+            throw new ArgumentOutOfRangeException(nameof(ppi), ppi, "The pixels per inch must be a positive number.");
         var format = ColorMapping.ToTileFormat(depth);
         ulong fill = ColorMapping.ResolveFill(background, format);
         var content = TileSurface.CreateUniform(size, format, fill, _runtime.Store);
@@ -94,18 +95,33 @@ public sealed partial class DocumentManager
     /// its own transient reference and must release it exactly once after this returns — for a clipboard
     /// decode that is ClipboardDecodeResult.Dispose.
     /// </summary>
-    [SuppressMessage(
-        "Design",
-        "CA1068:CancellationToken parameters must come last",
-        Justification = "The optional slices were added after the token, so every positional caller keeps compiling."
-    )]
+    public Task<Document> CreateFromSurfaceAsync(
+        TileSurface content,
+        double ppi,
+        ColorDepth depth,
+        ColorProfileId profile,
+        CancellationToken ct = default
+    ) => CreateFromSurfaceAsync(content, ppi, depth, profile, slices: null, ct);
+
+    /// <summary>
+    /// Creates a document from <paramref name="content"/>, as
+    /// <see cref="CreateFromSurfaceAsync(TileSurface, double, ColorDepth, ColorProfileId, CancellationToken)"/> does, which has
+    /// <paramref name="slices"/> from the start, with no history entry.
+    /// </summary>
+    /// <param name="content">The background; the caller keeps its own reference and releases it after this returns.</param>
+    /// <param name="ppi">The document's pixels per inch.</param>
+    /// <param name="depth">The document's colour depth, which <paramref name="content"/> has too.</param>
+    /// <param name="profile">The document's colour profile.</param>
+    /// <param name="slices">The document's slices; null for none.</param>
+    /// <param name="ct">Cancels the creation.</param>
+    /// <returns>The new document, open in this manager.</returns>
     public async Task<Document> CreateFromSurfaceAsync(
         TileSurface content,
         double ppi,
         ColorDepth depth,
         ColorProfileId profile,
-        CancellationToken ct = default,
-        ImmutableArray<Slice>? slices = null
+        ImmutableArray<Slice>? slices,
+        CancellationToken ct = default
     )
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -211,13 +227,21 @@ public sealed partial class DocumentManager
         }
     }
 
-    public async Task CloseAsync(DocumentId id)
+    /// <summary>
+    /// Closes a document. Work that was not saved is given up with it: the document's autosaved recovery data is
+    /// deleted, and a later start does not offer it. A document still open when the engine is disposed keeps its
+    /// recovery data. A document opened by <see cref="RecoveryManager.RecoverAsync"/> gives up the data it came from too.
+    /// </summary>
+    /// <param name="id">The document; one that is not open is ignored.</param>
+    public Task CloseAsync(DocumentId id) => CloseAsync(id, discardRecovery: true);
+
+    private async Task CloseAsync(DocumentId id, bool discardRecovery)
     {
         if (_docs.TryRemove(id, out var doc))
         {
             // Drain any in-flight recovery snapshot before the revision teardown below: its Pin() must
             // resolve against a still-live revision, not one this teardown has already zeroed.
-            _runtime.Recovery.PrepareForClose(id);
+            _runtime.Recovery.PrepareForClose(id, discardRecovery);
             await doc.CloseAsync().ConfigureAwait(false);
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Closed));
         }
@@ -225,7 +249,8 @@ public sealed partial class DocumentManager
 
     internal async Task CloseAllAsync()
     {
-        foreach (var id in _docs.Keys)
-            await CloseAsync(id).ConfigureAwait(false);
+        // A document without unsaved work leaves nothing to offer, also when the save's own mark is still queued.
+        foreach (var (id, doc) in _docs)
+            await CloseAsync(id, discardRecovery: !doc.History.IsDirty).ConfigureAwait(false);
     }
 }

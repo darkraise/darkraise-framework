@@ -418,7 +418,9 @@ internal sealed class MatroskaWriter : MediaWriter
                 ? MediaTimeBase.Scale(samples, MediaTimeBase.PerSecond(track.SampleRate), s_nanosecond)
                     - MediaTimeBase.Scale(packet.Duration, track.TimeBase, s_nanosecond)
             : 0;
-        _end = Math.Max(_end, time + (duration > 0 ? duration : usual) - ToUnits(own.Delay));
+        // The file does not last until a packet of which nothing is heard.
+        if (packet is not { Cut: > 0, Duration: 0 })
+            _end = Math.Max(_end, time + (duration > 0 || packet.Cut > 0 ? duration : usual) - ToUnits(own.Delay));
         var block = new EbmlWriter();
         block.Size(track.Id, track.Id < 127 ? 1 : 2);
         Span<byte> relative = stackalloc byte[2];

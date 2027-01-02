@@ -643,8 +643,7 @@ internal static class Sq
         }
     }
 
-    public static bool Typed(Exception e) =>
-        e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+    public static bool Typed(Exception e) => e is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 }
 
 public sealed class SimpleFormatsQaAcceptanceTests
@@ -1088,9 +1087,9 @@ public sealed class SimpleFormatsQaAcceptanceTests
         Assert.Equal(profile, Sq.Dec(Sq.Bmp, enc).Info.IccProfile);
 
         var tight = new DecodeLimits { MaxMetadataBytes = 100 };
-        Assert.Throws<ImageLimitExceededException>(() => Sq.Dec(Sq.Bmp, file, new DecodeRequest { Limits = tight }));
+        Assert.Throws<LimitExceededException>(() => Sq.Dec(Sq.Bmp, file, new DecodeRequest { Limits = tight }));
         using var s = Sq.Src(file);
-        Assert.Throws<ImageLimitExceededException>(() => Sq.Bmp.Identify(s, tight, Ct));
+        Assert.Throws<LimitExceededException>(() => Sq.Bmp.Identify(s, tight, Ct));
     }
 
     // ===== A6, A14, A37 ====================================================================================================
@@ -1845,7 +1844,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
             {
                 byte[] file = FileOf(codec, w, h);
                 var (ex, largest) = Sq.Probe(() => Sq.Dec(c, file, new DecodeRequest { Limits = limits }));
-                if (ex is not ImageLimitExceededException)
+                if (ex is not LimitExceededException)
                     f.Add($"{codec} {what}", ex is null ? "decoded" : $"threw {ex.GetType().Name}: {ex.Message}");
                 if (largest > 1_000_000)
                     f.Add($"{codec} {what}", $"an allocation of {largest} bytes was requested first");
@@ -1854,7 +1853,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
         // Icon entry count past MaxFrames, declared far past the file.
         byte[] huge = new SqBw().U16(0).U16(1).U16(60_000).Zeros(16).ToArray();
         var (e2, l2) = Sq.Probe(() => Sq.Dec(Sq.Ico, huge, new DecodeRequest { Limits = new DecodeLimits { MaxFrames = 100 } }));
-        if (e2 is not ImageLimitExceededException)
+        if (e2 is not LimitExceededException)
             f.Add("ico frames", e2 is null ? "decoded" : $"threw {e2.GetType().Name}");
         if (l2 > 100_000)
             f.Add("ico frames", $"allocated {l2} before the check");

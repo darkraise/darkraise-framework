@@ -79,7 +79,7 @@ public sealed class BmpRleTests
         var sink = new MemoryPixelSink();
         var request = new DecodeRequest { Limits = DecodeLimits.Default with { MaxInputBytes = stream - 1 } };
 
-        var refused = Assert.Throws<ImageLimitExceededException>(() =>
+        var refused = Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(ByteSource.FromMemory(file), request, sink, default)
         );
 

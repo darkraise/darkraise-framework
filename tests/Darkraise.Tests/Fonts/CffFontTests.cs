@@ -112,14 +112,14 @@ public sealed class CffFontTests
     public void A_font_alone_loads_only_when_asked_for()
     {
         byte[] font = new CffBuilder { Glyphs = [Empty] }.Build();
-        var asked = new FontLoadOptions { Format = FontFormat.Cff };
+        var asked = new FontReadOptions { Format = FontFormat.Cff };
         using IByteSource source = ByteSource.FromMemory(font);
 
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.Load(font, cancellationToken: Token));
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.Read(font, cancellationToken: Token));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.ReadInfo(source, new FontReadOptions(), Token));
         Assert.Equal("Hand", Assert.Single(FontFile.ReadInfo(source, asked, Token)).Names.PostScriptName);
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.Load(new SfntBuilder().Build(), asked, Token));
-        Assert.Throws<ArgumentException>(() => new FontLoadOptions { Format = FontFormat.TrueType });
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.Read(new SfntBuilder().Build(), asked, Token));
+        Assert.Throws<ArgumentException>(() => new FontReadOptions { Format = FontFormat.TrueType });
     }
 
     [Theory]
@@ -264,7 +264,7 @@ public sealed class CffFontTests
         };
 
         FontFace alone = Load(font);
-        FontFace wrapped = FontFile.Load(font.Wrap().Build(), cancellationToken: Token).Faces[0];
+        FontFace wrapped = FontFile.Read(font.Wrap().Build(), cancellationToken: Token).Faces[0];
 
         Assert.Equal(units, alone.UnitsPerEm);
         Assert.Equal("M 10 20 L 110 20 L 110 120 Z", Outline(alone, 0));
@@ -421,7 +421,7 @@ public sealed class CffFontTests
 
         Assert.Throws<MalformedFileException>(() => Load(font));
         if (damagesEncoding)
-            Assert.NotNull(FontFile.Load(font.Wrap().Build(), cancellationToken: Token));
+            Assert.NotNull(FontFile.Read(font.Wrap().Build(), cancellationToken: Token));
     }
 
     [Fact]
@@ -475,15 +475,15 @@ public sealed class CffFontTests
         SfntBuilder tables = font.Wrap();
 
         // The matrix of a font without font dictionaries is not used in an sfnt font, whose head table rules.
-        FontFace face = FontFile.Load(tables.Build(), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(tables.Build(), cancellationToken: Token).Faces[0];
         Assert.Equal("M 10 20 L 110 20 L 110 120 Z", Outline(face, 1));
         Assert.Equal("space", face.GetGlyphName(1));
         Assert.Equal(
             1,
-            FontFile.Load(tables.Set("maxp", [0, 0, 0x50, 0, 0, 1]).Build(), cancellationToken: Token).Faces[0].GlyphCount
+            FontFile.Read(tables.Set("maxp", [0, 0, 0x50, 0, 0, 1]).Build(), cancellationToken: Token).Faces[0].GlyphCount
         );
         tables.Set("maxp", [0, 0, 0x50, 0, 0, 3]).Set("hmtx", Words(500, 0, 0, 0));
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(tables.Build(), cancellationToken: Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(tables.Build(), cancellationToken: Token));
     }
 
     [Fact]
@@ -515,7 +515,7 @@ public sealed class CffFontTests
         };
 
         Assert.NotNull(Load(font.Build(), new FontLimits { MaxDecompressedBytes = 300_000 }));
-        Assert.Throws<ImageLimitExceededException>(() => Load(font.Build(), new FontLimits { MaxDecompressedBytes = 200_000 }));
+        Assert.Throws<LimitExceededException>(() => Load(font.Build(), new FontLimits { MaxDecompressedBytes = 200_000 }));
     }
 
     // Damage anywhere fails the load or one glyph with a format failure, or changes the shape, and nothing else.
@@ -529,7 +529,7 @@ public sealed class CffFontTests
         FontCorpus.Require(row);
         ReadOnlyMemory<byte> sound = FontCorpus.Read(row.File);
         if (!row.IsBareCff)
-            Assert.True(FontFile.Load(sound, cancellationToken: Token).Faces[0].TryGetTable("CFF ", out sound));
+            Assert.True(FontFile.Read(sound, cancellationToken: Token).Faces[0].TryGetTable("CFF ", out sound));
 
         var random = new Random(20261215);
         (int loaded, int drawn, int refused) = (0, 0, 0);
@@ -573,7 +573,7 @@ public sealed class CffFontTests
         Assert.InRange(drawn, 1_000, int.MaxValue);
         Assert.InRange(refused, 100, int.MaxValue);
 
-        static bool IsExpected(FileFormatException e) => e is MalformedFileException or ImageLimitExceededException;
+        static bool IsExpected(FileFormatException e) => e is MalformedFileException or LimitExceededException;
     }
 
     private static CffFont Font(FontFace face) => ((CffFace)face.Data).Font;
@@ -581,7 +581,7 @@ public sealed class CffFontTests
     private static FontFace Load(CffBuilder font) => Load(font.Build());
 
     private static FontFace Load(byte[] font, FontLimits? limits = null) =>
-        FontFile.Load(font, new FontLoadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
+        FontFile.Read(font, new FontReadOptions { Format = FontFormat.Cff, Limits = limits ?? FontLimits.Default }, Token).Faces[
             0
         ];
 

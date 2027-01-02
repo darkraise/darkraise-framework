@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlnssh-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasof Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author>…</epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strs</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></tit">
+<title><p>Notes</p></title>
+<section id="n0"><title><p>1</p></title><p>What the note snary>
+</FictionBook>

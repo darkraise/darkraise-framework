@@ -135,7 +135,7 @@ public static class RawVendorTargets
             null,
             false,
             (input, context) => Run(input, context, kinds),
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     private static void Run(ReadOnlyMemory<byte> input, FuzzContext context, RawFileKind[] kinds)

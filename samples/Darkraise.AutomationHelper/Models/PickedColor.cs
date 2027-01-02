@@ -10,6 +10,6 @@ public class PickedColor
     public AutoPoint Position { get; init; }
     public string Hex => Color.ToString();
     public string Rgb => $"({Color.R}, {Color.G}, {Color.B})";
-    public SolidColorBrush SwatchBrush => new(System.Windows.Media.Color.FromRgb(Color.R, Color.G, Color.B));
+    public SolidColorBrush SwatchBrush => field ??= new(System.Windows.Media.Color.FromRgb(Color.R, Color.G, Color.B));
     public DateTime PickedAt { get; init; } = DateTime.Now;
 }

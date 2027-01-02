@@ -22,6 +22,14 @@ internal static class ManifestCaps
             );
     }
 
+    internal static void CheckAlphaChannels(int channels)
+    {
+        if (channels > FormatCaps.AlphaChannels)
+            throw new MalformedFileException(
+                $"A document declares {channels} alpha channels, over the {FormatCaps.AlphaChannels} cap."
+            );
+    }
+
     internal static void CheckStyleRuns(int runs)
     {
         if (runs > FormatCaps.StyleRuns)

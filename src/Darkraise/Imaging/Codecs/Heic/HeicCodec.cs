@@ -22,7 +22,7 @@ namespace Darkraise.Imaging.Codecs.Heic;
 /// frame; <see cref="DecodeRequest.TargetSize"/> is ignored. Range extensions (4:2:2, 4:4:4, depths above 10 bits),
 /// multilayer streams and inter pictures fail with <see cref="UnsupportedFormatException"/> or, for a non-intra slice,
 /// <see cref="MalformedFileException"/>. Failures are <see cref="MalformedFileException"/>,
-/// <see cref="UnsupportedFormatException"/> and <see cref="ImageLimitExceededException"/>.
+/// <see cref="UnsupportedFormatException"/> and <see cref="LimitExceededException"/>.
 /// </remarks>
 public sealed class HeicCodec : IImageCodec
 {
@@ -102,7 +102,7 @@ public sealed class HeicCodec : IImageCodec
     /// <returns>The description.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid HEIC file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
@@ -123,13 +123,14 @@ public sealed class HeicCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame is not 0, or the region misses the image.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid HEIC file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         CheckFrame(request);
         return Open(source, new HeifDecodeBudget(request.Limits), cancellationToken)
             .Composer.Compose(request, sink, cancellationToken);
@@ -145,7 +146,7 @@ public sealed class HeicCodec : IImageCodec
     /// <returns>The auxiliary images, empty when there are none.</returns>
     /// <exception cref="MalformedFileException">The file is not a valid HEIC file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
     /// <exception cref="OperationCanceledException">The read was cancelled.</exception>
     public IReadOnlyList<HeicAuxiliaryImage> GetAuxiliaryImages(
         IByteSource source,
@@ -202,7 +203,7 @@ public sealed class HeicCodec : IImageCodec
     /// <paramref name="index"/>.</exception>
     /// <exception cref="MalformedFileException">The file is not a valid HEIC file.</exception>
     /// <exception cref="UnsupportedFormatException">The file uses a feature the codec does not decode.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The file exceeds the request's limits.</exception>
     /// <exception cref="OperationCanceledException">The decode was cancelled.</exception>
     public ImageInfo DecodeAuxiliary(
         IByteSource source,
@@ -215,6 +216,7 @@ public sealed class HeicCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         CheckFrame(request);
         HeicImage image = Open(source, new HeifDecodeBudget(request.Limits), cancellationToken);
         IReadOnlyList<HeifAuxiliaryItem> auxiliaries = image.Description.Auxiliaries;

@@ -19,6 +19,9 @@ internal sealed class H264Bits
     /// <summary>Whether there is more than what ends the unit.</summary>
     internal bool HasMore => _position < _end;
 
+    /// <summary>How many bits are left before what ends the unit.</summary>
+    internal int Left => _end - _position;
+
     /// <summary>The next bit.</summary>
     internal int Position => _position;
 

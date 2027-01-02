@@ -19,17 +19,25 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
     private readonly PdfDictionary? _properties = file.Root.GetDictionary("OCProperties");
     private readonly Lazy<PdfDictionary?> _settings = new(() => FindSettings(file.Root.GetDictionary("OCProperties"), work));
     private readonly Dictionary<PdfObject, bool> _known = [];
+    private readonly Dictionary<ContentMark, bool> _marks = [];
     private int _depth;
 
     internal bool IsShown(ContentMark? mark)
     {
-        for (; mark is not null; mark = mark.Around)
+        ContentMark? inner = mark?.Layer,
+            at = inner;
+        bool isShown = true;
+        for (; at is not null && isShown; at = at.Around?.Layer)
         {
-            if (!IsShown(mark.OptionalContent))
-                return false;
+            if (_marks.TryGetValue(at, out isShown))
+                break;
+            isShown = IsShown(at.OptionalContent);
         }
 
-        return true;
+        // Many objects may lie in the same marks, so each mark is asked about once.
+        for (ContentMark? known = inner; known != at; known = known!.Around?.Layer)
+            _marks[known!] = isShown;
+        return isShown;
     }
 
     /// <summary>Whether what belongs to a layer, or to several, is shown.</summary>

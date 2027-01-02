@@ -1,4 +1,5 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Web;
@@ -14,6 +15,8 @@ internal static class TextHighlight
     // The parts are in order and do not overlap.
     internal static IReadOnlyList<DisplayItem> Draw(TextRunItem run, HtmlElement element, IReadOnlyList<HighlightPart> parts)
     {
+        var places = RunPlaces.Of(run);
+        // Along the run, from its beginning.
         var edges = new float[parts.Count * 2];
         int at = 0;
         float x = run.X;
@@ -31,7 +34,7 @@ internal static class TextHighlight
         bool isRecoloured = false;
         for (int i = 0; i < parts.Count; i++)
         {
-            (float from, float to) = (edges[2 * i], edges[2 * i + 1]);
+            (float from, float to) = places.Across(edges[2 * i], edges[2 * i + 1]);
             drawn.Add(
                 new FillItem(
                     element,
@@ -67,6 +70,7 @@ internal static class TextHighlight
 
         void AddPart(TextRunItem shown, float start, float end)
         {
+            (start, end) = places.Across(start, end);
             var clip = new DisplayRect(start, run.LineTop - Far, end - start, 2 * Far);
             drawn.Add(new PushClipItem(element, clip, default));
             drawn.Add(shown);

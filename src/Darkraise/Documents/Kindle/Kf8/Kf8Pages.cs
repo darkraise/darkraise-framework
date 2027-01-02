@@ -34,7 +34,8 @@ internal sealed partial class Kf8Pages : IKindlePages
         MobiHeader header,
         MobiFiles files,
         MobiIndex? contents,
-        string title
+        string title,
+        CancellationToken cancellationToken
     )
     {
         (_text, _encoding, _files, _title) = (text, header.Encoding, files, title);
@@ -42,7 +43,8 @@ internal sealed partial class Kf8Pages : IKindlePages
         ReadFlows(database, start, header);
         string[] pages = Assemble(
             new MobiIndex(database, start, header.Skeletons, header.Encoding),
-            header.Fragments == MobiHeader.None ? null : new MobiIndex(database, start, header.Fragments, header.Encoding)
+            header.Fragments == MobiHeader.None ? null : new MobiIndex(database, start, header.Fragments, header.Encoding),
+            cancellationToken
         );
 
         var places = new SortedSet<int>[pages.Length];
@@ -51,6 +53,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         int count = 0;
         foreach (string page in pages)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (Match link in PlacePattern().Matches(page))
             {
                 if (count++ < MaxLinks && FindPlace(Number(link.Groups[1]), Number(link.Groups[2])) is { } place)
@@ -66,6 +69,7 @@ internal sealed partial class Kf8Pages : IKindlePages
 
         for (int i = 0; i < pages.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var names = new Dictionary<int, string>();
             int body = Math.Max(pages[i].IndexOf("<body", StringComparison.OrdinalIgnoreCase), 0);
             // A link to what is before the text leads to the whole document.
@@ -146,13 +150,14 @@ internal sealed partial class Kf8Pages : IKindlePages
 
     private (int Start, int End) Body { get; set; }
 
-    private string[] Assemble(MobiIndex skeletons, MobiIndex? fragments)
+    private string[] Assemble(MobiIndex skeletons, MobiIndex? fragments, CancellationToken cancellationToken)
     {
         var pages = new List<string>();
         int next = 0;
         long used = 0;
         foreach (MobiIndexEntry skeleton in skeletons.Entries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int count = skeleton.Value(1) ?? 0,
                 start = skeleton.Value(6) ?? throw Damaged(),
                 length = skeleton.Value(6, 1) ?? throw Damaged();
@@ -164,6 +169,7 @@ internal sealed partial class Kf8Pages : IKindlePages
             using var page = new PageBuilder(_text.AsMemory(start, length));
             for (int i = 0; i < count; i++, next++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 MobiIndexEntry fragment = fragments!.Entries[next];
                 int size = fragment.Value(6, 1) ?? throw Damaged();
                 if (
@@ -231,6 +237,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         XElement root = LooseXml.Read(text, Html, isHtml: true, out _, CancellationToken.None) ?? new XElement(Html + "html");
         if (root.Name.LocalName != "html")
             root = new XElement(Html + "html", new XElement(Html + "body", root));
+        var gone = new Dictionary<XElement, XNode[]>();
         foreach (XElement element in root.DescendantsAndSelf().ToArray())
         {
             foreach (XAttribute attribute in element.Attributes().ToArray())
@@ -239,15 +246,15 @@ internal sealed partial class Kf8Pages : IKindlePages
                 if (name is "aid" or "cid" || name.StartsWith("data-Amzn", StringComparison.OrdinalIgnoreCase))
                     attribute.Remove();
                 else if (attribute.Value.Contains("kindle:", StringComparison.OrdinalIgnoreCase))
-                    Replace(element, attribute);
+                    Replace(element, attribute, gone);
             }
 
-            if (element.Parent is null && element != root)
+            if (gone.ContainsKey(element))
                 continue;
             // The other files of the book as it once was are not there.
             if (element.Name == Html + "link" && (string?)element.Attribute("href") is not (['.', '.', '/', ..] or null))
             {
-                element.Remove();
+                gone.Add(element, []);
                 continue;
             }
 
@@ -270,12 +277,16 @@ internal sealed partial class Kf8Pages : IKindlePages
         if (string.IsNullOrWhiteSpace(title.Value))
             title.Value = _title;
         // The text has the encoding of the book no more.
-        head.Elements(Html + "meta")
-            .Where(meta =>
+        foreach (XElement meta in head.Elements(Html + "meta"))
+        {
+            if (
                 meta.Attribute("charset") is not null
                 || string.Equals((string?)meta.Attribute("http-equiv"), "content-type", StringComparison.OrdinalIgnoreCase)
             )
-            .Remove();
+                gone.TryAdd(meta, []);
+        }
+
+        TreeChanges.Apply(gone);
         head.AddFirst(new XElement(Html + "meta", new XAttribute("charset", "utf-8")));
         if (_size is { } size && !head.Elements(Html + "meta").Any(meta => (string?)meta.Attribute("name") == "viewport"))
         {
@@ -294,7 +305,7 @@ internal sealed partial class Kf8Pages : IKindlePages
         return $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n{root.ToString(SaveOptions.DisableFormatting)}\n";
     }
 
-    private void Replace(XElement element, XAttribute attribute)
+    private void Replace(XElement element, XAttribute attribute, Dictionary<XElement, XNode[]> gone)
     {
         string value = attribute.Value;
         if (value.StartsWith("kindle:", StringComparison.OrdinalIgnoreCase))
@@ -302,10 +313,7 @@ internal sealed partial class Kf8Pages : IKindlePages
             if (PathOf(value) is { } path)
                 attribute.Value = path;
             else if (element.Name.LocalName is "img" or "image" or "link")
-            {
-                if (element.Parent is not null)
-                    element.Remove();
-            }
+                gone.TryAdd(element, []);
             else
                 attribute.Remove();
             return;

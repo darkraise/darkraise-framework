@@ -26,6 +26,9 @@ internal readonly record struct CssLengthContext(
     // The containers around the element; null for one in none, whose container units are those of the viewport.
     internal ContainerUnits? Containers { get; init; }
 
+    // Whether the element's lines run down the page, which is then the axis of cqi.
+    internal bool IsVertical { get; init; }
+
     internal double ContainerWidth => Containers?.Width ?? ViewportWidth;
 
     internal double ContainerHeight => Containers?.Height ?? ViewportHeight;
@@ -147,6 +150,8 @@ internal sealed class CssNumericLiteral(double value, CssUnit unit)
             CssUnit.Vmax => Value * Math.Max(context.ViewportWidth, context.ViewportHeight) / 100,
             CssUnit.Cqw => Value * context.ContainerWidth / 100,
             CssUnit.Cqh => Value * context.ContainerHeight / 100,
+            CssUnit.Cqi => Value * (context.IsVertical ? context.ContainerHeight : context.ContainerWidth) / 100,
+            CssUnit.Cqb => Value * (context.IsVertical ? context.ContainerWidth : context.ContainerHeight) / 100,
             CssUnit.Cqmin => Value * Math.Min(context.ContainerWidth, context.ContainerHeight) / 100,
             CssUnit.Cqmax => Value * Math.Max(context.ContainerWidth, context.ContainerHeight) / 100,
             _ => CssUnits.Canonical(Value, Unit).Value,

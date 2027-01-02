@@ -79,6 +79,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, new OneFrameSink(sink), request.Frame, cancellationToken);
     }
@@ -89,6 +90,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, sink, gif.Frames.Count - 1, cancellationToken);
     }
@@ -128,14 +130,12 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
             );
         long canvasBytes = (long)gif.CanvasWidth * gif.CanvasHeight * 4;
         if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The GIF canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The GIF canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         long copyBytes = GifCompositor.CopyBytes(gif, lastFrame);
         long limit = request.Limits.MaxDecompressedBytes;
         long charged = canvasBytes + copyBytes;
         if (charged > limit)
-            throw new ImageLimitExceededException(
-                $"The GIF canvas and its restore copy need {charged} bytes; the limit is {limit}."
-            );
+            throw new LimitExceededException($"The GIF canvas and its restore copy need {charged} bytes; the limit is {limit}.");
 
         var compositor = new GifCompositor(
             gif,
@@ -149,7 +149,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
             GifFrameRecord frame = gif.Frames[index];
             charged += (long)frame.Width * frame.Height;
             if (charged > limit)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The GIF's canvas, restore copy and frames 0 to {index} need {charged} bytes; the limit is {limit}."
                 );
             compositor.Prepare(index);
@@ -191,6 +191,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
     /// next one is pulled, so in <see cref="GifPaletteMode.Local"/> mode a frame refused with
     /// <see cref="ArgumentException"/> leaves the frames before the one preceding it in <paramref name="output"/>
     /// (only the header when frame 1 is refused), ending on a block boundary: discard the output after any exception.
+    /// GIF has no place for <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </summary>
     /// <param name="frames">The frames, <see cref="PixelFormat.Bgra8"/> or <see cref="PixelFormat.Rgba8"/>, all of frame 0's size.</param>
     /// <param name="output">The stream written to.</param>

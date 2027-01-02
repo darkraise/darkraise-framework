@@ -172,11 +172,11 @@ public sealed class ProfileCommandTests
     {
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        var spec = new GradientSpec(
+        var spec = new FillGradientSpec(
             [new GradientStop(0f, new ColorRgba(255, 0, 0, 255)), new GradientStop(1f, new ColorRgba(255, 255, 255, 255))],
             GradientKind.Linear
         );
-        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, GradientPlacement.Default)));
+        Add(doc, new FillLayer(Common("grad"), new FillContent.GradientFill(spec, FillGradientPlacement.Default)));
 
         await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
 
@@ -282,13 +282,13 @@ public sealed class ProfileCommandTests
     [Fact]
     public async Task Convert_ToAnUnregisteredProfile_IsRefused_RatherThanSilentlyUsingSRgb()
     {
-        // Review finding: LoadProfile is public and static and does NOT register, while ColorEngine
+        // Review finding: ColorProfile.Read does NOT register, while ColorEngine
         // resolves an unknown id to sRGB. Converting to such a profile therefore converted every pixel
         // into sRGB while TAGGING the document with the ICC profile's id — wrong pixels AND a wrong
         // tag — and the bad transform was then cached under that key for the rest of the session.
         await using var engine = NewEngine();
         var doc = await RedDoc(engine);
-        var unregistered = ColorEngine.LoadProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
+        var unregistered = ColorProfile.Read(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
 
         var result = await doc.ExecuteAsync(new ConvertToProfileCommand(unregistered), null, Ct);
 
@@ -323,5 +323,41 @@ public sealed class ProfileCommandTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(ColorProfile.SRgb.Id, doc.CurrentRevision.Profile);
+    }
+
+    [Theory]
+    [InlineData("placed")]
+    [InlineData("empty placed")]
+    [InlineData("linked")]
+    [InlineData("group")]
+    [InlineData("live filter")]
+    public async Task Convert_CarriesTheEffectColoursOfEveryLayerKind(string kind)
+    {
+        await using var engine = NewEngine();
+        var doc = await RedDoc(engine);
+        var common = Common(kind) with
+        {
+            Effects = new LayerEffectStack([
+                new DropShadowEffect(new ColorRgba(255, 0, 0, 255), 1f, 4, 45, 4, 0f, BlendMode.Normal, true),
+            ]),
+        };
+        var pixels = TileSurface.CreateUniform(new SizeI(8, 8), TileFormat.Bgra8, OpaqueRedBgra, engine.Store);
+        var content = new PlacedContent { Source = kind == "empty placed" ? null : pixels };
+        LayerNode layer = kind switch
+        {
+            "group" => new GroupLayer(common, []),
+            "live filter" => new LiveFilterLayer(common, LiveFilterContent.Empty),
+            "linked" => new LinkedLayer(common, content, "elsewhere.png"),
+            _ => new PlacedLayer(common, content),
+        };
+        var id = Add(doc, layer);
+        ulong version = doc.CurrentRevision.FindLayer(id)!.ContentVersion;
+
+        await doc.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct);
+
+        var converted = doc.CurrentRevision.FindLayer(id)!;
+        var shadow = Assert.IsType<DropShadowEffect>(converted.Effects.Effects[0]);
+        Assert.Equal(new ColorRgba(219, 0, 0, 255), shadow.Color);
+        Assert.NotEqual(version, converted.ContentVersion);
     }
 }

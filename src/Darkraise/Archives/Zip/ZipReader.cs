@@ -24,16 +24,16 @@ internal sealed class ZipReader : ArchiveReader
     private readonly string? _comment;
     private long _start;
 
-    internal ZipReader(IByteSource source, ArchiveOptions options)
+    internal ZipReader(IByteSource source, ArchiveOptions options, CancellationToken cancellationToken)
     {
         _source = source;
         _options = options;
         (long at, long size, long count, byte[] comment) = FindList();
         if (count > options.MaxEntries)
-            throw new ImageLimitExceededException($"The archive has {count} entries, and {options.MaxEntries} are allowed.");
+            throw new LimitExceededException($"The archive has {count} entries, and {options.MaxEntries} are allowed.");
         if (size > options.MaxHeaderBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The list of the archive has {size} bytes, and {options.MaxHeaderBytes} are allowed."
             );
         }
@@ -42,7 +42,7 @@ internal sealed class ZipReader : ArchiveReader
         byte[] list = new byte[size];
         if (source.ReadAt(at, list) != size)
             throw Damaged();
-        Entries = [.. ReadList(list, count)];
+        Entries = [.. ReadList(list, count, cancellationToken)];
     }
 
     internal override ArchiveFormat Format => ArchiveFormat.Zip;
@@ -69,7 +69,7 @@ internal sealed class ZipReader : ArchiveReader
             && BinaryPrimitives.ReadUInt32LittleEndian(mark) == EntryMark;
     }
 
-    internal override OpenedEntry Open(ArchiveEntry entry)
+    internal override OpenedEntry Open(ArchiveEntry entry, CancellationToken cancellationToken)
     {
         ZipEntry file = _files[entry.Index];
         if (entry.IsEncrypted)
@@ -81,7 +81,12 @@ internal sealed class ZipReader : ArchiveReader
         at += 30 + BinaryPrimitives.ReadUInt16LittleEndian(header[26..]) + BinaryPrimitives.ReadUInt16LittleEndian(header[28..]);
         if (file.PackedLength > _source.Length - at)
             throw new MalformedFileException("The ZIP archive is not whole.");
-        var input = new SourceStream(_source, at, file.PackedLength);
+        var input = new SourceStream(
+            _source,
+            at,
+            file.PackedLength,
+            new WorkBudget(_options.MaxExpandedBytes, cancellationToken)
+        );
         Stream content = file.Method switch
         {
             0 => input,
@@ -200,15 +205,16 @@ internal sealed class ZipReader : ArchiveReader
             && BinaryPrimitives.ReadUInt32LittleEndian(record) == End64Mark;
     }
 
-    private List<ArchiveEntry> ReadList(byte[] list, long count)
+    private List<ArchiveEntry> ReadList(byte[] list, long count, CancellationToken cancellationToken)
     {
         var entries = new List<ArchiveEntry>();
         var reader = new HeaderReader(list);
         while (reader.Left >= 4 && reader.UInt32() == EntryMark)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // The number at the end of the file starts at 0 again behind 65,535 when a program knows no better.
             if (entries.Count == _options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {_options.MaxEntries} entries.");
             int system = reader.UInt16() >> 8;
             reader.Take(2);
             int flags = reader.UInt16(),

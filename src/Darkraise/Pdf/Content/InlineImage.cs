@@ -56,7 +56,8 @@ internal static class InlineImage
         long data = reader.Position + (PdfReader.IsBlank(reader.Peek()) ? 1 : 0);
         var image = new PdfDictionary(entries);
         bool isPacked = image["Filter"] is PdfName or PdfArray { Count: > 0 };
-        reader.Position = isPacked ? data : data + GetLength(image, findColorSpace);
+        // Data that is said to be longer than what is left ends with it.
+        reader.Position = isPacked ? data : Math.Min(data + GetLength(image, findColorSpace), Math.Max(data, source.Length));
         long end = SkipToEnd(reader, isPacked);
         return new PdfStream(image, source, data, Math.Max(end - data, 0), null);
     }
@@ -112,8 +113,9 @@ internal static class InlineImage
             components = GetComponents(space, findColorSpace);
         }
 
-        long row = ((Math.Max(image.GetInt32("Width"), 0) * bits * components) + 7) / 8;
-        return Math.Min(row * Math.Max(image.GetInt32("Height"), 0), int.MaxValue);
+        long row = ((Math.Max(image.GetInt32("Width"), 0) * bits * components) + 7) / 8,
+            height = Math.Max(image.GetInt32("Height"), 0);
+        return height > 0 && row > int.MaxValue / height ? int.MaxValue : row * height;
     }
 
     private static int GetComponents(PdfObject space, Func<string, PdfObject> findColorSpace)

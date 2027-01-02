@@ -31,6 +31,9 @@ TOOLS = ["clang", "python3", "git-lfs"]
 HEAP_LIMIT = "0x40000000"
 MAX_LEN = 1_048_576
 TIMEOUT_SECONDS = 10
+# A painted figure has a sheet of 512 x 512 texels at least, which alone takes instrumented code 2 s here and three times
+# as long on a hosted runner.
+SLOW_TARGETS = {"figure-read": 30}
 SELECTORS = (3, 4, 5)
 # The targets whose first input byte is a selector (PngDecodeTarget, GifDecodeTarget, DdsDecodeTarget, WebPDecodeTarget,
 # IcoDecodeTarget, AvifDecodeTarget; Av1FrameTarget's and HevcStreamTarget's seeds carry their own); every other target
@@ -330,12 +333,16 @@ def write_seeds(seed_dirs, seeds, target_id):
                 (seeds / f"{selector}-{source.name}").write_bytes(bytes([selector]) + data)
 
 
+def unit_timeout(target_id):
+    return SLOW_TARGETS.get(target_id, TIMEOUT_SECONDS)
+
+
 def campaign_argv(driver, copy, target, minutes, work, dictionary, directories):
     argv = [
         str(driver),
         f"--target_path={copy / 'darkraise-fuzz'}",
         f"--target_arg=run={target}",
-        f"-timeout={TIMEOUT_SECONDS}",
+        f"-timeout={unit_timeout(target)}",
         f"-max_len={MAX_LEN}",
         f"-max_total_time={minutes * 60}",
         "-print_final_stats=1",
@@ -455,7 +462,7 @@ def merge(driver, copy, target_id, work, directories):
     """Minimises every input directory into an empty corpus/; returns (corpus file count, error)."""
     corpus = fresh(work / "corpus")
     argv = [str(driver), f"--target_path={copy / 'darkraise-fuzz'}", f"--target_arg=run={target_id}",
-            f"-timeout={TIMEOUT_SECONDS}", "-merge=1", str(corpus), *(str(d) for d in directories)]
+            f"-timeout={unit_timeout(target_id)}", "-merge=1", str(corpus), *(str(d) for d in directories)]
     with open(work / "libfuzzer.log", "ab") as log:
         log.write(b"\n--- merge ---\n")
         log.flush()

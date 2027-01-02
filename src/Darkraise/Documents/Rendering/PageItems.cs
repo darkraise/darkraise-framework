@@ -1,4 +1,5 @@
 using System.Numerics;
+using Darkraise.Layout.Paging;
 using Darkraise.Layout.Painting;
 
 namespace Darkraise.Documents.Rendering;
@@ -15,6 +16,7 @@ internal sealed class PageItems
     private const float FarthestPlace = 1e9f;
 
     private readonly List<DisplayItem>[] _pages;
+    private readonly float[] _tops;
     private readonly Dictionary<DisplayItem, DisplayRect> _layers = new(ReferenceEqualityComparer.Instance);
     private long _entries;
 
@@ -24,14 +26,18 @@ internal sealed class PageItems
     /// <param name="isPaper">Whether the one page is a sheet of paper whose text may stick out of it.</param>
     /// <param name="ascentOf">How far the letters of a run reach over its baseline.</param>
     /// <param name="cancellationToken">Ends the walk.</param>
+    /// <param name="axis">Which way the pages follow each other.</param>
     internal PageItems(
         IReadOnlyList<DisplayItem> items,
         float[] tops,
         bool isPaper,
         Func<TextRunItem, float> ascentOf,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        PageAxis axis = default
     )
     {
+        Axis = axis;
+        _tops = tops;
         _pages = [.. Enumerable.Range(0, tops.Length - 1).Select(_ => new List<DisplayItem>())];
         var open = new Stack<Group>();
         Matrix3x2 matrix = Matrix3x2.Identity;
@@ -82,10 +88,9 @@ internal sealed class PageItems
             DisplayRect placed = PagePainter.Placed(reach.Bounds, matrix);
             if (!IsNear(placed.X) || !IsNear(placed.Y) || !IsNear(placed.Right) || !IsNear(placed.Bottom))
                 continue;
-            float top = placed.Y,
-                bottom = placed.Bottom;
+            (float top, float bottom) = axis.SpanOf(placed);
             if (reach.Middle is { } middle && !isPaper)
-                top = bottom = Vector2.Transform(middle, matrix).Y;
+                top = bottom = axis.PlaceOf(Vector2.Transform(middle, matrix));
             if (bottom < 0 || top >= tops[^1])
                 continue;
             if (open.TryPeek(out Group? around))
@@ -140,6 +145,12 @@ internal sealed class PageItems
 
         internal void Grow(DisplayRect by) => Bounds = Bounds is { } own ? LayerBounds.Union(own, by) : by;
     }
+
+    /// <summary>Which way the pages follow each other.</summary>
+    internal PageAxis Axis { get; }
+
+    /// <summary>Where a page starts and ends on that way.</summary>
+    internal (float From, float To) EndsOf(int page) => (_tops[page], _tops[page + 1]);
 
     /// <summary>Whether no item is left out because there were too many.</summary>
     internal bool IsComplete { get; }

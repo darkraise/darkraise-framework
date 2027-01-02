@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Metadata;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
@@ -178,6 +179,124 @@ public sealed class HeifRewriteTests
             )
         );
         Assert.Equal(0, output.Length);
+    }
+
+    // Items 3 and 5 describe picture 1, the primary, and items 4 and 6 picture 2; item 7 describes the primary again.
+    [Fact]
+    public void An_edit_of_the_primary_picture_keeps_the_metadata_of_the_other()
+    {
+        byte[] source = TwoPictures();
+        var before = Parse(source);
+
+        var after = Parse(Rewrite(source, new MetadataEdit().SetRating(3).SetGps(1, 2, null)));
+
+        Assert.Equal([1u, 2u, 3u, 4u, 5u, 6u], after.Items.Keys.Order());
+        Assert.Equal(before.Items[4].Data, after.Items[4].Data);
+        Assert.Equal(before.Items[6].Data, after.Items[6].Data);
+        Assert.NotEqual(before.Items[3].Data, after.Items[3].Data);
+        Assert.NotEqual(before.Items[5].Data, after.Items[5].Data);
+    }
+
+    [Fact]
+    public void Remove_gps_takes_the_position_from_every_picture()
+    {
+        byte[] source = TwoPictures();
+        Assert.True(source.AsSpan().IndexOf(Latitude) > 0);
+
+        byte[] output = Rewrite(source, new MetadataEdit().RemoveGps());
+
+        var after = Parse(output);
+        Assert.Equal(-1, output.AsSpan().IndexOf(Latitude));
+        Assert.Equal(-1, output.AsSpan().IndexOf("GPSLatitude"u8));
+        ImageMetadata other = new(Exif: after.Items[4].Data[4..], Xmp: after.Items[6].Data);
+        MetadataSet set = MetadataReader.Parse(other);
+        Assert.True(set.Exif!.Ifd0.Find(ExifTags.Artist)!.TryGetAscii(out string artist));
+        Assert.Equal("Other", artist);
+        Assert.Equal("image/heic", set.Xmp!.Get("http://purl.org/dc/elements/1.1/", "format")!.Value);
+    }
+
+    [Fact]
+    public void A_removed_kind_goes_with_every_picture()
+    {
+        byte[] output = Rewrite(TwoPictures(), new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp));
+
+        Assert.Equal([1u, 2u], Parse(output).Items.Keys.Order());
+    }
+
+    [Fact]
+    public void Metadata_of_another_picture_that_cannot_be_read_refuses_the_removal_of_the_position()
+    {
+        byte[] source = TwoPictures();
+        var item = Parse(source).Extents.Single(e => e.Id == 4);
+        source.AsSpan((int)item.Start + 4, 2).Clear();
+
+        Assert.Throws<MalformedFileException>(() => Rewrite(source, new MetadataEdit().RemoveGps()));
+        Assert.NotEmpty(Rewrite(source, new MetadataEdit().SetRating(3)));
+    }
+
+    private static byte[] TwoPictures()
+    {
+        const string ExifSchema = "http://ns.adobe.com/exif/1.0/";
+        ImageMetadata Blocks(string artist) =>
+            MetadataWriter.Apply(
+                new ImageMetadata(),
+                new MetadataEdit()
+                    .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, (uint)artist.Length + 1, Ascii(artist + "\0"))
+                    .SetExifEntry(ExifIfdKind.Gps, ExifTags.GpsLatitudeRef, 2, 2, "N\0"u8.ToArray())
+                    .SetExifEntry(ExifIfdKind.Gps, ExifTags.GpsLatitude, 5, 3, Latitude)
+                    .SetXmpProperty("http://purl.org/dc/elements/1.1/", "format", XmpProperty.Simple("image/heic"))
+                    .SetXmpProperty(ExifSchema, "GPSLatitude", XmpProperty.Simple("47,2.9789N")),
+                "heif"
+            );
+        ImageMetadata first = Blocks("First"),
+            other = Blocks("Other");
+        byte[] image = [.. Enumerable.Repeat((byte)0x40, 64)];
+        byte[][] items =
+        [
+            image,
+            image,
+            [.. U32(0), .. first.Exif!],
+            [.. U32(0), .. other.Exif!],
+            first.Xmp!,
+            other.Xmp!,
+            first.Xmp!,
+        ];
+        string[] types = ["hvc1", "hvc1", "Exif", "Exif", "mime", "mime", "mime"];
+        byte[] ftyp = Box("ftyp", Ascii("heic"), U32(0), Ascii("mif1"), Ascii("heic"));
+
+        byte[] Meta(long payload)
+        {
+            var locations = new List<byte>();
+            var infos = new List<byte>();
+            var references = new List<byte>();
+            for (int i = 0; i < items.Length; i++)
+            {
+                ushort id = (ushort)(i + 1);
+                locations.AddRange(Location(id, payload, items[i].Length));
+                payload += items[i].Length;
+                infos.AddRange(
+                    Info(id, types[i], IsImage(types[i]) ? 0u : 1u, types[i] == "mime" ? "application/rdf+xml" : null)
+                );
+                if (!IsImage(types[i]))
+                {
+                    references.AddRange(Box("cdsc", U16(id), U16(1), U16((ushort)(id is 4 or 6 ? 2 : 1))));
+                }
+            }
+
+            return FullBox(
+                "meta",
+                0,
+                0,
+                FullBox("hdlr", 0, 0, U32(0), Ascii("pict"), U32(0), U32(0), U32(0), [0]),
+                FullBox("pitm", 0, 0, U16(1)),
+                FullBox("iloc", 1, 0, [0x44, 0x00], U16((ushort)items.Length), [.. locations]),
+                FullBox("iinf", 0, 0, U16((ushort)items.Length), [.. infos]),
+                FullBox("iref", 0, 0, [.. references]),
+                Box("iprp", Box("ipco", FullBox("ispe", 0, 0, U32(8), U32(8))), FullBox("ipma", 0, 0, U32(1), U16(1), [1, 0x81]))
+            );
+        }
+
+        return [.. ftyp, .. Meta(ftyp.Length + Meta(0).Length + 8), .. Box("mdat", items)];
     }
 
     // An ipma index of 0 associates nothing: the new profile still goes in, and the empty association is dropped.

@@ -226,4 +226,146 @@ public sealed class MergeCommandsTests
         int cornerAlphaOffset = (63 * TileFormat.TileSize + 63) * 4 + 3; // canvas corner (63,63)
         Assert.Equal(0, lease.Pixels[cornerAlphaOffset]);
     }
+
+    private const uint White = 0xFFFFFFFFu;
+    private const uint Red = 0xFFFF0000u;
+    private const uint Blue = 0xFF0000FFu;
+
+    private static RasterLayer Solid(uint id, string name, uint bgra, bool visible = true, bool clips = false, int width = 64) =>
+        new(
+            new LayerCommon(
+                new LayerId(id),
+                name,
+                visible,
+                1f,
+                1f,
+                BlendMode.Normal,
+                LayerLocks.None,
+                clips,
+                null,
+                LayerEffectStack.Empty,
+                0
+            ),
+            TileSurface.CreateUniform(new SizeI(width, 64), TileFormat.Bgra8, bgra),
+            new PointI(0, 0)
+        );
+
+    // A white background, then the given layers from below to above.
+    private static async Task<Document> DocWith(EngineRuntime e, params RasterLayer[] layers)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var doc = await e.Documents.CreateAsync(
+            new SizeI(64, 64),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            ct
+        );
+        foreach (var layer in layers)
+            Assert.True((await doc.ExecuteAsync(new AddLayerCommand(layer, LayerInsertion.AboveTop), null, ct)).Succeeded);
+        return doc;
+    }
+
+    private static byte[] CompositeTile(Document doc)
+    {
+        var tile = new byte[256 * 256 * 4];
+        new LayerCompositor(TileFormat.Bgra8, global::Darkraise.Imaging.Testing.TestEngines.Text).CompositeRootTile(
+            doc.CurrentRevision,
+            new TileIndex(0, 0),
+            tile
+        );
+        return tile;
+    }
+
+    private static EngineRuntime NewEngine() =>
+        global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
+
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("flatten")]
+    [InlineData("arrange")]
+    public async Task ALayerClippedToAHiddenBase_StaysHidden(string how)
+    {
+        await using var e = NewEngine();
+        var doc = await DocWith(e, Solid(30, "base", Blue, visible: false), Solid(31, "clipped", Red, clips: true));
+        var before = CompositeTile(doc);
+
+        DocumentCommand command = how switch
+        {
+            "visible" => new MergeVisibleCommand(),
+            "flatten" => new FlattenCommand(),
+            _ => new ArrangeSlicesCommand(new SizeI(64, 64), new Dictionary<SliceId, PointI>()),
+        };
+        if (how == "arrange")
+            await doc.ExecuteAsync(
+                new AddSliceCommand(new Slice(new SliceId(1), "all", new RectI(0, 0, 64, 64))),
+                null,
+                TestContext.Current.CancellationToken
+            );
+        var result = await doc.ExecuteAsync(command, null, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Succeeded, result.Failure?.Message);
+        Assert.Equal(before, CompositeTile(doc));
+    }
+
+    [Fact]
+    public async Task MergeVisible_KeepsAHiddenBaseWithTheLayersClippedToIt()
+    {
+        await using var e = NewEngine();
+        var doc = await DocWith(e, Solid(30, "base", Blue, visible: false), Solid(31, "clipped", Red, clips: true));
+
+        await doc.ExecuteAsync(new MergeVisibleCommand(), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["base", "clipped", "Merged"], doc.CurrentRevision.Root.Children.Select(c => c.Name));
+        Assert.True(doc.CurrentRevision.Root.Children[1].ClipsToBelow);
+    }
+
+    [Fact]
+    public async Task MergeDown_OfTwoLayersClippedToOneBase_StaysClipped()
+    {
+        await using var e = NewEngine();
+        var doc = await DocWith(
+            e,
+            Solid(30, "base", Blue, width: 32),
+            Solid(31, "low", Red, clips: true),
+            Solid(32, "top", 0xFF00FF00u, clips: true)
+        );
+        var before = CompositeTile(doc);
+
+        await doc.ExecuteAsync(new MergeDownCommand(new LayerId(32)), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, doc.CurrentRevision.Root.Children.Length);
+        Assert.Equal(before, CompositeTile(doc));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task MergeDown_WithAHiddenLayer_IsRefused(bool lowVisible, bool topVisible)
+    {
+        await using var e = NewEngine();
+        var doc = await DocWith(e, Solid(30, "low", Blue, lowVisible), Solid(31, "top", Red, topVisible));
+
+        var result = await doc.ExecuteAsync(new MergeDownCommand(new LayerId(31)), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(nameof(LayerOperationError.MergeTargetNotBakeable), result.Failure?.Code);
+        Assert.Equal(3, doc.CurrentRevision.Root.Children.Length);
+    }
+
+    [Fact]
+    public async Task MergeDown_OntoALayerClippedToAnotherBase_IsRefused()
+    {
+        await using var e = NewEngine();
+        var doc = await DocWith(
+            e,
+            Solid(30, "base", Blue, width: 32),
+            Solid(31, "clipped", Red, clips: true),
+            Solid(32, "top", White)
+        );
+
+        var result = await doc.ExecuteAsync(new MergeDownCommand(new LayerId(32)), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(nameof(LayerOperationError.MergeTargetNotBakeable), result.Failure?.Code);
+    }
 }

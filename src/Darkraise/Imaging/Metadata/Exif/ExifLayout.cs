@@ -150,7 +150,7 @@ internal static class ExifLayout
             long total = Math.Max(_cursor, _pins.Count == 0 ? 0 : _pins.Max(p => p.End));
             if (total > uint.MaxValue || total > Array.MaxLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The EXIF block would take {total} bytes, more than one array and 32-bit offsets can hold."
                 );
             }
@@ -310,7 +310,7 @@ internal static class ExifLayout
         {
             if (directory.Entries.Count > ushort.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"An EXIF directory holds {directory.Entries.Count} entries, more than one IFD can hold."
                 );
             }
@@ -343,7 +343,7 @@ internal static class ExifLayout
         {
             if (entry.Count > uint.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF tag 0x{entry.Tag:X4} holds {entry.Count} values, more than a classic TIFF entry can count."
                 );
             }

@@ -5,7 +5,6 @@
 // and public NuGet distribution.
 
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Text.Unicode;
 
@@ -112,7 +111,7 @@ internal sealed class ShapingBuffer
         MaxOperations -= count;
         if (MaxOperations < 0)
         {
-            throw new ImageLimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
+            throw new LimitExceededException("Shaping took more operations than ShapingLimits.MaxOperationFactor allows.");
         }
 
         _operationsSinceCheck += count;
@@ -315,13 +314,43 @@ internal sealed class ShapingBuffer
 
         uint notMask = ~mask;
         value &= mask;
-        for (int i = 0; i < Len; i++)
+        (int first, int end) = (0, Len);
+        if (IsMonotone(ClusterLevel) && Len > 0)
+        {
+            // Without the search a feature for every second character would cost the square of the text's length.
+            bool isRising = Info[0].Cluster <= Info[Len - 1].Cluster;
+            first = FirstFrom(isRising ? clusterStart : clusterEnd, isRising);
+            end = FirstFrom(isRising ? clusterEnd : clusterStart, isRising);
+        }
+
+        for (int i = first; i < end; i++)
         {
             if ((uint)clusterStart <= (uint)Info[i].Cluster && (uint)Info[i].Cluster < (uint)clusterEnd)
             {
                 Info[i].Mask = (Info[i].Mask & notMask) | value;
             }
         }
+    }
+
+    // In rising clusters the first glyph from the cluster on, in falling ones the first before it.
+    private int FirstFrom(int cluster, bool isRising)
+    {
+        int low = 0;
+        int high = Len;
+        while (low < high)
+        {
+            int middle = (low + high) >>> 1;
+            if (Info[middle].Cluster >= cluster == isRising)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        return low;
     }
 
     public void MergeClusters(int start, int end)
@@ -647,7 +676,7 @@ internal sealed class ShapingBuffer
 
         if (size > MaxLength)
         {
-            throw new ImageLimitExceededException("Shaping made more glyphs than ShapingLimits.MaxGlyphFactor allows.");
+            throw new LimitExceededException("Shaping made more glyphs than ShapingLimits.MaxGlyphFactor allows.");
         }
 
         long allocated = Info.Length;

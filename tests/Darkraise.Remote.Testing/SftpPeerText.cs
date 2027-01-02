@@ -14,7 +14,7 @@ internal static class SftpPeerText
         {
             if (Rune.DecodeFromUtf8(bytes, out Rune rune, out int count) == OperationStatus.Done)
             {
-                text.Append(rune.ToString());
+                text.Append(rune);
                 bytes = bytes[count..];
             }
             else

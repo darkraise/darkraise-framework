@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Xmp;
 
@@ -27,7 +28,7 @@ internal static class XmpReader
         {
             return Parse(packet, options.Limits, cancellationToken);
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException && !options.Strict)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException && !options.Strict)
         {
             warnings.Add(new MetadataWarning(MetadataWarningKind.Xmp, 0, e.GetType().Name, e.Message));
             return null;
@@ -39,7 +40,7 @@ internal static class XmpReader
         cancellationToken.ThrowIfCancellationRequested();
         if (packet.Length > limits.MaxBlockBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The XMP packet takes {packet.Length} bytes, more than the limit of {limits.MaxBlockBytes}."
             );
         }
@@ -133,14 +134,12 @@ internal static class XmpReader
                     case XmlNodeType.Element:
                         if (++elements > limits.MaxXmpElements)
                         {
-                            throw new ImageLimitExceededException(
-                                $"The XMP packet has more than {limits.MaxXmpElements} elements."
-                            );
+                            throw new LimitExceededException($"The XMP packet has more than {limits.MaxXmpElements} elements.");
                         }
 
                         if (reader.Depth + 1 > limits.MaxXmpDepth)
                         {
-                            throw new ImageLimitExceededException(
+                            throw new LimitExceededException(
                                 $"The XMP packet nests elements deeper than {limits.MaxXmpDepth} levels."
                             );
                         }
@@ -150,9 +149,7 @@ internal static class XmpReader
                         attributes += node.Attributes.Count;
                         if (attributes > limits.MaxXmpElements)
                         {
-                            throw new ImageLimitExceededException(
-                                $"The XMP packet has more than {limits.MaxXmpElements} attributes."
-                            );
+                            throw new LimitExceededException($"The XMP packet has more than {limits.MaxXmpElements} attributes.");
                         }
 
                         if (open.TryPeek(out var parent))

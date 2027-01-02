@@ -159,7 +159,7 @@ internal sealed class TsReader : MediaReader
                 if (demuxer.Tables.ContainsKey(info.Pid) || !demuxer.Pids.Add(info.Pid))
                     continue;
                 if (streams.Count == limits.MaxTracks)
-                    throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
+                    throw new LimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
                 streams.Add(new TsStream(info));
             }
         }
@@ -312,7 +312,10 @@ internal sealed class TsReader : MediaReader
             }
 
             _lastDecoded[track] = decoded;
-            var packet = new MediaPacket(track, one.Time - _start, decoded - _start, one.Duration, one.IsKey, one.Data);
+            var packet = new MediaPacket(track, one.Time - _start, decoded - _start, one.Duration, one.IsKey, one.Data)
+            {
+                Cut = one.Cut,
+            };
             if (_filter.Passes(packet))
                 _waiting.Enqueue(packet);
         }

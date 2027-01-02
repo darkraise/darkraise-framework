@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Iptc;
 
@@ -16,7 +17,7 @@ internal static class IimCodec
         {
             return new IptcData(Parse(iim, options.Limits));
         }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException && !options.Strict)
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException && !options.Strict)
         {
             warnings.Add(new MetadataWarning(MetadataWarningKind.Iptc, 0, e.GetType().Name, e.Message));
             return null;
@@ -33,7 +34,7 @@ internal static class IimCodec
 
         if (size > Array.MaxLength)
         {
-            throw new ImageLimitExceededException($"The IPTC block would take {size} bytes, more than one array can hold.");
+            throw new LimitExceededException($"The IPTC block would take {size} bytes, more than one array can hold.");
         }
 
         var bytes = new byte[size];
@@ -94,7 +95,7 @@ internal static class IimCodec
     {
         if (iim.Length > limits.MaxBlockBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The IPTC block holds {iim.Length} bytes, over the MaxBlockBytes cap of {limits.MaxBlockBytes}."
             );
         }
@@ -152,7 +153,7 @@ internal static class IimCodec
 
             if (sets.Count >= limits.MaxIptcDataSets)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The IPTC dataset at {start} is dataset number {sets.Count + 1}, over the MaxIptcDataSets cap of {limits.MaxIptcDataSets}."
                 );
             }

@@ -34,25 +34,18 @@ public static class SelectionOutlineExtractor
             return new SelectionOutline(0, ImmutableArray<SelectionPolyline>.Empty, false);
 
         var clip = RectI.Intersect(active.Bounds, Inflate(viewportDocRect, ClipMargin));
-        return ExtractRecursive(active.Mask, active.Version, clip, level);
-    }
-
-    private static SelectionOutline ExtractRecursive(MaskSurface mask, ulong version, RectI clip, int level)
-    {
         var nodes = new List<Vector2>();
         var edges = new List<(int U, int V)>();
-        RunCellPass(mask, clip, level, nodes, edges);
-
-        // Budget is measured on the raw crossing-point count so the decision is made before the
-        // (potentially large) trace; the coarser re-extract carries the truncation flag.
-        if (nodes.Count > VertexBudget && level < MaxLevel)
+        var ids = new Dictionary<long, int>();
+        // The budget is counted on the raw crossing points, so a pass over it is given up before the trace and
+        // before the rest of the mask is walked. The deepest level has no budget.
+        bool truncated = false;
+        while (!RunCellPass(active.Mask, clip, level, level < MaxLevel ? VertexBudget : int.MaxValue, nodes, edges, ids))
         {
-            var coarser = ExtractRecursive(mask, version, clip, level + 1);
-            return new SelectionOutline(version, coarser.Polylines, isTruncated: true);
+            truncated = true;
+            level++;
         }
-
-        var polylines = TraceAndMerge(nodes, edges);
-        return new SelectionOutline(version, polylines, isTruncated: false);
+        return new SelectionOutline(active.Version, TraceAndMerge(nodes, edges), truncated);
     }
 
     // Segment table for the 16 marching-squares cases. Corner bits: TL=1, TR=2, BR=4, BL=8.
@@ -78,10 +71,22 @@ public static class SelectionOutlineExtractor
         null, // 15
     ];
 
-    private static void RunCellPass(MaskSurface mask, RectI clip, int level, List<Vector2> nodes, List<(int, int)> edges)
+    // False when more points than the budget came up; the lists are then of no use.
+    private static bool RunCellPass(
+        MaskSurface mask,
+        RectI clip,
+        int level,
+        int budget,
+        List<Vector2> nodes,
+        List<(int, int)> edges,
+        Dictionary<long, int> map
+    )
     {
+        nodes.Clear();
+        edges.Clear();
+        map.Clear();
         if (clip.IsEmpty)
-            return;
+            return true;
 
         int scale = 1 << level;
         float half = scale * 0.5f;
@@ -100,11 +105,12 @@ public static class SelectionOutlineExtractor
         int baseCol = cLoX,
             baseRow = cLoY;
 
-        var map = new Dictionary<long, int>();
         using var sampler = new MaskSampler(mask);
 
         for (int cy = cLoY; cy <= cHiY; cy++)
         {
+            if (nodes.Count > budget)
+                return false;
             int yT = cy << level;
             int yB = (cy + 1) << level;
             for (int cx = cLoX; cx <= cHiX; cx++)
@@ -137,6 +143,7 @@ public static class SelectionOutlineExtractor
                 }
             }
         }
+        return nodes.Count <= budget;
     }
 
     private static int EdgeNode(

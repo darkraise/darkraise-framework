@@ -40,9 +40,9 @@ internal static class WandColorCodec
 // Straight-alpha composite read at L0 (doc 04 Magic wand — Source, sampleAllLayers): CommandContext
 // carries no cached CompositeSampler of its own, so this owns a private Compositor scoped to one
 // command invocation (registered with, and unregistered from, the store's eviction roster around the
-// read — same lifecycle Document.Compositor uses, just not shared across commands). Decoded tiles are
-// cached per touched TileIndex so a flood fill that revisits a tile's pixels does not re-render the
-// composite; the cache is bounded to the tiles the wand actually visits, not the whole canvas.
+// read — same lifecycle Document.Compositor uses, just not shared across commands). The tiles
+// read last are kept as they are; one that was dropped comes back from the compositor's own cache, which
+// counts towards the memory budget.
 internal sealed class CompositeWandSource : IWandSource
 {
     private const int T = TileFormat.TileSize;
@@ -52,7 +52,7 @@ internal sealed class CompositeWandSource : IWandSource
     private readonly int _stamp;
     private readonly CancellationToken _ct;
     private readonly bool _is16;
-    private readonly Dictionary<TileIndex, WandColor[]> _cache = new();
+    private readonly RecentTiles<CompositeReadLease> _tiles;
 
     public CompositeWandSource(DocumentRevision revision, TileStore store, ITextBackend? text, CancellationToken ct)
     {
@@ -62,41 +62,30 @@ internal sealed class CompositeWandSource : IWandSource
         _compositor = new Compositor(new LayerTreeCompositeProvider(text), store);
         _sampler = new CompositeSampler(_compositor, text);
         _stamp = _sampler.TakeStamp();
+        _tiles = new(RecentTiles<CompositeReadLease>.CapacityFor(TileMath.TileCount(revision.CanvasSize).X));
     }
 
     public WandColor Sample(int x, int y)
     {
-        var tile = new TileIndex(x / T, y / T);
-        if (!_cache.TryGetValue(tile, out var decoded))
+        var index = new TileIndex(x / T, y / T);
+        if (!_tiles.TryGet(index, out var tile))
         {
-            decoded = DecodeTile(tile);
-            _cache[tile] = decoded;
+            int tx0 = index.X * T,
+                ty0 = index.Y * T;
+            int cols = Math.Min(T, _revision.CanvasSize.Width - tx0),
+                rows = Math.Min(T, _revision.CanvasSize.Height - ty0);
+            tile = _sampler.ReadCompositeRegion(_revision, _stamp, new RectI(tx0, ty0, cols, rows), ct: _ct);
+            _tiles.Add(index, tile);
         }
-        int lx = x - (tile.X * T),
-            ly = y - (tile.Y * T);
-        return decoded[(ly * T) + lx];
+        int bpp = tile.Format.BytesPerPixel;
+        return WandColorCodec.DecodePixel(tile.Pixels.Slice(((y % T) * tile.Stride) + ((x % T) * bpp), bpp), _is16);
     }
 
-    private WandColor[] DecodeTile(TileIndex tile)
+    public void Dispose()
     {
-        int tx0 = tile.X * T,
-            ty0 = tile.Y * T;
-        int cols = Math.Min(T, _revision.CanvasSize.Width - tx0);
-        int rows = Math.Min(T, _revision.CanvasSize.Height - ty0);
-        var region = new RectI(tx0, ty0, cols, rows);
-        var result = new WandColor[T * T];
-        using var lease = _sampler.ReadCompositeRegion(_revision, _stamp, region, ct: _ct);
-        int bpp = lease.Format.BytesPerPixel;
-        for (int ly = 0; ly < rows; ly++)
-        {
-            int rowOffset = ly * lease.Stride;
-            for (int lx = 0; lx < cols; lx++)
-                result[(ly * T) + lx] = WandColorCodec.DecodePixel(lease.Pixels.Slice(rowOffset + (lx * bpp), bpp), _is16);
-        }
-        return result;
+        _tiles.Dispose();
+        _compositor.Dispose();
     }
-
-    public void Dispose() => _compositor.Dispose();
 }
 
 // Active-layer source, offset-aware (doc 02 RasterLayer.Offset; mirrors P4's
@@ -108,12 +97,13 @@ internal sealed class LayerWandSource : IWandSource
     private const int T = TileFormat.TileSize;
     private readonly RasterLayer? _layer;
     private readonly bool _is16;
-    private readonly Dictionary<TileIndex, TileReadLease> _leases = new();
+    private readonly RecentTiles<TileReadLease> _leases;
 
     public LayerWandSource(LayerNode node)
     {
         _layer = node as RasterLayer;
         _is16 = _layer is not null && _layer.Surface.Format.Depth == PixelDepth.Unorm16;
+        _leases = new(RecentTiles<TileReadLease>.CapacityFor(_layer?.Surface.TilesX ?? 0));
     }
 
     public WandColor Sample(int x, int y)
@@ -130,10 +120,10 @@ internal sealed class LayerWandSource : IWandSource
         if (surface.TryGetUniform(tile, out ulong uniform))
             return WandColorCodec.DecodeUniform(uniform, _is16);
 
-        if (!_leases.TryGetValue(tile, out var lease))
+        if (!_leases.TryGet(tile, out var lease))
         {
             lease = surface.ReadTile(tile);
-            _leases[tile] = lease;
+            _leases.Add(tile, lease);
         }
         int tx0 = tile.X * T,
             ty0 = tile.Y * T;
@@ -142,11 +132,7 @@ internal sealed class LayerWandSource : IWandSource
         return WandColorCodec.DecodePixel(lease.Pixels.Slice(idx, bpp), _is16);
     }
 
-    public void Dispose()
-    {
-        foreach (var (_, lease) in _leases)
-            lease.Dispose();
-    }
+    public void Dispose() => _leases.Dispose();
 }
 
 // Sparse per-tile fill bitmap for the contiguous flood: a tile is only allocated once the flood
@@ -156,23 +142,38 @@ internal sealed class LayerWandSource : IWandSource
 internal sealed class SparseFillGrid
 {
     private const int T = TileFormat.TileSize;
-    private readonly Dictionary<TileIndex, byte[]> _tiles = new();
+    private readonly Dictionary<TileIndex, ulong[]> _tiles = new(); // one bit a pixel, row by row
+    private TileIndex _lastIndex;
+    private ulong[]? _last;
 
     public bool Get(int x, int y)
     {
-        var tile = new TileIndex(x / T, y / T);
-        return _tiles.TryGetValue(tile, out var bits) && bits[((y % T) * T) + (x % T)] != 0;
+        int at = ((y % T) * T) + (x % T);
+        return Find(new TileIndex(x / T, y / T)) is { } bits && (bits[at >> 6] >> (at & 63) & 1) != 0;
     }
 
     public void Set(int x, int y)
     {
         var tile = new TileIndex(x / T, y / T);
-        if (!_tiles.TryGetValue(tile, out var bits))
+        var bits = Find(tile);
+        if (bits is null)
         {
-            bits = new byte[T * T];
+            bits = new ulong[T * T / 64];
             _tiles[tile] = bits;
+            (_lastIndex, _last) = (tile, bits);
         }
-        bits[((y % T) * T) + (x % T)] = 1;
+        int at = ((y % T) * T) + (x % T);
+        bits[at >> 6] |= 1ul << (at & 63);
+    }
+
+    private ulong[]? Find(TileIndex tile)
+    {
+        if (_last is not null && _lastIndex == tile)
+            return _last;
+        if (!_tiles.TryGetValue(tile, out var bits))
+            return null;
+        (_lastIndex, _last) = (tile, bits);
+        return bits;
     }
 
     public MaskSurface ToMask(SizeI size, CommandContext ctx)
@@ -182,8 +183,8 @@ internal sealed class SparseFillGrid
         foreach (var (index, bits) in _tiles)
         {
             var span = writer.GetTileSpan(index);
-            for (int i = 0; i < bits.Length; i++)
-                span[i] = bits[i] != 0 ? (byte)255 : (byte)0;
+            for (int i = 0; i < T * T; i++)
+                span[i] = (bits[i >> 6] >> (i & 63) & 1) != 0 ? (byte)255 : (byte)0;
         }
         var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
         ctx.RecordDelta(delta);
@@ -246,8 +247,8 @@ internal static class RegionGrow
     }
 
     // Scanline flood fill from the seed with an explicit stack (no recursion): a popped point grows
-    // into a contiguous run left/right on its row, then pushes the row above/below for every filled
-    // column. Cancellation is checked once per pop — each pop already accounts for a whole run, so this
+    // into a contiguous run left/right on its row, then pushes one point for each stretch of the rows above and
+    // below that belongs to the region: a point for every column would take many times the picture's memory. Cancellation is checked once per pop — each pop already accounts for a whole run, so this
     // sits at roughly tile granularity rather than per pixel.
     private static MaskSurface FloodFill(
         IWandSource src,
@@ -264,6 +265,8 @@ internal static class RegionGrow
         long filledCount = 0;
         long lastReportTicks = Environment.TickCount64;
         long totalPixels = (long)size.Width * size.Height;
+        int xl = 0,
+            xr = 0;
 
         while (frontier.Count > 0)
         {
@@ -272,25 +275,34 @@ internal static class RegionGrow
             if (filled.Get(p.X, p.Y) || !Matches(src.Sample(p.X, p.Y), seedColor, tolNative))
                 continue;
 
-            int xl = p.X,
-                xr = p.X;
+            (xl, xr) = (p.X, p.X);
             while (xl - 1 >= 0 && !filled.Get(xl - 1, p.Y) && Matches(src.Sample(xl - 1, p.Y), seedColor, tolNative))
                 xl--;
             while (xr + 1 < size.Width && !filled.Get(xr + 1, p.Y) && Matches(src.Sample(xr + 1, p.Y), seedColor, tolNative))
                 xr++;
 
             for (int x = xl; x <= xr; x++)
-            {
                 filled.Set(x, p.Y);
-                if (p.Y > 0)
-                    frontier.Push(new PointI(x, p.Y - 1));
-                if (p.Y + 1 < size.Height)
-                    frontier.Push(new PointI(x, p.Y + 1));
-            }
+            PushStretches(p.Y - 1);
+            PushStretches(p.Y + 1);
             filledCount += xr - xl + 1;
             ReportProgress(ctx.Progress, ref lastReportTicks, filledCount, totalPixels);
         }
         return filled.ToMask(size, ctx);
+
+        void PushStretches(int y)
+        {
+            if (y < 0 || y >= size.Height)
+                return;
+            bool open = false;
+            for (int x = xl; x <= xr; x++)
+            {
+                bool belongs = !filled.Get(x, y) && Matches(src.Sample(x, y), seedColor, tolNative);
+                if (belongs && !open)
+                    frontier.Push(new PointI(x, y));
+                open = belongs;
+            }
+        }
     }
 
     // Global (contiguous off): a serial full-canvas tile scan — no nested TileJobs fan-out from inside

@@ -209,11 +209,26 @@ public static class TransformGeometry
     {
         if (b.Width <= 0 || b.Height <= 0)
             return;
-        int x = (int)Math.Floor(b.X),
-            y = (int)Math.Floor(b.Y);
-        var r = new RectI(x, y, (int)Math.Ceiling(b.X + b.Width) - x, (int)Math.Ceiling(b.Y + b.Height) - y);
+        var r = CoveringPixels(b);
         union = any ? RectI.Union(union, r) : r;
         any = true;
+    }
+
+    /// <summary>
+    /// The whole pixels that bounds reach into by more than the rounding error of scaled coordinates, which alone
+    /// would add a column to bounds that end at a whole pixel.
+    /// </summary>
+    internal static RectI CoveringPixels(RectD bounds)
+    {
+        const double Noise = 1e-6;
+        int x = (int)Math.Floor(bounds.X + Noise),
+            y = (int)Math.Floor(bounds.Y + Noise);
+        return new RectI(
+            x,
+            y,
+            Math.Max(1, (int)Math.Ceiling(bounds.X + bounds.Width - Noise) - x),
+            Math.Max(1, (int)Math.Ceiling(bounds.Y + bounds.Height - Noise) - y)
+        );
     }
 
     private static RectD MapBounds(RectD r, in Matrix3x2D m)

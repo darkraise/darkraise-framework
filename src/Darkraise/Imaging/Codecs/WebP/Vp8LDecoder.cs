@@ -258,9 +258,9 @@ internal static class Vp8LDecoder
         private readonly void Charge(long bytes, string what)
         {
             if (bytes > Array.MaxLength)
-                throw new ImageLimitExceededException($"The VP8L {what} needs {bytes} bytes, past the largest buffer.");
+                throw new LimitExceededException($"The VP8L {what} needs {bytes} bytes, past the largest buffer.");
             if (_charged + bytes > _limits.MaxDecompressedBytes)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The VP8L {what} needs {bytes} bytes beyond the {_charged} already charged; the limit is {_limits.MaxDecompressedBytes}."
                 );
             _charged += bytes;

@@ -2098,7 +2098,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
         Assert.Contains("IFD at 8", past.Message, StringComparison.Ordinal);
 
         byte[] three = Tif.Single(true, false, [new TEntry(1, 1, 1, [1]), new TEntry(2, 1, 1, [1]), new TEntry(3, 1, 1, [1])]);
-        Assert.Throws<ImageLimitExceededException>(() => Open(three, limits: Acc.Limits(entries: 2)).ReadIfd(8));
+        Assert.Throws<LimitExceededException>(() => Open(three, limits: Acc.Limits(entries: 2)).ReadIfd(8));
         Assert.Equal(3, Open(three, limits: Acc.Limits(entries: 3)).ReadIfd(8).Entries.Count);
 
         byte[] outOfRange = Tif.Single(true, false, [new TEntry(0x0111, 4, 1000, new byte[4])]);
@@ -2118,7 +2118,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
         byte[] third = Tif.Single(true, false, [new TEntry(1, 1, 1, [1])]);
         byte[] chained = [.. chain, .. second.AsSpan(8).ToArray(), .. third.AsSpan(8).ToArray()];
         Assert.Equal(3, Open(chained).ReadChain().Count);
-        Assert.Throws<ImageLimitExceededException>(() => Open(chained, limits: Acc.Limits(chain: 2)).ReadChain());
+        Assert.Throws<LimitExceededException>(() => Open(chained, limits: Acc.Limits(chain: 2)).ReadChain());
     }
 
     [Fact]
@@ -2144,7 +2144,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
             Assert.Contains(80L, reported);
             reported.Clear();
 
-            Assert.Throws<ImageLimitExceededException>(() => reader.ReadUInt64s(ifd.Find(0x0100)!.Value));
+            Assert.Throws<LimitExceededException>(() => reader.ReadUInt64s(ifd.Find(0x0100)!.Value));
             Assert.Empty(reported);
 
             TiffReader tight = Open(file, limits: Acc.Limits(value: 1000, total: 330));
@@ -2152,7 +2152,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
             reported.Clear();
             Assert.Equal(200, tight.ReadBytes(tightIfd.Find(0x0100)!.Value).Length);
             reported.Clear();
-            Assert.Throws<ImageLimitExceededException>(() => tight.ReadBytes(tightIfd.Find(0x0100)!.Value));
+            Assert.Throws<LimitExceededException>(() => tight.ReadBytes(tightIfd.Find(0x0100)!.Value));
             Assert.Empty(reported);
         }
         finally
@@ -2184,7 +2184,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
         try
         {
             TiffReader reader = Open(file, limits: Acc.Limits(chain: 1000, value: 1 << 26, total: 8 << 20));
-            Assert.Throws<ImageLimitExceededException>(() => reader.ReadChain());
+            Assert.Throws<LimitExceededException>(() => reader.ReadChain());
             Assert.True(reported.Sum() <= 8 << 20, $"reported {reported.Sum()} bytes");
         }
         finally
@@ -2208,7 +2208,7 @@ public sealed class SharedCodecPrimitivesAcceptanceTiff
         TiffReader reader = Open(file, limits: Acc.Limits(nesting: 1));
         TiffIfd ifd0 = Assert.Single(reader.ReadChain());
         TiffIfd sub = Assert.Single(reader.ReadSubIfds(ifd0.Find(330)!.Value));
-        Assert.Throws<ImageLimitExceededException>(() => reader.ReadSubIfds(sub.Find(34665)!.Value));
+        Assert.Throws<LimitExceededException>(() => reader.ReadSubIfds(sub.Find(34665)!.Value));
 
         TiffReader types = Open(file);
         TiffIfd ifd = types.ReadIfd(types.FirstIfdOffset);
@@ -2598,12 +2598,12 @@ public sealed class SharedCodecPrimitivesAcceptanceRiffAndIso
         IsoBmffReader shallow = IsoOpen(nested, Acc.Limits(nesting: 1));
         IsoBox a = shallow.TopLevel()[0];
         IsoBox b = shallow.Children(a)[0];
-        Assert.Throws<ImageLimitExceededException>(() => shallow.Children(b));
+        Assert.Throws<LimitExceededException>(() => shallow.Children(b));
         IsoBmffReader deep = IsoOpen(nested, Acc.Limits(nesting: 8));
         Assert.Single(deep.Children(deep.Children(deep.TopLevel()[0])[0]));
 
         IsoBmffReader payload = IsoOpen(Boxes.Box("data", new byte[100]), Acc.Limits(value: 50));
-        Assert.Throws<ImageLimitExceededException>(() => payload.ReadPayload(payload.TopLevel()[0]));
+        Assert.Throws<LimitExceededException>(() => payload.ReadPayload(payload.TopLevel()[0]));
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -2726,7 +2726,7 @@ public sealed class SharedCodecPrimitivesAcceptanceRiffAndIso
 
         IsoBmffReader many = IsoOpen(HeifFile(), Acc.Limits(chain: 1));
         IsoBox metaC = many.TopLevel().Single(b => b.TypeName == "meta");
-        Assert.Throws<ImageLimitExceededException>(() => HeifMeta.Read(many, metaC));
+        Assert.Throws<LimitExceededException>(() => HeifMeta.Read(many, metaC));
     }
 
     private static byte[] TrackFile(bool stz2, bool co64, int sttsSamples = 3, int stscFirstChunk2 = 2)

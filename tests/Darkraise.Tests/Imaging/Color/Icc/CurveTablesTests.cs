@@ -116,7 +116,7 @@ public sealed class CurveTablesTests
         return MemoryMarshal.Cast<byte, TOut>(result).ToArray();
     }
 
-    private static ColorProfile Parsed(string file) => ColorProfile.Parse(IccCorpus.ReadFile("cases/profiles/" + file));
+    private static ColorProfile Parsed(string file) => ColorProfile.Read(IccCorpus.ReadFile("cases/profiles/" + file));
 
     private static PixelFormat Format(string name) =>
         name switch

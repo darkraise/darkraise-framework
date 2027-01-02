@@ -207,6 +207,94 @@ public sealed class RoundLogTests : IDisposable
         Assert.Equal(2, Add(Round(92, 88)).Round.Number);
     }
 
+    [Fact]
+    public void Add_WhatWasSet_StandsInItsLine_AndNothingWhereNothingWas()
+    {
+        Add(
+            Round(90, 88) with
+            {
+                Set = new Dictionary<string, string> { ["wide"] = "0.3", ["tint"] = "#AA5533" },
+            }
+        );
+        Add(Round(91, 88));
+
+        string[] lines = File.ReadAllLines(Path.Combine(_folder, "rounds.jsonl"));
+        IReadOnlyList<Round> rounds = RoundLog.Read(_folder).Rounds;
+
+        Assert.Contains("\"set\":{\"wide\":\"0.3\",\"tint\":\"#AA5533\"}", lines[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"set\"", lines[1], StringComparison.Ordinal);
+        Assert.Equal("0.3", rounds[0].Set!["wide"]);
+        Assert.Null(rounds[1].Set);
+    }
+
+    [Fact]
+    public void Add_SeveralRounds_NumbersThemInARowAndJudgesEachAgainstThoseBefore()
+    {
+        const string Old =
+            """{"number":4,"at":"2026-01-01T00:00:00Z","mean":89,"views":{"front":90},"badEdges":0,"triangles":3,"missed":["outlineMean"],"viewsHash":"abc"}""";
+        File.WriteAllText(Path.Combine(_folder, "rounds.jsonl"), Old);
+        int placed = 0;
+
+        IReadOnlyList<AddedRound> added = RoundLog
+            .Read(_folder)
+            .Add([Round(92, 92), Round(94, 94), Round(93, 93)], "variants"u8, () => placed++);
+
+        Assert.Equal([5, 6, 7], added.Select(one => one.Round.Number));
+        Assert.Equal([2, 3, 4], added.Select(one => one.Tries));
+        Assert.StartsWith("better than round 4", added[0].Verdict, StringComparison.Ordinal);
+        Assert.StartsWith("better than round 5", added[1].Verdict, StringComparison.Ordinal);
+        Assert.StartsWith("worse than round 6", added[2].Verdict, StringComparison.Ordinal);
+        Assert.Equal(1, placed);
+        Assert.Equal([4, 5, 6, 7], RoundLog.Read(_folder).Rounds.Select(round => round.Number));
+        Assert.StartsWith(Old + "\n{", File.ReadAllText(Path.Combine(_folder, "rounds.jsonl")), StringComparison.Ordinal);
+        foreach (string name in new[] { "0005.json", "0006.json", "0007.json" })
+            Assert.Equal("variants", File.ReadAllText(Path.Combine(_folder, "rounds", name)));
+        Assert.Throws<ArgumentException>(() => RoundLog.Read(_folder).Add([], "none"u8));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Add_SeveralRoundsOfWhichOneCannotBeKept_CountsNone(bool isTheirFiles)
+    {
+        Add(Round(90, 88));
+        string log = File.ReadAllText(Path.Combine(_folder, "rounds.jsonl"));
+        string kept = Path.Combine(_folder, "rounds");
+        // One of a log that was taken away, which has to come back, and a folder where the third is to stand.
+        File.WriteAllText(Path.Combine(kept, "0002.json"), "older");
+        if (!isTheirFiles)
+            Directory.CreateDirectory(Path.Combine(kept, "0004.json"));
+        Action putInPlace = isTheirFiles ? () => throw new IOException("in use") : () => { };
+
+        Assert.ThrowsAny<IOException>(() =>
+            RoundLog.Read(_folder).Add([Round(91, 88), Round(92, 88), Round(93, 88)], "file"u8, putInPlace)
+        );
+
+        Assert.Equal(log, File.ReadAllText(Path.Combine(_folder, "rounds.jsonl")));
+        Assert.Equal(
+            ["0001.json", "0002.json"],
+            Directory.GetFiles(kept, "*.json*").Select(Path.GetFileName).Order(StringComparer.Ordinal)
+        );
+        Assert.Equal("older", File.ReadAllText(Path.Combine(kept, "0002.json")));
+        Assert.Equal(["rounds.jsonl"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Add_SeveralRoundsFromLogsReadAtTheSameTime_KeepsThoseOfEachInARow()
+    {
+        RoundLog[] logs = [.. Enumerable.Range(0, 6).Select(_ => RoundLog.Read(_folder))];
+
+        Parallel.ForEach(logs, (log, _, i) => log.Add([Round(10 + i, 1), Round(10 + i, 2), Round(10 + i, 3)], "file"u8));
+
+        IReadOnlyList<Round> rounds = RoundLog.Read(_folder).Rounds;
+        Assert.Equal(Enumerable.Range(1, 18), rounds.Select(round => round.Number));
+        foreach (Round[] three in rounds.Chunk(3))
+        {
+            Assert.Single(three.Select(round => round.Views["front"]).Distinct());
+            Assert.Equal([1.0, 2, 3], three.Select(round => round.Views["left"]));
+        }
+    }
+
     private AddedRound Add(Round round) =>
         RoundLog.Read(_folder).Add(round, System.Text.Encoding.UTF8.GetBytes($"file of {round.Views["front"]}"));
 

@@ -1,104 +1,82 @@
-﻿using System;
-using System.Net;
-using System.Text.RegularExpressions;
+using System.Text;
+using System.Xml.Linq;
 
 namespace Darkraise.Documents.Epub;
 
-internal static partial class Html
+internal static class Html
 {
-    private static readonly RegexOptions RegexOptions =
-        RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace | RegexOptions.ExplicitCapture;
-    private static readonly RegexOptions RegexOptionsIgnoreCase = RegexOptions.IgnoreCase | RegexOptions;
-    private static readonly RegexOptions RegexOptionsIgnoreCaseSingleLine = RegexOptions.Singleline | RegexOptionsIgnoreCase;
-    private static readonly RegexOptions RegexOptionsIgnoreCaseMultiLine = RegexOptions.Multiline | RegexOptionsIgnoreCase;
+    private static readonly HashSet<string> s_blocks =
+    [
+        .. (
+            "address article aside blockquote body caption dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 "
+            + "header hr li main nav ol p pre section table tr ul"
+        ).Split(' '),
+    ];
 
+    /// <summary>The text of the body of a document; empty when there is none.</summary>
     public static string GetContentAsPlainText(string html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        ArgumentNullException.ThrowIfNull(html);
+        XElement? root = LooseXml.Read(html, Format.Constants.XhtmlNamespace, isHtml: true, out _, CancellationToken.None);
+        if (root?.DescendantsAndSelf().FirstOrDefault(one => Is(one, "body")) is not { } body)
+            return "";
+        var text = new StringBuilder();
+        Append(text, body, isPreformatted: false);
+        return text.ToString().Trim(' ', '\n');
+    }
+
+    // The depth of the tree is limited by its reader.
+    private static void Append(StringBuilder text, XElement element, bool isPreformatted)
+    {
+        string name = element.Name.LocalName.ToLowerInvariant();
+        if (name is "script" or "style" or "template")
+            return;
+        if (name == "br")
         {
-            throw new ArgumentNullException(nameof(html));
+            EndLine(text, isForced: true);
+            return;
         }
 
-        html = html.Trim();
-        html = NewLineRegex().Replace(html, "");
-        var match = Regex.Match(html, @"<body[^>]*>.+</body>", RegexOptionsIgnoreCaseSingleLine);
-        return match.Success ? ClearText(match.Value)?.Trim(' ', '\r', '\n') ?? "" : "";
-    }
-
-    private static string? ClearText(string? text)
-    {
-        if (text == null)
+        bool isBlock = s_blocks.Contains(name);
+        if (isBlock)
+            EndLine(text, isForced: false);
+        else if (name is "td" or "th")
+            AppendCollapsed(text, " ");
+        foreach (XNode node in element.Nodes())
         {
-            return null;
+            if (node is XElement child)
+                Append(text, child, isPreformatted || name == "pre");
+            else if (node is not XText words)
+                continue;
+            else if (isPreformatted || name == "pre")
+                text.Append(words.Value.ReplaceLineEndings("\n"));
+            else
+                AppendCollapsed(text, words.Value);
         }
 
-        var result = ReplaceBlockTagsWithNewLines(text);
-        result = RemoveHtmlTags(result);
-        result = DecodeHtmlSymbols(result);
-        return result;
+        if (isBlock)
+            EndLine(text, isForced: false);
     }
 
-    private static string? RemoveHtmlTags(string? text)
+    private static void AppendCollapsed(StringBuilder text, string words)
     {
-        return text == null ? null : Regex.Replace(text, @"</?(\w+|\s*!--)[^>]*>", " ", RegexOptions);
-    }
-
-    private static string? ReplaceBlockTagsWithNewLines(string? text)
-    {
-        return text == null
-            ? null
-            : Regex.Replace(text, @"(?<!^\s*)<(p|div|h1|h2|h3|h4|h5|h6)[^>]*>", "\n", RegexOptionsIgnoreCaseMultiLine);
-    }
-
-    private static string? DecodeHtmlSymbols(string? text)
-    {
-        if (text == null)
+        foreach (char letter in words)
         {
-            return null;
+            if (letter is not (' ' or '\t' or '\r' or '\n' or '\f' or '\u00A0'))
+                text.Append(letter);
+            else if (text.Length > 0 && text[^1] is not (' ' or '\n'))
+                text.Append(' ');
         }
-
-        var regex = new Regex(
-            @"(?<defined>(&nbsp|&quot|&mdash|&ldquo|&rdquo|\&\#8211|\&\#8212|&\#8230|\&\#171|&laquo|&raquo|&amp);?)|(?<other>\&\#\d+;?)",
-            RegexOptionsIgnoreCase
-        );
-        text = Regex.Replace(regex.Replace(text, SpecialSymbolsEvaluator), @"\ {2,}", " ", RegexOptions);
-        text = WebUtility.HtmlDecode(text);
-        return text;
     }
 
-    private static string SpecialSymbolsEvaluator(Match m)
+    private static void EndLine(StringBuilder text, bool isForced)
     {
-        return !m.Groups["defined"].Success
-            ? " "
-            : m.Groups["defined"].Value.ToLowerInvariant() switch
-            {
-                "&nbsp;" => " ",
-                "&nbsp" => " ",
-                "&quot;" => "\"",
-                "&quot" => "\"",
-                "&mdash;" => " ",
-                "&mdash" => " ",
-                "&ldquo;" => "\"",
-                "&ldquo" => "\"",
-                "&rdquo;" => "\"",
-                "&rdquo" => "\"",
-                "&#8211;" => "-",
-                "&#8211" => "-",
-                "&#8212;" => "-",
-                "&#8212" => "-",
-                "&#8230" => "...",
-                "&#171;" => "\"",
-                "&#171" => "\"",
-                "&laquo;" => "\"",
-                "&laquo" => "\"",
-                "&raquo;" => "\"",
-                "&raquo" => "\"",
-                "&amp;" => "&",
-                "&amp" => "&",
-                _ => " ",
-            };
+        while (text.Length > 0 && text[^1] == ' ')
+            text.Length--;
+        if (isForced || (text.Length > 0 && text[^1] != '\n'))
+            text.Append('\n');
     }
 
-    [GeneratedRegex(@"\r\n?|\n")]
-    private static partial Regex NewLineRegex();
+    private static bool Is(XElement element, string name) =>
+        element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase);
 }

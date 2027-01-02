@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 
 namespace Darkraise.Documents.FictionBook;
@@ -75,7 +76,7 @@ public sealed class FictionBookFile : IBook
             cancellationToken.ThrowIfCancellationRequested();
             bytes.Write(buffer, 0, count);
             if (bytes.Length > options.MaxBytes)
-                throw new ImageLimitExceededException($"The book has more than {options.MaxBytes} bytes.");
+                throw new LimitExceededException($"The book has more than {options.MaxBytes} bytes.");
         }
 
         return Read(bytes.ToArray(), options, cancellationToken);
@@ -125,13 +126,14 @@ public sealed class FictionBookFile : IBook
         SetDescription(metadata, null);
     }
 
-    /// <summary>Gives the book another cover picture.</summary>
+    /// <summary>Gives the book another cover picture. The one before is removed, unless the book shows it elsewhere too.</summary>
     /// <param name="picture">The file of the picture, a JPEG or a PNG for readers that know no more.</param>
     /// <param name="mediaType">Its media type, such as <c>image/jpeg</c>.</param>
     public void SetCover(byte[] picture, string mediaType)
     {
         ArgumentNullException.ThrowIfNull(picture);
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
+        RemoveCover();
         var used = new IdentifierSet(StringComparer.Ordinal);
         foreach (XAttribute known in _root.DescendantsAndSelf().Attributes("id"))
             used.TryTake(known.Value);
@@ -168,6 +170,19 @@ public sealed class FictionBookFile : IBook
             new XAttribute("content-type", LooseXml.Clean(mediaType)),
             Convert.ToBase64String(bytes)
         );
+
+    private void RemoveCover()
+    {
+        if (_root.First("description").First("title-info").First("coverpage") is not { } cover)
+            return;
+        cover.Remove();
+        HashSet<string> shown = [.. PicturesIn(_root)];
+        foreach (string id in PicturesIn(cover).Where(id => !shown.Contains(id)))
+            _root.Named("binary").Where(data => (string?)data.Attribute("id") == id).Remove();
+
+        static IEnumerable<string> PicturesIn(XElement element) =>
+            element.Descendants().Select(one => one.Link()?.TrimStart('#')).OfType<string>();
+    }
 
     private void SetDescription(BookMetadata metadata, string? coverId)
     {

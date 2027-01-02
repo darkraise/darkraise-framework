@@ -15,7 +15,7 @@ internal sealed record SvgFilter(RectD Region, IReadOnlyList<SvgFilterStep> Step
     internal const int SourceAlpha = -2;
 
     /// <summary>The parts of the document that <c>feImage</c> draws.</summary>
-    internal IEnumerable<SvgFilterPicture> Pictures => Steps.OfType<SvgFilterPicture>();
+    internal IReadOnlyList<SvgFilterPicture> Pictures { get; } = [.. Steps.OfType<SvgFilterPicture>()];
 }
 
 /// <summary>One effect.</summary>

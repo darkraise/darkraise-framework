@@ -618,10 +618,10 @@ public sealed class TgaDecodeTests
         try
         {
             if (identifyRefuses)
-                Assert.Throws<ImageLimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
+                Assert.Throws<LimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
             else
                 Assert.Equal(width, Codec.Identify(ByteSource.FromMemory(file), limits, default).Width);
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, sink, default)
             );
         }
@@ -645,7 +645,7 @@ public sealed class TgaDecodeTests
         byte[] file = TgaFiles.Build(type, 100, 100, bits, []);
 
         Assert.Equal(100, Decode(file, DecodeLimits.Default with { MaxDecompressedBytes = delivered }).Sink.RowsWritten);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, DecodeLimits.Default with { MaxDecompressedBytes = delivered - 1 })
         );
     }

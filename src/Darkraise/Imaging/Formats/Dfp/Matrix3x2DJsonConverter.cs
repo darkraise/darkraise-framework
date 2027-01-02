@@ -22,6 +22,8 @@ internal sealed class Matrix3x2DJsonConverter : JsonConverter<Matrix3x2D>
             if (!reader.Read() || reader.TokenType != JsonTokenType.Number)
                 throw new JsonException("Matrix3x2D array must hold exactly 6 numbers.");
             v[i] = reader.GetDouble();
+            if (!double.IsFinite(v[i]))
+                throw new JsonException("Matrix3x2D holds a value that is not a finite number.");
         }
         if (!reader.Read() || reader.TokenType != JsonTokenType.EndArray)
             throw new JsonException("Matrix3x2D array must hold exactly 6 numbers.");

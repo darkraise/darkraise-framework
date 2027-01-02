@@ -22,7 +22,7 @@ public enum CanvasAnchor : byte
 
 // Canvas Size (doc 08 §Canvas Size, FR-XFRM-03): pure re-anchoring, never resampling. The 3x3 anchor
 // grid picks where the OLD canvas's content lands inside the NEW one; every raster layer's offset, every
-// layer mask's offset, and every guide shift by that same (dx, dy) so on-canvas content never moves
+// text, shape and placed layer's transform, every layer mask's offset, and every guide shift by that same (dx, dy) so on-canvas content never moves
 // relative to itself (the AC). Canvas-domain surfaces (the selection masks, alpha channels) have no
 // offset of their own — they are rebuilt at the new size instead of shifted, since doc 04's MaskSurface
 // is exactly canvas-sized. Shrinking never resamples or clips an ordinary raster surface, only slides
@@ -160,6 +160,8 @@ internal static class CanvasReanchor
         CommandContext ctx
     )
     {
+        if (dx == 0 && dy == 0 && fillTargetId is null)
+            return node;
         var common = ShiftMask(node.Common, dx, dy);
         switch (node)
         {
@@ -173,7 +175,8 @@ internal static class CanvasReanchor
                     b[i] = ShiftNode(b[i], dx, dy, fillTargetId, extensionColor, newCanvas, ctx);
                 return new GroupLayer(common, b.ToImmutable());
             default:
-                return node.WithCommon(common);
+                var shifted = node.WithCommon(common);
+                return ContentTransforms.TryApply(shifted, Matrix3x2D.Translation(dx, dy), ctx) ?? shifted;
         }
     }
 

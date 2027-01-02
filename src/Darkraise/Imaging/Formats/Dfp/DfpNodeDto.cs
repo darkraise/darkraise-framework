@@ -46,9 +46,7 @@ public abstract record DfpNodeDto
 
     private readonly ImmutableArray<DfpEffectDto> _effects = [];
 
-    // Normalize default→empty: source-gen's parameterized creator passes default(ImmutableArray) for a property
-    // absent from JSON (bypassing the field initializer), and a default ImmutableArray throws when re-serialized.
-    // Absent-effects is the common forward-compat case, so it must land as an empty (enumerable) array.
+    // Normalize default→empty: a default ImmutableArray throws when enumerated or serialized.
     /// <summary>The effects.</summary>
     public ImmutableArray<DfpEffectDto> Effects
     {
@@ -57,7 +55,7 @@ public abstract record DfpNodeDto
     }
 
     // Plain setter (not init): STJ requires extension data to be set after construction, never bound to a
-    // constructor parameter — which source-gen would otherwise do for the record's required/init members.
+    // constructor parameter.
     /// <summary>What a newer version wrote, kept as it is.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }

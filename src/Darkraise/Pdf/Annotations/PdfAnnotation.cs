@@ -23,7 +23,7 @@ public sealed class PdfAnnotation
         Color = ReadColor(dictionary.GetArray("C"));
         Opacity = dictionary["CA"] is PdfNumber opacity ? Math.Clamp(opacity.Value, 0, 1) : 1;
         IsHidden = (dictionary.GetInt32("F") & (HiddenFlag | NotOnScreen)) != 0;
-        MarkedAreas = ReadMarks(dictionary.GetArray("QuadPoints"), work);
+        MarkedAreas = ReadMarks(dictionary.GetArray("QuadPoints"), work).AsReadOnly();
 
         string? ReadText(string key) => dictionary[key] is PdfString text ? TextString.Read(text.Bytes, work) : null;
     }

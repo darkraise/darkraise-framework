@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Formats.Raw.Legacy;
+using Darkraise.IO;
 using static Darkraise.Tests.Imaging.Formats.Raw.Cameras.CameraStream;
 
 namespace Darkraise.Tests.Imaging.Formats.Raw.Legacy;
@@ -99,7 +100,7 @@ public class Kodak65000DecoderTests
         using RawFrame frame = Frame(8, 1);
         byte[] bytes = Hex(Differences);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Kodak65000Decoder.Decode(
                 Source(bytes),
                 new RawStream(0, bytes.Length, 12),

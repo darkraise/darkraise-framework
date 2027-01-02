@@ -1,7 +1,9 @@
+using System.Text;
 using Darkraise.Documents.Rendering;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf.Writing;
+using Darkraise.Text.Unicode;
 
 namespace Darkraise.Documents.Conversion;
 
@@ -61,13 +63,14 @@ public static class BookPdf
         var pictures = new PdfPictures(writer, renderer.JpegAt);
         var places = new Dictionary<(string Path, string? Fragment), (int Page, double? Top)>();
         var incomplete = new List<string>();
+        long lean = 0;
         for (int section = 0; section < renderer.SectionCount; section++)
         {
             string path = book.Sections[section].Path;
             int first = writer.PageCount;
-            using BookPages pages = renderer.Open(section, startsLeft: first % 2 == 1, cancellationToken);
+            using BookPages pages = renderer.Open(section, startsVerso: first % 2 == 1, cancellationToken);
             places.TryAdd((path, null), (first, null));
-            foreach ((string name, (int page, double top)) in pages.Anchors)
+            foreach ((string name, (int page, double? top)) in pages.Anchors)
                 places.TryAdd((path, name), (first + page, top * Points));
             for (int page = 0; page < pages.Count; page++)
             {
@@ -84,6 +87,8 @@ public static class BookPdf
                 sheet.Restore();
             }
 
+            if (book.IsRightToLeft)
+                lean += pages.TextRuns.Sum(LeanOf);
             if (!pages.IsComplete)
                 incomplete.Add(path);
             progress?.Report((section + 1.0) / renderer.SectionCount);
@@ -92,6 +97,9 @@ public static class BookPdf
         int left = MaxBookmarks;
         foreach (PdfBookmark bookmark in BookmarksOf(book.Navigation, 0))
             writer.Bookmarks.Add(bookmark);
+        // Readers of a file that says so take its lines for ones from right to left too, which would put those of a Japanese
+        // book or of an English one in a wrong order.
+        writer.IsRightToLeft = book.IsRightToLeft && lean >= 0;
         int count = writer.PageCount;
         writer.Finish();
         return new BookPdfResult(count, incomplete);
@@ -119,6 +127,20 @@ public static class BookPdf
 
             return bookmarks;
         }
+    }
+
+    // How many more letters a text has that run to the left than ones that run to the right.
+    private static long LeanOf(string text)
+    {
+        long lean = 0;
+        foreach (Rune letter in text.EnumerateRunes())
+            lean += UnicodeProperties.GetBidiClass(letter.Value) switch
+            {
+                BidiClass.R or BidiClass.AL => 1,
+                BidiClass.L => -1,
+                _ => 0,
+            };
+        return lean;
     }
 }
 

@@ -324,7 +324,6 @@ public sealed class PolygonBoneStepsTests
     [InlineData(""" "aim": { "amr": { "with": ["hand"], "to": [0,0,1] } } """, "aim.amr", "'arm'")]
     [InlineData(""" "turn": { "arm": ["w", 3] } """, "turn.arm[0]", "\"x\"")]
     [InlineData(""" "turn": { "arm": ["x", 361] } """, "turn.arm[1]", "-360 to 360")]
-    [InlineData(""" "rest": false """, "rest", "always")]
     public void AWrongPose_IsRefusedAtItsPlace(string keys, string place, string said)
     {
         const string Two =

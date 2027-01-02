@@ -38,8 +38,8 @@ public static class DdsEncoder
     /// <param name="options">The options, or null for the defaults.</param>
     /// <param name="cancellationToken">Cancels the encode.</param>
     /// <exception cref="ArgumentException">
-    /// There is no frame, the frames' sizes do not fit the layout, the options do not fit together, or the file would
-    /// pass 2 GiB.
+    /// There is no frame, the frames' sizes do not fit the layout, the options do not fit together, a frame has more than
+    /// 536 million pixels, or the file would pass 2 GiB.
     /// </exception>
     /// <exception cref="NotSupportedException">A frame's format is planar or otherwise unreadable.</exception>
     public static void Encode(
@@ -65,7 +65,9 @@ public static class DdsEncoder
     /// <param name="options">The format, quality and alpha handling, or null for the defaults; the rest is ignored.</param>
     /// <param name="cancellationToken">Cancels the encode.</param>
     /// <returns>The surface's bytes.</returns>
-    /// <exception cref="ArgumentException">The surface would pass 2 GiB.</exception>
+    /// <exception cref="ArgumentException">
+    /// The surface would pass 2 GiB, or the image has more than 536 million pixels, whose 8-bit RGBA form would.
+    /// </exception>
     /// <exception cref="NotSupportedException">The image's format is planar or otherwise unreadable.</exception>
     public static byte[] EncodeSurface(
         PixelBuffer image,
@@ -77,6 +79,7 @@ public static class DdsEncoder
         options ??= new DdsEncoderOptions();
         DdsWriter.CheckOptions(options);
         DdsWriter.CheckFrame(image);
+        DdsWriter.RgbaBytes(image.Width, image.Height);
         long size = DdsWriter.SurfaceBytes(options.Format, image.Width, image.Height);
         if (size > Array.MaxLength)
             throw new ArgumentException($"A {image.Width}x{image.Height} surface is too large to encode.", nameof(image));
@@ -93,6 +96,8 @@ internal sealed class DdsWriter
     private const int ParallelBlocks = 256;
 
     private readonly DdsEncoderOptions _options;
+    private readonly DdsEncoderOptions _levelOptions;
+    private readonly bool _multiplies;
     private readonly List<byte[]> _chunks = [];
     private int _width;
     private int _height;
@@ -102,11 +107,17 @@ internal sealed class DdsWriter
     private int _mips = 1;
     private long _bytes;
 
-    public DdsWriter(DdsEncoderOptions options)
+    // Premultiplied frames hold colour that is multiplied by alpha already, whatever their pixel format says.
+    public DdsWriter(DdsEncoderOptions options, bool premultipliedFrames = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         CheckOptions(options);
         _options = options;
+        // The colour is multiplied once, before the levels are filtered, so that a level is the average of the level
+        // above as it is stored.
+        bool isPremultiplied = options.Alpha == DdsAlphaHandling.Premultiplied;
+        _multiplies = isPremultiplied && !premultipliedFrames;
+        _levelOptions = isPremultiplied ? options with { Alpha = DdsAlphaHandling.Straight } : options;
     }
 
     public static void CheckOptions(DdsEncoderOptions options)
@@ -127,6 +138,17 @@ internal sealed class DdsWriter
     {
         if (!PixelConverter.CanConvert(frame.Format, PixelFormat.Rgba8))
             throw new NotSupportedException($"The DDS encoder reads interleaved gray, RGB and CMYK formats, not {frame.Format}.");
+    }
+
+    // The size of an image as the 8-bit RGBA every format is encoded from.
+    public static int RgbaBytes(int width, int height)
+    {
+        long bytes = (long)width * height * 4;
+        return bytes <= Array.MaxLength
+            ? (int)bytes
+            : throw new ArgumentException(
+                $"A {width}x{height} image is too large to encode: it has more than {Array.MaxLength / 4} pixels."
+            );
     }
 
     public static bool IsBlockFormat(DdsTextureFormat format) => format is not (DdsTextureFormat.Rgba8 or DdsTextureFormat.Bgra8);
@@ -182,14 +204,18 @@ internal sealed class DdsWriter
                     nameof(frame)
                 );
         }
+        int rgbaBytes = RgbaBytes(width, height);
         _lastWidth = width;
         _lastHeight = height;
 
-        // The level in hand as 8-bit RGBA, before the alpha handling: each further level is filtered from it.
-        byte[] level = CodecBuffers.Rent(checked(width * height * 4));
+        // The level in hand as 8-bit RGBA: each further level is filtered from it. Only the multiplication by alpha is
+        // done here; the other alpha handling changes what is stored of a level, not what the next one is made from.
+        byte[] level = CodecBuffers.Rent(rgbaBytes);
         try
         {
             ReadRgba(frame, level, cancellationToken);
+            if (_multiplies)
+                ApplyAlpha(level.AsSpan(0, rgbaBytes), DdsAlphaHandling.Premultiplied, 0);
             bool linear = _options.Srgb && _options.Format is not (DdsTextureFormat.Bc4 or DdsTextureFormat.Bc5);
             for (int mip = 0; ; mip++)
             {
@@ -223,7 +249,7 @@ internal sealed class DdsWriter
         if (_bytes + DdsLayout.Dx10HeaderBytes > int.MaxValue)
             throw new ArgumentException("The DDS file would pass 2 GiB.", nameof(rgba));
         byte[] chunk = new byte[size];
-        EncodePixels(rgba, width, height, _options, chunk, cancellationToken);
+        EncodePixels(rgba, width, height, _levelOptions, chunk, cancellationToken);
         _chunks.Add(chunk);
     }
 
@@ -347,7 +373,7 @@ internal sealed class DdsWriter
         CancellationToken cancellationToken
     )
     {
-        byte[] rgba = CodecBuffers.Rent(checked(surface.Width * surface.Height * 4));
+        byte[] rgba = CodecBuffers.Rent(RgbaBytes(surface.Width, surface.Height));
         try
         {
             ReadRgba(surface, rgba, cancellationToken);
@@ -451,6 +477,30 @@ internal sealed class DdsWriter
             // Each block row reads the shared pixels and writes only its own blocks, so rows encode in parallel to
             // the bytes a serial encode gives.
             Parallel.For(0, blockRows, new ParallelOptions { CancellationToken = cancellationToken }, Row);
+        }
+    }
+
+    // The buffer as straight Rgba8 with its colour multiplied by alpha, as a premultiplied texture stores it.
+    public static PixelBuffer Premultiply(PixelBuffer surface, CancellationToken cancellationToken)
+    {
+        CheckFrame(surface);
+        byte[] rgba = CodecBuffers.Rent(RgbaBytes(surface.Width, surface.Height));
+        try
+        {
+            ReadRgba(surface, rgba, cancellationToken);
+            PixelBuffer result = PixelBuffer.Allocate(surface.Width, surface.Height, PixelFormat.Rgba8);
+            int rowBytes = surface.Width * 4;
+            for (int y = 0; y < surface.Height; y++)
+            {
+                Span<byte> row = result.GetRow(0, y)[..rowBytes];
+                rgba.AsSpan(y * rowBytes, rowBytes).CopyTo(row);
+                ApplyAlpha(row, DdsAlphaHandling.Premultiplied, 0);
+            }
+            return result;
+        }
+        finally
+        {
+            CodecBuffers.Return(rgba);
         }
     }
 

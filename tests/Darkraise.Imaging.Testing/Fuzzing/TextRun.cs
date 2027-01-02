@@ -89,10 +89,12 @@ internal static class TextRun
             "src/Darkraise/Text/Unicode/LineBreakEnumerator.cs",
             "src/Darkraise/Text/Unicode/LineBreakOpportunity.cs",
             "src/Darkraise/Text/Unicode/LineBreaks.cs",
+            "src/Darkraise/Text/Unicode/Normalization.cs",
             "src/Darkraise/Text/Unicode/ScriptExtensions.cs",
             "src/Darkraise/Text/Unicode/ScriptRun.cs",
             "src/Darkraise/Text/Unicode/ScriptRunEnumerator.cs",
             "src/Darkraise/Text/Unicode/ScriptRuns.cs",
+            "src/Darkraise/Text/Unicode/SpecialCasing.g.cs",
             "src/Darkraise/Text/Unicode/TextRange.cs",
             "src/Darkraise/Text/Unicode/UnicodeProperties.cs",
             "src/Darkraise/Text/Unicode/UnicodePropertyValues.cs",
@@ -109,7 +111,7 @@ internal static class TextRun
 
     internal static ShapingFont Load(byte[] font, CancellationToken cancellationToken) =>
         ShapingFont.Create(
-            FontFile.Load(font, cancellationToken: cancellationToken).Faces[0].DefaultInstance,
+            FontFile.Read(font, cancellationToken: cancellationToken).Faces[0].DefaultInstance,
             Limits,
             cancellationToken
         );

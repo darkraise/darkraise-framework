@@ -1,20 +1,29 @@
 using System.Runtime.ExceptionServices;
 using Darkraise.Archives.Compression;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Reading;
 
-/// <summary>What one entry may cost: how many bytes a decoder may give for it.</summary>
-internal sealed class WorkBudget(long max)
+/// <summary>What one entry may cost: how many bytes a decoder may give for it, and what ends the work.</summary>
+internal sealed class WorkBudget(long max, CancellationToken cancellationToken = default)
 {
+    private CancellationToken _cancellationToken = cancellationToken;
+
     internal long Max => max;
 
     /// <summary>Counts the entries; a stream starts anew with each.</summary>
     internal int Turn { get; private set; }
 
-    internal void Renew() => Turn++;
+    internal void Renew(CancellationToken cancellationToken)
+    {
+        Turn++;
+        _cancellationToken = cancellationToken;
+    }
 
-    internal ImageLimitExceededException Exceeded() => new($"More than {max} bytes would have to be decoded for one entry.");
+    internal void ThrowIfCancelled() => _cancellationToken.ThrowIfCancellationRequested();
+
+    internal LimitExceededException Exceeded() => new($"More than {max} bytes would have to be decoded for one entry.");
 }
 
 /// <summary>What one decoder gives to the next one, which may take any amount of it without giving anything.</summary>

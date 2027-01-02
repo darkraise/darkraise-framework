@@ -43,7 +43,7 @@ internal sealed class Mp4Reader : MediaReader
         internal long End { get; set; }
 
         internal Mp4Sample? Peek() =>
-            Next < samples.Count ? samples[Next]
+            Next < samples.Count ? samples.Read(Next)
             : NextInFragment < Fragment.Count ? Fragment[NextInFragment]
             : null;
 
@@ -120,8 +120,8 @@ internal sealed class Mp4Reader : MediaReader
         foreach (IsoBox trak in parts.Where(part => part.TypeName == "trak"))
         {
             if (tracks.Count == limits.MaxTracks)
-                throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
-            if (ReadTrack(file, source, trak, scale, tracks.Count) is not { } read)
+                throw new LimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
+            if (ReadTrack(file, source, trak, (scale, length), tracks.Count) is not { } read)
                 continue;
             tracks.Add(read.Track);
             cursors.Add(read.Cursor);
@@ -443,6 +443,8 @@ internal sealed class Mp4Reader : MediaReader
                 throw new MalformedFileException("The media file is damaged: it tells of more samples than it can have.");
         }
 
+        foreach (Cursor cursor in _cursors)
+            TellShown(cursor.Fragment);
         if (index <= _lead.Fragment)
         {
             Cursor lead = _cursors[_lead.Track];
@@ -456,6 +458,27 @@ internal sealed class Mp4Reader : MediaReader
             Span<byte> start = stackalloc byte[4];
             _source.Bytes.ReadAt(at, start);
             return BinaryPrimitives.ReadUInt32BigEndian(start) == 1 ? LargeHeader : LargeHeader / 2;
+        }
+    }
+
+    // A picture lasts until the next one is shown, and not until the next one is decoded, when the order of these differs. The next
+    // one may stand in another fragment, so that none becomes longer here.
+    private static void TellShown(List<Mp4Sample> samples)
+    {
+        if (samples.TrueForAll(sample => sample.Shift == samples[0].Shift))
+            return;
+        long last = samples[^1].Duration,
+            next = long.MaxValue;
+        int[] order = [.. Enumerable.Range(0, samples.Count).OrderByDescending(i => samples[i].Shown)];
+        for (int i = 0; i < order.Length; i++)
+        {
+            Mp4Sample sample = samples[order[i]];
+            if (i > 0 && samples[order[i - 1]].Shown is var later && later > sample.Shown)
+                next = later;
+            samples[order[i]] = sample with
+            {
+                Duration = Mp4Sample.ShorterOf(sample.Duration, next < long.MaxValue ? next - sample.Shown : last),
+            };
         }
     }
 
@@ -484,7 +507,8 @@ internal sealed class Mp4Reader : MediaReader
             Cursor cursor = _cursors[i];
             if (cursor.Fragment.Count == 0)
                 continue;
-            TimeSpan own = Tracks[i].TimeBase.ToTimeSpan(cursor.End + cursor.Start);
+            long shown = cursor.Fragment.Max(sample => sample.Shown + sample.Duration);
+            TimeSpan own = Tracks[i].TimeBase.ToTimeSpan(shown + cursor.Start);
             if (end is null || own > end)
                 end = own;
         }
@@ -560,7 +584,7 @@ internal sealed class Mp4Reader : MediaReader
         IsoBmffReader file,
         MediaSource source,
         IsoBox trak,
-        uint movieScale,
+        (uint Scale, long Length) movie,
         int index
     )
     {
@@ -593,16 +617,16 @@ internal sealed class Mp4Reader : MediaReader
             track = track with { SampleRate = (int)table.Timescale };
         IsoBox minf = file.Children(mdia).First(box => box.TypeName == "minf"),
             stbl = file.Children(minf).First(box => box.TypeName == "stbl");
-        Mp4Samples samples = new Mp4TableSamples(table, source, file.Children(stbl));
+        Mp4Edit edit = FindEdit(source, file, boxes, movie, table.Timescale);
+        Mp4Samples samples = new Mp4TableSamples(table, source, file.Children(stbl), edit);
         int frame = track.Channels * track.BitsPerSample / 8;
         if (track.Codec.StartsWith("pcm", StringComparison.Ordinal) && frame > 0 && table.SampleCount > 0)
         {
             samples = new Mp4PlainSamples(source, file.Children(stbl), table.SampleCount, table.Sample(0).Duration, frame);
         }
 
-        long start = FindStart(source, file, boxes, movieScale, table.Timescale);
         if (track.Duration is { } length)
-            track = track with { Duration = Math.Max(length + start, 0) };
+            track = track with { Duration = Math.Max(length + edit.Start, 0) };
         var descriptions = new ReadOnlyMemory<byte>?[table.SampleEntries.Count];
         for (int i = 0; i < descriptions.Length; i++)
         {
@@ -610,7 +634,7 @@ internal sealed class Mp4Reader : MediaReader
             descriptions[i] = one.Codec == track.Codec ? one.CodecData : null;
         }
 
-        return (track, new Cursor(table.TrackId, samples, start, descriptions));
+        return (track, new Cursor(table.TrackId, samples, edit.Start, descriptions));
     }
 
     private static MediaTrack AddHeader(MediaSource source, IReadOnlyList<IsoBox> boxes, MediaTrack track)
@@ -686,11 +710,11 @@ internal sealed class Mp4Reader : MediaReader
 
     // Edit lists say how long nothing is shown first, and where in the media a track begins. What more they can say, such as cuts,
     // is not followed.
-    private static long FindStart(
+    private static Mp4Edit FindEdit(
         MediaSource source,
         IsoBmffReader file,
         IReadOnlyList<IsoBox> boxes,
-        uint movieScale,
+        (uint Scale, long Length) movie,
         uint scale
     )
     {
@@ -703,26 +727,33 @@ internal sealed class Mp4Reader : MediaReader
                     "an edit list"
                 );
                 bool isLong = reader.U32() >> 24 != 0;
-                long empty = 0;
+                long empty = 0,
+                    before = 0;
                 for (uint count = reader.U32(); count > 0; count--)
                 {
                     long length = isLong ? reader.I64() : reader.U32(),
                         from = isLong ? reader.I64() : reader.I32();
                     reader.Skip(4);
                     if (from >= 0)
-                        return Math.Max(empty, 0) - from;
-                    if (movieScale is > 0 and <= int.MaxValue)
-                        empty += MediaTimeBase.Scale(
-                            length,
-                            MediaTimeBase.PerSecond((int)movieScale),
-                            MediaTimeBase.PerSecond((int)scale)
-                        );
+                    {
+                        // Some writers take another unit, and then the track is longer than the movie.
+                        bool isTold = count == 1 && length > 0 && length <= movie.Length - before + 1;
+                        return new Mp4Edit(Math.Max(empty, 0) - from, isTold ? from + ToMedia(length) : null, ToMedia(1) + 1);
+                    }
+
+                    empty += ToMedia(length);
+                    before += length;
                 }
 
-                return empty;
+                return new Mp4Edit(empty, null, 0);
             }
         }
 
-        return 0;
+        return default;
+
+        long ToMedia(long length) =>
+            movie.Scale is > 0 and <= int.MaxValue
+                ? MediaTimeBase.Scale(length, MediaTimeBase.PerSecond((int)movie.Scale), MediaTimeBase.PerSecond((int)scale))
+                : 0;
     }
 }

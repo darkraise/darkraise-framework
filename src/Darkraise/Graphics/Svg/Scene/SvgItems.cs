@@ -233,7 +233,11 @@ internal sealed class SvgGlyph : SvgItem
 /// <param name="Root">The shapes, all filled.</param>
 /// <param name="Transform">From the shapes' coordinates to those of the group that is clipped.</param>
 /// <param name="Clip">Another clip that holds as well.</param>
-internal sealed record SvgClip(SvgGroup Root, Matrix3x2D Transform, SvgClip? Clip);
+internal sealed record SvgClip(SvgGroup Root, Matrix3x2D Transform, SvgClip? Clip)
+{
+    /// <summary>Whether it, or a clip that holds as well, is placed by the box of the group that is clipped.</summary>
+    internal bool NeedsBox { get; init; }
+}
 
 /// <summary>The picture that says how much of a group shows.</summary>
 internal sealed class SvgMask(SvgGroup root, RectD area, MaskKind kind, SvgMask? mask)
@@ -247,6 +251,9 @@ internal sealed class SvgMask(SvgGroup root, RectD area, MaskKind kind, SvgMask?
 
     /// <summary>Another mask that holds as well.</summary>
     internal SvgMask? Mask { get; } = mask;
+
+    /// <summary>Whether it, or a mask that holds as well, is placed by the box of the group that is masked.</summary>
+    internal bool NeedsBox { get; init; }
 
     internal bool IsPainted { get; set; }
 }

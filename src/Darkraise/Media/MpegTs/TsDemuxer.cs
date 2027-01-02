@@ -1,5 +1,5 @@
 using System.Buffers;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Media.MpegTs;
 
@@ -136,9 +136,7 @@ internal sealed class TsDemuxer(MediaSource source, int packetSize, long start)
         if (partial.Data is not { } data)
             return true;
         if (data.WrittenCount + payload.Length > source.Limits.MaxPacketBytes)
-            throw new ImageLimitExceededException(
-                $"A packet of the media file has more than {source.Limits.MaxPacketBytes} bytes."
-            );
+            throw new LimitExceededException($"A packet of the media file has more than {source.Limits.MaxPacketBytes} bytes.");
         data.Write(payload);
         if (partial.Expected > 0 && data.WrittenCount >= partial.Expected + 6)
             Finish(pid, partial);

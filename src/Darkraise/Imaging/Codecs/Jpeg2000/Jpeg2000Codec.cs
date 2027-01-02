@@ -36,6 +36,8 @@ public sealed class Jpeg2000Codec : IImageCodec
     // The tiles of a picture too large for one.
     private const int DefaultTileSize = 4096;
 
+    private static readonly long MostHeldBytes = Array.MaxLength;
+
     private const int MostLevels = 32;
 
     private static readonly ImageFormatInfo Info = new(
@@ -107,7 +109,7 @@ public sealed class Jpeg2000Codec : IImageCodec
     /// YCbCr components differ in depth or have more than 16 bits, or the file is another kind of the family, such as
     /// Motion JPEG 2000 or JPM.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">The picture, its headers or its metadata pass <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The picture, its headers or its metadata pass <paramref name="limits"/>.</exception>
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -134,7 +136,7 @@ public sealed class Jpeg2000Codec : IImageCodec
     /// The boxes or the main header cannot be read, no tile is there, or no component delivered has a sample in the picture.
     /// </exception>
     /// <exception cref="UnsupportedFormatException">The picture uses a feature <see cref="Identify"/> refuses.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// A limit is passed: <see cref="DecodeLimits.MaxDecompressedBytes"/> by a row of tiles, which holds every sample in
     /// 32 bits, or 32 times <see cref="DecodeLimits.MaxPixels"/> by the samples of all components together.
     /// </exception>
@@ -144,11 +146,7 @@ public sealed class Jpeg2000Codec : IImageCodec
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
-        if (request.Region is not null && request.TargetSize is not null)
-            throw new ArgumentException(
-                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
-                nameof(request)
-            );
+        request.RefuseRegionWithTargetSize();
 
         List<DecodeWarning> warnings = [];
         Picture picture = Picture.Open(source, request.Limits, warnings, cancellationToken);
@@ -198,7 +196,8 @@ public sealed class Jpeg2000Codec : IImageCodec
     /// <exception cref="ArgumentException">
     /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>, an option is outside its range
     /// or cuts the picture into more than 65,535 tiles, the ICC profile is not one for the frame's gray or RGB pixels, or a
-    /// bare codestream would lose an alpha channel, an ICC profile, EXIF, XMP or an orientation.
+    /// bare codestream would lose an alpha channel, an ICC profile, EXIF, XMP or an orientation. Also when the codestream of
+    /// a JP2 file would pass 2 GiB, found only as it is coded: a bare codestream has no such limit.
     /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
@@ -239,7 +238,7 @@ public sealed class Jpeg2000Codec : IImageCodec
         // small picture no bytes.
         using var before = new MemoryStream();
         Jp2Boxes.WriteBefore(before, header, file with { Colour = NamedColour(buffer), Exif = null, Xmp = null }, 0);
-        using var codestream = new MemoryStream();
+        using var codestream = new HeldCodestream(MostHeldBytes);
         long length = Code(codestream, before.Length);
         RefuseSecondFrame();
         Jp2Boxes.WriteBefore(output, header, file, length);
@@ -273,6 +272,36 @@ public sealed class Jpeg2000Codec : IImageCodec
         {
             if (frame.MoveNext())
                 throw new ArgumentException("JPEG 2000 encodes a single frame.", nameof(frames));
+        }
+    }
+
+    // The codestream of a JP2 file, held until its length can be written before it.
+    internal sealed class HeldCodestream(long mostBytes) : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Check(buffer.Length);
+            base.Write(buffer);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Check(count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void WriteByte(byte value)
+        {
+            Check(1);
+            base.WriteByte(value);
+        }
+
+        private void Check(int count)
+        {
+            if (Position + count > mostBytes)
+                throw new ArgumentException(
+                    $"The JPEG 2000 codestream passes {mostBytes} bytes, more than a JP2 file is held for; write it as a bare codestream ({nameof(Jpeg2000Container)}.{nameof(Jpeg2000Container.Codestream)})."
+                );
         }
     }
 

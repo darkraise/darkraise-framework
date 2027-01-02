@@ -8,6 +8,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
@@ -130,7 +131,7 @@ public sealed class BitmapGlyphTests
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Apple));
         for (int at; (at = file.AsSpan().IndexOf("png "u8)) >= 0; )
             "jpg "u8.CopyTo(file.AsSpan(at));
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         byte[] drawn = Draw(canvas => painter.Draw(canvas, [new(2, Origin)], 20, Black));
 
@@ -147,7 +148,7 @@ public sealed class BitmapGlyphTests
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, name));
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(table)) + 12), 5);
 
-        FontFace face = FontFile.Load(file).Faces[0];
+        FontFace face = FontFile.Read(file).Faces[0];
 
         Assert.Contains(face.Warnings, warning => warning.Table == table);
         Assert.Null(face.Data.ColorBitmaps ?? face.Data.Bitmaps);
@@ -161,7 +162,7 @@ public sealed class BitmapGlyphTests
         int table = Offset(file, "EBLC");
         for (int i = 0; i < 4; i++)
             file[table + 8 + (i * 48) + 46] = 3;
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         Assert.DoesNotContain(Draw(canvas => painter.Draw(canvas, [new(1, Origin)], 15, Black)), value => value != 0);
     }
@@ -172,7 +173,7 @@ public sealed class BitmapGlyphTests
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(Offset(file, "EBLC") + 8 + 8), 65_536);
 
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(file));
+        Assert.Throws<LimitExceededException>(() => FontFile.Read(file));
     }
 
     [Fact]
@@ -181,7 +182,7 @@ public sealed class BitmapGlyphTests
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Apple));
         for (int at; (at = file.AsSpan().IndexOf("IDAT"u8)) >= 0; )
             file[at] = (byte)'X';
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         byte[] drawn = Draw(canvas =>
         {
@@ -194,13 +195,28 @@ public sealed class BitmapGlyphTests
     }
 
     [Fact]
+    public void A_picture_that_is_no_picture_is_refused_as_damaged()
+    {
+        byte[] file = File.ReadAllBytes(Path.Combine(Folder, Apple));
+        for (int at; (at = file.AsSpan().IndexOf("PNG"u8)) >= 0; )
+            file[at] = (byte)'X';
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
+
+        byte[] drawn = Draw(canvas =>
+            Assert.Throws<MalformedFileException>(() => painter.Draw(canvas, [new(1, Origin)], 20, Black))
+        );
+
+        Assert.DoesNotContain(drawn, value => value != 0);
+    }
+
+    [Fact]
     public void A_part_of_a_bitmap_is_placed_by_pixels()
     {
         byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));
         ReadOnlySpan<byte> parts = [0, 1, 0, 0, 0, 2, 0, 2, 0, 6, 0, 1];
         ReadOnlySpan<byte> second = [0, 2, 4, 0, 0, 2, 4, 0, 0, 2, 4, 0];
         second.CopyTo(file.AsSpan(file.AsSpan().LastIndexOf(parts)));
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         byte[] whole = Draw(canvas => painter.Draw(canvas, [new(9, Origin)], 15, Black)),
             // Its corner is at (0, 12) from the origin and the part's own at (1, 5).
@@ -218,10 +234,10 @@ public sealed class BitmapGlyphTests
         // The strike of 15 pixels is the last, and its glyph 10 ends with the part (9, 0, 0).
         ReadOnlySpan<byte> parts = [0, 2, 0, 2, 0, 6, 0, 1, 0, 9, 0, 0];
         file[file.AsSpan().LastIndexOf(parts) + 9] = 10;
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         byte[] drawn = Draw(canvas =>
-            Assert.Throws<ImageLimitExceededException>(() => painter.Draw(canvas, [new(10, Origin)], 15, Black))
+            Assert.Throws<LimitExceededException>(() => painter.Draw(canvas, [new(10, Origin)], 15, Black))
         );
 
         Assert.DoesNotContain(drawn, value => value != 0);
@@ -230,7 +246,7 @@ public sealed class BitmapGlyphTests
     private static int Offset(byte[] file, string table) =>
         BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(table)) + 8));
 
-    private static FontFace Load(string name) => FontFile.Load(File.ReadAllBytes(Path.Combine(Folder, name))).Faces[0];
+    private static FontFace Load(string name) => FontFile.Read(File.ReadAllBytes(Path.Combine(Folder, name))).Faces[0];
 
     private static byte[] Draw(Action<Canvas> draw)
     {

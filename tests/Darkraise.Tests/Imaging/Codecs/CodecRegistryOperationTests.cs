@@ -119,17 +119,17 @@ public sealed class CodecRegistryOperationTests
         IByteSource Source() => ByteSource.FromMemory(FakeHeader);
 
         var tooBig = new DecodeLimits { MaxInputBytes = FakeHeader.Length - 1 };
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             registry.Decode(Source(), new DecodeRequest { Limits = tooBig }, new MemoryPixelSink())
         );
-        Assert.Throws<ImageLimitExceededException>(() => registry.DecodeToBuffer(Source(), limits: tooBig));
-        Assert.Throws<ImageLimitExceededException>(() => registry.Identify(Source(), tooBig));
+        Assert.Throws<LimitExceededException>(() => registry.DecodeToBuffer(Source(), limits: tooBig));
+        Assert.Throws<LimitExceededException>(() => registry.Identify(Source(), tooBig));
         Assert.Throws<ArgumentException>(() => registry.Decode(Source(), new DecodeRequest { Frame = 1 }, new MemoryPixelSink()));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             registry.Decode(Source(), new DecodeRequest { Frame = -1 }, new MemoryPixelSink())
         );
         var oneFrame = new DecodeLimits { MaxFrames = 1 };
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             registry.Decode(Source(), new DecodeRequest { Frame = 1, Limits = oneFrame }, new MemoryPixelSink())
         );
         Assert.Throws<ArgumentOutOfRangeException>(() => registry.DecodeRegion(Source(), 0, new RectI(5, 5, 6, 2)));

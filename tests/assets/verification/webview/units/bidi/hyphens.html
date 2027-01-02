@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soft hyphens that end a line</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body { width: 120px; }
+  b { background: #eee; }
+</style>
+</head>
+<body>
+  <div dir="ltr" style="text-align: start"><b>ab</b> <b>cde­fghi</b> <b>jk</b></div>
+  <div dir="rtl" style="text-align: start"><b>ab</b> <b>cde­fghi</b> <b>jk</b></div>
+  <div dir="ltr" style="text-align: end"><b>ab</b> <b>cde­fghi</b> <b>jk</b></div>
+  <div dir="rtl" style="text-align: end"><b>ab</b> <b>cde­fghi</b> <b>jk</b></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b> <b>גדה­וזחט</b> <b>יכ</b></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b> <b>גדה­וזחט</b> <b>יכ</b></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b> <b>גדה­וזחט</b> <b>יכ</b></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b> <b>גדה­וזחט</b> <b>יכ</b></div>
+  <div dir="ltr" style="text-align: start"><b>אב</b> <b>cde­fghi</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: start"><b>אב</b> <b>cde­fghi</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: end"><b>אב</b> <b>cde­fghi</b> <b>גד</b></div>
+  <div dir="rtl" style="text-align: end"><b>אב</b> <b>cde­fghi</b> <b>גד</b></div>
+  <div dir="ltr" style="text-align: start"><b>ab</b> <b>גדה­וזחט</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: start"><b>ab</b> <b>גדה­וזחט</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: end"><b>ab</b> <b>גדה­וזחט</b> <b>cd</b></div>
+  <div dir="rtl" style="text-align: end"><b>ab</b> <b>גדה­וזחט</b> <b>cd</b></div>
+  <div dir="ltr" style="text-align: start"><b>אבגד­הוזחט­יכלמנס</b></div>
+  <div dir="rtl" style="text-align: start"><b>אבגד­הוזחט­יכלמנס</b></div>
+  <div dir="ltr" style="text-align: end"><b>אבגד­הוזחט­יכלמנס</b></div>
+  <div dir="rtl" style="text-align: end"><b>אבגד­הוזחט­יכלמנס</b></div>
+  <div dir="ltr" style="text-align: start"><b>abcd­efghi­jklmno</b></div>
+  <div dir="rtl" style="text-align: start"><b>abcd­efghi­jklmno</b></div>
+  <div dir="ltr" style="text-align: end"><b>abcd­efghi­jklmno</b></div>
+  <div dir="rtl" style="text-align: end"><b>abcd­efghi­jklmno</b></div>
+</body>
+</html>

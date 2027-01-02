@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -15,7 +16,7 @@ public sealed class ColorProfileParseTests
     [Fact]
     public void Parse_reports_the_header()
     {
-        ColorProfile gray = ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build());
+        ColorProfile gray = ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build());
         Assert.Equal(4, gray.Version.Major);
         Assert.Equal(ProfileClass.Display, gray.ProfileClass);
         Assert.Equal(ColorSpaceClass.Gray, gray.ColorSpace);
@@ -25,7 +26,7 @@ public sealed class ColorProfileParseTests
 
         foreach (int version in new[] { 2, 4 })
         {
-            ColorProfile lab = ColorProfile.Parse(IccProfileBuilder.Lab(version).Build());
+            ColorProfile lab = ColorProfile.Read(IccProfileBuilder.Lab(version).Build());
             Assert.Equal(version, lab.Version.Major);
             Assert.Equal(ProfileClass.ColorSpace, lab.ProfileClass);
             Assert.Equal(ColorSpaceClass.Lab, lab.ColorSpace);
@@ -33,41 +34,41 @@ public sealed class ColorProfileParseTests
             Assert.False(lab.IsMatrixShaper);
             Assert.Equal("hand-built Lab", lab.Description);
 
-            ColorProfile matrix = ColorProfile.Parse(IccProfileBuilder.Matrix(version).Build());
+            ColorProfile matrix = ColorProfile.Read(IccProfileBuilder.Matrix(version).Build());
             Assert.Equal(version, matrix.Version.Major);
             Assert.Equal(ColorSpaceClass.Rgb, matrix.ColorSpace);
             Assert.True(matrix.IsMatrixShaper);
 
-            ColorProfile table = ColorProfile.Parse(IccProfileBuilder.RgbTable(version).Build());
+            ColorProfile table = ColorProfile.Read(IccProfileBuilder.RgbTable(version).Build());
             Assert.Equal(ColorSpaceClass.Rgb, table.ColorSpace);
             Assert.Equal(ColorSpaceClass.Lab, table.ConnectionSpace);
             Assert.False(table.IsMatrixShaper);
         }
 
-        ColorProfile xyz = ColorProfile.Parse(IccProfileBuilder.Xyz().Build());
+        ColorProfile xyz = ColorProfile.Read(IccProfileBuilder.Xyz().Build());
         Assert.Equal(ProfileClass.ColorSpace, xyz.ProfileClass);
         Assert.Equal(ColorSpaceClass.Xyz, xyz.ColorSpace);
         Assert.Equal(ColorSpaceClass.Xyz, xyz.ConnectionSpace);
 
-        ColorProfile scanner = ColorProfile.Parse(IccProfileBuilder.Matrix(2).WithHeader(12, "scnr").Build());
+        ColorProfile scanner = ColorProfile.Read(IccProfileBuilder.Matrix(2).WithHeader(12, "scnr").Build());
         Assert.Equal(ProfileClass.Input, scanner.ProfileClass);
         Assert.Equal(new Version(2, 1, 0), scanner.Version);
 
-        ColorProfile press = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build());
+        ColorProfile press = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build());
         Assert.Equal(ProfileClass.Output, press.ProfileClass);
         Assert.Equal(ColorSpaceClass.Cmyk, press.ColorSpace);
 
         // The two profiles of the conformance slice, which LittleCMS wrote.
         Apply(IccCorpus.Load().Availability(SliceCmyk, SliceSrgb));
 
-        ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
+        ColorProfile cmyk = ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk));
         Assert.Equal(2, cmyk.Version.Major);
         Assert.Equal(ProfileClass.Output, cmyk.ProfileClass);
         Assert.Equal(ColorSpaceClass.Cmyk, cmyk.ColorSpace);
         Assert.Equal(ColorSpaceClass.Lab, cmyk.ConnectionSpace);
         Assert.False(cmyk.IsMatrixShaper);
 
-        ColorProfile srgb = ColorProfile.Parse(IccCorpus.ReadFile(SliceSrgb));
+        ColorProfile srgb = ColorProfile.Read(IccCorpus.ReadFile(SliceSrgb));
         Assert.Equal(4, srgb.Version.Major);
         Assert.Equal(ProfileClass.Display, srgb.ProfileClass);
         Assert.Equal(ColorSpaceClass.Rgb, srgb.ColorSpace);
@@ -96,8 +97,8 @@ public sealed class ColorProfileParseTests
             { "table channels", typeof(MalformedFileException) },
             { "non-finite curve", typeof(MalformedFileException) },
             { "non-finite table curve", typeof(MalformedFileException) },
-            { "17 MiB", typeof(ImageLimitExceededException) },
-            { "101 tags", typeof(ImageLimitExceededException) },
+            { "17 MiB", typeof(LimitExceededException) },
+            { "101 tags", typeof(LimitExceededException) },
         };
 
     [Theory]
@@ -107,13 +108,13 @@ public sealed class ColorProfileParseTests
         byte[] profile = Refused(name);
         // One refusal first, so what the measured call allocates is its own and not the runtime's first use of an
         // exception or of number formatting.
-        Assert.ThrowsAny<FileFormatException>(() => ColorProfile.Parse(profile));
+        Assert.ThrowsAny<FileFormatException>(() => ColorProfile.Read(profile));
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         FileFormatException? thrown = null;
         try
         {
-            ColorProfile.Parse(profile);
+            ColorProfile.Read(profile);
         }
         catch (FileFormatException ex)
         {
@@ -123,7 +124,7 @@ public sealed class ColorProfileParseTests
 
         Assert.NotNull(thrown);
         Assert.IsType(expected, thrown);
-        if (expected == typeof(ImageLimitExceededException))
+        if (expected == typeof(LimitExceededException))
             Assert.True(allocated < 16 * 1024, $"{name}: the refusal allocated {allocated} bytes");
     }
 
@@ -132,12 +133,12 @@ public sealed class ColorProfileParseTests
     {
         byte[] profile = IccProfileBuilder.Matrix(4).Build();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length - 1 })
+        Assert.Throws<LimitExceededException>(() =>
+            ColorProfile.Read(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length - 1 })
         );
-        Assert.Throws<ImageLimitExceededException>(() => ColorProfile.Parse(profile, new ColorProfileLimits { MaxTags = 7 }));
+        Assert.Throws<LimitExceededException>(() => ColorProfile.Read(profile, new ColorProfileLimits { MaxTags = 7 }));
         Assert.True(
-            ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = 8 }).IsMatrixShaper
+            ColorProfile.Read(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = 8 }).IsMatrixShaper
         );
     }
 
@@ -148,7 +149,7 @@ public sealed class ColorProfileParseTests
         source.Cancel();
 
         Assert.Throws<OperationCanceledException>(() =>
-            ColorProfile.Parse(IccProfileBuilder.Matrix(4).Build(), cancellationToken: source.Token)
+            ColorProfile.Read(IccProfileBuilder.Matrix(4).Build(), cancellationToken: source.Token)
         );
     }
 
@@ -157,34 +158,34 @@ public sealed class ColorProfileParseTests
     {
         // An entry that points outside the profile is skipped: the profile is the matrix profile it was without it.
         byte[] strayTable = IccProfileBuilder.Matrix(4).WithTagEntry("A2B0", 0x00FFFFF0, 64).Build();
-        ColorProfile skipped = ColorProfile.Parse(strayTable);
+        ColorProfile skipped = ColorProfile.Read(strayTable);
         Assert.True(skipped.IsMatrixShaper);
         Assert.Null(skipped.Data!.DeviceToPcs[0]);
 
         byte[] straySize = IccProfileBuilder.Matrix(4).WithTagEntry("A2B0", 132, 0x7FFFFFFF).Build();
-        Assert.True(ColorProfile.Parse(straySize).IsMatrixShaper);
+        Assert.True(ColorProfile.Read(straySize).IsMatrixShaper);
 
         // What is then missing decides: a colourant is unsupported, a curve falls back to sRGB's.
         byte[] noColourant = IccProfileBuilder.Matrix(4).WithTagEntry("gXYZ", 0x00FFFFF0, 20).Build();
-        Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Parse(noColourant));
+        Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Read(noColourant));
         Assert.Throws<UnsupportedFormatException>(() =>
-            ColorProfile.Parse(IccProfileBuilder.Matrix(2).WithoutTag("bXYZ").Build())
+            ColorProfile.Read(IccProfileBuilder.Matrix(2).WithoutTag("bXYZ").Build())
         );
 
-        ColorProfile noCurve = ColorProfile.Parse(IccProfileBuilder.Matrix(4).WithoutTag("rTRC").Build());
+        ColorProfile noCurve = ColorProfile.Read(IccProfileBuilder.Matrix(4).WithoutTag("rTRC").Build());
         Assert.Same(SrgbToneCurve.Instance, noCurve.Trc.Red);
         Assert.NotSame(SrgbToneCurve.Instance, noCurve.Trc.Green);
-        ColorProfile strayCurve = ColorProfile.Parse(IccProfileBuilder.Matrix(4).WithTagEntry("bTRC", 0x00FFFFF0, 16).Build());
+        ColorProfile strayCurve = ColorProfile.Read(IccProfileBuilder.Matrix(4).WithTagEntry("bTRC", 0x00FFFFF0, 16).Build());
         Assert.Same(SrgbToneCurve.Instance, strayCurve.Trc.Blue);
 
-        ColorProfile gray = ColorProfile.Parse(IccProfileBuilder.Gray(1.8).Build());
+        ColorProfile gray = ColorProfile.Read(IccProfileBuilder.Gray(1.8).Build());
         Assert.Equal(Math.Pow(0.5, 461 / 256.0), gray.GrayTrc!.ToLinear(0.5f), 1e-4);
-        ColorProfile grayWithoutCurve = ColorProfile.Parse(IccProfileBuilder.Gray(1.8).WithoutTag("kTRC").Build());
+        ColorProfile grayWithoutCurve = ColorProfile.Read(IccProfileBuilder.Gray(1.8).WithoutTag("kTRC").Build());
         Assert.Same(SrgbToneCurve.Instance, grayWithoutCurve.GrayTrc);
 
         // A table profile whose only table is unusable has no path at all.
         byte[] noTable = IccProfileBuilder.CmykTable(withB2A: false).WithTagEntry("A2B0", 0x00FFFFF0, 64).Build();
-        Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Parse(noTable));
+        Assert.Throws<UnsupportedFormatException>(() => ColorProfile.Read(noTable));
 
         // Only a matrix profile has a matrix and tone curves.
         foreach (
@@ -197,12 +198,12 @@ public sealed class ColorProfileParseTests
             }
         )
         {
-            ColorProfile profile = ColorProfile.Parse(bytes);
+            ColorProfile profile = ColorProfile.Read(bytes);
             Assert.False(profile.IsMatrixShaper);
             Assert.Throws<InvalidOperationException>(() => profile.RgbToXyz);
             Assert.Throws<InvalidOperationException>(() => profile.Trc);
         }
-        Assert.Null(ColorProfile.Parse(IccProfileBuilder.Matrix(4).Build()).GrayTrc);
+        Assert.Null(ColorProfile.Read(IccProfileBuilder.Matrix(4).Build()).GrayTrc);
     }
 
     [Fact]
@@ -211,7 +212,7 @@ public sealed class ColorProfileParseTests
         byte[] table = IccProfileBuilder.Lut16Tag(3, 3, 2, v => v);
         byte[] profile = IccProfileBuilder.Lab(2).WithTag("A2B0", table).WithTag("A2B1", table).WithTag("B2A0", table).Build();
 
-        var data = ColorProfile.Parse(profile).Data!;
+        var data = ColorProfile.Read(profile).Data!;
 
         Assert.Same(data.DeviceToPcs[0], data.DeviceToPcs[1]);
         Assert.Same(data.DeviceToPcs[0], data.PcsToDevice[0]);
@@ -224,12 +225,12 @@ public sealed class ColorProfileParseTests
         foreach (RenderingIntent intent in Enum.GetValues<RenderingIntent>())
         {
             byte[] profile = IccProfileBuilder.Matrix(4).WithHeader(64, (uint)intent).Build();
-            Assert.Equal(intent, ColorProfile.Parse(profile).HeaderIntent);
+            Assert.Equal(intent, ColorProfile.Read(profile).HeaderIntent);
         }
         Assert.Equal(new[] { 0, 1, 2, 3 }, Enum.GetValues<RenderingIntent>().Select(i => (int)i));
         Assert.Equal(
             RenderingIntent.Perceptual,
-            ColorProfile.Parse(IccProfileBuilder.Matrix(4).WithHeader(64, 9).Build()).HeaderIntent
+            ColorProfile.Read(IccProfileBuilder.Matrix(4).WithHeader(64, 9).Build()).HeaderIntent
         );
 
         var limits = new DecodeLimits { MaxMetadataBytes = 12_345 };
@@ -293,7 +294,7 @@ public sealed class ColorProfileParseTests
         byte[] grid = IccProfileBuilder.Lut8Tag(3, 3, 40, v => v);
         string[] others = ["A2B1", "A2B2", "B2A1", "B2A2"];
         var builder = IccProfileBuilder.Lab(2).WithTag("A2B0", grid);
-        Assert.False(ColorProfile.Parse(builder.Build()).IsMatrixShaper);
+        Assert.False(ColorProfile.Read(builder.Build()).IsMatrixShaper);
 
         foreach (string other in others)
             builder.WithTagEntry(other, 0, 0);
@@ -304,7 +305,7 @@ public sealed class ColorProfileParseTests
         Assert.Equal(offset, PlaceOf(profile, 0x41324230));
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        var ex = Assert.Throws<MalformedFileException>(() => ColorProfile.Parse(profile));
+        var ex = Assert.Throws<MalformedFileException>(() => ColorProfile.Read(profile));
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Contains("more table data", ex.Message, StringComparison.Ordinal);

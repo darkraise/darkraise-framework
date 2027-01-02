@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 
@@ -47,7 +48,7 @@ public sealed class GlyphPainter
     /// <param name="cancellationToken">Stops the outlining.</param>
     /// <returns>The outline, to be filled by <see cref="FillRule.NonZero"/>; empty for a glyph that shows nothing.</returns>
     /// <exception cref="MalformedFileException">The glyph is damaged. The font's other glyphs may still be sound.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The glyph is past a limit the font was loaded with, or making it bold past one of the painter's.
     /// </exception>
     public GraphicsPath GetOutline(ushort glyphId, CancellationToken cancellationToken = default) =>
@@ -64,7 +65,7 @@ public sealed class GlyphPainter
     /// <param name="cancellationToken">Stops the drawing.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is negative or not a number.</exception>
     /// <exception cref="MalformedFileException">A glyph is damaged; those before it are drawn.</exception>
-    /// <exception cref="ImageLimitExceededException">A glyph is past the font's, the painter's or the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">A glyph is past the font's, the painter's or the canvas's limits.</exception>
     public void Draw(
         Canvas canvas,
         ReadOnlySpan<PlacedGlyph> glyphs,
@@ -119,7 +120,7 @@ public sealed class GlyphPainter
     /// <exception cref="ArgumentException">The run was shaped with a font other than the painter's.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is negative or not a number.</exception>
     /// <exception cref="MalformedFileException">A glyph is damaged; those before it are drawn.</exception>
-    /// <exception cref="ImageLimitExceededException">A glyph is past the font's, the painter's or the canvas's limits.</exception>
+    /// <exception cref="LimitExceededException">A glyph is past the font's, the painter's or the canvas's limits.</exception>
     public PointD Draw(
         Canvas canvas,
         GlyphRun run,

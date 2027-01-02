@@ -157,7 +157,7 @@ public class Jpeg2000EncodeTests
 
         byte[] file = Encode(picture);
 
-        Assert.Throws<ImageLimitExceededException>(() => Decode(file, PixelFormat.Gray8));
+        Assert.Throws<LimitExceededException>(() => Decode(file, PixelFormat.Gray8));
         using var sink = new BufferSink();
         Codec.Decode(
             ByteSource.FromMemory(file),
@@ -505,5 +505,38 @@ public class Jpeg2000EncodeTests
                 squares += (a[i] - b[i]) * (a[i] - b[i]);
         }
         return 10 * Math.Log10(255.0 * 255.0 * bytes * expected.Height / squares);
+    }
+
+    [Theory]
+    [InlineData(700_000_000)]
+    [InlineData(1 << 30)]
+    [InlineData(int.MaxValue)]
+    public void A_tile_far_larger_than_the_picture_codes_as_one_tile_does(int tile)
+    {
+        using PixelBuffer picture = Picture(300, 200, PixelFormat.Rgb8);
+        var options = new Jpeg2000EncoderOptions { CompressionRatios = [10] };
+
+        byte[] whole = Encode(picture, options);
+        byte[] tiled = Encode(picture, options with { TileSize = tile });
+        byte[] lossless = Encode(picture, new Jpeg2000EncoderOptions { TileSize = tile });
+
+        Assert.Equal(whole.Length, tiled.Length);
+        using PixelBuffer decoded = Decode(lossless, PixelFormat.Rgb8);
+        AssertSame(picture, decoded);
+    }
+
+    [Fact]
+    public void A_codestream_too_long_to_hold_is_an_argument_error()
+    {
+        using var held = new Jpeg2000Codec.HeldCodestream(10);
+
+        held.Write([1, 2, 3, 4], 0, 4);
+        held.Write([5, 6, 7, 8, 9]);
+        held.WriteByte(10);
+
+        Assert.Throws<ArgumentException>(() => held.WriteByte(11));
+        Assert.Throws<ArgumentException>(() => held.Write([11]));
+        Assert.Throws<ArgumentException>(() => held.Write([11], 0, 1));
+        Assert.Equal(10, held.Length);
     }
 }

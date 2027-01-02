@@ -176,6 +176,7 @@ internal sealed class PngContainer : IMetadataContainer
             targets[kind] = at;
         }
 
+        var read = scan.ReadOffsets();
         RewriteCopy.Copy(source, 0, Signature.Length, output, cancellationToken);
         for (int i = 0; i <= chunks.Count; i++)
         {
@@ -194,7 +195,11 @@ internal sealed class PngContainer : IMetadataContainer
             }
 
             var chunk = chunks[i];
-            if (replacements.ContainsKey(kinds[i]) || (chunk.Type == StandardRgb && edit.Icc.Action == BlockAction.Replace))
+            if (
+                edit.DropsUnread(kinds[i], chunk.Offset, read)
+                || replacements.ContainsKey(kinds[i])
+                || (chunk.Type == StandardRgb && edit.Icc.Action == BlockAction.Replace)
+            )
             {
                 continue;
             }
@@ -344,7 +349,7 @@ internal sealed class PngContainer : IMetadataContainer
 
                 if (chunks.Count >= options.Limits.MaxBoxes)
                 {
-                    throw new ImageLimitExceededException(
+                    throw new LimitExceededException(
                         $"The PNG holds more than {options.Limits.MaxBoxes} chunks, over the MaxBoxes limit."
                     );
                 }

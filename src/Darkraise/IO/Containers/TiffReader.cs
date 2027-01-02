@@ -163,7 +163,7 @@ internal sealed partial class TiffReader
 
             if (chain.Count == _limits.MaxChainLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"IFD chain at {offset} reaches {chain.Count + 1} IFDs, over the MaxChainLength cap of {_limits.MaxChainLength}."
                 );
             }
@@ -183,7 +183,7 @@ internal sealed partial class TiffReader
         int depth = entry.Depth + 1;
         if (depth > _limits.MaxNestingDepth)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"sub-IFD pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} is nested {depth} deep, over the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
             );
         }
@@ -227,7 +227,7 @@ internal sealed partial class TiffReader
         ulong count = IsBigTiff ? Read64(countField, LittleEndian) : Read16(countField, LittleEndian);
         if (count > (ulong)_limits.MaxEntries)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"IFD at {offset} declares {count} entries, over the MaxEntries cap of {_limits.MaxEntries}."
             );
         }

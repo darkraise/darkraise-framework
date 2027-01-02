@@ -26,7 +26,7 @@ internal static class PanasonicBlocks
     /// <param name="context">The decode.</param>
     /// <exception cref="UnsupportedFormatException">The samples have neither 12 nor 14 bits.</exception>
     /// <exception cref="MalformedFileException">The rows are not whole blocks, or the stream is too short.</exception>
-    /// <exception cref="ImageLimitExceededException">The samples take more than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The samples take more than MaxInputBytes.</exception>
     public static void Decode(IByteSource source, RawStream stream, int format, RawFrame frame, RawDecodeContext context)
     {
         bool isPlain = format != 6;
@@ -51,7 +51,7 @@ internal static class PanasonicBlocks
         long stored = (long)rowBytes * frame.Height;
         if (stored > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stored} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

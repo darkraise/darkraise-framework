@@ -15,7 +15,7 @@ internal sealed class SshPublicKeyEcdsa : SshPublicKeyMaterial
     private SshPublicKeyEcdsa(SshCurve curve, ECPoint point)
     {
         _curve = curve;
-        _key = new Lazy<ECDsa>(() => ECDsa.Create(new ECParameters { Curve = curve.Curve, Q = point }));
+        _key = new Lazy<ECDsa>(() => ECDsa.Create(curve.GetParameters(point)));
     }
 
     public override int KeySize => _curve.KeySize;

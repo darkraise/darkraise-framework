@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Layout.Text;
 
 internal sealed partial class Direct2DDrawingContext : IShapedTextContext
 {
@@ -128,6 +129,15 @@ internal sealed partial class Direct2DDrawingContext : IShapedTextContext
 
     public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters) =>
         DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters);
+
+    ShapedText IShapedTextContext.Shape(
+        string text,
+        string fontFamily,
+        float emSize,
+        int fontStyle,
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context
+    ) => DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters, context);
 
     public void Draw(ShapedText text, float x, float baseline, Color foreground)
     {

@@ -86,10 +86,10 @@ internal static class OpusPacket
                         return false;
                     more = packet[at++];
                     padding += Math.Min(more, 254);
+                    if (padding > limit - at)
+                        return false;
                 } while (more == 255);
                 limit -= padding;
-                if (limit < at)
-                    return false;
             }
         }
 

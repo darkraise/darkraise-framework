@@ -86,10 +86,13 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
     {
         long size = stride * height;
         if (size > maxBytes)
-            throw new ImageLimitExceededException($"An image of the PDF file takes more than {maxBytes} bytes.");
+            throw new LimitExceededException($"An image of the PDF file takes more than {maxBytes} bytes.");
         work.Charge(size);
         return new byte[size];
     }
+
+    // What is missing at the end takes no memory, since an image counts only the bytes it has.
+    private static byte[] Cut(byte[] bytes, int length) => length == bytes.Length ? bytes : bytes[..length];
 
     private static ImageSamples UnpackFax(
         PdfStreamData data,
@@ -135,7 +138,7 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
                 Invert(to);
         }
 
-        return new ImageSamples(bytes.AsMemory(0, row * stride), width, height, 1, 1);
+        return new ImageSamples(Cut(bytes, row * stride), width, height, 1, 1);
 
         static bool BeginsWithEol(ReadOnlySpan<byte> bytes) => bytes is [0, < 0x20, ..];
 
@@ -217,18 +220,12 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
         {
             JpegDecoder.Decode(bytes, request, sink, cancellationToken);
         }
-        catch (FileFormatException failure) when (failure is not ImageLimitExceededException && sink.Rows > 0)
+        catch (FileFormatException failure) when (failure is not LimitExceededException && sink.Rows > 0)
         {
             // What was read before the damage is shown.
         }
 
-        return new ImageSamples(
-            sink.Bytes.AsMemory(0, sink.Rows * sink.Stride),
-            sink.Width,
-            sink.Height,
-            BlockSize,
-            sink.Components
-        );
+        return new ImageSamples(Cut(sink.Bytes, sink.Rows * sink.Stride), sink.Width, sink.Height, BlockSize, sink.Components);
     }
 
     private static int Shrink(int size, int reduction) => (int)(((long)size + (1 << reduction) - 1) >> reduction);

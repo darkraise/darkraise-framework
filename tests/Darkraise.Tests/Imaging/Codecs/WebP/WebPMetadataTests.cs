@@ -4,6 +4,8 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.IO;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Codecs.WebP;
 
@@ -208,7 +210,7 @@ public sealed class WebPMetadataTests
             .Build();
 
         List<long> requests = RecordAllocations(() =>
-            Assert.Throws<ImageLimitExceededException>(() => Identify(file, new DecodeLimits { MaxMetadataBytes = 1_199 }))
+            Assert.Throws<LimitExceededException>(() => Identify(file, new DecodeLimits { MaxMetadataBytes = 1_199 }))
         );
         Assert.DoesNotContain(requests, r => r >= 400);
 
@@ -236,5 +238,45 @@ public sealed class WebPMetadataTests
         Assert.Equal(Bytes("<whole/>"), info.Xmp);
         DecodeWarning warning = Assert.Single(info.Warnings);
         Assert.Equal("webp.truncated", warning.Code);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Empty_blocks_are_written_as_none(int frames)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(4, 4, PixelFormat.Rgba8);
+        EncodeFrame[] pictures = [.. Enumerable.Repeat(new EncodeFrame(image, TimeSpan.FromMilliseconds(40)), frames)];
+        using var bare = new MemoryStream();
+        using var empty = new MemoryStream();
+
+        new WebPCodec().Encode(pictures, bare, new WebPEncoderOptions(), CancellationToken.None);
+        new WebPCodec().Encode(
+            pictures,
+            empty,
+            new WebPEncoderOptions { Metadata = new ImageMetadata([], [], []) },
+            CancellationToken.None
+        );
+
+        Assert.Equal(bare.ToArray(), empty.ToArray());
+    }
+
+    [Fact]
+    public void Empty_chunks_are_read_as_none()
+    {
+        byte[] file = new WebPStreamBuilder()
+            .Vp8X(4, 4, extraFlags: AllFlags)
+            .Chunk("ICCP", [])
+            .Vp8L(4, 4)
+            .Chunk("EXIF", [.. "Exif\0\0"u8])
+            .Chunk("XMP ", [])
+            .Build();
+
+        ImageInfo info = Identify(file);
+
+        Assert.Null(info.IccProfile);
+        Assert.Null(info.Exif);
+        Assert.Null(info.Xmp);
+        Assert.Equal(1, info.Orientation);
     }
 }

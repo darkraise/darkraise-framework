@@ -285,11 +285,12 @@ public sealed class PdfPageWriter : IDisposable
         const string Shown = "0 Tr",
             Hidden = "3 Tr",
             Clipping = "7 Tr";
-        var writer = new TextWriter(_writer.GetFont(run.Font.Instance), run, text, size, Digits);
+        FontWriter own = _writer.GetFont(run.Font.Instance, run.Direction == ShapingDirection.TopToBottom);
+        var writer = new TextWriter(own, run, text, size, Digits);
         PointD end = writer.Write(origin);
         if (size == 0 || run.Glyphs.IsEmpty)
             return end;
-        string font = _level.Resources.Add("Font", _writer.GetFont(run.Font.Instance).Reference);
+        string font = _level.Resources.Add("Font", own.Reference);
         if (paint is null)
             Write(Hidden);
         else
@@ -402,14 +403,13 @@ public sealed class PdfPageWriter : IDisposable
 
     /// <summary>Makes a part of the page a link to an address.</summary>
     /// <param name="area">The part, in the coordinates that are drawn in now.</param>
-    /// <param name="address">The address, such as <c>https://example.org/</c>.</param>
+    /// <param name="address">
+    /// The address, such as <c>https://example.org/</c>. Its characters outside ASCII are written as percent signs and digits.
+    /// </param>
     public void AddLink(RectD area, string address)
     {
         ArgumentException.ThrowIfNullOrEmpty(address);
-        PdfDictionary action = Values.Dictionary(
-            ("S", Values.Name("URI")),
-            ("URI", new PdfString(System.Text.Encoding.UTF8.GetBytes(address), false))
-        );
+        PdfDictionary action = Values.Dictionary(("S", Values.Name("URI")), ("URI", Values.Address(address)));
         _annotations.Add(_writer.File.Add(DescribeLink(area).With(("A", action))));
     }
 
@@ -453,10 +453,12 @@ public sealed class PdfPageWriter : IDisposable
         _annotations.Add(new MarkupWriter(_writer, markup).Write(_entry.Reference, _toPage * _state.Matrix));
     }
 
+    internal bool HasOpenGroup => _levels.Count > 0;
+
     /// <summary>Gives what was drawn as a form that others show.</summary>
     internal (PdfDictionary Dictionary, ReadOnlyMemory<byte> Content) FinishForm()
     {
-        if (_levels.Count > 0)
+        if (HasOpenGroup)
             throw new InvalidOperationException("A group is not ended.");
         if (_annotations.Count > 0)
             throw new InvalidOperationException("What a note or a signature looks like has no links or notes.");
@@ -472,14 +474,15 @@ public sealed class PdfPageWriter : IDisposable
         return (form, _level.Content.Written);
     }
 
-    /// <summary>Writes the page. Nothing more can be drawn on it.</summary>
-    /// <exception cref="InvalidOperationException">A group was begun and not ended.</exception>
+    /// <summary>
+    /// Writes the page, and nothing more can be drawn on it. A page with a group that is not ended is left as it is, and
+    /// <see cref="PdfWriter.Finish"/> refuses it.
+    /// </summary>
     public void Dispose()
     {
-        if (_isWritten || _writer.IsFinished)
+        // An error that ends the drawing before the group's end is on its way through here, and has to be the one that is seen.
+        if (_isWritten || _writer.IsFinished || HasOpenGroup)
             return;
-        if (_levels.Count > 0)
-            throw new InvalidOperationException("A group of the page is not ended.");
         _isWritten = true;
         while (_level.States.TryPop(out _))
             _level.Content.Operator("Q");

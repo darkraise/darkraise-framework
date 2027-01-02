@@ -212,14 +212,14 @@ internal static class TestDocs
         );
 
         var fill = new FillContent.GradientFill(
-            new GradientSpec(
+            new FillGradientSpec(
                 ImmutableArray.Create(
                     new GradientStop(0f, new ColorRgba(0, 0, 0, 255)),
                     new GradientStop(1f, new ColorRgba(255, 255, 255, 255))
                 ),
                 GradientKind.Radial
             ),
-            new GradientPlacement(new PointD(1, 2), new PointD(3, 4))
+            new FillGradientPlacement(new PointD(1, 2), new PointD(3, 4))
         );
 
         var group = new GroupLayer(

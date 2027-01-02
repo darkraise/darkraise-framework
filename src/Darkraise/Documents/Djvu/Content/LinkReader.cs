@@ -6,11 +6,11 @@ namespace Darkraise.Documents.Djvu.Content;
 /// <summary>Reads the links in the notes of a page (DjVu 3 specification, 8.3.4).</summary>
 internal static class LinkReader
 {
-    internal static IReadOnlyList<DjvuLink> Read(DjvuPage page, DjvuDocument document)
+    internal static IReadOnlyList<DjvuLink> Read(DjvuPage page, DjvuDocument document, CancellationToken cancellationToken)
     {
         var links = new List<DjvuLink>();
         var places = new PagePlaces(page.Info);
-        foreach (Expression note in PageNotes.Read(page))
+        foreach (Expression note in PageNotes.Read(page, cancellationToken))
         {
             if (note is not { Head: "maparea", Items: [_, var address, var description, { Head: { } shape } area, ..] })
                 continue;

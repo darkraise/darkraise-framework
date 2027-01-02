@@ -75,7 +75,7 @@ internal static class NcxReader
                             {
                                 Id = (string?)elem.Attribute("id"),
                                 Class = (string?)elem.Attribute("class"),
-                                Label = navList.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
+                                Label = elem.Element(NcxElements.NavLabel)?.Element(NcxElements.Text)?.Value,
                                 PlayOrder = (int?)elem.Attribute("playOrder"),
                                 ContentSource = (string?)elem.Element(NcxElements.Content)?.Attribute("src"),
                             }),

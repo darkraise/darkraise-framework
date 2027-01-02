@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<gme</author><book-title>Tom & Jerry</title-info><document-info><id>1</description>
+<body><title><p>T</title><section id=a><title><p>One<p>two</title><2p>A &nbsp; B <emphasis>C</p><p>D <1 E &#0;<image l:href="#i"><poem><v>x<v>y</poem></section>
+<section id="a"><p>Seen <a l:href="#a" type=note>x</a><table><tr><td>1<td>2</tablename><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="2"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020ÓÏÍÒÏÌÝ¾3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-i’™ÁõÃÐ‘escription>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasof Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>Fyrst line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#ction>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></titl]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]e><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>1</p></title><p>Whau the note says.<" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

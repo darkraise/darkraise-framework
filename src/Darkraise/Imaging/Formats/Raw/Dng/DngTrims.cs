@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Formats.Raw.Correction;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Dng;
 
@@ -23,9 +24,7 @@ internal static class DngTrims
         uint count = Count(list);
         if (count > DngOpcodeList.MaxOpcodes)
         {
-            throw new ImageLimitExceededException(
-                $"An opcode list has {count} opcodes; the limit is {DngOpcodeList.MaxOpcodes}."
-            );
+            throw new LimitExceededException($"An opcode list has {count} opcodes; the limit is {DngOpcodeList.MaxOpcodes}.");
         }
 
         for (list = count == 0 ? [] : list[4..]; count > 0; count--)

@@ -335,6 +335,26 @@ public sealed class InlineLayoutTests
     public void No_letter_spacing_follows_what_only_directs_text(string text) =>
         Assert.Equal(48 + 20, Shaped(text, "letter-spacing:10px").PlacedAdvances!.Sum());
 
+    // As many of the characters as Chrome spaces: none of a script whose letters join, but the space among them.
+    [Theory]
+    [InlineData("\u0633\u0644\u0627\u0645", 0)]
+    [InlineData("\u0633\u064E\u0644 \u0627\u0645", 1)]
+    [InlineData("\u0633\u0644\u060C 12.", 1)]
+    [InlineData("\u0663\u0664", 0)]
+    [InlineData("\u0633\u0644ab", 2)]
+    [InlineData("\u0710\u0712\u0713", 0)]
+    [InlineData("\u07CA\u07CB\u07CC", 0)]
+    [InlineData("\u0840\u0841\u0842", 0)]
+    [InlineData("\U00010D00\U00010D01\U00010D02", 0)]
+    [InlineData("\U0001E900\U0001E901\U0001E902", 3)]
+    [InlineData("\u05D0\u05D1\u05D2", 3)]
+    [InlineData("\u0780\u07A6\u0781\u07A6", 2)]
+    public void Letter_spacing_keeps_letters_that_join_together(string text, int spaced) =>
+        Assert.Equal(
+            8 * spaced,
+            Shaped(text, "letter-spacing:8px").PlacedAdvances!.Sum() - Shaped(text, "").PlacedAdvances!.Sum()
+        );
+
     // Chrome takes the percentage from the size of the text's own font, here 16 px, not from that of the block it is set on.
     [Theory]
     [InlineData("letter-spacing:50%", 5 * 8)]

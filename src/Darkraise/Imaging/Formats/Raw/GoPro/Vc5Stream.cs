@@ -92,7 +92,7 @@ internal sealed class Vc5Stream
     /// <param name="context">The decode; the token is checked at each pair.</param>
     /// <exception cref="MalformedFileException">The stream is damaged, lacks a subband, or is of another size.</exception>
     /// <exception cref="UnsupportedFormatException">The stream has a form GoPro's cameras do not write.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The stream is longer than MaxInputBytes, or has more pairs than any picture needs.
     /// </exception>
     public static Vc5Stream Read(IByteSource source, long offset, long length, int width, int height, RawDecodeContext context)
@@ -106,7 +106,7 @@ internal sealed class Vc5Stream
 
         if (length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The VC-5 stream takes {length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }
@@ -121,7 +121,7 @@ internal sealed class Vc5Stream
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (pairs == MaxPairs)
-                throw new ImageLimitExceededException($"The VC-5 stream has more than {MaxPairs} tags.");
+                throw new LimitExceededException($"The VC-5 stream has more than {MaxPairs} tags.");
 
             uint pair = Pair(source, ref at, end);
             int tag = (short)(pair >> 16);

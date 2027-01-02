@@ -332,7 +332,13 @@ internal ref struct BidiResolver
                     int last = runLast[current];
                     if (!IsIsolateInitiator(_classes[last]) || _match[last] < 0)
                         break;
-                    current = runOf[_match[last]];
+
+                    // A paragraph separator inside the isolate lies at the paragraph level, so the run that the PDI is in
+                    // may begin with it. Such a run is a sequence of its own.
+                    int next = runOf[_match[last]];
+                    if (runFirst[next] != _match[last])
+                        break;
+                    current = next;
                 }
 
                 byte level = runLevel[run];

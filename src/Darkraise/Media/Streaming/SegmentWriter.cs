@@ -90,6 +90,9 @@ internal sealed class SegmentWriter : IDisposable
     internal void Write(MediaPacket packet)
     {
         (long time, long duration) = _clock?.Next(packet) ?? (packet.Time, packet.Duration);
+        // A segment of nothing but such sound would play nothing.
+        if (_clock is { IsUnheard: true })
+            return;
         long place = _clock is null ? packet.DecodeTime : time;
         if (duration == 0 && _count > 0)
             duration = Math.Max(place - _last, 0);
@@ -97,11 +100,15 @@ internal sealed class SegmentWriter : IDisposable
         // Sound goes to the segment that has the most of it.
         bool canBegin = Track.Kind != MediaKind.Video || packet.IsKey,
             isNext = canBegin && _grid.IsNext(TimeBase.ToTimeSpan(Track.Kind == MediaKind.Video ? time : time + duration / 2));
+        // The last packet of an MP4 segment lasts until this one is decoded, so the writer has to know it before the segment ends.
+        var file = _writer as Mp4Writer;
+        file?.Write(packet with { Track = 0 });
         if (_isBegun && isNext)
-            End();
+            End(false);
         if (!_isBegun)
             Begin();
-        _writer.Write(packet with { Track = 0 });
+        if (file is null)
+            _writer.Write(packet with { Track = 0 });
         _count++;
         // A recording can also begin within a group of pictures.
         if (_start == long.MaxValue ? !canBegin : time < _start)
@@ -109,7 +116,7 @@ internal sealed class SegmentWriter : IDisposable
         (_start, _end) = (Math.Min(_start, time), Math.Max(_end, time + duration));
         _waiting += packet.Data.Length + Overhead;
         if (_waiting > MostWaiting)
-            Flush();
+            Flush(false);
     }
 
     internal void Finish()
@@ -118,7 +125,7 @@ internal sealed class SegmentWriter : IDisposable
         if (_count == 1)
             _end = Math.Max(_end, _start + Math.Max(TimeBase.FromTimeSpan(s_picture), 1));
         if (_isBegun)
-            End();
+            End(true);
         _output.End();
     }
 
@@ -145,7 +152,7 @@ internal sealed class SegmentWriter : IDisposable
     }
 
     // Fragments need not begin with a picture that can be decoded alone, only segments.
-    private void Flush()
+    private void Flush(bool isLast)
     {
         _waiting = 0;
         if (_writer is not Mp4Writer file)
@@ -162,15 +169,15 @@ internal sealed class SegmentWriter : IDisposable
         if (!_isOpen)
             OpenNext();
         _isOpen = true;
-        file.WriteFragment();
+        file.WriteFragment(isLast);
     }
 
-    private void End()
+    private void End(bool isLast)
     {
         if (_writer is TsWriter stream)
             stream.EndSegment();
         else
-            Flush();
+            Flush(isLast);
         _isOpen = _isBegun = false;
         _segments.Add(new Segment(_start, _end, _offset, _output.Written - _offset));
         (_start, _end, _waiting) = (long.MaxValue, long.MinValue, 0);

@@ -28,9 +28,8 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
         var found = new CrossReferences();
         var trailers = new Stack<PdfDictionary>();
         using var reader = new PdfReader(source, file);
-        for (long at = 0; FindWord(at) is { } word; )
+        for (long at = 0; FindWord(at, cancellationToken) is { } word; )
         {
-            cancellationToken.ThrowIfCancellationRequested();
             at = word.End;
             reader.Position = word.End;
             if (word.IsTrailer)
@@ -113,10 +112,11 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
         found.SetTrailer(new PdfDictionary(new Dictionary<string, PdfObject>(found.Trailer.Entries) { ["Root"] = root }));
 
     // The next "obj" or "trailer" that is a word, or ends one that begins with digits.
-    private (long End, bool IsTrailer)? FindWord(long from)
+    private (long End, bool IsTrailer)? FindWord(long from, CancellationToken cancellationToken)
     {
         while (Fill(from) is { Length: > 0 } window)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int obj = window.IndexOf("obj"u8),
                 trailer = window[..(obj < 0 ? window.Length : obj)].IndexOf("trailer"u8);
             if (obj < 0 && trailer < 0)

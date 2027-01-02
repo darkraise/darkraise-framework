@@ -5,6 +5,8 @@ namespace Darkraise.Audio.Vorbis;
 // Floor type 1 (Vorbis I specification, section 7).
 internal sealed class VorbisFloor
 {
+    private const int MostHeight = 0x7FFF;
+
     private static readonly float[] InverseDb = BuildInverseDb();
 
     private readonly int[] _partitionClass;
@@ -185,10 +187,13 @@ internal sealed class VorbisFloor
             if (value != 0)
             {
                 step2[low] = step2[high] = step2[i] = true;
+                int height;
                 if (value >= room)
-                    y[i] = highRoom > lowRoom ? value - lowRoom + predicted : predicted - value + highRoom - 1;
+                    height = highRoom > lowRoom ? value - lowRoom + predicted : predicted - value + highRoom - 1;
                 else
-                    y[i] = (value & 1) != 0 ? predicted - ((value + 1) / 2) : predicted + (value / 2);
+                    height = (value & 1) != 0 ? predicted - ((value + 1) / 2) : predicted + (value / 2);
+                // Damaged sound may tell any height. Those that no floor has are cut as libvorbis does, so that no sum overflows.
+                y[i] = height & MostHeight;
             }
             else
             {
@@ -199,7 +204,7 @@ internal sealed class VorbisFloor
 
         // Curve synthesis (step 2), in order of position.
         int lx = 0;
-        int ly = y[_sorted[0]] * _multiplier;
+        int ly = HeightOf(_sorted[0]);
         int hx = 0;
         int hy = 0;
         for (int s = 1; s < _sorted.Length; s++)
@@ -207,7 +212,7 @@ internal sealed class VorbisFloor
             int i = _sorted[s];
             if (!step2[i])
                 continue;
-            hy = y[i] * _multiplier;
+            hy = HeightOf(i);
             hx = _x[i];
             RenderLine(lx, ly, hx, hy, curve, length);
             lx = hx;
@@ -217,6 +222,8 @@ internal sealed class VorbisFloor
         if (hx < length)
             RenderLine(hx, hy, length, hy, curve, length);
         return true;
+
+        int HeightOf(int point) => Math.Min(y[point] * _multiplier, InverseDb.Length - 1);
     }
 
     private static int RenderPoint(int x0, int y0, int x1, int y1, int x)

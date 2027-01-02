@@ -59,7 +59,7 @@ public sealed class MemoryManager
 
     internal void CreditScratch(long bytes) => Interlocked.Add(ref _scratch, -bytes);
 
-    internal void SetUndoBytes(long bytes) => Volatile.Write(ref _undo, bytes);
+    internal void AddUndoBytes(long bytes) => Interlocked.Add(ref _undo, bytes);
 
     internal void FreezeSpill()
     {

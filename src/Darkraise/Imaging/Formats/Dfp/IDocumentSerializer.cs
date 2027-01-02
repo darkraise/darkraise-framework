@@ -50,6 +50,7 @@ internal interface IDocumentSerializer
         DocumentMetadata? metadata = null,
         Dcp.ICameraProfileResolver? cameraProfiles = null,
         Raw.IRawDecoder? rawDecoder = null,
+        DevelopSourceFiles? developSources = null,
         CancellationToken ct = default
     );
 }

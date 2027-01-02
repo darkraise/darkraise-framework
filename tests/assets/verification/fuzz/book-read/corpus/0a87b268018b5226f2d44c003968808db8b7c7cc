@@ -1,0 +1,18 @@
+¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾¾<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genret>daevnure</genre>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></pujlish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></tit<dt>lection><section id="s1)"><titlãe><p>1.1</p></title><subtitle>s</subtitle><p><a l:href="#s2">next</a></p></section></section><section><title><p>2</p></title><section><p>text text text text text text text tex  <image l:href="#pp>Quoted</p><text-author>Speaker</text-author></cit<tr><th>Head</tll</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href=" or <a l:href="https://example.com/">here</a>.</p></sectiân>j
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name=cture.png" content-type content-type<?says.</p></c

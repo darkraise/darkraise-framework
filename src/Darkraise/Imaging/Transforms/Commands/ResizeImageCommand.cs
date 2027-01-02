@@ -182,7 +182,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
                 changed = false;
                 return c;
             }
-            var (surface, offset) = ScaleSurface(c.Mask.Surface.Surface, c.Mask.Offset, filter);
+            var (surface, offset) = ScaleSurface(c.Mask.Surface.Surface, c.Mask.Offset, filter, c.Mask.DefaultValue);
             changed = true;
             return c with { Mask = c.Mask.With(surface: MaskSurface.FromSurface(surface), offset: offset) };
         }
@@ -196,7 +196,12 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             return MaskSurface.FromSurface(surface);
         }
 
-        private (TileSurface Surface, PointI Offset) ScaleSurface(TileSurface src, PointI oldOffset, ResampleFilter f)
+        private (TileSurface Surface, PointI Offset) ScaleSurface(
+            TileSurface src,
+            PointI oldOffset,
+            ResampleFilter f,
+            byte outside = 0
+        )
         {
             int newW = Math.Max(1, RoundScaled(src.Size.Width, sx));
             int newH = Math.Max(1, RoundScaled(src.Size.Height, sy));
@@ -210,6 +215,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
                 EdgesOf(new RectI(oldOffset.X, oldOffset.Y, src.Size.Width, src.Size.Height)),
                 out var delta,
                 progress,
+                outside,
                 ctx.Cancellation
             );
             _done++;

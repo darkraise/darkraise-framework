@@ -1,7 +1,7 @@
 using Darkraise.Graphics;
 using Darkraise.Graphics.Rasterization;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -97,12 +97,26 @@ public sealed class CoverageRasterizerTests
         Assert.Equal<byte>([0, 0, 0, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0, 0], actual);
     }
 
+    // Half of the first pixel and all of the second, many times over.
+    [Theory]
+    [InlineData(32_767)]
+    [InlineData(32_768)]
+    [InlineData(65_536)]
+    public void Shapes_on_each_other_never_add_up_to_nothing(int count)
+    {
+        var path = new PathBuilder();
+        for (int i = 0; i < count; i++)
+            path.AddRectangle(new RectD(0.5, 0, 1.5, 1));
+
+        Assert.Equal<byte>([255, 255, 0], Draw(path.ToPath(), FillRule.NonZero, new RectI(0, 0, 3, 1)));
+    }
+
     [Fact]
     public void Too_many_points_are_refused()
     {
         var limits = new GraphicsLimits { MaxPathPoints = 8 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(GraphicsPath.Ellipse(new RectD(0, 0, 90, 90)), FillRule.NonZero, new RectI(0, 0, 100, 100), limits)
         );
     }
@@ -112,7 +126,7 @@ public sealed class CoverageRasterizerTests
     {
         var limits = new GraphicsLimits { MaxEdgePixels = 100 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(GraphicsPath.Ellipse(new RectD(0, 0, 90, 90)), FillRule.NonZero, new RectI(0, 0, 100, 100), limits)
         );
     }
@@ -124,10 +138,10 @@ public sealed class CoverageRasterizerTests
         GraphicsPath curve = new PathBuilder().MoveTo(5, 5).QuadraticTo(90_000, 0, 5, 9).ToPath();
         GraphicsPath edge = new PathBuilder().MoveTo(9, 0).LineTo(900_000, 1).LineTo(900_000, 5_000).ToPath();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(curve, FillRule.NonZero, new RectI(0, 0, 10, 10), new GraphicsLimits { MaxPathPoints = 200 })
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Draw(edge, FillRule.NonZero, new RectI(0, 0, 10, 5_000), new GraphicsLimits { MaxEdgePixels = 2_000 })
         );
     }

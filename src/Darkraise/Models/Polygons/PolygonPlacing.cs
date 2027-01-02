@@ -14,13 +14,15 @@ internal static class PolygonPlacing
     public static PolygonMesh Turn(PolygonMesh mesh, TurnStep step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        cancellationToken.ThrowIfCancellationRequested();
         (double sin, double cos) = Math.SinCos(double.DegreesToRadians(step.Degrees));
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, (float)double.DegreesToRadians(step.Degrees));
         return mesh.With(
             normals: Each(mesh.Normals, Turned, cancellationToken),
             points: Each(mesh.Points, Near, cancellationToken),
             nodes: [.. mesh.Nodes.Select(node => node with { Place = Near(node.Place), Turn = turn * node.Turn })],
-            skin: mesh.Skin?.With(bone => bone with { Place = Near(bone.Place), Turn = Quaternion.Normalize(turn * bone.Turn) })
+            skin: mesh.Skin?.With(bone => bone with { Place = Near(bone.Place), Turn = Quaternion.Normalize(turn * bone.Turn) }),
+            clips: Moved(mesh, Near, one => Quaternion.Normalize(turn * one), cancellationToken)
         );
 
         Vector3 Near(Vector3 v)
@@ -40,6 +42,7 @@ internal static class PolygonPlacing
     public static PolygonMesh Place(PolygonMesh mesh, PlaceStep step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        cancellationToken.ThrowIfCancellationRequested();
         (Vector3 from, Vector3 to) = mesh.Bounds();
         double height = (double)to.Z - from.Z;
         double scale = step.Height / height;
@@ -50,7 +53,8 @@ internal static class PolygonPlacing
         return mesh.With(
             points: Each(mesh.Points, Placed, cancellationToken),
             nodes: [.. mesh.Nodes.Select(node => node with { Place = Placed(node.Place), Scale = Grown(node) })],
-            skin: mesh.Skin?.With(bone => bone with { Place = Placed(bone.Place) })
+            skin: mesh.Skin?.With(bone => bone with { Place = Placed(bone.Place) }),
+            clips: Moved(mesh, Placed, null, cancellationToken)
         );
 
         float Grown(PolygonNode node) =>
@@ -76,16 +80,41 @@ internal static class PolygonPlacing
         }
     }
 
-    private static Vector3[] Each(
-        ReadOnlyMemory<Vector3> values,
-        Func<Vector3, Vector3> change,
+    /// <summary>The clips of a mesh that is moved as a whole: each bone in each frame goes with it.</summary>
+    private static PolygonClip[] Moved(
+        PolygonMesh mesh,
+        Func<Vector3, Vector3> place,
+        Func<Quaternion, Quaternion>? turn,
         CancellationToken cancellationToken
-    )
+    ) =>
+        [
+            .. mesh.Clips.Select(clip =>
+                clip with
+                {
+                    Motions =
+                    [
+                        .. clip.Motions.Select(motion =>
+                            motion with
+                            {
+                                Places = Each(motion.Places, place, cancellationToken),
+                                Turns = turn is null ? motion.Turns : Each(motion.Turns, turn, cancellationToken),
+                            }
+                        ),
+                    ],
+                }
+            ),
+        ];
+
+    private static T[] Each<T>(ReadOnlyMemory<T> values, Func<T, T> change, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var changed = new Vector3[values.Length];
+        var changed = new T[values.Length];
         for (int i = 0; i < changed.Length; i++)
+        {
+            if ((i & 0xFFFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             changed[i] = change(values.Span[i]);
+        }
+
         return changed;
     }
 }

@@ -169,7 +169,7 @@ public sealed class GroupingGoldenTests
     [Fact]
     public void Refused_group_reads()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<GroupingGoldenTests>.Offline();
         IQueryable<IGrouping<int?, Led.Order>> groups = ledger.Orders.GroupBy(o => o.CustomerId);
         QueryCache cache = ledger.GetQueries();
         IReadOnlyList<int> before = cache.TextsPerShape();

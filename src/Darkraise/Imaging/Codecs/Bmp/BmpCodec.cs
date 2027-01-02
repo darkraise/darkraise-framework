@@ -75,17 +75,18 @@ public sealed class BmpCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
         BmpHeader bmp = ReadHeader(source, request.Limits);
         long limit = request.Limits.MaxDecompressedBytes;
         if ((long)bmp.Width * bmp.Height > limit / 4)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The BMP decodes to four bytes for each of its {bmp.Width}x{bmp.Height} pixels; the limit is {limit} bytes."
             );
         long bandBytes = (long)bmp.Width * 4 * Math.Min(BandRows, bmp.Height);
         if (bandBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"A band of the BMP needs {bandBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"A band of the BMP needs {bandBytes} bytes, more than one buffer can hold.");
         byte[]? profile = ReadProfile(source, bmp, request.Limits);
         var header = new ImageHeader(
             new SizeI(bmp.Width, bmp.Height),
@@ -111,7 +112,8 @@ public sealed class BmpCodec : IImageCodec
     /// <inheritdoc />
     /// <remarks>
     /// Options that are not <see cref="BmpEncoderOptions"/> encode with its defaults and their own metadata. The
-    /// frame is read before a second one is asked for, and nothing is written when the encode is refused.
+    /// frame is read before a second one is asked for, and nothing is written when the encode is refused. BMP has no place
+    /// for <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// There is no frame or more than one, the frame is outside <see cref="EncodeFormats"/>,
@@ -257,7 +259,7 @@ public sealed class BmpCodec : IImageCodec
         if (bmp.ProfileLength == 0)
             return null;
         if (bmp.ProfileLength > Math.Min(limits.MaxMetadataBytes, Array.MaxLength))
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The BMP colour profile is {bmp.ProfileLength} bytes; the metadata limit is {limits.MaxMetadataBytes} bytes."
             );
         var profile = new byte[bmp.ProfileLength];

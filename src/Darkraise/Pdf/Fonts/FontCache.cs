@@ -20,8 +20,8 @@ internal sealed class FontCache(PdfFile file)
 
     private const long MaxBytes = 256L << 20;
 
-    private readonly ConcurrentDictionary<PdfDictionary, Lazy<PdfFont?>> _fonts = new();
-    private readonly ConcurrentDictionary<PdfStream, Lazy<FontProgram?>> _programs = new();
+    private readonly ConcurrentDictionary<PdfDictionary, SharedValue<PdfFont?>> _fonts = new();
+    private readonly ConcurrentDictionary<PdfStream, SharedValue<FontProgram?>> _programs = new();
     private long _bytes;
 
     /// <summary>A font, whose reading is counted by the first page that asks for it.</summary>
@@ -57,36 +57,15 @@ internal sealed class FontCache(PdfFile file)
     internal FontProgram? GetProgram(PdfStream data, Func<PdfStream, FontProgram?> load, CancellationToken cancellationToken) =>
         Get(_programs, data, load, cancellationToken);
 
-    // A failure is not kept, and concerns only the caller whose token or limit it comes from: the others try again.
     private static TValue? Get<
         TKey,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TValue
-    >(ConcurrentDictionary<TKey, Lazy<TValue?>> values, TKey key, Func<TKey, TValue?> create, CancellationToken cancellationToken)
+    >(
+        ConcurrentDictionary<TKey, SharedValue<TValue?>> values,
+        TKey key,
+        Func<TKey, TValue?> create,
+        CancellationToken cancellationToken
+    )
         where TKey : notnull
-        where TValue : class
-    {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            bool isOwn = false;
-            Lazy<TValue?> value = values.GetOrAdd(
-                key,
-                _ => new Lazy<TValue?>(() =>
-                {
-                    isOwn = true;
-                    return create(key);
-                })
-            );
-            try
-            {
-                return value.Value;
-            }
-            catch
-            {
-                values.TryRemove(new KeyValuePair<TKey, Lazy<TValue?>>(key, value));
-                if (isOwn)
-                    throw;
-            }
-        }
-    }
+        where TValue : class => values.GetOrAdd(key, _ => new SharedValue<TValue?>()).Get(() => create(key), cancellationToken);
 }

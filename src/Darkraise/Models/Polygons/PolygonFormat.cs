@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Models.Comparing;
 
 namespace Darkraise.Models.Polygons;
 
@@ -11,8 +12,10 @@ public static class PolygonFormat
     [
         "version",
         "name",
+        "named",
         "model",
         "apart",
+        "bound",
         "leave",
         "points",
         "sizes",
@@ -27,6 +30,7 @@ public static class PolygonFormat
         "bones",
         "armature",
         "weights",
+        "clips",
         "steps",
         "pictures",
         "views",
@@ -51,13 +55,15 @@ public static class PolygonFormat
     ];
 
     // What only a file that opens a model has.
-    internal static readonly string[] ModelKeys = ["apart", "leave"];
+    internal static readonly string[] ModelKeys = ["apart", "bound", "leave"];
     internal static readonly string[] MaterialKeys = ["name", "colour"];
     internal static readonly string[] LayerKeys = ["name", "values"];
     internal static readonly string[] MarkKeys = ["name", "faces"];
     internal static readonly string[] NodeKeys = ["name", "place", "turn", "scale"];
     internal static readonly string[] BoneKeys = ["name", "parent", "place", "turn"];
     internal static readonly string[] WeightKeys = ["bones", "values"];
+    internal static readonly string[] ClipKeys = ["name", "rate", "frames", "bones"];
+    internal static readonly string[] MotionKeys = ["turns", "places", "scales"];
     internal static readonly string[] PictureKeys = ["colour", "normals"];
     internal static readonly string[] ViewKeys =
     [
@@ -71,11 +77,14 @@ public static class PolygonFormat
         "fit",
         "room",
         "pose",
+        "clip",
+        "moments",
         "backs",
         "on",
         "box",
         "bones",
     ];
+    internal static readonly string[] MomentKeys = ["at", "centre", "turn", "up", "across"];
     internal static readonly string[] SoftenKeys = ["do", "levels", "clamp", "crease"];
     internal static readonly string[] CreaseKeys = ["angle", "soft"];
     internal static readonly string[] EvenNormalsKeys = ["do", "passes", "materials", "rounded"];
@@ -99,6 +108,13 @@ public static class PolygonFormat
     internal static readonly string[] BacksKeys = ["do", "offset", "rays", "reach", "poses"];
     internal static readonly string[] SkeletonKeys = ["do", "view", "marks"];
     internal static readonly string[] WeighingKeys = ["do", "bones"];
+    internal static readonly string[] ClipStepKeys = ["do", "from", "clip", "as", "way", "span", "loop", "grip", "bones"];
+    internal static readonly string[] AnimateKeys = ["do", "as", "use", "seconds", "loop", "mirror", "keys", "bones"];
+    internal static readonly string[] TypedClipKeys = ["seconds", "loop", "mirror", "keys"];
+    internal static readonly string[] TypedKeys = ["at", "hips", "turn", "aim", "feet", "grip"];
+    internal static readonly string[] PoseFootKeys = ["at", "pitch", "under"];
+    internal static readonly string[] GroundKeys = ["do", "clips", "hold", "speed", "lies", "stands", "bones"];
+    internal static readonly string[] CheckKeys = ["do", "clip", "speed"];
     internal static readonly string[] MarkingKeys = ["do", "as", "bones", "below", "by", "materials", "rects", "without"];
 
     /// <summary>A whole mesh file: a gutter of two squares, which is rounded, shaded and taken down to eight triangles.</summary>
@@ -200,376 +216,167 @@ public static class PolygonFormat
         """;
 
     /// <summary>
-    /// The page of <c>dlender format mesh</c>: what a mesh file is, its keys with their ranges, <see cref="Example"/>,
-    /// <see cref="ModelExample"/>, <see cref="GuardExample"/> and <see cref="RigExample"/>.
+    /// A clip typed as poses, from the stand to the farthest point and back, put on the ground, checked and drawn: a figure that
+    /// dodges to its left.
+    /// </summary>
+    public const string TypedExample = """
+        {
+          "version": 1,
+          "model": "guard.glb",
+          "steps": [
+            { "do": "animate", "as": "dodge", "seconds": 1, "keys": [
+              { "at": 0, "hips": [0, 0, -0.08], "turn": { "Hips": [0, 0, 0], "spine": [6, 0, 0], "Head": [-4, 0, 0] },
+                "aim": { "LeftArm": [0.45, -0.3, -0.85], "LeftForeArm": [-0.1, -0.9, 0.4], "RightArm": [-0.45, -0.3, -0.85], "RightForeArm": [0.1, -0.9, 0.4] },
+                "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } }, "grip": { "Left": 0.6, "Right": 0.6 } },
+              { "at": 0.18, "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.24, "feet": { "Left": { "at": [0.08, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.34, "feet": { "Left": { "at": [0.4, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.4, "hips": [0.24, 0, -0.26], "turn": { "Hips": [8, 6, 0], "spine": [14, 14, 0], "Head": [-14, -10, 0] },
+                "feet": { "Left": { "at": [0.4, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.55, "hips": [0.24, 0, -0.26], "feet": { "Left": { "at": [0.4, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.61, "feet": { "Left": { "at": [0.4, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.72, "feet": { "Left": { "at": [0.08, -0.12, 0.07] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 0.78, "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } } },
+              { "at": 1, "hips": [0, 0, -0.08], "turn": { "Hips": [0, 0, 0], "spine": [6, 0, 0], "Head": [-4, 0, 0] },
+                "aim": { "LeftArm": [0.45, -0.3, -0.85], "LeftForeArm": [-0.1, -0.9, 0.4], "RightArm": [-0.45, -0.3, -0.85], "RightForeArm": [0.1, -0.9, 0.4] },
+                "feet": { "Left": { "at": [0.08, -0.12, 0] }, "Right": { "at": [-0.08, 0.12, 0] } }, "grip": { "Left": 0.6, "Right": 0.6 } } ] },
+            { "do": "ground", "clips": ["dodge"], "hold": ["Left", "Right"] },
+            { "do": "check", "clip": "dodge" }
+          ],
+          "views": [
+            { "name": "front", "size": 256, "parallel": true, "clip": "dodge", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] },
+            { "name": "side", "turn": 90, "size": 256, "parallel": true, "clip": "dodge", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] }
+          ]
+        }
+        """;
+
+    /// <summary>A clip of another file moved onto a figure, and one that is typed already.</summary>
+    public const string MovedExample = """
+        {
+          "version": 1,
+          "model": "guard.glb",
+          "steps": [
+            { "do": "clip", "from": "library.glb", "clip": "Jog", "as": "jog", "way": "moved", "loop": true },
+            { "do": "ground", "clips": ["jog"], "hold": ["Left", "Right"], "speed": 2.4 },
+            { "do": "check", "clip": "jog", "speed": 2.4 },
+            { "do": "animate", "use": "slash", "as": "slash" },
+            { "do": "ground", "clips": ["slash"], "hold": ["Left", "Right"] },
+            { "do": "check", "clip": "slash" }
+          ],
+          "views": [{ "name": "jog", "turn": 90, "size": 256, "parallel": true, "clip": "jog", "moments": [0, 0.1, 0.2, 0.3, 0.4, 0.5] }]
+        }
+        """;
+
+    /// <summary>
+    /// The short page: the keys that most files need, a line for each page there is, the usual orders of the steps and
+    /// <see cref="ModelExample"/>.
+    /// </summary>
+    public static string Overview => PolygonPages.Overview;
+
+    /// <summary>
+    /// All pages of a mesh file, one after the other: what it is, its keys with their ranges, <see cref="Example"/>,
+    /// <see cref="ModelExample"/>, <see cref="GuardExample"/>, <see cref="RigExample"/>,
+    /// <see cref="TypedExample"/> and <see cref="MovedExample"/>.
     /// </summary>
     public const string Page = $$"""
-        mesh - the file of dlender mesh
+        {{PolygonPages.File}}
 
-        One mesh of any kind and what is to be done to it, as JSON. Metres, Z up; faces have three corners or more. A row
-        of numbers (points, sizes, corners, faceMaterials, values, normals, faces, bones of weights) is a list, or a text:
-        base64 of little-endian values of 32 bits, whole numbers for sizes, corners, faceMaterials, faces and bones and single
-        precision for the others. A script should write base64: it is quick, and nothing is rounded.
+        {{PolygonPages.Views}}
 
-        Instead of its points the file may name a finished model, which is opened and changed.
+        {{PolygonPages.Soften}}
 
-        Keys of the file; version and either model or points, sizes, corners and materials have to be there:
-          version        1
-          name           a text; when missing the name of the model's file, or "mesh"
-          model          the path of a GLB, glTF, FBX or OBJ file of up to 256 MB and 1,000,000 corners: from the folder of
-                         this file, or a whole one on this computer; one of the network is refused. All its meshes become
-                         one mesh, with their materials and pictures, and with the bones that bend them. The keys from
-                         points to weights are then left out
-          apart          true or false: whether every vertex of the model stays a point of its own until a step joins them. A
-                         model's vertices lie apart along the borders of its pictures, so that its pieces are then those of
-                         the pictures and not of the shape; false when missing, and points on one place are one
-          leave          names of meshes of the model, or of their nodes, that stay out; none when missing
-          points         three numbers a point: x, y, z
-          sizes          the number of corners of each face
-          corners        the point of each corner, face after face, counter-clockwise seen from outside
-          materials      [{ "name": …, "colour": … }, …], one at least
-          faceMaterials  for each face the number of its material, from 0; all have the first when missing
-          uvs            [{ "name": …, "values": … }, …], up to 8 layers; two numbers a corner, 0, 0 is the lower left
-          colours        [{ "name": …, "values": … }, …], up to 4 layers; four numbers a corner: linear red, green and blue,
-                         and a fourth for what you like
-          normals        three numbers a corner; when missing the FBX gets one a point from its faces, and none where front
-                         and back stand on the same points: the step evenNormals gives those each their own
-          marks          [{ "name": …, "faces": … }, …]: names for groups of faces, which go with their faces through every
-                         step and into --out-mesh, but not into the FBX
-          nodes          [{ "name": …, "place": …, … }, …]: empty nodes, such as sockets; children of the mesh in the FBX
-          bones          [{ "name": …, "place": …, … }, …], up to 512: the skeleton that bends the mesh, at rest
-          armature       the name of the empty node above the bones, by which clips may find them; Armature when missing
-          weights        { "bones": …, "values": … }: which bones each point goes with; none when missing
-          steps          [{ "do": …, … }, …], up to 16, done in this order; without any the mesh is written as it is
-          pictures       { "colour": …, "normals": … }: the paths of pictures to put on the mesh before the steps, when it
-                         has a UV layer and its materials name none, as an FBX does whose pictures lie beside it
-          views          [{ "name": …, … }, …], up to 16 pictures that --picture writes in place of its one
+        {{PolygonPages.EvenNormals}}
 
-        Keys of a material:
-          name           a text, no two the same
-          colour         [red, green, blue], linear, 0 to 1; light grey when missing
+        {{PolygonPages.Shade}}
 
-        Keys of a layer:
-          name           a text, no two the same
-          values         the numbers of all corners, in the order of corners
+        {{PolygonPages.Reduce}}
 
-        Keys of a mark:
-          name           a text, no two the same
-          faces          the numbers of its faces, from 0
+        {{PolygonPages.Split}}
 
-        Keys of a node:
-          name           a text, no two the same
-          place          [x, y, z]
-          turn           [x, y, z, w], a quaternion of length 1; not turned when missing
-          scale          a number above 0; 1 when missing
+        {{PolygonPages.Turn}}
 
-        Keys of a bone, both place and turn against the mesh and not against the bone it hangs on:
-          name           a text, no two the same
-          parent         the name of the bone it hangs on, which may stand after it; on none when missing
-          place          [x, y, z], where its joint is
-          turn           [x, y, z, w], a quaternion of length 1 that takes the bone's own axes to where they point; most
-                         programs lay a bone along its own y. When missing its axes are those of the mesh
+        {{PolygonPages.Weld}}
 
-        Keys of weights:
-          bones          four numbers a point: the bones it goes with, by their place in the list of bones, from 0
-          values         four numbers a point, in the same order: how much it goes with each, 0 to 1 and 1 together, or four
-                         times 0 for a point that no bone moves
+        {{PolygonPages.Mend}}
 
-        Keys of pictures; one at least:
-          colour         the path of the picture of its colours, which take the place of the materials' own
-          normals        the path of its normal map, green up
+        {{PolygonPages.TurnOut}}
 
-        Keys of a view:
-          name           letters, digits, - and _, no two the same: --picture chair.png writes chair-<name>.png
-          turn           -360 to 360, how far the viewer has walked round the mesh in degrees: 0, when missing, stands before
-                         it at -y and looks along y, 90 stands at x
-          up             -90 to 90, how far up the viewer has climbed in degrees; 0 when missing
-          size           16 to 8192, the side of the picture in dots; 512 when missing
-          light          "lit", or "flat" for the colours as they are; lit when missing
-          parallel       true or false: whether what is far looks as large as what is near; false when missing
-          ground         "light" for light grey, or "clear"; light when missing
-          fit            what fills the picture: "sphere", round the mesh's box, so that it has one size from every side, or
-                         "front", the greater of the width and height of the box; sphere when missing
-          room           1 to 10, how much larger the picture is than that; 1.05 when missing
-          pose           { "bone": ["z", 40], … }: the bones turned for this picture alone, as by turn of the step pose; not
-                         at all when missing. The poses of all views and of backs together are up to 64
-          backs          true or false: whether a face is drawn from behind too; false shows the holes that a game shows
-                         which leaves backs out. True when missing
-          on             names of bones: what goes with them and with all that hang on them fills the picture, as it lies in
-                         the pose; everything when missing
-          box            [[0, 0, 0.8], [1, 1, 1]] in place of on: two corners of the part that fills the picture, in shares of
-                         the mesh's box at rest, whatever the pose; -1 to 2, so that it may reach beyond
-          bones          true or false: whether the bones are drawn over the picture, though they lie inside: a dot for each
-                         joint and a line to the bones that hang on it, blue on the figure's left, orange on its right,
-                         green between; false when missing
+        {{PolygonPages.Keep}}
 
-        Step soften: rounds the mesh as Catmull-Clark does. Every face becomes one square for each of its corners, so points
-        and faces grow about four times a level. Rims are rounded along themselves, corners of a rim stay.
-          do             "soften"
-          levels         1 to 3; 1 when missing
-          clamp          names of UV layers whose values are held within 0 to 1 afterwards; none when missing
-          crease         { "angle": …, "soft": … }, the edges that stay sharp; none when missing
+        {{PolygonPages.Unwrap}}
 
-        Keys of crease; angle has to be there:
-          angle          0 to 180: edges stay sharp where two faces meet at more degrees than this; those of a flat sheet
-                         meet at 0, those of a cube at 90
-          soft           { "a mark": 0.25, … }: edges of which a face on either side has the mark are only so sharp, from 0,
-                         not at all, to 1, for ever: 0.25 rounds a little less than 0. Of two marks the softer counts
+        {{PolygonPages.Bake}}
 
-        Step evenNormals: evens the normals out, so that folds and coarse faces shade as one gently bent surface.
-          do             "evenNormals"
-          passes         1 to 100, how often each normal takes in its neighbours'; 2 when missing
-          materials      names of the materials whose faces take part; all when missing
-          rounded        true or false, see below; false when missing
+        {{PolygonPages.Place}}
 
-        Step shade: darkens red, green and blue of the first layer of colours where the mesh stands in its own light; the
-        fourth number stays. It needs a layer of colours.
-          do             "shade"
-          rays           1 to 1024, how many leave each corner; 32 when missing
-          distance       how far a ray looks, in metres; what is farther away casts no shade. It has to be there
-          least          0 to 1, the darkest a colour gets; 0 when missing
-          rounded        true or false, see below; false when missing
+        {{PolygonPages.Bones}}
 
-        Step reduce: takes the mesh down to fewer triangles, always where its shape changes least. Rims and seams move only
-        along themselves, and loose pieces are left out whole where others of their material lie close by.
-          do             "reduce"
-          triangles      the most it may have; when the mesh cannot get so small without a fault, "notes" of the answer
-                         says how far it got
-          share          in place of triangles, over 0 to 1: the share of its triangles that stays. One of the two has to be there
-          only           a mark: only its faces get fewer, and triangles and share count them alone. The other faces and
-                         all their points stay as they are, those on the border too, so no gap opens there
-          but            a mark whose faces stay, in the same way
+        {{PolygonPages.Cut}}
 
-        Step split: takes one thing out of a mesh in which several stand in a row on the ground, in any direction. The row is
-        cut at its widest gaps; pieces of 16 faces or fewer go with the nearest thing.
-          do             "split"
-          parts          1 to 64, how many things stand there. It has to be there
-          part           which one stays, from 0, counted towards growing x, or y where the row runs more along y. It has
-                         to be there
+        {{PolygonPages.Pose}}
 
-        Step turn: turns the mesh about the up axis, with its nodes.
-          do             "turn"
-          degrees        -360 to 360, against the clock seen from above. It has to be there
+        {{PolygonPages.Mark}}
 
-        Step weld: joins points that lie close together. Faces that fall together go, and so does the second of two faces
-        on the same points. Seams of the UV layers stay. Points that become one go with the bones as they did on the mean.
-          do             "weld"
-          share          0, or 0.000001 to 0.1: how close, as a share of the mesh's longest side; 0 when missing, which
-                         joins only points on one place
-          bare           true or false: whether only the shape and the bones stay, without UVs, colours, normals and
-                         materials; false when missing
-          middle         true or false: whether points that become one go to the middle of their places, not all to the
-                         first of them; false when missing
+        {{PolygonPages.Smooth}}
 
-        Step mend: makes the mesh whole. It joins points as weld does, closes small holes, takes fins and walls inside that
-        hang at an edge of more than two faces, gives surfaces that only touch points of their own, and takes loose scraps.
-        The faces come back as triangles, and none that stays is turned over. What a hole is closed with has the UVs,
-        colours and material of its rim. The outline of an open sheet is no hole.
-          do             "mend"
-          share          as in weld; 0.0005 when missing
-          hole           0 to 64, the most edges round a hole that is closed; 32 when missing
-          piece          pieces of so many triangles or fewer go when they end in the open; 16 when missing
+        {{PolygonPages.Backs}}
 
-        Step turnOut: turns the faces of every closed piece outwards; the wall of a hollow goes on looking into it. An open
-        piece has no outside: its faces agree with each other, on the side that most of it had.
-          do             "turnOut"
+        {{PolygonPages.Skeleton}}
 
-        Step keep: keeps the mesh as it is now for a later step; the mesh itself goes on unchanged. Up to 4 are kept.
-          do             "keep"
-          as             the name it is kept under. It has to be there
+        {{PolygonPages.Weights}}
 
-        Step unwrap: lays the mesh out on one square sheet, so that a picture can be made for it. It becomes triangles with
-        one UV layer, UVMap, on which none lies on another; the layers it had go, and the pictures on them.
-          do             "unwrap"
-          size           64 to 8192, a multiple of 4: the side of the sheet in texels. It has to be there. Pieces lie 8
-                         texels apart at least; 4 when a surface in many crumbs would else leave most of the sheet to gaps
+        {{PolygonPages.Clip}}
 
-        Step bake: makes a picture of the colours and a normal map for the mesh from one that was kept, such as itself before
-        it was reduced. Both have to lie on the same place. How metallic the other is does not count. The normal map is for
-        tangents as MikkTSpace gives them, green points up the picture. A mesh without normals gets the other's, with an
-        edge where that has one. Colours of the other's points, its first colour layer, are in the picture too, so the mesh
-        loses its own colour layers. The pictures its faces use may have 268435456 pixels together. --colour, --normals and
-        --mask write the pictures.
-          do             "bake"
-          from           the name the other mesh is kept under. It has to be there
-          size           1 to 8192, the side of the pictures in texels. It has to be there
-          margin         0 to 64, the texels round each piece that are filled as its rim is; 8 when missing
-          out            0 to 1, how far outside the mesh the look at the other begins, as a share of the mesh's longest
-                         side; 0.013 when missing
-          in             0 to 1, how far inside it ends; 0.02 when missing. Where nothing is met, the nearest place counts
+        {{PolygonPages.Animate}}
 
-        Step place: scales the mesh to a height and stands it on the floor, its middle over 0, 0; its nodes go with it.
-          do             "place"
-          height         0.000001 to 1000000, the height in metres. It has to be there. A flat mesh is refused
+        {{PolygonPages.Ground}}
 
-        Step bones: changes the bones, in the order of the keys here, so that each knows the names the one before it left. A
-        bone that stays keeps its place and its turn. "carried" of the answer then tells for each bone the largest share it
-        has of the weight of a piece; a piece is what hangs together over points.
-          do             "bones"
-          drop           names of bones that go, with all that hang on them and the pieces they carry; none when missing
-          share          0 to 1: a piece goes with them when more than this share of its weight is theirs; 0.05 when missing.
-                         Of a piece that stays, points go that are theirs by a half or more, with their faces, and what is
-                         left of their weight goes to the nearest bone above that stays
-          merge          names of bones that go, with all that hang on them, and leave their whole weight to the nearest bone
-                         above that stays; none when missing
-          rename         { "old name": "new name", … }; none when missing
-          parent         { "bone": "the bone it hangs on from now on", … }; none when missing
-          add            [{ "name": …, "at": …, … }, …], bones that are new and that no point goes with; none when missing
+        {{PolygonPages.Check}}
 
-        Keys of an added bone; name and at have to be there:
-          name           its name
-          parent         the name of the bone it hangs on; none when missing
-          at             [x, y, z], where its joint is
-          turn           as the turn of a bone; not turned when missing
+        {{PolygonPages.Heavy}}
 
-        Step cut: takes out every piece whose UVs lie whole in one of some rectangles of the first UV layer, such as a badge
-        that has a corner of the picture to itself. A piece that reaches outside stays whole.
-          do             "cut"
-          rects          [[left, top, right, bottom], …], 1 to 64, in shares of the picture's width and height from its upper
-                         left corner. It has to be there
+        {{PolygonPages.Change}}
 
-        Step pose: bends the mesh by its bones and makes that the rest of both. First come the aims, then the turns, each in
-        the order of the file, so name the upper arm before the forearm. All that hangs on a bone goes with it.
-          do             "pose"
-          aim            { "bone": { "with": …, "to": … }, … }; none when missing
-          turn           { "bone": ["z", 40], … }: turned about the x, y or z of the mesh through its joint, by -360 to 360
-                         degrees against the clock seen from where the axis points to; [[x, y, z], 40] turns about that
-                         direction. None when missing
-          rest           true, which is what the step does
+        {{PolygonPages.Typing}}
 
-        Keys of an aim, which turns the bone by the shortest way; both have to be there:
-          with           names of one bone or more that hang on it: the line from its joint to the middle of theirs is aimed
-          to             [x, y, z], the direction the line has afterwards
+        {{PolygonPages.Moving}}
 
-        Step mark: marks faces for a later step. All that is given has to hold for a face, and one thing at least has to be
-        given. A mark stays with its faces.
-          do             "mark"
-          as             the mark's name, no two the same. It has to be there
-          bones          names of bones the face goes with
-          below          true or false: whether bones that hang on these count with them; false when missing
-          by             "share", when the weight its corners have on them is over a half on the mean, or "main", when for every
-                         corner the bone it goes with most is one of them; share when missing
-          materials      names of materials, one of which it has
-          rects          as in cut: all its corners lie in one of them
-          without        names of materials that it does not have
+        {{PolygonPages.Rig}}
 
-        Step smooth: gives the mesh new normals, smooth but for an edge where two faces meet at more than an angle. Edges of
-        one face, of three, and between faces turned against each other are edges always.
-          do             "smooth"
-          angle          0 to 180, as in crease of soften. It has to be there
-          over           { "a mark": "both", … }: marks over whose edges all is smooth, whatever the angle: "both" for edges
-                         between two marked faces, "either" for those with a marked face on one side at least; none when missing
-
-        Step backs: gives faces that can be seen from behind a twin that looks the other way, with all that belongs to the
-        face. Looked at are the pieces that have an open edge: rays leave the back of each of their faces, and one that gets
-        away shows that it can be seen.
-          do             "backs"
-          offset         0.000001 to 1, how far behind its face a twin lies, in metres. It has to be there
-          rays           1 to 1024, how many leave each face at its middle and, when none of them gets away, halfway to each
-                         of its corners; 24 when missing
-          reach          how far a ray looks, in metres; 2 when missing
-          poses          [{ "bone": ["z", 40], … }, …]: poses in which is looked too, each a set of turns as in the step pose,
-                         from the rest; {} is the rest itself. [{}] when missing; a file has up to 64 poses
-
-        Step skeleton: gives a figure on two legs its bones, from marks on a picture of its front. First let the file draw that
-        picture: { "name": "front", "size": 1000, "light": "flat", "parallel": true, "fit": "front" }, with "turn" so that the
-        figure looks at you, and one from the side. Then mark on the front one where the joints are inside the figure, not where its
-        clothes end. Right in the picture is the figure's left. How deep a joint lies is found: the middle of the figure there.
-        Hips, spine and collar bones are placed between. Bones the mesh had go; no point goes with the new ones before the
-        step weights.
-          do             "skeleton"
-          view           the name of the view that was marked, as it draws the mesh when this step begins. It has to be there. It
-                         has no pose and no on; for the body, up is -30 to 30
-          marks          { "neck": [500, 262], … }, dots from the picture's upper left corner. It has to be there
-
-        Marks of the body, all of them in one step; when nothing of a side is marked it is mirrored at the neck:
-          neck           where the neck begins: at the height of the collar bones' inner ends, also where a chin or a collar
-                         hides it
-          head           where the skull sits on the neck, at the height of the jaw's corners
-          LeftShoulder   the middle of the shoulder's joint. So LeftElbow, and LeftWrist where the arm is narrowest before the
-                         hand, and Right… for the others
-          LeftHip        where the thigh turns, inside the pelvis: close under the belt, and 6 to 10 of 100 of the figure's
-                         height above the place where the trousers part, which looks like it and is too low. So Right…
-          LeftKnee       behind the middle of the kneecap
-          LeftAnkle      where the shin bends against the foot: over the heel, at the upper rim of a low shoe, not in it
-          LeftToe        the ball of the foot, where the toes bend. On the front picture only its place from side to side
-                         and its height count; how far forward it lies is found from the foot's length. A plate the figure
-                         stands on counts as foot: take it away first
-
-        Marks of fingers, in the same step or in as many behind it as there are pictures. A picture shows them side by side, with
-        a gap between: for arms that are out one from above, for arms that hang one from before and beside, turned by 45 to 70
-        until the gaps are there, the right hand by as much below 0. Each has a box round the hand, "size" 1000 or more and
-        "room" 1. A thumb that lies under the index finger gets a picture of its own: for arms that are out from before with up
-        36, for arms that hang with a smaller turn. A joint lies in the middle of the first thing that the picture shows at
-        the mark, so a hand may hang before a leg; an index knuckle marked where the web of the thumb begins lies too low. A hand
-        of which nothing is marked is mirrored from the other when it has no fingers yet; so one hand is enough, and to mark both
-        give each its steps. That holds for one step: what a later step marks on the first hand is not mirrored any more, so mark
-        those fingers on the other hand too:
-          LeftIndexKnuckle, LeftIndexTip    the knuckle that stands out on the back of the hand, about half the way from the
-                         wrist to the middle finger's end and well behind the skin between the fingers; and the finger's end;
-                         both or none. So Middle, Ring, Pinky, and Right…
-          LeftThumbKnuckle, LeftThumbTip    where the whole thumb turns, in its ball close to the wrist; and its end
-        A finger gets three bones, which begin at the knuckle, at 45 and at 75 of 100 of the line to the tip, each in the middle of
-        the finger there. So the whole line has to lie on the finger. A hand that is one lump, as a fist or a mitten, is best
-        left without: it is one bone then.
-
-        To see where all joints came to lie, draw them: a view with "bones": true, from the front, from the side, and of a hand.
-
-        The bones: Hips, Spine, Spine1, Spine2, Neck, Head, and with Left or Right before each Shoulder, Arm, ForeArm, Hand,
-        UpLeg, Leg, Foot, ToeBase, HandIndex1 to HandIndex3 and so on. Each looks along its Y to the next one.
-
-        Step weights: finds how much each point goes with which bone, from where the bones lie in the figure. A place goes with
-        the bone that has the shortest way to it inside the figure, so the top of a skirt goes with the hips and its hem with
-        the thigh that is near, and at a joint one bone passes smoothly into the next. Weights that were there go. A
-        place that hangs together with no bone goes with the nearest one: a button does well so, while something large that
-        floats, such as a hammer beside its figure, goes with several bones and tears. Leave such things out with leave or cut.
-        Do it while the figure stands with its arms off its body, before pose, soften and reduce.
-          do             "weights"
-          bones          1 to 4, how many bones a point goes with at most; 4 when missing
-
-        rounded does it as modelling programs do: evenNormals then keeps the normals in 16 bits, and shade reckons the
-        points' normals in single precision and often leaves a card with front and back on the same points dark in the open.
-        Leave it out, but where a file has to be, ray by ray, the one such a program made before.
-
-        Usual order: soften, evenNormals, shade, reduce. soften takes in only the shape: normals that were typed are lost.
-
-        Example, a whole file; dlender mesh gutter.json --fbx gutter.fbx --picture gutter.png:
-        {{Example}}
-
-        Usual order for a finished model that is too heavy: keep, weld with bare, mend, turnOut, reduce, mend, turnOut, unwrap,
-        bake, place; of a row of things split comes first. bare drops the look, which the kept mesh still has and bake brings
-        back; reducing opens small holes again, so mend and turnOut come twice. In the answer look at "openEdges" and "inward".
-
-        Example, chair.json beside chair.glb; dlender mesh chair.json --fbx new.fbx --colour new-colour.png --normals new-normals.png
-        --picture new.png, which writes new-front.png and new-side.png:
-        {{ModelExample}}
-
-        Example of a model with bones, guard.json beside guard.glb; dlender mesh guard.json --glb new.glb --picture new.png:
-        {{GuardExample}}
-
-        How to give a figure bones. It stands upright, looks along -y, and its arms are off its body:
-        1. Name the model and a view of its front alone, no steps, and look at the picture: dlender mesh figure.json --picture
-           figure.png writes figure-front.png. Is a joint hidden or the picture small, make it larger or add a view.
-        2. Write the dots of the marks down. A joint is in the middle of its limb, not on its rim, and under the clothes.
-        3. Add skeleton and weights, a view with "bones": true from the front and one from the side, and one or two with a pose
-           that bends elbows and knees by 60 or more. Look at them: a bone beside its limb, or a limb that bends beside its
-           joint, is a mark to be moved. The one from the side shows the depth: hair, fur or a cape right behind a joint counts
-           as body and pulls it back. Then mark on a view from the front with "up" 20 to 30 or -20 to -30, and "room" 1.35 so that
-           all is in it, where the line through the joint misses the hair.
-        4. Fingers last: a view of the hand, a step skeleton with their marks before weights, and views on the hand with
-           "bones": true from two sides, for from one side a bone in the wrong depth looks right; and one with the fingers bent.
-        A file has up to 16 views, those that the steps name among them; the ones that only check may stand in a second file with
-        the same steps.
-
-        For a box: its shares go from the figure's right, front and floor. On a front picture as in the example with "fit": "front"
-        and the usual room, a figure higher than wide has its floor at 976 of 1000 dots and its top at 24. Where the view is turned,
-        the shares from the front count too: read off a picture from the side how far back the hand hangs, or it leaves the box.
-
-        For a pose that checks: LeftForeArm ["z", -70] when the arms are out and ["x", -70] when they hang, LeftHandIndex1 to 3
-        ["y", 45], LeftUpLeg ["x", -50], LeftLeg ["x", 70], Neck ["x", 20]. On the right z and y have the other sign, x the same.
-
-        Example, figure.json beside figure.glb; dlender mesh figure.json --fbx new.fbx --picture new.png:
-        {{RigExample}}
-
+        {{PolygonPages.Named}}
         """;
+
+    /// <summary>A whole mesh file whose numbers have names: a wedge, whose slope is a little steeper or flatter by the seed.</summary>
+    public const string NamedExample = """
+        {
+          "version": 1,
+          "name": "wedge",
+          "named": { "wide": 0.6, "long": "=wide*1.5", "high": "=any(0.25, 0.35)", "grey": 0.4, "seed": 1 },
+          "points": ["=-wide/2",0,0, "=wide/2",0,0, "=wide/2","=long",0, "=-wide/2","=long",0,
+                     "=-wide/2","=long","=high", "=wide/2","=long","=high"],
+          "sizes": [4, 4, 4, 3, 3],
+          "corners": [0,3,2,1, 0,1,5,4, 2,3,4,5, 0,4,3, 1,2,5],
+          "materials": [{ "name": "stone", "colour": ["=grey", "=grey", "=grey*0.9"] }]
+        }
+        """;
+
+    /// <summary>The names of the pages: those of the file and of whole jobs, then those of the steps.</summary>
+    public static IReadOnlyList<string> Names { get; } =
+    [.. PolygonPages.About.Concat(PolygonPages.Steps).Select(page => page.Name)];
+
+    /// <summary>The names of the steps, each of which has a page.</summary>
+    public static IReadOnlyList<string> Steps { get; } = [.. PolygonPages.Steps.Select(page => page.Name)];
+
+    /// <summary>One page: a step, a part of the file, or a whole job.</summary>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <returns>The page.</returns>
+    /// <exception cref="ArgumentException">There is no such page; the message names the nearest.</exception>
+    public static string PageOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        PolygonPage page =
+            PolygonPages.About.Concat(PolygonPages.Steps).FirstOrDefault(page => page.Name == name)
+            ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
+        return page.Text;
+    }
 }

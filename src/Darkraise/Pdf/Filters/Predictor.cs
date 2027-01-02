@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Filters;
@@ -20,18 +21,18 @@ internal static class Predictor
             throw new MalformedFileException("A stream of the PDF file has impossible parameters of its predictor.");
         long rowBits = (long)colors * bits * columns;
         if (rowBits / 8 >= Array.MaxLength)
-            throw new ImageLimitExceededException("The rows of a stream of the PDF file are too long.");
+            throw new LimitExceededException("The rows of a stream of the PDF file are too long.");
         int row = (int)((rowBits + 7) / 8),
-            pixel = Math.Max(colors * bits / 8, 1);
+            pixel = ((colors * bits) + 7) / 8;
         work.Charge(data.Length);
         return kind == 2 ? AddTiff(data.ToArray(), row, colors, bits) : AddPng(data.Span, row, pixel);
     }
 
     private static byte[] AddTiff(byte[] data, int row, int colors, int bits)
     {
-        for (int start = 0; start < data.Length; start += row)
+        for (long start = 0; start < data.Length; start += row)
         {
-            Span<byte> samples = data.AsSpan(start, Math.Min(row, data.Length - start));
+            Span<byte> samples = data.AsSpan((int)start, (int)Math.Min(row, data.Length - start));
             switch (bits)
             {
                 case 8:
@@ -61,14 +62,18 @@ internal static class Predictor
     {
         Span<int> before = stackalloc int[MaxColors];
         before.Clear();
-        int mask = (1 << bits) - 1;
-        for (int i = 0; i < samples.Length * 8 / bits; i++)
+        int mask = (1 << bits) - 1,
+            color = 0;
+        for (int i = 0; i < samples.Length; i++)
         {
-            int shift = 8 - bits - (i * bits % 8);
-            ref byte packed = ref samples[(int)((long)i * bits / 8)];
-            int value = ((packed >> shift) + before[i % colors]) & mask;
-            before[i % colors] = value;
-            packed = (byte)((packed & ~(mask << shift)) | (value << shift));
+            ref byte packed = ref samples[i];
+            for (int shift = 8 - bits; shift >= 0; shift -= bits)
+            {
+                int value = ((packed >> shift) + before[color]) & mask;
+                before[color] = value;
+                packed = (byte)((packed & ~(mask << shift)) | (value << shift));
+                color = color + 1 < colors ? color + 1 : 0;
+            }
         }
     }
 

@@ -196,52 +196,68 @@ public sealed class AudioPlayer : IDisposable
             return;
         try
         {
-            CheckDevice(now);
-            if (!_open)
+            try
             {
-                _wantPlaying = false;
-                _playing = false;
-                _state = AudioPlayerState.NoDevice;
-                return;
+                Advance(now);
             }
-
-            long seek = Interlocked.Exchange(ref _seekRequest, -1);
-            if (seek >= 0)
-                Restart(seek);
-
-            if (_wantPlaying && !_playing)
+            catch (AudioDeviceLostException)
             {
-                if (AtEnd())
-                    Restart(0);
-                _playing = true;
-                Fill();
-                _output.Start();
+                Reopen();
             }
-            else if (!_wantPlaying && _playing)
-            {
-                _output.Stop();
-                _playing = false;
-            }
-
-            int queued = _playing ? Fill() : _output.QueuedFrames();
-            if (_playing && _drained && queued == 0)
-            {
-                _output.Stop();
-                _playing = false;
-                _wantPlaying = false;
-            }
-            UpdatePosition(queued);
-            _state = _playing ? AudioPlayerState.Playing : AudioPlayerState.Paused;
         }
         catch (AudioDeviceLostException)
         {
-            Reopen();
+            // Lost again while it was being reopened. The next step tries anew, and _wantPlaying makes it play on.
+            _output.Close();
+            _open = false;
+            _playing = false;
+            _nextDeviceCheck = now;
         }
         catch (OperationCanceledException) when (_disposing.IsCancellationRequested) { }
         catch (Exception exception) when (exception is FileFormatException or InvalidOperationException or IOException)
         {
             Fail(exception.Message);
         }
+    }
+
+    private void Advance(long now)
+    {
+        CheckDevice(now);
+        if (!_open)
+        {
+            _wantPlaying = false;
+            _playing = false;
+            _state = AudioPlayerState.NoDevice;
+            return;
+        }
+
+        long seek = Interlocked.Exchange(ref _seekRequest, -1);
+        if (seek >= 0)
+            Restart(seek);
+
+        if (_wantPlaying && !_playing)
+        {
+            if (AtEnd())
+                Restart(0);
+            _playing = true;
+            Fill();
+            _output.Start();
+        }
+        else if (!_wantPlaying && _playing)
+        {
+            _output.Stop();
+            _playing = false;
+        }
+
+        int queued = _playing ? Fill() : _output.QueuedFrames();
+        if (_playing && _drained && queued == 0)
+        {
+            _output.Stop();
+            _playing = false;
+            _wantPlaying = false;
+        }
+        UpdatePosition(queued);
+        _state = _playing ? AudioPlayerState.Playing : AudioPlayerState.Paused;
     }
 
     private void CheckDevice(long now)
@@ -365,6 +381,6 @@ public sealed class AudioPlayer : IDisposable
         {
             _output.Stop();
         }
-        catch (AudioDeviceLostException) { }
+        catch (Exception exception) when (exception is AudioDeviceLostException or InvalidOperationException) { }
     }
 }

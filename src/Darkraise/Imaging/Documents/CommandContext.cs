@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Text;
@@ -20,6 +21,7 @@ public enum LayerMutationKind
 public sealed class CommandContext
 {
     private readonly RevisionChain _chain;
+    private readonly DfpUnknownNodeSidecar? _unknownNodes;
     private readonly List<OperationWarning> _warnings = new();
 
     // Every revision built by With is either published (owned by the chain) or released in
@@ -43,7 +45,8 @@ public sealed class CommandContext
         ITextBackend? text,
         IProgress<OperationProgress>? progress,
         CancellationToken ct,
-        bool isPreview = false
+        bool isPreview = false,
+        DfpUnknownNodeSidecar? unknownNodes = null
     )
     {
         Revision = rev;
@@ -55,6 +58,7 @@ public sealed class CommandContext
         Progress = progress;
         Cancellation = ct;
         IsPreview = isPreview;
+        _unknownNodes = unknownNodes;
     }
 
     public DocumentRevision Revision { get; }
@@ -80,7 +84,16 @@ public sealed class CommandContext
     internal IReadOnlyList<OperationWarning> Warnings => _warnings;
     internal IReadOnlyList<DocumentRevision> CreatedRevisions => _created;
 
-    public LayerId NewLayerId() => _chain.NextLayerId();
+    /// <summary>An id no layer of the document has, whoever chose the ids that are there.</summary>
+    public LayerId NewLayerId()
+    {
+        LayerId id;
+        do
+        {
+            id = _chain.NextLayerId();
+        } while (Revision.FindLayer(id) is not null);
+        return id;
+    }
 
     public ulong NextContentVersion() => (ulong)_chain.NextContentVersion();
 
@@ -147,6 +160,11 @@ public sealed class CommandContext
             throw new LayerLockedException(node.Locks, $"Layer {node.Name} is locked for {kind}");
     }
 
+    /// <summary>Builds the next revision from <see cref="Revision"/> and what a command changes of it.</summary>
+    /// <exception cref="DocumentLimitException">
+    /// The document could not be saved with the change, or its file not be opened again. A preview is not checked: the command
+    /// that ends its gesture is.
+    /// </exception>
     public DocumentRevision With(
         GroupLayer? root = null,
         ColorDepth? depth = null,
@@ -161,6 +179,16 @@ public sealed class CommandContext
         ImmutableArray<Slice>? slices = null
     )
     {
+        if (!IsPreview)
+            DfpDocumentSerializer.CheckChange(
+                Revision,
+                root ?? Revision.Root,
+                channels ?? Revision.AlphaChannels,
+                guides ?? Revision.Guides,
+                canvasSize ?? Revision.CanvasSize,
+                ppi ?? Revision.Ppi,
+                _unknownNodes
+            );
         var rev = new DocumentRevision(
             _chain.NextId(),
             canvasSize ?? Revision.CanvasSize,

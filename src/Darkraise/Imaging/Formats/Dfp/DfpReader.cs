@@ -1,11 +1,11 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Hardening;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
@@ -77,7 +77,7 @@ internal sealed class DfpReader
         // resolves to the real primaries and curve instead of silently falling back to sRGB.
         var warnings = new List<ImportWarning>();
         RestoreEmbeddedProfile(zip, manifest, runtime, warnings, ct);
-        var blocks = ReadMetadataBlocks(zip, ct);
+        var blocks = ReadMetadataBlocks(zip, warnings, ct);
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(null, "Reading tiles"));
@@ -85,13 +85,23 @@ internal sealed class DfpReader
         DocumentRevision revision;
         DfpUnknownNodeSidecar sidecar;
         using (var resolver = new ZipTileResolver(zip, manifest, runtime.Store, _codec, ct, _limits))
-            revision = Rebuild(manifest, resolver, warnings, blocks, runtime.CameraProfiles, runtime.RawDecoder, out sidecar, ct);
+            revision = Rebuild(
+                manifest,
+                resolver,
+                warnings,
+                blocks,
+                runtime.CameraProfiles,
+                runtime.RawDecoder,
+                runtime.DevelopSources,
+                out sidecar,
+                ct
+            );
         // The resolver dropped its own surface refs on dispose, so the revision — which AddRef'd every
         // surface in its constructor — is now sole owner. A throw inside the using frees them instead.
 
         try
         {
-            CheckDevelopSource(manifest.Develop, warnings, ct);
+            CheckDevelopSource(manifest.Develop, runtime.DevelopSources, warnings, ct);
             revision = DocumentRevision.ReplaceSlices(revision, slices);
         }
         catch
@@ -134,11 +144,15 @@ internal sealed class DfpReader
     // mimetype is STORED and first so the container is identifiable without inflating anything.
     // The raw EXIF/XMP the container carries (doc 10's metadata entries). Reading them back is what
     // keeps a saved document's metadata alive across a reopen.
-    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip, CancellationToken ct) =>
+    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(
+        ZipArchive zip,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    ) =>
         (
-            BareExif(ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, ct)),
-            ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, ct),
-            ReadEntry(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, ct)
+            BareExif(ReadBlock(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, "EXIF", warnings, ct)),
+            ReadBlock(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, "XMP", warnings, ct),
+            ReadBlock(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, "IPTC", warnings, ct)
         );
 
     // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
@@ -150,7 +164,14 @@ internal sealed class DfpReader
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the
     // document. ReadCapped raises MalformedFileException, which is not an InvalidDataException, so the cap
     // violation travels straight past the corrupt-entry catch below.
-    private static byte[]? ReadEntry(ZipArchive zip, string name, long cap, CancellationToken ct)
+    private static byte[]? ReadBlock(
+        ZipArchive zip,
+        string name,
+        long cap,
+        string block,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    )
     {
         var entry = zip.GetEntry(name);
         if (entry is null)
@@ -163,13 +184,20 @@ internal sealed class DfpReader
         }
         try
         {
-            using var stream = entry.Open();
+            using var stream = entry.OpenRead();
             byte[] bytes = ReadCapped(stream, cap, name, ct);
             return bytes.Length == 0 ? null : bytes;
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
-            return null; // a corrupt entry loses metadata, never the document
+            // A corrupt entry loses metadata, never the document; the next save writes the file without the block.
+            warnings.Add(
+                new ImportWarning(
+                    ImportWarningKind.MetadataUnreadable,
+                    $"The document's stored {block} metadata is damaged and was left out; saving over the file removes it."
+                )
+            );
+            return null;
         }
     }
 
@@ -202,7 +230,7 @@ internal sealed class DfpReader
         byte[] icc;
         try
         {
-            using var stream = entry.Open();
+            using var stream = entry.OpenRead();
             icc = ReadCapped(stream, FormatCaps.IccBytes, name!, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
@@ -269,7 +297,7 @@ internal sealed class DfpReader
             throw new MalformedFileException($"'{what}' declares {entry.Length} bytes, over the {cap}-byte cap.");
         try
         {
-            using var source = entry.Open();
+            using var source = entry.OpenRead();
             return ReadCapped(source, cap, what, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
@@ -337,7 +365,7 @@ internal sealed class DfpReader
     // nonsense "kind" values.
     private void ValidateLayerCount(DfpManifest manifest) => _limits.CheckLayerCount(CountNodes(manifest.Root));
 
-    private static int CountNodes(DfpNodeDto node)
+    internal static int CountNodes(DfpNodeDto node)
     {
         int count = 1;
         if (node is DfpGroupDto group)
@@ -353,6 +381,7 @@ internal sealed class DfpReader
         (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) blocks,
         Dcp.ICameraProfileResolver? cameraProfiles,
         Raw.IRawDecoder? rawDecoder,
+        DevelopSourceFiles developSources,
         out DfpUnknownNodeSidecar sidecar,
         CancellationToken ct
     )
@@ -372,6 +401,7 @@ internal sealed class DfpReader
                 },
                 cameraProfiles,
                 rawDecoder,
+                developSources,
                 ct
             );
         }
@@ -387,7 +417,7 @@ internal sealed class DfpReader
     // The reader is the trust boundary, so each of those becomes a typed MalformedFileException here —
     // MalformedFileException/UnsupportedFormatVersionException (ImagingException) and
     // OperationCanceledException deliberately fall outside this filter and propagate unchanged.
-    private static bool IsManifestDataError(Exception ex) =>
+    internal static bool IsManifestDataError(Exception ex) =>
         ex
             is ArgumentException
                 or FormatException
@@ -415,7 +445,12 @@ internal sealed class DfpReader
     // contradicted each other -- this one saying the recipe loaded, ReadDevelop's saying it did not.
     // Two independently-true, narrower warnings compose correctly; synchronising one wide one against
     // the method that actually decides the recipe's fate does not.
-    private static void CheckDevelopSource(DfpDevelopDto? develop, List<ImportWarning> warnings, CancellationToken ct)
+    private static void CheckDevelopSource(
+        DfpDevelopDto? develop,
+        DevelopSourceFiles files,
+        List<ImportWarning> warnings,
+        CancellationToken ct
+    )
     {
         if (develop?.Source is not { } source)
             return;
@@ -424,7 +459,7 @@ internal sealed class DfpReader
         if (!string.Equals(source.Kind, "raw", StringComparison.Ordinal) || string.IsNullOrEmpty(source.Path))
             return;
 
-        switch (CheckRawSource(source.Path, source.Sha256, ct))
+        switch (files.Check(source.Path, source.Sha256, ct))
         {
             case DevelopSourceState.Missing:
                 warnings.Add(
@@ -445,60 +480,16 @@ internal sealed class DfpReader
                     )
                 );
                 break;
-        }
-    }
-
-    internal enum DevelopSourceState
-    {
-        Ok,
-        Missing,
-        Changed,
-    }
-
-    // Kept separate from the warning plumbing so the hash compare itself is directly testable. An
-    // unreadable path reports Missing rather than throwing: a develop source on a disconnected drive or
-    // behind a permission denial must degrade to a warning, never stop the document from opening.
-    internal static DevelopSourceState CheckRawSource(string path, string? expectedSha256, CancellationToken ct = default)
-    {
-        try
-        {
-            if (!File.Exists(path))
-                return DevelopSourceState.Missing;
-            // The document supplies the path. A device, a pipe and the like exist with no length, and reading one can
-            // wait or run without end.
-            if (new FileInfo(path).Length == 0)
-                return DevelopSourceState.Changed;
-            if (string.IsNullOrEmpty(expectedSha256))
-                return DevelopSourceState.Ok; // nothing recorded to compare against
-            using var stream = File.OpenRead(path);
-            string actual = Convert.ToHexString(HashOf(stream, ct));
-            return string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase)
-                ? DevelopSourceState.Ok
-                : DevelopSourceState.Changed;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return DevelopSourceState.Missing;
-        }
-    }
-
-    private static byte[] HashOf(Stream stream, CancellationToken ct)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] rented = ArrayPool<byte>.Shared.Rent(1 << 20);
-        try
-        {
-            int read;
-            while ((read = stream.Read(rented, 0, rented.Length)) > 0)
-            {
-                ct.ThrowIfCancellationRequested();
-                hash.AppendData(rented, 0, read);
-            }
-            return hash.GetHashAndReset();
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(rented);
+            case DevelopSourceState.NotChecked:
+                warnings.Add(
+                    new ImportWarning(
+                        ImportWarningKind.DevelopSourceNotChecked,
+                        $"The develop source '{source.Path}' was not checked, because its path may lead "
+                            + "to another computer: whether that negative is still there and unchanged "
+                            + "is not known."
+                    )
+                );
+                break;
         }
     }
 }

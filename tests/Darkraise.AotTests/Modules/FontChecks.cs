@@ -24,7 +24,7 @@ internal static class FontChecks
 
     private static void Describe(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.TrueType).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.TrueType).Faces[0];
         using IByteSource source = ByteSource.FromMemory(FontSamples.TrueType);
         FontInfo info = FontFile.ReadInfoAsync(source).GetAwaiter().GetResult()[0];
 
@@ -40,7 +40,7 @@ internal static class FontChecks
     private static void Draw(CheckContext context)
     {
         var path = new SvgPath();
-        FontBounds? box = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance.GetOutline(6, path);
+        FontBounds? box = FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance.GetOutline(6, path);
 
         context.Require(box == new FontBounds(55, -10, 513, 766), $"the box is {box}");
         string text = path.ToString();
@@ -51,7 +51,7 @@ internal static class FontChecks
 
     private static void Hint(CheckContext context)
     {
-        HintedFont? font = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance.Hint(13);
+        HintedFont? font = FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance.Hint(13);
         FontBounds? box = font?.GetOutline(1, new SvgPath());
 
         context.Require(font is not null, "the font is not hinted");
@@ -60,13 +60,13 @@ internal static class FontChecks
 
     private static void Subset(CheckContext context)
     {
-        FontInstance font = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance,
-            type1 = FontFile.Load(FontSamples.Type1).Faces[0].DefaultInstance;
+        FontInstance font = FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance,
+            type1 = FontFile.Read(FontSamples.Type1).Faces[0].DefaultInstance;
         FontSubset letter = FontSubsetter.Create(font, [6]),
             accented = FontSubsetter.Create(type1, [3]);
         context.Require(letter.Glyphs.Count == 4, $"the letter and its parts are {letter.Glyphs.Count} glyphs");
-        Same(font, 6, FontFile.Load(letter.Data));
-        Same(type1, 3, FontFile.Load(accented.Data, new FontLoadOptions { Format = FontFormat.Cff }));
+        Same(font, 6, FontFile.Read(letter.Data));
+        Same(type1, 3, FontFile.Read(accented.Data, new FontReadOptions { Format = FontFormat.Cff }));
 
         void Same(FontInstance whole, ushort glyph, FontFile part)
         {
@@ -80,10 +80,10 @@ internal static class FontChecks
 
     private static void DrawCff(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.VerticalCff).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.VerticalCff).Faces[0];
         bool held = face.TryGetTable("CFF ", out ReadOnlyMemory<byte> table);
         context.Require(held, "the font has no CFF table");
-        FontFace alone = FontFile.Load(table, new FontLoadOptions { Format = FontFormat.Cff }).Faces[0];
+        FontFace alone = FontFile.Read(table, new FontReadOptions { Format = FontFormat.Cff }).Faces[0];
 
         foreach (FontInstance instance in (FontInstance[])[face.DefaultInstance, alone.DefaultInstance])
         {
@@ -108,7 +108,7 @@ internal static class FontChecks
 
     private static void DrawCff2(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.Cff2).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.Cff2).Faces[0];
         var path = new SvgPath();
         FontBounds? box = face.CreateInstance(new FontVariation("wght", 775)).GetOutline(2, path);
 
@@ -121,8 +121,8 @@ internal static class FontChecks
 
     private static void Unpack(CheckContext context)
     {
-        FontFace packed = FontFile.Load(FontSamples.Woff).Faces[0];
-        FontFace plain = FontFile.Load(FontSamples.TrueType).Faces[0];
+        FontFace packed = FontFile.Read(FontSamples.Woff).Faces[0];
+        FontFace plain = FontFile.Read(FontSamples.TrueType).Faces[0];
         using IByteSource source = ByteSource.FromMemory(FontSamples.Woff);
         FontInfo info = FontFile.ReadInfoAsync(source).GetAwaiter().GetResult()[0];
 
@@ -135,7 +135,7 @@ internal static class FontChecks
         }
 
         // Of a WOFF2 font the outlines and advances are rebuilt.
-        FontInstance rebuilt = FontFile.Load(FontSamples.Woff2).Faces[0].DefaultInstance;
+        FontInstance rebuilt = FontFile.Read(FontSamples.Woff2).Faces[0].DefaultInstance;
         for (ushort glyph = 0; glyph < plain.GlyphCount; glyph++)
         {
             (var path, var expected) = (new SvgPath(), new SvgPath());
@@ -147,7 +147,7 @@ internal static class FontChecks
 
     private static void DrawType1(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.Type1).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.Type1).Faces[0];
         var path = new SvgPath();
         ushort glyph = 0;
         bool mapped = face.CharacterMap is { } map && map.TryGetGlyph(0xC1, out glyph);
@@ -168,7 +168,7 @@ internal static class FontChecks
 
     private static void DrawVaried(CheckContext context)
     {
-        FontFace face = FontFile.Load(FontSamples.Variable).Faces[0];
+        FontFace face = FontFile.Read(FontSamples.Variable).Faces[0];
         FontInstance extreme = face.CreateInstance(new FontVariation("wght", 900), new FontVariation("wdth", 200));
         FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations]);
         var path = new SvgPath();
@@ -189,7 +189,7 @@ internal static class FontChecks
 
     private static void Measure(CheckContext context)
     {
-        FontInstance instance = FontFile.Load(FontSamples.VerticalCff).Faces[0].DefaultInstance;
+        FontInstance instance = FontFile.Read(FontSamples.VerticalCff).Faces[0].DefaultInstance;
 
         context.Require(instance.Metrics.Ascender == 1160, $"the ascender is {instance.Metrics.Ascender}");
         context.Require(instance.GetAdvanceWidth(1) == 608, $"glyph 1 is {instance.GetAdvanceWidth(1)} wide");

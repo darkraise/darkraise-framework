@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Diagnostics;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -33,8 +34,9 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
 /// The bytes are flushed to a temporary file beside the destination, which is then renamed over it; the rename
 /// is atomic on every supported OS. The rename itself is not flushed, because .NET has no portable directory
 /// flush: a power cut right after a save can leave the previous version, on Windows when the destination did
-/// not exist yet and on Linux and macOS always. Off Windows the replace is a plain rename of a freshly created
-/// file, so the destination's mode and owner are not preserved.
+/// not exist yet and on Linux and macOS always. Who may use the destination stays: its access list on Windows, its
+/// mode elsewhere, where the replace is a plain rename of a freshly created file, which has the owner and the group
+/// of a new one.
 /// </remarks>
 internal static class AtomicFile
 {
@@ -43,38 +45,80 @@ internal static class AtomicFile
     // faultScope identifies WHICH writer this is (an engine session, a recovery document), so an armed fault
     // can be narrowed past the channel to one of them. Channels stop subsystems colliding; the scope stops
     // two engines on the same channel colliding. Null means "unscoped", which every armed fault still matches.
-    public static void Replace(string finalPath, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope = null)
+    public static void Replace(
+        string finalPath,
+        ReadOnlySpan<byte> bytes,
+        AtomicWriteChannel channel,
+        string? faultScope = null
+    ) => Replace(finalPath, bytes, static (file, content) => file.Write(content), bytes.Length, channel, faultScope);
+
+    // For content too large to build in memory first: `write` streams it into the temporary file, which can seek.
+    // An exception it throws leaves the destination as it was.
+    public static void Replace(string finalPath, Action<Stream> write, AtomicWriteChannel channel, string? faultScope = null)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        Replace(finalPath, write, static (file, action) => action(file), 0, channel, faultScope);
+    }
+
+    private static void Replace<TContent>(
+        string finalPath,
+        TContent content,
+        Action<FileStream, TContent> write,
+        long neededBytes,
+        AtomicWriteChannel channel,
+        string? faultScope
+    )
+        where TContent : allows ref struct
     {
         ArgumentNullException.ThrowIfNull(finalPath);
         ArgumentNullException.ThrowIfNull(channel);
         string fullPath = Path.GetFullPath(finalPath);
-        string dir = Path.GetDirectoryName(fullPath)!;
-        string tmp = Path.Combine(dir, $"{Path.GetFileName(fullPath)}.tmp-{Guid.NewGuid():N}");
+        string? tmp = null;
 
         try
         {
-            WriteTemp(tmp, bytes, channel, faultScope);
+            using (FileStream file = FileReplacement.CreateBeside(fullPath, out tmp))
+            {
+                WriteTemp(file, content, write, ref neededBytes, channel, faultScope);
+            }
+
             VerificationHooks.Checkpoint(channel.TempWritten);
             VerificationHooks.Checkpoint(channel.PreRename);
             Rename(tmp, fullPath);
         }
         catch (Exception ex)
         {
-            SafeDelete(tmp);
-            throw Translate(ex, fullPath, bytes.Length);
+            if (tmp is not null)
+                SafeDelete(tmp);
+            throw Translate(ex, fullPath, neededBytes);
         }
     }
 
-    private static void WriteTemp(string tmp, ReadOnlySpan<byte> bytes, AtomicWriteChannel channel, string? faultScope)
+    // neededBytes grows to what was written when the content's size was not known before.
+    private static void WriteTemp<TContent>(
+        FileStream fs,
+        TContent content,
+        Action<FileStream, TContent> write,
+        ref long neededBytes,
+        AtomicWriteChannel channel,
+        string? faultScope
+    )
+        where TContent : allows ref struct
     {
-        using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         // Per-channel fault id. Distinct from doc-01's ScratchFile "scratch.write" for the same reason it
         // is now distinct per caller: VerificationHooks keeps one global hit counter per id, so any shared
         // id lets two writers consume each other's Nth injection across threads (phantom disk-full on one,
         // a lost hit on the other).
         if (VerificationHooks.FaultPoint(channel.TempWrite, faultScope, out int err))
             throw new IOException($"Injected {channel.TempWrite} fault", IoErrors.ToHResult(err));
-        fs.Write(bytes);
+        try
+        {
+            write(fs, content);
+        }
+        finally
+        {
+            neededBytes = Math.Max(neededBytes, fs.Position);
+        }
         fs.Flush(flushToDisk: true); // FlushFileBuffers: bytes are physically committed before the checkpoint
     }
 

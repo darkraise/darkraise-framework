@@ -96,7 +96,7 @@ internal sealed class NikonStructure
 
     /// <exception cref="UnsupportedFormatException">The picture is stored in a form that is not read; the message names it.</exception>
     /// <exception cref="MalformedFileException">The file contradicts itself.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public static NikonStructure Read(IByteSource source, VendorTiff tiff, RawDecodeContext context) =>
         new(source, tiff, tiff.Picture ?? throw new UnsupportedFormatException("The Nikon file has no raw picture."), context);
 

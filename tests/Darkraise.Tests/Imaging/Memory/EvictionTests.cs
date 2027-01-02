@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -128,6 +129,76 @@ public sealed class EvictionTests : IDisposable
                 store.Pool.Release(TileRef.Buffer(h));
             }
         );
+        Assert.Equal(0, store.Pool.ResidentBytes);
+        Assert.Equal(0, store.Memory.Status.ScratchBytes);
+    }
+
+    [Fact]
+    public void ATileThatCannotGrowTheScratchFile_StaysResident_AndTheRentGoesOn()
+    {
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.grow=112:1" });
+        try
+        {
+            var store = StoreWithScratch(_dir, MemoryManager.MinimumBudgetBytes);
+            for (int i = 0; i < 520; i++)
+                store.Pool.Rent(TileFormat.Bgra16).Buffer.Seal();
+
+            Assert.True(store.Memory.SpillFrozen);
+            Assert.Equal(520L * TileFormat.Bgra16.BytesPerTile, store.Pool.ResidentBytes);
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+        }
+    }
+
+    [Fact]
+    public async Task ALeaseTakenWhileItsTileIsSpilled_KeepsTheTile()
+    {
+        var store = StoreWithScratch(_dir, MemoryManager.MinimumBudgetBytes);
+        using var start = new Barrier(2);
+        const int Rounds = 3000;
+        var handles = new int[Rounds];
+        for (int i = 0; i < Rounds; i++)
+            handles[i] = -1;
+        var spiller = Task.Run(
+            () =>
+            {
+                for (int i = 0; i < Rounds; i++)
+                {
+                    var (handle, buffer) = store.Pool.Rent(TileFormat.Bgra16);
+                    buffer.Data!.AsSpan().Fill((byte)i);
+                    buffer.Seal();
+                    Volatile.Write(ref handles[i], handle);
+                    start.SignalAndWait();
+                    store.Pool.TrySpillBuffer(handle);
+                    start.SignalAndWait();
+                    store.Pool.Release(TileRef.Buffer(handle));
+                }
+            },
+            TestContext.Current.CancellationToken
+        );
+        int lost = 0;
+        for (int i = 0; i < Rounds; i++)
+        {
+            start.SignalAndWait();
+            Thread.SpinWait(i % 400);
+            using (var lease = store.Pool.Lease(Volatile.Read(ref handles[i])))
+            {
+                start.SignalAndWait();
+                try
+                {
+                    if (lease.Pixels.ContainsAnyExcept((byte)i))
+                        lost++;
+                }
+                catch (InvalidOperationException)
+                {
+                    lost++;
+                }
+            }
+        }
+        await spiller;
+        Assert.Equal(0, lost);
         Assert.Equal(0, store.Pool.ResidentBytes);
         Assert.Equal(0, store.Memory.Status.ScratchBytes);
     }

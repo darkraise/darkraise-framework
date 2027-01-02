@@ -21,7 +21,7 @@ public static class ImageServer
     /// <param name="cancellationToken">Cancels the serve; no destination is written once it is observed before the write step.</param>
     /// <returns>What was read and written.</returns>
     /// <exception cref="ArgumentException">The request is invalid; the source has not been read.</exception>
-    /// <exception cref="ImageLimitExceededException">A header cap, a format's largest side or the memory budget is exceeded.</exception>
+    /// <exception cref="LimitExceededException">A header cap, a format's largest side or the memory budget is exceeded.</exception>
     /// <exception cref="UnsupportedFormatException">The source is not a format the registry decodes.</exception>
     /// <exception cref="CodecUnavailableException">The source's format has no codec available here.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
@@ -232,10 +232,10 @@ public static class ImageServer
                 fault.Throw();
                 throw;
             }
-            catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, limit))
+            catch (LimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, limit))
             {
                 string work = limit == share ? "" : $" ({limit} units of decoding)";
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The decoder needs more than its share of {share} bytes{work}: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
                 );
             }

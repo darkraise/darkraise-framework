@@ -9,6 +9,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Tests.IO;
 
 namespace Darkraise.Tests.Documents.Comics;
 
@@ -185,10 +186,25 @@ public sealed class ComicBookTests
         Assert.Throws<MalformedFileException>(() => comic.ReadResource("2.png"));
     }
 
+    [Fact]
+    public void The_opening_and_the_reading_can_be_stopped()
+    {
+        byte[] file = Make([("1.png", s_picture)], "<ComicInfo><Title>One</Title></ComicInfo>");
+        Assert.True(StoppingByteSource.CountStops(file, (source, token) => ComicBook.Open(source, null, token)) > 3);
+        var source = new StoppingByteSource(file);
+        using ComicBook comic = ComicBook.Open(source);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => comic.ReadPage(0, source.StopAfter(1)));
+        Assert.Equal(s_picture, comic.ReadPage(0));
+    }
+
     private static ComicBook Open(string[] pictures, string? info = null) =>
         Open([.. pictures.Select(name => (name, s_picture))], info);
 
-    private static ComicBook Open((string Name, byte[] Bytes)[] pictures, string? info = null)
+    private static ComicBook Open((string Name, byte[] Bytes)[] pictures, string? info = null) =>
+        ComicBook.Open(ByteSource.FromMemory(Make(pictures, info)));
+
+    private static byte[] Make((string Name, byte[] Bytes)[] pictures, string? info)
     {
         using var file = new MemoryStream();
         using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
@@ -205,6 +221,6 @@ public sealed class ComicBookTests
             }
         }
 
-        return ComicBook.Open(ByteSource.FromMemory(file.ToArray()));
+        return file.ToArray();
     }
 }

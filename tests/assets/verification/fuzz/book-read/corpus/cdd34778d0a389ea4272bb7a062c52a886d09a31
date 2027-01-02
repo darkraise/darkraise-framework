@@ -1,0 +1,9 @@
+<?xml version="1.0" enumber="ncoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/x(ml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna<></author>
+<book-title>The Book of Tests</book-title>
+<annotation><![CDATA[t is <strong>about</strong>.</p><p>And more.<binary>
+</FictionBook>

@@ -6,6 +6,7 @@ using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
+using Darkraise.Imaging.Vector;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -266,5 +267,68 @@ public sealed class CommitDevelopCropTests
 
         protected internal override DocumentRevision Apply(CommandContext ctx) =>
             ctx.With(channels: [new AlphaChannel(new ChannelId(1), "Spot", ctx.Revision.Selection.Active.Mask)]);
+    }
+
+    [Fact]
+    public async Task SlicesFollowAWholeCrop_AndAreDroppedByAStraighten()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        var inside = new Slice(new SliceId(1), "inside.tex", new RectI(100, 90, 40, 30));
+        var edge = new Slice(new SliceId(2), "edge.tex", new RectI(330, 60, 50, 50));
+        var outside = new Slice(new SliceId(3), "outside.tex", new RectI(0, 0, 20, 20));
+        Assert.True((await h.Document.ExecuteAsync(new SetSlicesCommand([inside, edge, outside]), null, Ct)).Succeeded);
+        await using (var session = await h.Document.BeginDevelopAsync(Ct))
+        {
+            await session.UpdateAsync(new DevelopSessionValue(Brighter, Whole, false), Ct);
+            await session.CommitAsync(Ct);
+        }
+        Assert.Equal(
+            [inside with { Bounds = new RectI(50, 50, 40, 30) }, edge with { Bounds = new RectI(280, 20, 20, 50) }],
+            h.Document.CurrentRevision.Slices
+        );
+
+        await using var again = await h.Document.BeginDevelopAsync(Ct);
+        var crop = DevelopCrop.FromCommitted(h.Document.CurrentRevision.Develop!, h.Document.CurrentRevision.CanvasSize) with
+        {
+            AngleDegrees = 3,
+        };
+        await again.UpdateAsync(new DevelopSessionValue(Brighter, crop, false), Ct);
+        var result = await again.CommitAsync(Ct);
+        Assert.Empty(h.Document.CurrentRevision.Slices);
+        Assert.Contains(result.Warnings, w => w.Code == "SlicesDroppedOnRotate");
+        await h.Document.History.UndoAsync(Ct);
+        Assert.Equal(2, h.Document.CurrentRevision.Slices.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AShapeAbove_MovesByTheChangeInGeometry(bool straighten)
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        var source = h.Document.CurrentRevision.CanvasSize;
+        var shape = new ShapeContent(
+            new RectangleGeometry(new RectD(200, 150, 40, 30), 0),
+            new SolidPaint(new ColorRgba(255, 0, 0, 255)),
+            null,
+            Matrix3x2D.Identity
+        );
+        var common = h.Document.CurrentRevision.Root.Children[0].Common with { Id = new LayerId(77), Mask = null };
+        var above = new AddLayerCommand(new ShapeLayer(common, shape), LayerInsertion.AboveTop);
+        Assert.True((await h.Document.ExecuteAsync(above, null, Ct)).Succeeded);
+
+        await using var session = await h.Document.BeginDevelopAsync(Ct);
+        await session.UpdateAsync(new DevelopSessionValue(Brighter, straighten ? Straightened : Whole, false), Ct);
+        await session.CommitAsync(Ct);
+
+        var d =
+            h.Document.CurrentRevision.Develop!.Geometry.ToDocument(source)
+            * DevelopGeometry.Identity.ToDocument(source).Invert();
+        var moved = (ShapeLayer)h.Document.CurrentRevision.Root.Children[^1];
+        var expected = d.Transform(new PointD(220, 165));
+        var bounds = new ShapeParametricContent(moved.Content).ContentBoundsDoc;
+        Assert.Equal(expected.X, bounds.X + (bounds.Width / 2), 6);
+        Assert.Equal(expected.Y, bounds.Y + (bounds.Height / 2), 6);
+        Assert.NotEqual(220, expected.X, 0);
     }
 }

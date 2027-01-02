@@ -234,7 +234,7 @@ public sealed class Ep04GitProcessExecutionWindowsAcceptanceTests : IDisposable
 
     // ---------------------------------------------------------------- A3, A31: launcher seam
 
-    private static readonly object? StartLock = WindowsProcessLauncher.ProcessStartLock.Value;
+    private static readonly ReaderWriterLockSlim? StartLock = WindowsProcessLauncher.ProcessStartLock.Value;
 
     [Fact(DisplayName = "A3: a second CreateFileW on a launched git's pipe name fails while that git runs")]
     public async Task a3_no_other_client_can_attach()

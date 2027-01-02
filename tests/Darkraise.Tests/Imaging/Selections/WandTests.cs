@@ -15,6 +15,21 @@ namespace Darkraise.Imaging.Tests.Selections;
 // TestDoc helpers) rather than through paint commands, since Stage 4 has no bucket/brush command that
 // could lay down the color patches a wand test needs — the fixtures paint pixel content by hand with a
 // raw SurfaceWriter instead.
+file sealed class MeasuredCommand(DocumentCommand inner) : DocumentCommand
+{
+    public long Allocated { get; private set; }
+
+    public override string DisplayName => inner.DisplayName;
+
+    protected internal override DocumentRevision Apply(CommandContext ctx)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var next = inner.Apply(ctx);
+        Allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        return next;
+    }
+}
+
 file static class TestDoc
 {
     private static EngineRuntime NewEngine() =>
@@ -691,6 +706,102 @@ public sealed class WandTests
         {
             await doc.CloseAsync();
             Assert.Equal(baseline, engine.Store.Pool.ResidentBytes);
+            await engine.DisposeAsync();
+        }
+    }
+
+    // A blank page is the worst case of the fill: every pixel is in one region.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ABlankPage_CostsAFewBytesAPixel(bool contiguous, bool sampleAllLayers)
+    {
+        const int Side = 2048;
+        var (engine, doc, layer) = TestDoc.CreateWithPatches(
+            Side,
+            Side,
+            ColorDepth.Bpc8,
+            TestDoc.Pack8(255, 255, 255, 255),
+            null
+        );
+        try
+        {
+            var command = new MeasuredCommand(
+                new WandSelectCommand(
+                    new PointI(5, 5),
+                    10,
+                    contiguous,
+                    sampleAllLayers,
+                    antiAlias: false,
+                    SelectionCombineMode.Replace,
+                    layer
+                )
+            );
+            var result = await doc.ExecuteAsync(command, null, TestContext.Current.CancellationToken);
+
+            Assert.True(result.Succeeded, result.Failure?.Message);
+            Assert.True(TestDoc.Covers(doc, Side - 1, Side - 1));
+            // The composite is read out tile by tile at four bytes a pixel, and the mask is one more.
+            double perPixel = command.Allocated / (double)(Side * Side);
+            Assert.True(perPixel < (sampleAllLayers ? 14 : 3), $"{perPixel:F1} bytes a pixel");
+        }
+        finally
+        {
+            await doc.CloseAsync();
+            await engine.DisposeAsync();
+        }
+    }
+
+    // Rows of different lengths, holes and an overhang that is reached only from below.
+    [Fact]
+    public async Task TheFill_ReachesEveryPixelOfAWindingRegion()
+    {
+        const int W = 300,
+            H = 280;
+        // A corridor that turns at the top and at the bottom, with bars across it, and a closed box.
+        List<RectI> walls = [new(40, 100, 15, 1), new(40, 110, 15, 1), new(40, 100, 1, 11), new(54, 100, 1, 11)];
+        for (int i = 0; i < 12; i++)
+        {
+            walls.Add(new RectI(12 + (24 * i), i % 2 * 9, 1, H - 9));
+            for (int j = 0; j < 3; j++)
+                walls.Add(new RectI(12 + (24 * i) + (j % 2 * 6), 60 + (70 * j), 18, 1));
+        }
+        bool Wall(int x, int y) => walls.Any(w => w.Contains(new PointI(x, y)));
+        var (engine, doc, layer) = TestDoc.CreateWithPatches(
+            W,
+            H,
+            ColorDepth.Bpc8,
+            TestDoc.Pack8(255, 255, 255, 255),
+            null,
+            [.. walls.Select(w => (w, 0xFF000000ul))]
+        );
+        try
+        {
+            await doc.ExecuteAsync(
+                new WandSelectCommand(new PointI(1, 1), 0, true, false, false, SelectionCombineMode.Replace, layer),
+                null,
+                TestContext.Current.CancellationToken
+            );
+
+            var reached = new bool[W, H];
+            var open = new Queue<(int X, int Y)>([(1, 1)]);
+            reached[1, 1] = true;
+            while (open.TryDequeue(out var p))
+                foreach (var (x, y) in new[] { (p.X - 1, p.Y), (p.X + 1, p.Y), (p.X, p.Y - 1), (p.X, p.Y + 1) })
+                    if (x >= 0 && y >= 0 && x < W && y < H && !reached[x, y] && !Wall(x, y))
+                    {
+                        reached[x, y] = true;
+                        open.Enqueue((x, y));
+                    }
+            var mask = doc.CurrentRevision.Selection.Active.Mask;
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+                Assert.Equal(reached[x, y] ? 255 : 0, TestDoc.Sample(mask, x, y));
+        }
+        finally
+        {
+            await doc.CloseAsync();
             await engine.DisposeAsync();
         }
     }

@@ -113,8 +113,8 @@ public class CanonDamageTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => reader.ReadFrame(source, context));
-            Assert.Throws<ImageLimitExceededException>(() => reader.ReadSize(source, context));
+            Assert.Throws<LimitExceededException>(() => reader.ReadFrame(source, context));
+            Assert.Throws<LimitExceededException>(() => reader.ReadSize(source, context));
         }
         finally
         {

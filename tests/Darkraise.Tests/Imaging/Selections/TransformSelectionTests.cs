@@ -13,6 +13,16 @@ namespace Darkraise.Imaging.Tests.Selections;
 
 // FR-XFRM-10 Transform selection + nudge (doc 08): the marching-ants preview transforms the outline
 // polylines cached at Begin (no mask resample mid-gesture); commit inverse-maps the mask exactly once.
+file sealed class CancelAtFirstReport(List<double?> steps, CancellationTokenSource stop) : IProgress<OperationProgress>
+{
+    public void Report(OperationProgress value)
+    {
+        lock (steps)
+            steps.Add(value.Fraction);
+        stop.Cancel();
+    }
+}
+
 public sealed class TransformSelectionTests
 {
     private const int TileSize = TileFormat.TileSize;
@@ -471,5 +481,21 @@ public sealed class TransformSelectionTests
             return (byte)v;
         using var lease = m.Surface.ReadTile(tile);
         return lease.Pixels[((y % TileSize) * TileSize) + (x % TileSize)];
+    }
+
+    [Fact]
+    public async Task Commit_ReportsProgress_AndStopsWhenCancelled()
+    {
+        await using var engine = NewEngine();
+        var doc = await DocWithRectSelection(engine, new SizeI(1200, 1200), new RectI(100, 100, 900, 900));
+        var matrix = Matrix3x2D.Translation(3, 4) * Matrix3x2D.Scale(1.1, 0.9);
+        var steps = new List<double?>();
+        using var stop = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            doc.ExecuteAsync(new TransformSelectionCommitCommand(matrix), new CancelAtFirstReport(steps, stop), stop.Token)
+        );
+
+        Assert.NotEmpty(steps);
     }
 }

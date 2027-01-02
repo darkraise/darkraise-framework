@@ -230,7 +230,7 @@ internal sealed partial class CffFont
             {
                 width = Type2Program.ReadWidth(this, glyph, work);
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException)
             {
                 width = part.Private.DefaultWidth;
             }

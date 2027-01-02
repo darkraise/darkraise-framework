@@ -170,7 +170,7 @@ public class HasselbladReaderTests
         ["seven shots"] = (typeof(UnsupportedFormatException), raw => raw.Remove(277).Short(277, 7)),
         ["an odd row"] = (typeof(MalformedFileException), raw => raw.Remove(256).Short(256, 63)),
         ["a picture over the limits"] = (
-            typeof(ImageLimitExceededException),
+            typeof(LimitExceededException),
             raw => raw.Remove(256).Short(256, 60_000).Remove(257).Short(257, 60_000)
         ),
         ["more samples than bits"] = (

@@ -1636,7 +1636,7 @@ public sealed class ImageMetadataAcceptanceTests
 
         using var source = Mem(CaseBytes("jpeg-full"));
         using var output = new MemoryStream();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(
                 source,
                 output,

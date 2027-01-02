@@ -3,13 +3,19 @@
 // reduces each document that differs to the fewest elements and declarations that still do.
 //
 //   dotnet build tests/Darkraise.Web.Command -c Release
-//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,position,float]
+//   node tools/webview/layout_fuzz.mjs [--seed N] [--count N] [--kinds block,inline,flex,grid,table,list,position,float,direction,writing-mode]
 //       [--tolerance PX] [--shrink N] [--skip REGEX]... [--html FILE]... [--chrome PATH] [--command PATH]
 //
 // The same seed gives the same documents. --kinds limits what is generated; --shrink N reduces at most the first N
 // differing documents (default 20) and prints the reductions grouped by what they hold; --skip drops the reductions whose
 // HTML matches, for causes already known; --html compares the body in a file instead and prints both sides' boxes. Every
 // document uses the box font and only properties and display values that floor.json lists. Exit 1 when a document differs.
+//
+// The kinds list, direction and writing-mode are made only when they are named. direction gives every other kind directions,
+// isolates, logical sides and words of both directions; a document that differs from left to right as well, in Latin letters
+// with its sides as they are or exchanged, is counted and not reduced. writing-mode sets them all in vertical text, with changes
+// of the mode and the orientation and ideographs; there what differs in horizontal text too is counted, with its sides as
+// they are or turned.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,6 +29,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FONTS = join(ROOT, "tests", "assets", "verification", "webview");
 const WIDTH = 800, HEIGHT = 600;
 const BASE = "body { margin: 0; } table { border-spacing: 2px; }";
+// Chrome's widths have up to 1/64 px more for each part of one level, which is less than a layout without its float sums can
+// tell. Without this, a line of two words is often exactly as wide as the word its box is made for.
+const SPACED = " body { word-spacing: 1px; }";
 const BATCH = 200;
 const MAX_ROUNDS = 60;
 
@@ -31,7 +40,7 @@ function parseArgs(argv) {
     seed: 1, count: 1000, tolerance: 0.3, shrink: 20, skip: [], html: [],
     kinds: ["block", "inline", "flex", "grid", "table", "position", "float"],
     chrome: process.env.CHROME || "/usr/bin/google-chrome",
-    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net10.0", "darkraise-webpage"),
+    command: join(ROOT, "tests", "Darkraise.Web.Command", "bin", "Release", "net11.0", "darkraise-webpage"),
   };
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i].replace(/^--/, ""), value = argv[i + 1];
@@ -62,14 +71,23 @@ function random(seed) {
 
 const DISPLAYS = {
   block: ["block", "block", "flow-root"], inline: ["inline", "inline-block"], flex: ["flex", "flex", "inline-flex"],
-  grid: ["grid", "grid", "inline-grid"], table: ["table", "inline-table"],
+  grid: ["grid", "grid", "inline-grid"], table: ["table", "inline-table"], list: ["list-item"],
 };
+const FEATURES = ["position", "float", "direction", "writing-mode"];
+// Supported, but on no page of the survey that floor.json comes from.
+const BEYOND_FLOOR = ["direction", "unicode-bidi", "list-style-position", "writing-mode", "text-orientation"];
+const LETTERS = ["abcdefgh", "abcdefgh", "\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5", "\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5", "\u0633\u0644\u0627\u0645", "1234", "\u0661\u0662"];
+const ISOLATES = ["embed", "isolate", "bidi-override", "isolate-override", "plaintext"];
+const MODES = ["vertical-rl", "vertical-rl", "vertical-lr"];
+const UPRIGHT = [..."\u6f22\u3042\u30a2\u65e5"];
 
 class Generator {
   constructor(seed, kinds) {
     this.next = random(seed);
     this.kinds = kinds;
     this.left = 0;
+    this.directed = kinds.includes("direction");
+    this.vertical = kinds.includes("writing-mode");
   }
 
   chance(p) { return this.next() < p; }
@@ -78,7 +96,12 @@ class Generator {
 
   document() {
     this.left = this.whole(3, 11);
-    return Array.from({ length: this.whole(1, 2) }, () => this.element(0, null)).filter(Boolean);
+    const nodes = Array.from({ length: this.whole(1, 2) }, () => this.element(0, null)).filter(Boolean);
+    if (this.vertical) {
+      const style = { "writing-mode": this.pick(MODES), ...(this.chance(0.3) && { height: "300px" }), ...(this.chance(0.3) && { "text-orientation": this.pick(["sideways", "upright"]) }) };
+      return [{ tag: "div", style, children: nodes }];
+    }
+    return this.directed ? [{ tag: "div", attributes: { dir: this.pick(["rtl", "rtl", "rtl", "ltr"]) }, style: {}, children: nodes }] : nodes;
   }
 
   px(most) { return `${this.whole(0, most)}px`; }
@@ -91,27 +114,73 @@ class Generator {
   size(most) { return this.chance(0.25) ? this.pick(["auto", "min-content", "max-content", "fit-content"]) : this.length(most); }
 
   text() {
-    return Array.from({ length: this.whole(1, 6) }, () => "x".repeat(this.whole(1, 7))).join(" ");
+    if (!this.directed && !this.vertical) return Array.from({ length: this.whole(1, 6) }, () => "x".repeat(this.whole(1, 7))).join(" ");
+    const words = Array.from({ length: this.whole(1, 6) }, () => this.word()).join(this.chance(0.04) ? "\t" : " ");
+    return (this.chance(0.3) ? " " : "") + words + (this.chance(0.3) ? " " : "");
+  }
+
+  word() {
+    if (this.vertical) return (this.chance(0.6) ? ["x"] : UPRIGHT).flatMap((letter) => Array.from({ length: this.whole(0, 3) }, () => letter)).join("") || "x";
+    const letters = this.pick(LETTERS);
+    let word = Array.from({ length: this.whole(1, 6) }, () => this.pick([...letters])).join("");
+    if (this.chance(0.08)) word = `(${word})`;
+    if (this.chance(0.1)) word += this.pick([".", ",", "!", ":"]);
+    if (this.chance(0.03)) word += "\u00ad" + this.pick(["ab", "\u05d0\u05d1"]);
+    return word;
+  }
+
+  // Flex boxes, grids and tables are horizontal here in vertical text too, which is known: they say so themselves.
+  writingMode(style, parent) {
+    if (isIsland(style.display)) style["writing-mode"] = "horizontal-tb";
+    else if (this.chance(["flex", "grid", "cell"].includes(parent) ? 0.35 : 0.1)) style["writing-mode"] = this.pick([...MODES, "horizontal-tb", "horizontal-tb"]);
+    if (this.chance(0.08)) style["text-orientation"] = this.pick(["mixed", "upright", "sideways"]);
+  }
+
+  direction(node, display) {
+    const { style } = node;
+    if (this.chance(0.15)) node.attributes = { dir: this.pick(["ltr", "rtl", "auto"]) };
+    else if (this.chance(0.1)) style.direction = this.pick(["ltr", "rtl"]);
+    if (this.chance(0.06)) style["unicode-bidi"] = this.pick(ISOLATES);
+    if (display === "inline" && this.chance(0.1)) node.tag = "bdi";
+    else if (display === "inline" && this.chance(0.05)) [node.tag, node.attributes] = ["bdo", { dir: this.pick(["ltr", "rtl"]) }];
+    for (const side of ["left", "right"])
+      for (const property of Object.keys(style))
+        if (property.endsWith(`-${side}`) && this.chance(0.3)) {
+          const logical = property.replace(side, side === "left" ? "inline-start" : "inline-end");
+          style[logical] = style[property];
+          delete style[property];
+        }
+    for (const side of ["left", "right"])
+      if (style[side] && this.chance(0.3)) {
+        style[side === "left" ? "inset-inline-start" : "inset-inline-end"] = style[side];
+        delete style[side];
+      }
+    if (style["text-align"] && this.chance(0.5)) style["text-align"] = this.pick(["start", "end", "left"]);
+    if (style["justify-content"] && this.chance(0.5)) style["justify-content"] = this.pick(["left", "right", "start", "end"]);
+    if (style["justify-self"] && this.chance(0.5)) style["justify-self"] = this.pick(["left", "right", "self-start", "self-end"]);
+    if (style["justify-items"] && this.chance(0.4)) style["justify-items"] = this.pick(["left", "right", "self-start", "self-end"]);
   }
 
   element(depth, parent) {
     if (this.left-- <= 0) return null;
-    const flow = this.kinds.filter((k) => k !== "position" && k !== "float");
+    const flow = this.kinds.filter((k) => !FEATURES.includes(k));
     const kind = parent === "inline" && this.chance(0.8) && flow.includes("inline") ? "inline" : this.pick(flow);
     if (kind === "table" && this.chance(0.5)) return this.table(depth);
     const display = this.pick(DISPLAYS[kind]);
     const style = {};
     // Chrome's own style sheet isolates the text of a div for its direction, inline ones too, which moves line breaks.
-    const tag = kind === "inline" ? "span" : "div";
-    if (display !== "block" && display !== "inline") style.display = display;
+    const tag = kind === "inline" ? "span" : kind === "list" ? "li" : "div";
+    if (!["block", "inline", "list-item"].includes(display)) style.display = display;
     this.box(style, display);
     if (parent === "flex") this.flexItem(style);
     if (parent === "grid") this.gridItem(style);
     if (kind === "flex") this.flexBox(style);
     if (kind === "grid") this.gridBox(style);
+    if (kind === "table" && this.vertical) style["writing-mode"] = "horizontal-tb";
     if (kind === "table") return { tag: "div", style: this.tableBox(style), children: this.rows(depth, "div") };
     this.words(style);
-    const inside = kind === "block" || kind === "inline" ? this.pick(["block", "inline"]) : kind;
+    if (kind === "list" && this.chance(0.1)) style["list-style-position"] = "inside";
+    const inside = kind === "flex" || kind === "grid" || kind === "table" ? kind : this.pick(["block", "inline"]);
     const children = [];
     for (let i = this.whole(depth === 0 ? 1 : 0, 4); i > 0; i--) {
       if (depth >= 4 || this.chance(0.35)) children.push(this.text());
@@ -121,7 +190,13 @@ class Generator {
     // A box of no content shows itself by its size alone.
     if (!children.some(Boolean) && (kind !== "block" || !style.height)) children.push(this.text());
     const kept = children.filter(Boolean).filter((c, i, all) => typeof c !== "string" || typeof all[i - 1] !== "string");
-    return { tag, style, children: kept };
+    const node = { tag, style, children: kept };
+    if (this.directed) {
+      this.direction(node, display);
+      node.children = spaced(kept);
+    }
+    if (this.vertical) this.writingMode(style, parent);
+    return kind === "list" ? { tag: this.pick(["ul", "ol"]), style: {}, children: [node] } : node;
   }
 
   box(style, display) {
@@ -217,7 +292,7 @@ class Generator {
   }
 
   table(depth) {
-    const style = {};
+    const style = this.vertical ? { "writing-mode": "horizontal-tb" } : {};
     this.box(style, "table");
     return { tag: "table", style: this.tableBox(style), children: [{ tag: "tbody", style: {}, children: this.rows(depth, "td") }] };
   }
@@ -238,11 +313,68 @@ class Generator {
     if (this.chance(0.15)) style["vertical-align"] = this.pick(["top", "middle", "bottom"]);
     if (this.chance(0.15)) style.padding = this.px(12);
     if (this.chance(0.12)) style.border = `${this.whole(1, 4)}px solid`;
-    const child = depth < 3 && this.chance(0.4) ? this.element(depth + 1, "block") : null;
+    const child = depth < 3 && this.chance(0.4) ? this.element(depth + 1, "cell") : null;
     const attributes = tag === "td" && this.chance(0.1) ? { [this.pick(["colspan", "rowspan"])]: "2" } : undefined;
     return { tag, style, attributes, children: [child ?? this.text()] };
   }
 }
+
+// Chrome ends no line in front of an inline element that isolates or embeds, but for one behind a space, in text without a
+// right-to-left letter too: not a matter of the direction.
+const isolates = (node) => typeof node !== "string" && ["span", "bdi", "bdo"].includes(node.tag)
+  && (node.tag !== "span" || Boolean(node.attributes?.dir || node.style["unicode-bidi"]));
+const behindSpace = (before) => typeof before === "string" && before.endsWith(" ");
+
+function spaced(children) {
+  const out = [];
+  for (const child of children) {
+    if (isolates(child) && !behindSpace(out.at(-1)))
+      if (typeof out.at(-1) === "string") out[out.length - 1] += " ";
+      else out.push("a ");
+    out.push(child);
+  }
+  return out;
+}
+
+const apart = (nodes) => nodes.every((n, i) => typeof n === "string" || ((!isolates(n) || behindSpace(nodes[i - 1])) && apart(n.children)));
+
+// The document from left to right, as it is and with its sides exchanged.
+function twins(nodes) {
+  const latin = (node) => {
+    if (typeof node === "string") return node.replace(/[\u0661\u0662]/g, "1").replace(/[\u0590-\u08ff]/g, "a");
+    const { direction, ...style } = node.style;
+    const attributes = { ...node.attributes, ...(node.attributes?.dir && { dir: "ltr" }) };
+    return { ...node, attributes, style, children: node.children.map(latin) };
+  };
+  const other = (word) => word.replace(/left|right/, (w) => (w === "left" ? "right" : "left"));
+  const mirrored = (node) => typeof node === "string" ? node : {
+    ...node, children: node.children.map(mirrored),
+    style: Object.fromEntries(Object.entries(node.style).map(([p, v]) => [other(p), other(v)])),
+  };
+  const plain = nodes.map(latin);
+  return [plain, plain.map(mirrored)];
+}
+
+// The document in horizontal text, with its sides as they are and as they lie along its lines.
+function flatTwins(nodes) {
+  const flat = (node) => {
+    if (typeof node === "string") return node;
+    const { "writing-mode": mode, "text-orientation": orientation, ...style } = node.style;
+    return { ...node, style, children: node.children.map(flat) };
+  };
+  const block = nodes[0]?.style?.["writing-mode"] === "vertical-lr" ? ["left", "right"] : ["right", "left"];
+  const sides = { top: "left", bottom: "right", [block[0]]: "top", [block[1]]: "bottom", width: "height", height: "width" };
+  const turned = (node) => typeof node === "string" ? node : {
+    ...node, children: node.children.map(turned),
+    style: Object.fromEntries(Object.entries(node.style).map(([p, v]) => [p === "vertical-align" ? p : p.replace(/\b(top|bottom|left|right|width|height)$/, (w) => sides[w]), v])),
+  };
+  const plain = nodes.map(flat);
+  return [plain, plain.map(turned)];
+}
+
+const isIsland = (display) => /flex|grid|table$/.test(display ?? "");
+const saysItsMode = (nodes) => nodes.every((n) => typeof n === "string"
+  || (!(isIsland(n.style.display) || n.tag === "table") || n.style["writing-mode"] === "horizontal-tb") && saysItsMode(n.children));
 
 function html(node) {
   if (typeof node === "string") return node;
@@ -257,7 +389,7 @@ function checkFloor(nodes, floor) {
   for (const node of nodes) {
     if (typeof node === "string") continue;
     for (const property of Object.keys(node.style))
-      if (!floor.properties.includes(property)) throw new Error(`the generator writes ${property}, which floor.json does not list`);
+      if (!floor.properties.includes(property) && !BEYOND_FLOOR.includes(property)) throw new Error(`the generator writes ${property}, which floor.json does not list`);
     if (node.style.display && !floor.keywords.display.includes(node.style.display))
       throw new Error(`the generator writes display: ${node.style.display}, which floor.json does not list`);
     checkFloor(node.children, floor);
@@ -284,7 +416,7 @@ const COLLECT = `(bodies) => bodies.map((body) => {
 })`;
 
 class Chrome {
-  static async start(path) {
+  static async start(path, base) {
     const profile = mkdtempSync(join(tmpdir(), "layout-fuzz-chrome-"));
     const { chrome, url } = await launchChrome(path, profile);
     const cdp = await Cdp.connect(url);
@@ -294,7 +426,7 @@ class Chrome {
     await tab.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
     const { frameTree } = await tab.send("Page.getFrameTree");
     await tab.send("Page.setDocumentContent", {
-      frameId: frameTree.frame.id, html: `<!DOCTYPE html><html><head><style>${FONT_SHEET()}${BASE}</style></head><body></body></html>`,
+      frameId: frameTree.frame.id, html: `<!DOCTYPE html><html><head><style>${FONT_SHEET()}${base}</style></head><body></body></html>`,
     });
     if (!(await tab.evaluate("document.fonts.load('16px WebBox').then((f) => f.length === 1 && document.compatMode === 'CSS1Compat')")))
       throw new Error("the box font did not load");
@@ -312,7 +444,8 @@ class Chrome {
 }
 
 class Command {
-  constructor(path) {
+  constructor(path, base) {
+    this.base = base;
     this.folder = mkdtempSync(join(tmpdir(), "layout-fuzz-"));
     this.process = spawn(path, ["--fonts", FONTS, "--size", `${WIDTH}x${HEIGHT}`, "boxes", "--batch"], { stdio: ["pipe", "pipe", "inherit"] });
     this.lines = createInterface({ input: this.process.stdout })[Symbol.asyncIterator]();
@@ -322,7 +455,7 @@ class Command {
   async boxes(bodies) {
     const files = bodies.map((body, i) => {
       const file = join(this.folder, `${i}.html`);
-      writeFileSync(file, `<!DOCTYPE html><html><head><style>${BASE}</style></head><body>${body}</body></html>`);
+      writeFileSync(file, `<!DOCTYPE html><html><head><style>${this.base}</style></head><body>${body}</body></html>`);
       return file;
     });
     this.process.stdin.write(files.join("\n") + "\n");
@@ -394,6 +527,8 @@ function* smaller(nodes) {
     if (typeof node === "string") {
       if (node.length > 1) {
         yield changed(path, (l, k) => (l[k] = "x"));
+        if (/[\u0590-\u08ff]/.test(node)) yield changed(path, (l, k) => (l[k] = "\u05d0"));
+        if (/. ./.test(node)) yield changed(path, (l, k) => (l[k] = node.slice(node.indexOf(" ", 1) + 1)));
         if (node.includes(" ")) yield changed(path, (l, k) => (l[k] = node.slice(0, node.lastIndexOf(" "))));
       }
       continue;
@@ -408,11 +543,12 @@ function* smaller(nodes) {
 const texts = (nodes) => nodes.every((n, i) => typeof n === "string" ? typeof nodes[i - 1] !== "string" : texts(n.children));
 const empties = (nodes) => nodes.reduce((sum, n) => sum + (typeof n === "string" ? 0 : n.children.length === 0 ? 1 : empties(n.children)), 0);
 
-async function reduce(nodes, compare) {
+async function reduce(nodes, compare, isVertical) {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     // One that empties an element would often find how empty boxes differ instead.
     const most = empties(nodes);
-    const candidates = [...smaller(nodes)].filter((c) => c.length > 0 && texts(c) && empties(c) <= most);
+    const candidates = [...smaller(nodes)].filter((c) => c.length > 0 && texts(c) && apart(c) && empties(c) <= most
+      && (!isVertical || saysItsMode(c)));
     const found = await compare(candidates);
     const next = candidates.findIndex((_, i) => found[i].length > 0);
     if (next < 0) break;
@@ -437,8 +573,9 @@ function signature(nodes) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const floor = JSON.parse(readFileSync(join(ROOT, "tools", "webview", "floor.json"), "utf8")).css;
-  const command = new Command(args.command);
-  const chrome = await Chrome.start(args.chrome);
+  const base = BASE + (args.kinds.some((k) => k === "direction" || k === "writing-mode") ? SPACED : "");
+  const command = new Command(args.command, base);
+  const chrome = await Chrome.start(args.chrome, base);
   let differing = 0;
   try {
     const compareBodies = async (bodies) => {
@@ -450,7 +587,20 @@ async function main() {
       }
       return found;
     };
-    const compare = (documents) => compareBodies(documents.map(bodyOf));
+    const inBoth = new Set();
+    const compare = async (documents) => {
+      const found = await compareBodies(documents.map(bodyOf));
+      const twinsOf = args.kinds.includes("direction") ? twins : args.kinds.includes("writing-mode") ? flatTwins : null;
+      if (!twinsOf) return found;
+      const different = documents.flatMap((d, i) => (found[i].length > 0 ? [i] : []));
+      const plain = await compareBodies(different.flatMap((i) => twinsOf(documents[i]).map(bodyOf)));
+      different.forEach((i, k) => {
+        if (plain[2 * k].length === 0 && plain[2 * k + 1].length === 0) return;
+        inBoth.add(documents[i]);
+        found[i] = [];
+      });
+      return found;
+    };
     for (const file of args.html) {
       const body = readFileSync(file, "utf8").trim();
       const [[ours], [theirs], [found]] = [await command.boxes([body]), await chrome.boxes([body]), await compareBodies([body])];
@@ -464,11 +614,11 @@ async function main() {
       const found = await compare(documents);
       const different = documents.filter((_, i) => found[i].length > 0);
       differing = different.length;
-      console.log(`${documents.length} documents, ${different.length} different`);
+      console.log(`${documents.length} documents, ${different.length} different` + (inBoth.size > 0 ? `, ${inBoth.size} more ${args.kinds.includes("direction") ? "from left to right" : "in horizontal text"} as well` : ""));
       const groups = new Map();
       const skipped = args.skip.map((s) => new RegExp(s));
       for (const nodes of different.slice(0, args.shrink)) {
-        const reduced = await reduce(nodes, compare);
+        const reduced = await reduce(nodes, compare, args.kinds.includes("writing-mode"));
         const body = bodyOf(reduced);
         if (skipped.some((s) => s.test(body))) continue;
         const key = signature(reduced);

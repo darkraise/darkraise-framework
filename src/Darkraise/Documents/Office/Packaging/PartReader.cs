@@ -20,9 +20,11 @@ internal sealed class PartReader : IDisposable
     private const int MaxDepth = 256;
 
     private readonly XmlReader _xml;
+    private readonly CancellationToken _cancellationToken;
 
-    internal PartReader(Stream stream, long maxCharacters)
+    internal PartReader(Stream stream, long maxCharacters, CancellationToken cancellationToken)
     {
+        _cancellationToken = cancellationToken;
         try
         {
             _xml = XmlReader.Create(
@@ -99,6 +101,7 @@ internal sealed class PartReader : IDisposable
     /// <returns>Whether there is one. If not, the element at the depth is at its end.</returns>
     internal bool NextChild(int depth)
     {
+        _cancellationToken.ThrowIfCancellationRequested();
         if (depth > MaxDepth)
             throw new MalformedFileException("The elements of the document are nested too deeply.");
         if (_xml.NodeType is XmlNodeType.Element && _xml.Depth == depth)

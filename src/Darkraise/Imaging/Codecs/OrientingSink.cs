@@ -37,6 +37,7 @@ internal sealed class OrientingSink(PixelBuffer target, int orientation) : IPixe
             var size = new SizeI(picture.Width, picture.Height);
             sink.Begin(new ImageHeader(size, picture.Format, orientation, null, new RectI(0, 0, size.Width, size.Height)));
             sink.WriteRows(0, 0, size.Height, picture.GetPlane(0).Span, picture.GetStride(0));
+            turned.IccProfile = picture.IccProfile;
             return turned;
         }
     }

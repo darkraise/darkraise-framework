@@ -735,7 +735,7 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
         var decision = ColorPolicies.PlanImport(embedded: null, workingDefault, policy);
         var manager = engine.Documents;
         var document = await manager
-            .CreateFromSurfaceAsync(content, ppi, depth, decision.Working, ct, slices)
+            .CreateFromSurfaceAsync(content, ppi, depth, decision.Working, slices, ct)
             .ConfigureAwait(true);
 
         // Never disposes `read`: the caller owns it and drops the transient tile reference afterwards.

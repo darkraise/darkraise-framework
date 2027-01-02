@@ -97,4 +97,26 @@ public sealed class FunctionalAdjustmentTests
         Assert.True(o[2] > o[0]);
         Assert.False(o[0] == input[0] && o[1] == input[1] && o[2] == input[2]);
     }
+
+    // The six pure hues, each with a slider of its own.
+    [Theory]
+    [InlineData(0, 0, 255, 10)]
+    [InlineData(0, 255, 255, 20)]
+    [InlineData(0, 255, 0, 30)]
+    [InlineData(255, 255, 0, 40)]
+    [InlineData(255, 0, 0, 50)]
+    [InlineData(255, 0, 255, 60)]
+    public void BlackAndWhite_WeighsEachHueWithItsSlider(byte b, byte g, byte r, int percent)
+    {
+        var sliders = new BlackAndWhiteParameters(10, 20, 30, 40, 50, 60, false, default);
+        Assert.InRange(Apply(sliders, b, g, r)[0], (2.55 * percent) - 1, (2.55 * percent) + 1);
+    }
+
+    // Orange is half red and half yellow above no grey.
+    [Fact]
+    public void BlackAndWhite_MixesTheTwoNearestHues()
+    {
+        var sliders = new BlackAndWhiteParameters(100, 40, 0, 0, 0, 0, false, default);
+        Assert.InRange(Apply(sliders, 0, 128, 255)[0], 177, 180); // 127 x 1.0 + 128 x 0.4
+    }
 }

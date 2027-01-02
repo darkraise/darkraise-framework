@@ -67,6 +67,8 @@ internal sealed class ContainerCondition
         _test = test;
         NeedsWidth = parser.NeedsWidth;
         NeedsHeight = parser.NeedsHeight;
+        NeedsInline = parser.NeedsInline;
+        NeedsBlock = parser.NeedsBlock;
         IsUnknown = isUnknown || parser.HasUnknown;
     }
 
@@ -75,6 +77,13 @@ internal sealed class ContainerCondition
     private bool NeedsWidth { get; }
 
     private bool NeedsHeight { get; }
+
+    // The size along the container's lines, and the one across them.
+    private bool NeedsInline { get; }
+
+    private bool NeedsBlock { get; }
+
+    private bool NeedsSize => NeedsWidth || NeedsHeight || NeedsInline || NeedsBlock;
 
     internal static ContainerCondition Parse(IReadOnlyList<CssComponentValue> values)
     {
@@ -97,7 +106,7 @@ internal sealed class ContainerCondition
         if (IsUnknown)
             return false;
         // Every element is a container for its custom properties.
-        if (_name is null && !NeedsWidth && !NeedsHeight)
+        if (_name is null && !NeedsSize)
             return around is not null && Holds(new ContainerView(around, default, meter));
         ContainerState? container = nearest;
         while (container is not null && !IsFor(container, meter))
@@ -111,7 +120,7 @@ internal sealed class ContainerCondition
     // Whether a container of another size gives another answer to those that ask it.
     internal bool TellsApart(ContainerState container, ContainerSize size, ISelectorMeter? meter) =>
         !IsUnknown
-        && (NeedsWidth || NeedsHeight)
+        && NeedsSize
         && IsFor(container, meter)
         && Holds(new ContainerView(container.Style, container.Size, meter))
             != Holds(new ContainerView(container.Style, size, meter));
@@ -119,6 +128,8 @@ internal sealed class ContainerCondition
     private bool IsFor(ContainerState container, ISelectorMeter? meter) =>
         (!NeedsWidth || container.HasWidth)
         && (!NeedsHeight || container.HasHeight)
+        && (!NeedsInline || (container.Style.Flow.IsVertical ? container.HasHeight : container.HasWidth))
+        && (!NeedsBlock || (container.Style.Flow.IsVertical ? container.HasWidth : container.HasHeight))
         && (_name is null || container.IsNamed(_name, meter));
 
     private bool Holds(in ContainerView view)
@@ -140,6 +151,10 @@ internal sealed class ContainerCondition
         internal bool NeedsWidth { get; private set; }
 
         internal bool NeedsHeight { get; private set; }
+
+        internal bool NeedsInline { get; private set; }
+
+        internal bool NeedsBlock { get; private set; }
 
         internal bool HasUnknown { get; private set; }
 
@@ -310,10 +325,16 @@ internal sealed class ContainerCondition
         {
             switch (feature)
             {
-                case "width" or "inline-size":
+                case "inline-size":
+                    NeedsInline = true;
+                    return static view => view.Style.Flow.IsVertical ? view.Size.Height : view.Size.Width;
+                case "block-size":
+                    NeedsBlock = true;
+                    return static view => view.Style.Flow.IsVertical ? view.Size.Width : view.Size.Height;
+                case "width":
                     NeedsWidth = true;
                     return static view => view.Size.Width;
-                case "height" or "block-size":
+                case "height":
                     NeedsHeight = true;
                     return static view => view.Size.Height;
                 case "aspect-ratio":

@@ -228,6 +228,34 @@ public sealed class PdfAnnotationTests
         );
     }
 
+    [Fact]
+    public void Lists_cannot_be_changed()
+    {
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Write(
+                "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]>>>>",
+                PdfFiles.Pages,
+                "<</Type/Page/Parent 2 0 R/Annots[4 0 R 5 0 R]>>",
+                "<</Type/Annot/Subtype/Highlight/Rect[0 0 9 9]/QuadPoints[0 9 9 9 0 0 9 0]>>",
+                "<</Type/Annot/Subtype/Widget/T(list)/FT/Ch/Rect[0 0 9 9]/V[(a)(b)]/Opt[(a)(b)]>>"
+            )
+        );
+        CancellationToken token = TestContext.Current.CancellationToken;
+        IReadOnlyList<PdfAnnotation> notes = document.Pages[0].GetAnnotations(token);
+        Darkraise.Pdf.Forms.PdfField field = Assert.Single(document.GetForm(token)!.Fields);
+
+        AssertFixed(document.Pages);
+        AssertFixed(notes);
+        AssertFixed(notes[0].MarkedAreas);
+        AssertFixed(document.GetSignatures(token));
+        AssertFixed(document.GetForm(token)!.Fields);
+        AssertFixed(field.Values);
+        AssertFixed(field.Options);
+        AssertFixed(field.Places);
+
+        static void AssertFixed<T>(IReadOnlyList<T> list) => Assert.True(Assert.IsAssignableFrom<IList<T>>(list).IsReadOnly);
+    }
+
     private static (int Left, int Top, int Right, int Bottom) FindRed(PixelBuffer picture)
     {
         (int left, int top, int right, int bottom) = (int.MaxValue, int.MaxValue, -1, -1);

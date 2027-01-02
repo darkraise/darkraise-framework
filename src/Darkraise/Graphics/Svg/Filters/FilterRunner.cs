@@ -28,12 +28,12 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
     private readonly (double X, double Y) _scale = SvgTransforms.GetScale(matrix);
 
     /// <summary>
-    /// How many pixels away from a pixel the steps of a filter look at most; null when they may look anywhere.
+    /// How many pixels away from a pixel the steps of the filters look at most; null when they may look anywhere.
     /// </summary>
-    internal int? GetReach(SvgFilter filter)
+    internal int? GetReach(IEnumerable<SvgFilter> filters)
     {
         double reach = 0;
-        foreach (SvgFilterStep step in filter.Steps)
+        foreach (SvgFilterStep step in filters.SelectMany(filter => filter.Steps))
         {
             if (step is SvgFilterTile or SvgFilterConvolve { Edge: SvgFilterEdge.Wrap })
                 return null;
@@ -49,9 +49,12 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
                 _ => 0,
             };
             reach += 2;
+            // Filters used often have more steps together than can be looked through.
+            if (!(reach < Farthest))
+                return null;
         }
 
-        return reach < Farthest ? (int)reach : null;
+        return (int)reach;
 
         double Largest(double x, double y) => Math.Max(Math.Abs(x) * _scale.X, Math.Abs(y) * _scale.Y);
     }

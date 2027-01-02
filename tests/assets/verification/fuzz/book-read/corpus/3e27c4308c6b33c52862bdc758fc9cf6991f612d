@@ -1,0 +1,18 @@
+<?xml version="1.0" e~coding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>Whare.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png">Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</descript/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Raer>House</publisher><city>Town</city><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body><section><title><p>Глава</p></title><p>Привет, «мир» — №1</p></section></body>
+<binary id="pictulast-name>C<dl></last-name></author>
+<author><nickname>Dee</nickname></authorok-title>The Boo1k s</subtitle.0" enco><p><a

@@ -72,7 +72,7 @@ public sealed class Jbig2ConformanceTests
         Type expected = row.Refuse switch
         {
             "malformed" => typeof(MalformedFileException),
-            "limit" => typeof(ImageLimitExceededException),
+            "limit" => typeof(LimitExceededException),
             _ => typeof(UnsupportedFormatException),
         };
         Assert.IsType(expected, failure);

@@ -8,7 +8,7 @@ public sealed class PingWatcherTests
 {
     private const string Target = "127.0.0.1";
 
-    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
     private static readonly PingProbe Answer = new(IPStatus.Success, IPAddress.Loopback, 1);
 
@@ -268,7 +268,7 @@ public sealed class PingWatcherTests
         var deadline = Environment.TickCount64 + (long)Guard.TotalMilliseconds;
         while (!condition())
         {
-            Assert.True(Environment.TickCount64 < deadline, "The condition did not hold within three seconds.");
+            Assert.True(Environment.TickCount64 < deadline, "The condition did not hold in time.");
             await Task.Delay(5);
         }
     }

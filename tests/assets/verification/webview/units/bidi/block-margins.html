@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margins of blocks from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  section > div { height: 10px; background: #ccd; }
+  .float { float: left; width: 40px; height: 30px; }
+</style>
+</head>
+<body>
+  <section class="r"><div style="width: 100px"></div><div style="width: 100px; margin-left: 20px"></div><div style="width: 100px; margin-right: 20px"></div></section>
+  <section class="r"><div style="width: 100px; margin: 0 20px 0 30px"></div><div style="margin: 0 20px 0 30px"></div><div style="max-width: 90px; margin: 0 5px 0 30px"></div></section>
+  <section class="r"><div style="width: 100px; margin: 0 auto"></div><div style="width: 100px; margin-left: auto; margin-right: 11px"></div><div style="width: 100px; margin-right: auto; margin-left: 11px"></div><div style="width: 100px; margin-right: auto"></div></section>
+  <section class="r"><div style="width: 340px"></div><div style="width: 340px; margin: 0 auto"></div><div style="width: 340px; margin: 0 10px 0 5px"></div><div style="width: 340px; margin: 0 auto 0 10px"></div><div style="width: 340px; margin: 0 10px 0 auto"></div></section>
+  <section class="r"><div style="margin: 0 -10px 0 -20px"></div><div style="width: 80px; margin: 0 -10px 0 0"></div><div style="width: 10%; margin: 0 5% 0 10%"></div></section>
+  <section class="r"><div class="l" style="width: 100px"><p style="width: 40px; height: 5px; margin: 0"></p></div><div style="width: 100px; margin-left: 30px"><p style="width: 40px; height: 5px; margin: 0"></p></div></section>
+  <section class="l"><div class="r" style="width: 100px"><p style="width: 40px; height: 5px; margin: 0"></p></div><div class="r" style="width: 100px; margin: auto"><p style="width: 41px; height: 5px; margin: auto"></p></div></section>
+  <section class="r" style="height: 40px"><div class="float"></div><div style="width: 100px; margin: 0 auto; overflow: hidden"></div><div style="width: 100px; margin-right: 10px; overflow: hidden"></div><div style="overflow: hidden; margin-left: 20px"></div></section>
+  <section class="r" style="padding: 0 7px 0 3px; border: solid; border-width: 0 4px 0 9px"><div style="width: 100px"></div><div style="width: 100px; margin: auto"></div></section>
+</body>
+</html>

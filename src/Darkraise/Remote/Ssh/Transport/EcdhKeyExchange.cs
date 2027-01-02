@@ -39,7 +39,7 @@ internal sealed class EcdhKeyExchange : KexRoundTrip
         byte[] shared;
         try
         {
-            using ECDiffieHellman server = ECDiffieHellman.Create(new ECParameters { Curve = _curve.Curve, Q = point });
+            using ECDiffieHellman server = ECDiffieHellman.Create(_curve.GetParameters(point));
             using ECDiffieHellmanPublicKey serverKey = server.PublicKey;
             shared = _key.DeriveRawSecretAgreement(serverKey);
         }

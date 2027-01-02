@@ -2,8 +2,8 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using Darkraise.Games.SpaceRanger.Cryptography;
 using Darkraise.Games.SpaceRanger.Res;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -269,7 +269,7 @@ public sealed class ZlibTests
 
         var allocated = AllocatedBy(() => Zlib.UnpackZL(src, under), out var thrown);
 
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(allocated < 32_768, $"{allocated} bytes allocated");
         Assert.Equal(original, Zlib.UnpackZL(src, new DecodeLimits { MaxDecompressedBytes = 65_536 }));
     }

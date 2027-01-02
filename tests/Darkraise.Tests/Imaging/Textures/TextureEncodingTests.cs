@@ -53,4 +53,50 @@ public sealed class TextureEncodingTests
         new DdsCodec().Decode(source, new DecodeRequest { Frame = frame }, sink, Ct);
         return sink.TakeBuffer();
     }
+
+    [Theory]
+    [InlineData(false, 128)]
+    [InlineData(true, 188)]
+    public void A_premultiplied_texture_filters_the_multiplied_pixels(bool srgb, int red)
+    {
+        using PixelBuffer source = TextureImages.Make(2, 2, (x, _) => x == 0 ? (255, 0, 0, 255) : (0, 0, 0, 0));
+        var options = new DdsEncoderOptions
+        {
+            Format = DdsTextureFormat.Rgba8,
+            Mipmaps = DdsMipmaps.Full,
+            Alpha = DdsAlphaHandling.Premultiplied,
+            Srgb = srgb,
+        };
+        using var output = new MemoryStream();
+
+        TextureEncoding.EncodeDds(source, output, options, null, Ct);
+
+        using PixelBuffer top = Level(output.ToArray(), 0);
+        using PixelBuffer level = Level(output.ToArray(), 1);
+        Assert.Equal((255, 0, 0, 255), TextureImages.At(top, 0, 0));
+        Assert.Equal((red, 0, 0, 128), TextureImages.At(level, 0, 0));
+    }
+
+    [Fact]
+    public void Kept_coverage_scales_premultiplied_colour_with_its_alpha()
+    {
+        using PixelBuffer source = TextureImages.Make(16, 16, (x, _) => (200, 100, 20, x % 4 == 0 ? 255 : 0));
+        var options = new DdsEncoderOptions
+        {
+            Format = DdsTextureFormat.Rgba8,
+            Mipmaps = DdsMipmaps.Count,
+            MipCount = 3,
+            Alpha = DdsAlphaHandling.Premultiplied,
+        };
+        using var output = new MemoryStream();
+
+        TextureEncoding.EncodeDds(source, output, options, new MipOptions { PreserveAlphaCoverage = true }, Ct);
+
+        using PixelBuffer level = Level(output.ToArray(), 2);
+        (int r, int g, int b, int a) = TextureImages.At(level, 0, 0);
+        Assert.True(a > 127);
+        Assert.InRange(r, (200 * a / 255) - 1, (200 * a / 255) + 1);
+        Assert.InRange(g, (100 * a / 255) - 1, (100 * a / 255) + 1);
+        Assert.InRange(b, (20 * a / 255) - 1, (20 * a / 255) + 1);
+    }
 }

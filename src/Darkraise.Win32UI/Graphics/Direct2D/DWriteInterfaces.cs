@@ -491,7 +491,10 @@ internal partial interface IDWriteFontCollection
 
     // 2. GetFontFamily(index, fontFamily)
     [PreserveSig]
-    int GetFontFamily(uint index, out IDWriteFontFamily fontFamily);
+    int GetFontFamily(
+        uint index,
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontFamily>))] out IDWriteFontFamily fontFamily
+    );
 
     // 3. FindFamilyName(familyName, index, exists); exists is a BOOL
     [PreserveSig]
@@ -606,7 +609,7 @@ internal partial interface IDWriteFactory
         int fontStretch,
         float fontSize,
         [MarshalAs(UnmanagedType.LPWStr)] string localeName,
-        out IDWriteTextFormat textFormat
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteTextFormat>))] out IDWriteTextFormat textFormat
     );
 
     // 14. CreateTypography(typography)
@@ -625,7 +628,7 @@ internal partial interface IDWriteFactory
         IDWriteTextFormat textFormat,
         float maxWidth,
         float maxHeight,
-        out IDWriteTextLayout textLayout
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteTextLayout>))] out IDWriteTextLayout textLayout
     );
 
     // 17. CreateGdiCompatibleTextLayout(string, stringLength, textFormat, layoutWidth, layoutHeight, pixelsPerDip, transform, useGdiNatural, textLayout)
@@ -669,6 +672,6 @@ internal partial interface IDWriteFactory
         int measuringMode,
         float baselineOriginX,
         float baselineOriginY,
-        out IDWriteGlyphRunAnalysis glyphRunAnalysis
+        [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteGlyphRunAnalysis>))] out IDWriteGlyphRunAnalysis glyphRunAnalysis
     );
 }

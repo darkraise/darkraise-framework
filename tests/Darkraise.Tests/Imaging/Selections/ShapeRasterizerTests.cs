@@ -333,6 +333,22 @@ public sealed class ShapeRasterizerTests
         }
     }
 
+    [Theory]
+    [InlineData(1e-170)] // its square is 0
+    [InlineData(1e-150)]
+    [InlineData(0.05)]
+    public void Feather_NarrowerThanAPixel_LeavesTheMask(double sigma)
+    {
+        var store = Store();
+        var mask = Rasterize(new RectangleShape(new RectD(10, 12, 40, 30)), new SizeI(100, 90), true, store);
+
+        var feathered = Feather(mask, sigma, store);
+
+        for (int y = 0; y < 90; y++)
+        for (int x = 0; x < 100; x++)
+            Assert.Equal(Sample(mask, x, y), Sample(feathered, x, y));
+    }
+
     [Fact]
     public void GaussianFeatherKernel_PreservesUniformInterior()
     {

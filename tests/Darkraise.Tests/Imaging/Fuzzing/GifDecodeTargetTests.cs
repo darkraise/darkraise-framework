@@ -18,7 +18,7 @@ public sealed class GifDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget GifDecode => FuzzTargets.Find("gif-decode") ?? throw new InvalidOperationException("no gif-decode");

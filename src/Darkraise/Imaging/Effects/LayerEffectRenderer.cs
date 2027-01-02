@@ -1,7 +1,8 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Vector;
 
 namespace Darkraise.Imaging.Effects;
@@ -13,19 +14,17 @@ namespace Darkraise.Imaging.Effects;
 // unit onto the backdrop with the layer's opacity/blend (effects blend inside the layer unit).
 //
 // Coverage math is fixed-point (Q16, 0..65535) for cross-config determinism: the exact Felzenszwalb–
-// Huttenlocher squared EDT (reused from Selections.ModifyOps.Edt2D) drives dilation and the stroke SDF, and
-// the Gaussian blur uses the same integer separable kernel technique as the S4 selection feather (taps sum
-// to 65536; (acc + 32768) >> 16). The final tint/composite runs in float through BlendMath.OverPixel, exactly
+// Huttenlocher squared EDT (SignedDistances) drives dilation and the stroke SDF, and the Gaussian blur uses
+// an integer separable kernel (taps sum to 65536; (acc + 32768) >> 16). The final tint/composite runs in float through BlendMath.OverPixel, exactly
 // like the rest of the compositor.
 public static class LayerEffectRenderer
 {
     private const int Q = 65535; // Q16 unit coverage
-    private const int Half = 32768; // Q16 0.5 threshold
-    private const double Inf = 1e18; // finite "infinity" seed for the reused EDT (matches ModifyOps)
+    private const int Half = 32768; // the rounding of a sum of weights of 1/65536
 
-    // Maximum pixel inflation any enabled effect reaches beyond the content (doc 01 dirty-rect inflation and
-    // the compositor's work-region inflation). Distance + dilation + blur radius for shadow/glow; the aligned
-    // half-width (+1 px AA) for stroke.
+    // How far a change of the content's alpha reaches through any enabled effect (doc 01 dirty-rect inflation
+    // and the compositor's work-region inflation), so a stroke counts on both sides of the contour: distance +
+    // dilation + blur radius for shadow/glow, the widest side of the band (+1 px AA) for stroke.
     public static int MeasureOutset(LayerEffectStack effects, double scale)
     {
         ArgumentNullException.ThrowIfNull(effects);
@@ -62,13 +61,14 @@ public static class LayerEffectRenderer
     private static double StrokeReach(StrokeEffect s, double scale)
     {
         double w = s.WidthPx * scale;
-        double half = s.Alignment switch
+        double band = s.Alignment switch
         {
-            StrokeAlignment.Outside => w,
             StrokeAlignment.Center => w / 2,
-            _ => 0,
+            // An inside band lies within the content: a work region that ends nearer than its width would take its own
+            // border for the content's contour and stroke along it.
+            _ => w,
         };
-        return half + 1; // 1 px anti-aliased band edge
+        return band + 1; // 1 px anti-aliased band edge
     }
 
     private static double ShadowDilate(double size, float spread) => size * spread;
@@ -103,8 +103,6 @@ public static class LayerEffectRenderer
 
     private static void RenderDropShadow(in EffectRenderContext ctx, DropShadowEffect d)
     {
-        int w = ctx.Width,
-            h = ctx.Height;
         double size = d.SizePx * ctx.Scale;
         // PS angle convention: AngleDeg is the light-source direction; the shadow falls opposite it (angle +
         // 180). In canvas coordinates (x right, y down) that is dx = -cos(angle), dy = +sin(angle), so 135°
@@ -114,33 +112,21 @@ public static class LayerEffectRenderer
         int dx = (int)Math.Round(-dist * Math.Cos(rad));
         int dy = (int)Math.Round(dist * Math.Sin(rad));
 
-        var translated = Translate(ctx.Cover, w, h, dx, dy);
-        var dilated = Dilate(translated, w, h, ShadowDilate(size, d.SpreadPct));
-        var blurred = GaussianBlur(dilated, w, h, ShadowSigma(size, d.SpreadPct));
-
-        CompositeCoverField(ctx, blurred, d.Color, d.Opacity, d.Mode, knockout: true, outsideOnly: false);
+        // Knockout: no shadow under the content.
+        var shadow = DilateAndBlur(ctx, dx, dy, ShadowDilate(size, d.SpreadPct), ShadowSigma(size, d.SpreadPct));
+        CompositeOutside(ctx, shadow, d.Color, d.Opacity, d.Mode);
     }
 
     private static void RenderOuterGlow(in EffectRenderContext ctx, OuterGlowEffect g)
     {
-        int w = ctx.Width,
-            h = ctx.Height;
         double size = g.SizePx * ctx.Scale;
-        var dilated = Dilate(ctx.Cover, w, h, GlowDilate(size, g.SpreadPct));
-        var blurred = GaussianBlur(dilated, w, h, GlowSigma(size));
-
-        // Glow is clamped to the outside of the content (× 1 − alpha); knockout not needed (the outside clamp
-        // already removes the interior).
-        CompositeCoverField(ctx, blurred, g.Color, g.Opacity, g.Mode, knockout: false, outsideOnly: true);
+        var glow = DilateAndBlur(ctx, 0, 0, GlowDilate(size, g.SpreadPct), GlowSigma(size));
+        CompositeOutside(ctx, glow, g.Color, g.Opacity, g.Mode);
     }
 
     private static void RenderStroke(in EffectRenderContext ctx, StrokeEffect s)
     {
-        int w = ctx.Width,
-            h = ctx.Height,
-            inset = ctx.Outset;
         var color = ((SolidPaint)s.Paint).Color; // GradientPaint rejected at validation
-        var sdf = SignedDistanceField(ctx.Cover, w, h);
         double width = s.WidthPx * ctx.Scale;
         (double lo, double hi) = s.Alignment switch
         {
@@ -148,51 +134,53 @@ public static class LayerEffectRenderer
             StrokeAlignment.Inside => (-width, 0.0),
             _ => (-width / 2, width / 2),
         };
+        int reach = (int)Math.Ceiling(width) + 2;
+        var field = new SignedDistances(ctx.Cover, ctx.Outset, ctx.Outset, TileSize, reach, ctx.Cancellation);
         for (int py = 0; py < TileSize; py++)
-        for (int px = 0; px < TileSize; px++)
         {
-            int wi = ((py + inset) * w) + (px + inset);
-            double dd = sdf[wi];
-            double band = Math.Min(dd - lo, hi - dd) + 0.5; // 1 px anti-aliased edges
-            if (band <= 0)
-                continue;
-            if (band > 1)
-                band = 1;
-            double sa = band * s.Opacity;
-            if (sa <= 0)
-                continue;
-            CompositeUnit(ctx.Unit, (py * TileSize) + px, color, sa, s.Mode);
+            ctx.Cancellation.ThrowIfCancellationRequested();
+            var distances = field.NextRow();
+            for (int px = 0; px < TileSize; px++)
+            {
+                double dd = distances[px];
+                double band = Math.Min(dd - lo, hi - dd) + 0.5; // 1 px anti-aliased edges
+                if (band <= 0)
+                    continue;
+                if (band > 1)
+                    band = 1;
+                double sa = band * s.Opacity;
+                if (sa <= 0)
+                    continue;
+                CompositeUnit(ctx.Unit, (py * TileSize) + px, color, sa, s.Mode);
+            }
         }
     }
 
-    // Tints a Q16 coverage field with the effect color and composites it into the unit over the tile window,
-    // optionally applying content knockout (× 1 − contentAlpha) and/or the outside-only clamp (also × 1 −
-    // contentAlpha). The content alpha is the un-translated masked alpha at the same pixel.
-    private static void CompositeCoverField(
+    // Tints the coverage of the tile's window with the effect color and composites it into the unit outside the
+    // content (× 1 − contentAlpha), whose alpha is the masked alpha at the same pixel.
+    private static void CompositeOutside(
         in EffectRenderContext ctx,
-        int[] cover,
+        CoverField cover,
         ColorRgba color,
         float opacity,
-        BlendMode mode,
-        bool knockout,
-        bool outsideOnly
+        BlendMode mode
     )
     {
-        int w = ctx.Width,
-            inset = ctx.Outset;
         for (int py = 0; py < TileSize; py++)
-        for (int px = 0; px < TileSize; px++)
         {
-            int wi = ((py + inset) * w) + (px + inset);
-            double sc = cover[wi] / (double)Q;
-            if (sc <= 0)
-                continue;
-            if (knockout || outsideOnly)
-                sc *= 1.0 - (ctx.Cover[wi] / (double)Q);
-            double sa = sc * opacity;
-            if (sa <= 0)
-                continue;
-            CompositeUnit(ctx.Unit, (py * TileSize) + px, color, sa, mode);
+            var row = cover.Row(0, py, TileSize);
+            var content = ctx.Cover.Row(ctx.Outset, ctx.Outset + py, TileSize);
+            for (int px = 0; px < TileSize; px++)
+            {
+                double sc = row[px] / (double)Q;
+                if (sc <= 0)
+                    continue;
+                sc *= 1.0 - (content[px] / (double)Q);
+                double sa = sc * opacity;
+                if (sa <= 0)
+                    continue;
+                CompositeUnit(ctx.Unit, (py * TileSize) + px, color, sa, mode);
+            }
         }
     }
 
@@ -217,78 +205,111 @@ public static class LayerEffectRenderer
         );
     }
 
-    // Translate a Q16 coverage field by (dx, dy) canvas pixels; off-field reads are transparent.
-    private static int[] Translate(int[] src, int w, int h, int dx, int dy)
+    // The coverage over the tile's window, moved by (dx, dy), expanded outward by `dilate` px and blurred. Each step
+    // is done for the pixels alone that the next one reads: the window with the blur's radius around it, then the
+    // window's columns, then the window.
+    private static CoverField DilateAndBlur(in EffectRenderContext ctx, int dx, int dy, double dilate, double sigma)
     {
-        var dst = new int[w * h];
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            int sx = x - dx,
-                sy = y - dy;
-            if (sx >= 0 && sx < w && sy >= 0 && sy < h)
-                dst[(y * w) + x] = src[(sy * w) + sx];
-        }
-        return dst;
+        int radius = (int)BlurRadius(sigma);
+        int x = ctx.Outset - radius - dx,
+            y = ctx.Outset - radius - dy;
+        if (dilate <= 0)
+            return Blur(ctx.Cover, x, y, radius, sigma, ctx.Cancellation);
+        var dilated = Dilate(ctx.Cover, x, y, TileSize + (2 * radius), dilate, ctx.Cancellation);
+        return Blur(dilated, 0, 0, radius, sigma, ctx.Cancellation);
     }
 
-    // Expand a Q16 coverage field outward by `radius` px via the signed distance field (coverage =
-    // clamp01(0.5 + (radius − d)), a 1 px anti-aliased contour shifted out by `radius`). radius ≤ 0 is a
-    // no-op (returns the input; a zero-spread shadow keeps the content's own anti-aliased edge).
-    private static int[] Dilate(int[] cover, int w, int h, double radius)
+    // Expand the coverage of a square outward by `radius` px via the signed distance field (coverage =
+    // clamp01(0.5 + (radius − d)), a 1 px anti-aliased contour shifted out by `radius`).
+    private static CoverField Dilate(CoverField cover, int x, int y, int side, double radius, CancellationToken ct)
     {
-        if (radius <= 0)
-            return cover;
-        var sdf = SignedDistanceField(cover, w, h);
-        var dst = new int[w * h];
-        for (int i = 0; i < dst.Length; i++)
+        var field = new SignedDistances(cover, x, y, side, (int)Math.Ceiling(radius) + 2, ct);
+        var result = new CoverField(side, side);
+        for (int row = 0; row < side; row++)
         {
-            double c = 0.5 + (radius - sdf[i]);
-            c = c < 0 ? 0 : (c > 1 ? 1 : c);
-            dst[i] = (int)Math.Round(c * Q);
+            ct.ThrowIfCancellationRequested();
+            var distances = field.NextRow();
+            var target = result.Row(0, row, side);
+            for (int i = 0; i < target.Length; i++)
+                target[i] = (ushort)Math.Round(Math.Clamp(0.5 + (radius - distances[i]), 0, 1) * Q);
         }
-        return dst;
+        return result;
     }
 
-    // Separable fixed-point Gaussian over a Q16 coverage field. sigma ≤ 0 (radius < 1) is a no-op. Reproduces
+    // Separable fixed-point Gaussian of the window that starts `radius` pixels right of and below (x, y). Reproduces
     // the S4 selection-feather kernel technique: 3-sigma truncated, integer taps summing to 65536 with the
-    // rounding drift folded into the center tap, long accumulators, (acc + 32768) >> 16, edges clamped.
-    private static int[] GaussianBlur(int[] src, int w, int h, double sigma)
+    // rounding drift folded into the center tap, (acc + 32768) >> 16. The sums stay below 2^32, because no
+    // tap is below 0 and they average 16-bit samples.
+    private static CoverField Blur(CoverField cover, int x, int y, int radius, double sigma, CancellationToken ct)
     {
-        if (sigma <= 0)
-            return src;
-        int radius = (int)Math.Ceiling(3 * sigma);
-        if (radius < 1)
-            return src;
-        var kernel = BuildKernel(sigma, radius);
-        var tmp = new int[w * h];
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
+        int side = TileSize + (2 * radius);
+        var kernel = radius > 0 ? BuildKernel(sigma, radius) : [65536];
+        var sums = new uint[TileSize];
+        var across = new CoverField(TileSize, side);
+        for (int row = 0; row < side; row++)
         {
-            long acc = 0;
-            for (int t = -radius; t <= radius; t++)
+            ct.ThrowIfCancellationRequested();
+            var line = cover.Row(x, y + row, side);
+            var target = across.Row(0, row, TileSize);
+            if (!line.ContainsAnyExcept(line[0]))
             {
-                int sx = Math.Clamp(x + t, 0, w - 1);
-                acc += (long)kernel[t + radius] * src[(y * w) + sx];
+                target.Fill(line[0]);
+                continue;
             }
-            tmp[(y * w) + x] = (int)((acc + Half) >> 16);
+            Array.Fill(sums, (uint)Half);
+            AddPair(sums, line.Slice(radius, TileSize), default, (uint)kernel[radius]);
+            for (int t = 1; t <= radius; t++)
+                AddPair(sums, line.Slice(radius - t, TileSize), line.Slice(radius + t, TileSize), (uint)kernel[radius + t]);
+            for (int i = 0; i < target.Length; i++)
+                target[i] = (ushort)(sums[i] >> 16);
         }
-        var dst = new int[w * h];
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
+
+        var result = new CoverField(TileSize, TileSize);
+        for (int row = 0; row < TileSize; row++)
         {
-            long acc = 0;
-            for (int t = -radius; t <= radius; t++)
-            {
-                int sy = Math.Clamp(y + t, 0, h - 1);
-                acc += (long)kernel[t + radius] * tmp[(sy * w) + x];
-            }
-            dst[(y * w) + x] = (int)((acc + Half) >> 16);
+            ct.ThrowIfCancellationRequested();
+            Array.Fill(sums, (uint)Half);
+            AddPair(sums, across.Row(0, row + radius, TileSize), default, (uint)kernel[radius]);
+            for (int t = 1; t <= radius; t++)
+                AddPair(
+                    sums,
+                    across.Row(0, row + radius - t, TileSize),
+                    across.Row(0, row + radius + t, TileSize),
+                    (uint)kernel[radius + t]
+                );
+            var target = result.Row(0, row, TileSize);
+            for (int i = 0; i < target.Length; i++)
+                target[i] = (ushort)(sums[i] >> 16);
         }
-        return dst;
+        return result;
     }
 
-    private static int[] BuildKernel(double sigma, int radius)
+    // Adds the samples of two rows, or of one, times one weight. Sums wrap.
+    internal static void AddPair(Span<uint> sums, ReadOnlySpan<ushort> first, ReadOnlySpan<ushort> second, uint weight)
+    {
+        bool both = !second.IsEmpty;
+        int i = 0;
+        var weights = Vector128.Create(weight);
+        ref uint sum = ref MemoryMarshal.GetReference(sums);
+        ref ushort a = ref MemoryMarshal.GetReference(first[..sums.Length]);
+        ref ushort b = ref MemoryMarshal.GetReference(both ? second[..sums.Length] : second);
+        for (; i <= sums.Length - Vector128<ushort>.Count; i += Vector128<ushort>.Count)
+        {
+            var (low, high) = Vector128.Widen(Vector128.LoadUnsafe(ref a, (nuint)i));
+            if (both)
+            {
+                var (lowB, highB) = Vector128.Widen(Vector128.LoadUnsafe(ref b, (nuint)i));
+                low += lowB;
+                high += highB;
+            }
+            (Vector128.LoadUnsafe(ref sum, (nuint)i) + (low * weights)).StoreUnsafe(ref sum, (nuint)i);
+            (Vector128.LoadUnsafe(ref sum, (nuint)i + 4) + (high * weights)).StoreUnsafe(ref sum, (nuint)i + 4);
+        }
+        for (; i < sums.Length; i++)
+            sums[i] += (first[i] + (both ? (uint)second[i] : 0)) * weight;
+    }
+
+    internal static int[] BuildKernel(double sigma, int radius)
     {
         var w = new double[(2 * radius) + 1];
         double sum = 0;
@@ -306,60 +327,14 @@ public static class LayerEffectRenderer
             acc += k[i];
         }
         k[radius] += 65536 - acc; // uniform region blurs to itself with no droop
+        // The taps of a wide kernel are so small that their rounding can take more than the center tap holds.
+        for (int t = 1; k[radius] < 0; t++, k[radius] += 2)
+        {
+            k[radius - t]--;
+            k[radius + t]--;
+        }
         return k;
     }
-
-    // Signed distance from the α = 0.5 isocontour of a Q16 coverage field, over the full work region. d > 0
-    // strictly outside, d < 0 inside, d ≈ 0 on the contour (doc 04 sign convention). Reuses the exact F–H
-    // squared EDT (Selections.ModifyOps.Edt2D); only the seed construction is local because ModifyOps'
-    // SignedDistanceField is MaskSurface-coupled and this operates on a buffer. Off-field neighbors read as
-    // outside — the content contour stays well inside the work region for every supported parameter, so this
-    // affects only the discarded apron, never the tile window.
-    private static double[] SignedDistanceField(int[] cover, int w, int h)
-    {
-        int n = w * h;
-        var f = new double[n];
-        var seedD0 = new double[n];
-        var inside = new bool[n];
-        int seedCount = 0;
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            int i = (y * w) + x;
-            int v = cover[i];
-            bool ins = v >= Half;
-            inside[i] = ins;
-            seedD0[i] = 0.5 - (v / (double)Q);
-            bool boundary =
-                ins != InsideAt(cover, w, h, x - 1, y)
-                || ins != InsideAt(cover, w, h, x + 1, y)
-                || ins != InsideAt(cover, w, h, x, y - 1)
-                || ins != InsideAt(cover, w, h, x, y + 1);
-            if (boundary)
-                seedCount++;
-            f[i] = boundary ? 0 : Inf;
-        }
-
-        var sdf = new double[n];
-        if (seedCount == 0)
-        {
-            for (int i = 0; i < n; i++)
-                sdf[i] = inside[i] ? -Inf : Inf;
-            return sdf;
-        }
-
-        var site = new int[n];
-        ModifyOps.Edt2D(f, site, w, h);
-        for (int i = 0; i < n; i++)
-        {
-            double dist = Math.Sqrt(f[i]) + Math.Abs(seedD0[site[i]]);
-            sdf[i] = inside[i] ? -dist : dist;
-        }
-        return sdf;
-    }
-
-    private static bool InsideAt(int[] cover, int w, int h, int x, int y) =>
-        x >= 0 && x < w && y >= 0 && y < h && cover[(y * w) + x] >= Half;
 
     private const int TileSize = TileFormat.TileSize;
 }

@@ -19,8 +19,8 @@ public sealed class LayerTreeCompositeProvider : ICompositeProvider
     {
         var compositor = For(revision.Format);
         return revision.TransformPreview is { } preview && preview.TouchesTile(0, tile)
-            ? compositor.CompositePreviewTile(revision, preview, 0, tile, dst)
-            : compositor.CompositeRootTile(revision, tile, dst);
+            ? compositor.CompositePreviewTile(revision, preview, 0, tile, dst, ct)
+            : compositor.CompositeRootTile(revision, tile, dst, ct);
     }
 
     /// <summary>
@@ -39,7 +39,7 @@ public sealed class LayerTreeCompositeProvider : ICompositeProvider
     {
         if (revision.TransformPreview is not { } preview || !preview.TouchesTile(level, tile))
             return false;
-        For(revision.Format).CompositePreviewTile(revision, preview, level, tile, dst);
+        For(revision.Format).CompositePreviewTile(revision, preview, level, tile, dst, ct);
         return true;
     }
 }

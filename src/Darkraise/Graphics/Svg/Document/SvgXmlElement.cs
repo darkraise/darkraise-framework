@@ -1,6 +1,7 @@
 using System.Xml;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Svg;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Svg.Document;
 
@@ -130,7 +131,7 @@ internal sealed class SvgXmlElement
                     open = element;
                     last.Push(null);
                     if (last.Count > MaxDepth)
-                        throw new ImageLimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
+                        throw new LimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
                     break;
                 case XmlNodeType.EndElement:
                     last.Pop();

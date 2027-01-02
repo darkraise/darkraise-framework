@@ -55,7 +55,8 @@ internal sealed record DrawingState
     /// <summary>The state with what a graphics state dictionary sets.</summary>
     /// <param name="settings">The dictionary.</param>
     /// <param name="matrix">From the content's space to the space of what shows it.</param>
-    internal DrawingState With(PdfDictionary settings, in Matrix3x2 matrix)
+    /// <param name="work">What keeping it counts for.</param>
+    internal DrawingState With(PdfDictionary settings, in Matrix3x2 matrix, PdfWork work)
     {
         DrawingState state = this;
         if (settings["LC"] is PdfNumber cap)
@@ -65,7 +66,7 @@ internal sealed record DrawingState
         if (settings["ML"] is PdfNumber limit)
             state = state with { MiterLimit = (float)limit.Value };
         if (settings.GetArray("D") is { } dash && dash[0] is PdfArray dashes)
-            state = state with { Dashes = GetNumbers(dashes), DashStart = GetNumber(dash[1]) };
+            state = state.WithDashes(dashes, GetNumber(dash[1]), work);
         PdfObject transfer = settings["TR2"] is PdfNull ? settings["TR"] : settings["TR2"];
         if (transfer is not PdfNull)
             state = state with { Transfer = transfer is PdfName ? null : transfer };
@@ -85,6 +86,13 @@ internal sealed record DrawingState
         return state;
     }
 
+    /// <summary>The state with other dashes, of which each state has its own copy.</summary>
+    internal DrawingState WithDashes(PdfArray dashes, float start, PdfWork work)
+    {
+        work.Charge((long)dashes.Count * sizeof(float));
+        return this with { Dashes = GetNumbers(dashes), DashStart = start };
+    }
+
     internal static LineCap ToCap(int number) =>
         number switch
         {
@@ -101,9 +109,10 @@ internal sealed record DrawingState
             _ => LineJoin.Miter,
         };
 
-    internal static float[] GetNumbers(PdfArray array)
+    /// <summary>The numbers of an array, or the first of them.</summary>
+    internal static float[] GetNumbers(PdfArray array, int most = int.MaxValue)
     {
-        float[] numbers = new float[array.Count];
+        float[] numbers = new float[Math.Min(array.Count, most)];
         for (int i = 0; i < numbers.Length; i++)
             numbers[i] = GetNumber(array[i]);
         return numbers;

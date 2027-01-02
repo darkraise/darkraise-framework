@@ -124,4 +124,25 @@ public sealed class ScratchFileTests : IDisposable
 
         Assert.Equal(4 * 64 * 1024, mm.Status.ScratchBytes);
     }
+
+    [Fact]
+    public void AFileThatCannotGrow_FreezesSpillAndThrowsTyped_AndLosesNoSlot()
+    {
+        VerificationHooks.ResetForTests(new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = "scratch.grow=112:1" });
+        try
+        {
+            var mm = new MemoryManager(512L * 1024 * 1024);
+            using var scratch = new ScratchFile(_dir, "session-grow", mm, ImagingProcess.DefaultApplicationName);
+
+            Assert.Throws<ScratchStorageException>(() => scratch.Spill(new byte[64 * 1024]));
+
+            Assert.True(mm.SpillFrozen);
+            Assert.Equal(0, scratch.ScratchBytes);
+            Assert.Equal(0, scratch.Spill(new byte[64 * 1024]));
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+        }
+    }
 }

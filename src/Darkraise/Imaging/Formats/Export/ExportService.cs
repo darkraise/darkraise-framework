@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
@@ -86,11 +87,13 @@ public sealed class ExportService
     // full structural compare, so a 32-bit hash collision between two different settings can never alias
     // one settings' estimate onto another's — a hash collision only picks the wrong bucket, Equals still
     // decides membership.
-    private readonly ConditionalWeakTable<DocumentRevision, ConcurrentDictionary<ExportSettings, Task<long>>> _estimateCache =
+    private readonly ConditionalWeakTable<DocumentRevision, ConcurrentDictionary<ExportSettings, SharedEstimate>> _estimateCache =
         new();
 
     /// <summary>Writes a revision of a document to a file. The caller pins the revision until the task ends.</summary>
     /// <exception cref="ArgumentException">The format does not match its options.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size of <see cref="ExportSettings.Resize"/> is not a number above 0.</exception>
+    /// <exception cref="DocumentLimitException">The resized picture is over the <see cref="DocumentLimits"/>.</exception>
     /// <exception cref="CodecUnavailableException">No codec writes the format.</exception>
     public Task<ExportResult> ExportAsync(
         DocumentRevision revision,
@@ -124,33 +127,125 @@ public sealed class ExportService
     // exists to build one against. Concurrent identical requests coalesce onto one Task via the cache below;
     // a 300 ms UI-side debounce is the dialog's concern to own (the engine has no timer facility), so this
     // cache is the whole of what this stage provides — see the task report for the full rationale.
-    /// <summary>Estimates the bytes an export would write. The same question asked twice is answered once.</summary>
+    /// <summary>
+    /// Estimates the bytes an export would write. The same question asked twice is answered once: callers share the work,
+    /// and each one's token ends only its own wait. The work stops when every caller has cancelled.
+    /// </summary>
+    /// <param name="revision">The revision, pinned by the caller until the task ends.</param>
+    /// <param name="settings">The export's settings.</param>
+    /// <param name="ct">Cancels this caller's wait.</param>
+    /// <returns>The size in bytes.</returns>
     public Task<long> EstimateSizeAsync(DocumentRevision revision, ExportSettings settings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(settings);
-        var perRevision = _estimateCache.GetValue(revision, static _ => new ConcurrentDictionary<ExportSettings, Task<long>>());
-        return perRevision.GetOrAdd(settings, _ => StartEstimate(revision, settings, perRevision, ct));
+        if (ct.IsCancellationRequested)
+            return Task.FromCanceled<long>(ct);
+        var perRevision = _estimateCache.GetValue(
+            revision,
+            static _ => new ConcurrentDictionary<ExportSettings, SharedEstimate>()
+        );
+        while (true)
+        {
+            var shared = perRevision.GetOrAdd(settings, _ => new SharedEstimate());
+            if (shared.TryJoin(stop => StartEstimate(revision, settings, shared, perRevision, stop), ct) is { } joined)
+                return joined;
+            perRevision.TryRemove(new(settings, shared));
+        }
     }
 
     private Task<long> StartEstimate(
         DocumentRevision revision,
         ExportSettings settings,
-        ConcurrentDictionary<ExportSettings, Task<long>> cache,
-        CancellationToken ct
+        SharedEstimate shared,
+        ConcurrentDictionary<ExportSettings, SharedEstimate> cache,
+        CancellationToken stop
     )
     {
-        var task = Task.Run(() => (long)Encode(revision, settings, null, ct).Length, ct);
+        // Held for the encode's own lifetime: the caller that started it may cancel and drop its pin while the encode
+        // still reads the tiles for another caller.
+        if (!revision.TryRetain())
+            return Task.FromException<long>(new ObjectDisposedException(nameof(DocumentRevision)));
+        var task = Task.Run(
+            () =>
+            {
+                try
+                {
+                    return (long)Encode(revision, settings, null, stop).Length;
+                }
+                finally
+                {
+                    revision.Release();
+                }
+            },
+            CancellationToken.None // a skipped body would never release the revision
+        );
         // A faulted/cancelled estimate must not poison the cache forever: evict so the next call retries.
         task.ContinueWith(
             t =>
             {
-                if (t.IsFaulted || t.IsCanceled)
-                    cache.TryRemove(settings, out _);
+                if (!t.IsCompletedSuccessfully)
+                {
+                    _ = t.Exception; // nobody else observes it once every caller has cancelled
+                    cache.TryRemove(new(settings, shared));
+                }
             },
             TaskScheduler.Default
         );
         return task;
+    }
+
+    // One encode and the callers waiting for it, counted by token.
+    [SuppressMessage(
+        "Design",
+        "CA1001:Types that own disposable fields should be disposable",
+        Justification = "The source has neither a timer nor a wait handle, and lives as long as the cache holds the estimate."
+    )]
+    private sealed class SharedEstimate
+    {
+        private readonly Lock _gate = new();
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Dictionary<CancellationToken, Task<long>> _callers = [];
+        private Task<long>? _work;
+        private int _waiting;
+        private bool _abandoned;
+
+        // The work as this caller sees it, starting it for the first one; null when every earlier caller has given up,
+        // so the work is being cancelled.
+        public Task<long>? TryJoin(Func<CancellationToken, Task<long>> start, CancellationToken ct)
+        {
+            lock (_gate)
+            {
+                if (_abandoned)
+                    return null;
+                _work ??= start(_stop.Token);
+                if (_callers.TryGetValue(ct, out var same))
+                    return same;
+                if (_work.IsCompleted)
+                    return _work;
+                _waiting++;
+                return _callers[ct] = ct.CanBeCanceled ? WaitAsync(_work, ct) : _work;
+            }
+        }
+
+        private async Task<long> WaitAsync(Task<long> work, CancellationToken ct)
+        {
+            try
+            {
+                return await work.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                lock (_gate)
+                {
+                    _callers.Remove(ct);
+                    _abandoned = --_waiting == 0 && !work.IsCompleted;
+                    if (_abandoned)
+                        _stop.Cancel();
+                }
+                throw;
+            }
+        }
     }
 
     /// <summary>
@@ -200,6 +295,8 @@ public sealed class ExportService
     )
     {
         ExportSettings.CheckFormatMatchesOptions(s.Format, s.Options);
+        if (s.Resize is { } asked)
+            DocumentLimits.Validate(ComputeResizedSize(revision.CanvasSize, asked));
         progress?.Report(new OperationProgress(null, "Compositing"));
         var (pixels, size, format) = FlattenComposite(revision, ct);
 
@@ -644,6 +741,8 @@ public sealed class ExportService
 
     private static SizeI ComputeResizedSize(SizeI src, ResizeOnExport resize)
     {
+        if (!double.IsFinite(resize.Value) || resize.Value <= 0)
+            throw new ArgumentOutOfRangeException(nameof(resize), resize.Value, "The size of an export is a number above 0.");
         double scaleX,
             scaleY;
         switch (resize.Axis)

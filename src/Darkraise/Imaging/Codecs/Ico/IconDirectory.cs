@@ -27,7 +27,7 @@ public sealed class IconDirectory
     /// <exception cref="MalformedFileException">
     /// The file is not an icon or cursor, its directory is cut, or no image in it can be read.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">The image count or an image's size passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The image count or an image's size passes a limit.</exception>
     public static IconDirectory Read(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         IconFile file = IconFile.Read(source, limits, cancellationToken);

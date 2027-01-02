@@ -120,8 +120,8 @@ public sealed class InitialSlicesTests
             72.0,
             ColorDepth.Bpc8,
             ColorProfileId.SRgb,
-            Ct,
-            Given
+            Given,
+            Ct
         );
 
         Assert.True(Given.SequenceEqual(document.CurrentRevision.Slices));

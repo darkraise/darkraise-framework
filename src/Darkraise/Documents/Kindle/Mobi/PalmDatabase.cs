@@ -13,9 +13,9 @@ internal sealed class PalmDatabase
     private readonly IByteSource _source;
     private readonly long[] _starts;
 
-    internal PalmDatabase(IByteSource source)
+    internal PalmDatabase(IByteSource source, CancellationToken cancellationToken = default)
     {
-        _source = source;
+        (_source, Opening) = (source, cancellationToken);
         byte[] header = Read(0, HeaderBytes);
         Name = Encoding.Latin1.GetString(header, 0, 32).Split('\0')[0];
         Kind = Encoding.Latin1.GetString(header, 60, 8);
@@ -34,6 +34,9 @@ internal sealed class PalmDatabase
 
     internal int Count { get; }
 
+    /// <summary>What ends the opening of the book. The files that a caller asks for later have none.</summary>
+    internal CancellationToken Opening { get; set; }
+
     internal static MalformedFileException Damaged(string what) => new($"The Kindle book is damaged: {what}.");
 
     internal byte[] Record(int index)
@@ -45,6 +48,7 @@ internal sealed class PalmDatabase
     /// <summary>The first bytes of a record; fewer where it is shorter, and none where it is damaged.</summary>
     internal byte[] StartOf(int index, int count)
     {
+        Opening.ThrowIfCancellationRequested();
         long start = _starts[index],
             length = Math.Clamp(_starts[index + 1] - start, 0, count);
         byte[] bytes = new byte[length];
@@ -63,6 +67,7 @@ internal sealed class PalmDatabase
 
     private byte[] Read(long start, int length)
     {
+        Opening.ThrowIfCancellationRequested();
         if (start > _source.Length - length)
             throw Damaged("it is not whole");
         byte[] bytes = new byte[length];

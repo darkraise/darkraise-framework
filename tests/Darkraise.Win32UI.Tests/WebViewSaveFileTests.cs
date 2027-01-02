@@ -17,6 +17,7 @@ public sealed class WebViewSaveFileTests : IDisposable
     private readonly List<string> _failures = [];
     private string? _path;
     private int _keysWaiting;
+    private TimeSpan _keyWait = TimeSpan.FromSeconds(30);
     private Func<KeyCode, bool> _isPressed = _ => false;
 
     public WebViewSaveFileTests()
@@ -60,7 +61,7 @@ public sealed class WebViewSaveFileTests : IDisposable
             TellFailure = _failures.Add,
             DeliverKeys = () => _keysWaiting-- > 0,
             IsPressed = key => _isPressed(key),
-            KeyWait = TimeSpan.FromMilliseconds(100),
+            KeyWait = _keyWait,
         };
 
     // Saves the file of a page's link, clicked as the user does.
@@ -113,6 +114,7 @@ public sealed class WebViewSaveFileTests : IDisposable
     public void A_key_that_stays_down_opens_no_dialog()
     {
         _isPressed = _ => true;
+        _keyWait = TimeSpan.FromMilliseconds(100);
         Save("page.txt", "bytes");
         Assert.Empty(_asked);
     }

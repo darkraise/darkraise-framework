@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Baselines of vertical lines</title>
+<style>
+  body { margin: 8px; font-size: 20px; line-height: 50px; }
+  section { writing-mode: vertical-rl; height: 150px; margin-bottom: 6px; background: #eee; }
+  b { font-size: 33px; font-weight: normal; }
+  i { font-size: 15px; }
+  u { font-size: 27.3px; line-height: normal; }
+  img { width: 31px; height: 9px; }
+  s { display: inline-block; font-size: 30px; line-height: 35px; margin: 1px 2px 3px 7px; border-right: 3px solid; }
+  .side { text-orientation: sideways; }
+  .up { text-orientation: upright; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section><i>a</i><b>a</b><u>漢</u><img></section>
+  <section class="side"><i>a</i><b>a</b><u>漢</u><img></section>
+  <section class="up"><i>a</i><b>a</b><u>漢</u><img></section>
+  <section class="lr"><i>a</i><b>a</b><u>漢</u><img></section>
+  <section class="lr side"><i>a</i><b>a</b><u>漢</u><img></section>
+  <section style="line-height: 51px"><i>a</i><b>a</b><b class="side">a</b><img></section>
+  <section class="side" style="line-height: 51px"><i>a</i><b>a</b><b class="up">a</b><img></section>
+  <section><i>漢</i><b style="vertical-align: sub">a</b><b style="vertical-align: super">a</b></section>
+  <section><i>漢</i><b style="vertical-align: top">a</b><b style="vertical-align: bottom">a</b></section>
+  <section><b>漢</b><i style="vertical-align: top">a</i><i style="vertical-align: middle">a</i><i style="vertical-align: text-top">a</i><i style="vertical-align: text-bottom">a</i></section>
+  <section class="lr"><b>漢</b><i style="vertical-align: 5px">a</i><i style="vertical-align: -10%">a</i><i style="vertical-align: middle">a</i></section>
+  <section>漢<s>aa</s></section>
+  <section>漢<s style="vertical-align: middle">aa</s><i>a</i></section>
+  <section>漢<s style="overflow: hidden">aa</s></section>
+  <section>漢<s style="vertical-align: sub">a<br>a</s><i>a</i></section>
+  <section>漢<s class="h" style="width: 40px">a</s><i>a</i></section>
+  <section class="lr">漢<s class="h" style="width: 40px">a</s><i>a</i></section>
+  <section class="lr">漢<s>aa</s><i>a</i></section>
+  <section class="lr">漢<s style="writing-mode: vertical-rl">aa</s><i>a</i></section>
+  <section class="side">漢<s>aa</s><i>a</i><s class="h" style="width: 40px">a</s></section>
+  <section style="text-decoration: underline">漢<s style="display: inline-block; width: 21px; height: 20px"></s><i>a</i></section>
+</body>
+</html>

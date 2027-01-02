@@ -763,7 +763,7 @@ public sealed class CodecArchitectureAcceptanceTests
         byte[] file = PngCases()[0].File;
         CodecRegistry registry = CodecRegistry.CreateDefault();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
         {
             using var forward = new NonSeekableStream(new MemoryStream(file));
             using IByteSource source = ByteSource.FromStream(forward, file.Length - 1);
@@ -844,7 +844,7 @@ public sealed class CodecArchitectureAcceptanceTests
                 {
                     CodecBuffers.AcquiredForTests = null;
                 }
-                if (thrown is not ImageLimitExceededException)
+                if (thrown is not LimitExceededException)
                     failures.Add(
                         $"{files[i].Name} {operation} {kind}: {thrown?.GetType().Name ?? "no exception"}: {thrown?.Message}"
                     );
@@ -857,7 +857,7 @@ public sealed class CodecArchitectureAcceptanceTests
 
     // ---------------------------------------------------------------- A8
 
-    private static readonly HashSet<Type> AllowedFailures = [typeof(MalformedFileException), typeof(ImageLimitExceededException)];
+    private static readonly HashSet<Type> AllowedFailures = [typeof(MalformedFileException), typeof(LimitExceededException)];
 
     // A corrupted depth or compression byte can declare 64 bits per pixel or OS/2 Huffman 1D, which the BMP reader
     // refuses as unsupported.
@@ -1374,9 +1374,9 @@ public sealed class CodecArchitectureAcceptanceTests
         }
 
         // Positive controls: the scan sees signatures (SizeI is in PixelFormat.PlaneSize's signature) and method bodies
-        // (ImageLimitExceededException is only ever thrown, never part of a signature).
+        // (LimitExceededException is only ever thrown, never part of a signature).
         Assert.Contains(typeof(SizeI), everything);
-        Assert.Contains(typeof(ImageLimitExceededException), ReferencedTypes(typeof(DecodeLimits)));
+        Assert.Contains(typeof(LimitExceededException), ReferencedTypes(typeof(DecodeLimits)));
         Assert.True(violations.Count == 0, $"{violations.Count} forbidden references:\n{string.Join("\n", violations.Take(40))}");
         Assert.True(Unresolved == 0, $"{Unresolved} IL tokens could not be resolved, so the scan has a blind spot");
     }
@@ -2122,8 +2122,8 @@ public sealed class CodecArchitectureAcceptanceTests
         string? xmlPath = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "Darkraise.xml"),
-            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Release", "net10.0", "Darkraise.xml"),
-            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Debug", "net10.0", "Darkraise.xml"),
+            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Release", "net11.0", "Darkraise.xml"),
+            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Debug", "net11.0", "Darkraise.xml"),
         }.FirstOrDefault(File.Exists);
         Assert.NotNull(xmlPath);
 
@@ -2470,7 +2470,7 @@ public sealed class CodecArchitectureAcceptanceTests
             new OperationCanceledException("cancelled"),
             new TaskCanceledException("task cancelled"),
             new MalformedFileException("malformed"),
-            new ImageLimitExceededException("limit"),
+            new LimitExceededException("limit"),
             new FileFormatException("format"),
             new UnsupportedFormatVersionException(5, 1),
             new IOException("io"),

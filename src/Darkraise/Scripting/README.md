@@ -173,7 +173,7 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   fractional seconds alone), can read differently.
 - `arguments` is never mapped to the parameters. A function's `caller` and `arguments` are null for a sloppy function, also
   while it runs, when V8 gives them, and refused for any other.
-- Identifiers take the Unicode version of .NET (16 in .NET 10), and so do the names of capture groups.
+- Identifiers take the Unicode version of .NET (16 in .NET 11), and so do the names of capture groups.
 
 ## Conformance
 

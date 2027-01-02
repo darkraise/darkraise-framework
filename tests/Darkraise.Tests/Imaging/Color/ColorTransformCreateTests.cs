@@ -41,7 +41,7 @@ public sealed class ColorTransformCreateTests
 
         // A conversion without options is that conversion, and neither of its two nearest neighbours.
         RequireSlice();
-        ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
+        ColorProfile cmyk = ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk));
         byte[] source = CmykWords(512);
         byte[] byDefault = Convert(cmyk, PixelFormat.Cmyk16, ColorProfile.SRgb, PixelFormat.Rgb16, null, source, 512);
         var spelled = new ColorConversionOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true };
@@ -88,7 +88,7 @@ public sealed class ColorTransformCreateTests
             "srgb to adobe, bgra16" => ColorTransform.Create(srgb, PixelFormat.Bgra16, adobe, PixelFormat.Bgra16),
             "absolute, equal white points" => ColorTransform.Create(srgb, PixelFormat.Bgra8, adobe, PixelFormat.Bgra8, absolute),
             "absolute, different white points, 8 bits" => ColorTransform.Create(
-                ColorProfile.Parse(IccProfileBuilder.Matrix(4, whitePoint: (0.9, 0.95, 0.8)).Build()),
+                ColorProfile.Read(IccProfileBuilder.Matrix(4, whitePoint: (0.9, 0.95, 0.8)).Build()),
                 PixelFormat.Bgra8,
                 srgb,
                 PixelFormat.Bgra8,
@@ -96,25 +96,25 @@ public sealed class ColorTransformCreateTests
             ),
             "a float format" => ColorTransform.Create(srgb, PixelFormat.RgbaFloat, adobe, PixelFormat.RgbaFloat, Uncompensated),
             "cmyk table to srgb, 8 bits" => ColorTransform.Create(
-                ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk)),
+                ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk)),
                 PixelFormat.Cmyk8,
                 srgb,
                 PixelFormat.Rgb8
             ),
             "cmyk table to srgb, 16 bits" => ColorTransform.Create(
-                ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk)),
+                ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk)),
                 PixelFormat.Cmyk16,
                 srgb,
                 PixelFormat.Rgb16
             ),
             "gray to a table target, 8 bits" => ColorTransform.Create(
-                ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build()),
+                ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build()),
                 PixelFormat.Gray8,
-                ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build()),
+                ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build()),
                 PixelFormat.Cmyk8
             ),
             "rgb table source, 8 bits" => ColorTransform.Create(
-                ColorProfile.Parse(IccProfileBuilder.RgbTable(2).Build()),
+                ColorProfile.Read(IccProfileBuilder.RgbTable(2).Build()),
                 PixelFormat.Rgb8,
                 srgb,
                 PixelFormat.Rgb8
@@ -185,7 +185,7 @@ public sealed class ColorTransformCreateTests
     [Fact]
     public void Create_throws_for_a_side_without_a_path()
     {
-        ColorProfile target = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: false).Build());
+        ColorProfile target = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: false).Build());
         Assert.False(target.CanBeTarget(RenderingIntent.RelativeColorimetric));
         Assert.Throws<UnsupportedFormatException>(() =>
             ColorTransform.Create(ColorProfile.SRgb, PixelFormat.Rgb8, target, PixelFormat.Cmyk8)
@@ -199,7 +199,7 @@ public sealed class ColorTransformCreateTests
     public void The_precise_path_is_the_linked_pipeline()
     {
         RequireSlice();
-        ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
+        ColorProfile cmyk = ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk));
         IccPipeline link = IccLink.Build(cmyk, ColorProfile.SRgb, RenderingIntent.RelativeColorimetric, true);
         const int Pixels = 700;
         byte[] source = CmykWords(Pixels);
@@ -263,7 +263,7 @@ public sealed class ColorTransformCreateTests
     {
         // Four source channels: within the fast table's two levels of the linked pipeline, in the target's layout.
         RequireSlice();
-        ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
+        ColorProfile cmyk = ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk));
         IccPipeline link = IccLink.Build(cmyk, ColorProfile.SRgb, RenderingIntent.RelativeColorimetric, true);
         const int Pixels = 700;
         byte[] source = Bytes(Pixels * 4, seed: 11);
@@ -284,8 +284,8 @@ public sealed class ColorTransformCreateTests
         }
 
         // A gray source is looked up, not interpolated: every level is the pipeline's own answer.
-        ColorProfile gray = ColorProfile.Parse(IccProfileBuilder.Gray(2.2).Build());
-        ColorProfile table = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build());
+        ColorProfile gray = ColorProfile.Read(IccProfileBuilder.Gray(2.2).Build());
+        ColorProfile table = ColorProfile.Read(IccProfileBuilder.CmykTable(withB2A: true).Build());
         IccPipeline grayLink = IccLink.Build(gray, table, RenderingIntent.RelativeColorimetric, true);
         var levels = new byte[256];
         var levelValues = new float[256];
@@ -302,7 +302,7 @@ public sealed class ColorTransformCreateTests
         Assert.NotEqual(cmykBytes[..4], cmykBytes[^4..]);
 
         // Three source channels with alpha on both sides: alpha passes through, the colour is the table's.
-        ColorProfile rgbTable = ColorProfile.Parse(IccProfileBuilder.RgbTable(2).Build());
+        ColorProfile rgbTable = ColorProfile.Read(IccProfileBuilder.RgbTable(2).Build());
         byte[] rgba = Bytes(Pixels * 4, seed: 5);
         byte[] converted = Convert(rgbTable, PixelFormat.Rgba8, ColorProfile.SRgb, PixelFormat.Bgra8, null, rgba, Pixels);
         for (int pixel = 0; pixel < Pixels; pixel++)
@@ -319,7 +319,7 @@ public sealed class ColorTransformCreateTests
     {
         const int Pixels = 4096;
         RequireSlice();
-        ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
+        ColorProfile cmyk = ColorProfile.Read(IccCorpus.ReadFile(SliceCmyk));
         ColorTransform fast = ColorTransform.Create(cmyk, PixelFormat.Cmyk8, ColorProfile.SRgb, PixelFormat.Rgb8);
         ColorTransform precise = ColorTransform.Create(cmyk, PixelFormat.Cmyk16, ColorProfile.SRgb, PixelFormat.Rgb16);
         Assert.Equal("Fast8", fast.Path.ToString());

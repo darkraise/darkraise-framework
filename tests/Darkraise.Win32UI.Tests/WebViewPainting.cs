@@ -25,7 +25,7 @@ internal static class WebViewPainting
     internal static readonly Color ChromeAccent = new(0, 117, 255);
 
     internal static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
+        FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
     );
 
     // A page loaded through a manual host and painted once, with the measurer the painter draws through.

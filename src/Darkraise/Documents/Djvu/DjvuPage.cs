@@ -3,6 +3,7 @@ using Darkraise.Documents.Djvu.Content;
 using Darkraise.Documents.Djvu.Rendering;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu;
 
@@ -40,18 +41,21 @@ public sealed class DjvuPage
     internal PageInfo Info => _info ??= PageInfo.Read(GetOwnParts());
 
     /// <summary>Reads the text of the page, which is not kept.</summary>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
-    public DjvuPageText GetText() => PageTextReader.Read(this);
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
+    public DjvuPageText GetText(CancellationToken cancellationToken = default) => PageTextReader.Read(this, cancellationToken);
 
     /// <summary>Lists the links of the page, which are not kept.</summary>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
-    public IReadOnlyList<DjvuLink> GetLinks() => LinkReader.Read(this, _document);
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
+    public IReadOnlyList<DjvuLink> GetLinks(CancellationToken cancellationToken = default) =>
+        LinkReader.Read(this, _document, cancellationToken);
 
     /// <summary>Draws the page.</summary>
     /// <param name="options">How large; null for <see cref="DjvuRenderOptions.Default"/>.</param>
@@ -60,7 +64,7 @@ public sealed class DjvuPage
     /// <exception cref="MalformedFileException">The page is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">The page needs a later reader, or a file that is not there.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="OperationCanceledException">The drawing was stopped.</exception>
     public PixelBuffer Render(DjvuRenderOptions? options = null, CancellationToken cancellationToken = default) =>
         PagePainter.Paint(this, _document, options ?? DjvuRenderOptions.Default, cancellationToken);

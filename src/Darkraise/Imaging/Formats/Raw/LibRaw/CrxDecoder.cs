@@ -31,7 +31,7 @@ internal static partial class CrxDecoder
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="FileFormatException">The stream is damaged, or of a form no camera is known to write.</exception>
-    /// <exception cref="ImageLimitExceededException">MaxDecompressedBytes does not hold the frame and one worker.</exception>
+    /// <exception cref="LimitExceededException">MaxDecompressedBytes does not hold the frame and one worker.</exception>
     public static void Decode(
         IByteSource source,
         RawStream stream,
@@ -84,7 +84,7 @@ internal static partial class CrxDecoder
             throw new MalformedFileException($"The CRX stream, {stream.Length} bytes at {stream.Offset}, passes the file's end.");
         if (stream.Length > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The CRX stream takes {stream.Length} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

@@ -57,7 +57,7 @@ internal sealed class VorbisPacketEncoder : AudioPacketEncoder
     }
 
     // How much noise there is, from 0 as the smallest files have it to 1.
-    private static float ShareOf(float quality) => MathF.Pow(10, -Math.Clamp(quality, 0, 1) * 3.6f) * 60;
+    private static float ShareOf(float quality) => MathF.Pow(10, -quality * 3.6f) * 60;
 
     private static MediaTrack TrackOf(int sampleRate, int channels)
     {

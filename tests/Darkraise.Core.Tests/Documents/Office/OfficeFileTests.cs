@@ -4,6 +4,8 @@ using Darkraise.Documents.Office.Presentation;
 using Darkraise.Documents.Office.Spreadsheet;
 using Darkraise.Documents.Office.Word;
 using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Tests.IO;
 using static Darkraise.Tests.Documents.Office.OfficeArchive;
 
 namespace Darkraise.Tests.Documents.Office;
@@ -133,10 +135,8 @@ public sealed class OfficeFileTests
         );
         Assert.Throws<MalformedFileException>(() => WordDocument.Open(Source(entity)));
         byte[] many = MakeWord(string.Concat(Enumerable.Repeat("<w:p/>", 2000)));
-        Assert.Throws<ImageLimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxItems = 1000 }));
-        Assert.Throws<ImageLimitExceededException>(() =>
-            WordDocument.Open(Source(many), new OfficeOptions { MaxPartBytes = 1000 })
-        );
+        Assert.Throws<LimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxItems = 1000 }));
+        Assert.Throws<LimitExceededException>(() => WordDocument.Open(Source(many), new OfficeOptions { MaxPartBytes = 1000 }));
     }
 
     [Theory]
@@ -197,7 +197,7 @@ public sealed class OfficeFileTests
         byte[] file = MakeWord("", parts);
         var options = new OfficeOptions { MaxTotalBytes = 100_000 };
         using var changed = new MemoryStream();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             OfficeFile.WriteProperties(Source(file), changed, new OfficeProperties(), options)
         );
     }
@@ -220,7 +220,7 @@ public sealed class OfficeFileTests
         );
         using (WordDocument document = WordDocument.Open(Source(file), options))
         {
-            Assert.Throws<ImageLimitExceededException>(() => document.Save(Stream.Null));
+            Assert.Throws<LimitExceededException>(() => document.Save(Stream.Null));
             // What was read once may be read again.
             using WordDocument small = WordDocument.Open(Source(file), new OfficeOptions { MaxTotalBytes = 210_000 });
             Assert.Equal(small.ToHtml(), small.ToHtml());
@@ -240,7 +240,7 @@ public sealed class OfficeFileTests
                 .Select(number => ($"xl/{number}.xml", $"<worksheet {Sheet}>{Rows}{new string(' ', 10_000)}</worksheet>")),
         ]);
         using Workbook workbook = Workbook.Open(Source(book), options);
-        Assert.Throws<ImageLimitExceededException>(() => workbook.Sheets.Sum(sheet => sheet.ReadRows().Count()));
+        Assert.Throws<LimitExceededException>(() => workbook.Sheets.Sum(sheet => sheet.ReadRows().Count()));
         Assert.Equal(1, workbook.Sheets[0].ReadRows().Count());
     }
 
@@ -262,5 +262,160 @@ public sealed class OfficeFileTests
         var properties = new OfficeProperties { Custom = new Dictionary<string, object> { ["one"] = 1L } };
         OfficeFile.WriteProperties(Source(file), changed, properties);
         Assert.Equal(1L, OfficeFile.ReadProperties(Source(changed.ToArray())).Custom["one"]);
+    }
+
+    [Fact]
+    public void A_workbook_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new Workbook();
+                made.AddSheet("One")["A1"].Value = 1;
+                made.AddSheet("Two")["A1"].Value = "two";
+                made.Save(path);
+            },
+            path =>
+            {
+                using Workbook workbook = Workbook.Open(path);
+                workbook.Sheets[0]["A1"].Value = new string('x', 5000);
+                workbook.Save(path);
+                Assert.Equal("two\n", workbook.Sheets[1].GetText());
+                using Workbook saved = Workbook.Open(path);
+                Assert.Equal(5000, saved.Sheets[0]["A1"].Text.Length);
+            }
+        );
+
+    [Fact]
+    public void A_document_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new WordDocument();
+                made.Blocks.Add(new WordParagraph { Inlines = { new WordPicture(Png, 10, 10) } });
+                made.Save(path);
+            },
+            path =>
+            {
+                using WordDocument document = WordDocument.Open(path);
+                document.Blocks.Insert(0, new WordParagraph(string.Concat(Enumerable.Range(0, 5000))));
+                document.Save(path);
+                Assert.Equal(Png, ((WordPicture)((WordParagraph)document.Blocks[1]).Inlines[0]).ReadBytes());
+            }
+        );
+
+    [Fact]
+    public void A_presentation_is_saved_over_the_file_it_is_read_from() =>
+        SaveOverItself(
+            path =>
+            {
+                using var made = new SlideShow();
+                made.Slides.Add(new Slide { Shapes = { new SlidePicture(Png, new SlideBox(1, 2, 30, 40)) } });
+                made.Save(path);
+            },
+            path =>
+            {
+                using SlideShow show = SlideShow.Open(path);
+                SlideShape picture = show.Slides[0].Shapes[0];
+                show.Slides.Insert(0, new Slide());
+                show.Save(path);
+                Assert.Equal(Png, ((SlidePicture)picture).ReadBytes());
+            }
+        );
+
+    private static void SaveOverItself(Action<string> make, Action<string> change)
+    {
+        string folder = Directory.CreateTempSubdirectory("office-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "file");
+            make(path);
+            change(path);
+            Assert.Equal([path], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_opening_of_an_office_file_can_be_stopped()
+    {
+        byte[] words = OfficeArchive.Save(stream => new WordDocument().Save(stream)),
+            cells = OfficeArchive.Save(stream => MakeWorkbook().Save(stream)),
+            slides = OfficeArchive.Save(stream => new SlideShow { Slides = { new Slide() } }.Save(stream));
+
+        Assert.True(StoppingByteSource.CountStops(words, (source, token) => WordDocument.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, (source, token) => Workbook.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(slides, (source, token) => SlideShow.Open(source, null, token)) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Kind) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Properties) > 5);
+        Assert.True(StoppingByteSource.CountStops(cells, Copy) > 5);
+
+        static IDisposable Kind(IByteSource source, CancellationToken token)
+        {
+            OfficeFile.GetKind(source, token);
+            return source;
+        }
+
+        static IDisposable Properties(IByteSource source, CancellationToken token)
+        {
+            OfficeFile.ReadProperties(source, null, token);
+            return source;
+        }
+
+        static IDisposable Copy(IByteSource source, CancellationToken token)
+        {
+            using var copy = new MemoryStream();
+            try
+            {
+                OfficeFile.WriteProperties(source, copy, s_properties, null, token);
+            }
+            catch (OperationCanceledException)
+            {
+                Assert.Equal(0, copy.Length);
+                throw;
+            }
+
+            return source;
+        }
+    }
+
+    [Fact]
+    public void The_token_of_the_opening_does_not_end_what_is_read_later()
+    {
+        using var stop = new CancellationTokenSource();
+        byte[] file = OfficeArchive.Save(stream => MakeWorkbook().Save(stream));
+        using Workbook workbook = Workbook.Open(Source(file), null, stop.Token);
+        stop.Cancel();
+
+        Assert.Equal("1\n", workbook.Sheets[0].GetText());
+        Assert.Equal(file, OfficeArchive.Save(stream => workbook.Save(stream)));
+    }
+
+    [Fact]
+    public void A_stopped_save_leaves_the_file_as_it_was() =>
+        SaveOverItself(
+            path => MakeWorkbook().Save(path),
+            path =>
+            {
+                byte[] file = File.ReadAllBytes(path);
+                var source = new StoppingByteSource(file);
+                using Workbook workbook = Workbook.Open(source);
+                var stopped = new CancellationToken(canceled: true);
+
+                Assert.ThrowsAny<OperationCanceledException>(() => workbook.Save(path, source.StopAfter(1)));
+                Assert.ThrowsAny<OperationCanceledException>(() => new WordDocument().Save(path, stopped));
+                Assert.ThrowsAny<OperationCanceledException>(() => new SlideShow().Save(path, stopped));
+
+                Assert.Equal(file, File.ReadAllBytes(path));
+            }
+        );
+
+    private static Workbook MakeWorkbook()
+    {
+        var workbook = new Workbook { Properties = s_properties };
+        workbook.AddSheet("One")["A1"].Value = 1;
+        return workbook;
     }
 }

@@ -4,6 +4,7 @@ using Darkraise.Audio.Encoders;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
+using Darkraise.Media.Streaming;
 
 namespace Darkraise.Transcoding;
 

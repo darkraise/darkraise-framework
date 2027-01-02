@@ -96,6 +96,120 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.False(without.TryGetProperty("bones", out _) || without.TryGetProperty("unweighted", out _));
     }
 
+    internal const string Flag = """
+        "version": 1, "name": "flag", "points": [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1], "sizes": [4], "corners": [0, 1, 2, 3],
+        "materials": [{ "name": "cloth", "colour": [1, 1, 1] }],
+        "bones": [{ "name": "pole", "place": [0, 0, 0] }, { "name": "cloth", "parent": "pole", "place": [0.5, 0, 0.5] }],
+        "weights": { "bones": [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+                     "values": [1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0, 1, 0, 0, 0] },
+        "clips": [
+          { "name": "wave", "rate": 25, "frames": 2, "bones": {
+            "cloth": { "turns": [0, 0, 0, 1, 0, 0, 0.6, 0.8], "places": [0.5, 0, 0.5, 0.5, 0.1, 0.5] } } },
+          { "name": "still", "rate": 25, "frames": 51 }]
+        """;
+
+    [Fact]
+    public void Clips_GoIntoFbxAndGlb_AndEachIntoAFileOfItsOwn()
+    {
+        string file = Write("flag.json", $"{{ {Flag} }}");
+
+        (int code, JsonElement answer) = Run(
+            "mesh",
+            file,
+            "--fbx",
+            In("flag.fbx"),
+            "--glb",
+            In("flag.glb"),
+            "--clips",
+            In("one/flag.fbx"),
+            "--out-mesh",
+            In("out.json")
+        );
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(
+            ["""{"name":"wave","seconds":0.04,"frames":2}""", """{"name":"still","seconds":2,"frames":51}"""],
+            answer.GetProperty("clips").EnumerateArray().Select(clip => JsonSerializer.Serialize(clip))
+        );
+        Assert.Equal(
+            ["mesh", "fbx", "glb", "clips.wave", "clips.still"],
+            answer.GetProperty("files").EnumerateObject().Select(one => one.Name)
+        );
+        Assert.Equal(["flag@still.fbx", "flag@wave.fbx"], Directory.GetFiles(In("one")).Select(Path.GetFileName).Order());
+        foreach (Model model in new[] { ReadFbx(In("flag.fbx")), ReadGlb(In("flag.glb")) })
+        {
+            PolygonMesh read = PolygonModel.Open(model, options: new PolygonModelOptions { Clips = ["*"] });
+            Assert.Equal([("wave", 25.0, 2), ("still", 25.0, 51)], read.Clips.Select(one => (one.Name, one.Rate, one.Frames)));
+        }
+
+        Model alone = ReadFbx(In("one/flag@wave.fbx"));
+        Assert.Empty(alone.Meshes);
+        Assert.Equal("wave", Assert.Single(alone.Animations).Name);
+        (code, answer) = Run("mesh", file, "--clips", In("two/flag.fbx"), "--humanoid");
+        Assert.True(code == 0, answer.ToString());
+        Assert.Single(ReadFbx(In("two/flag@wave.fbx")).Meshes);
+        (code, answer) = Run("mesh", file, "--humanoid");
+        Assert.Equal(2, code);
+        Assert.Contains("--clips", Texts(answer.GetProperty("errors"))[0], StringComparison.Ordinal);
+        Assert.Equal(["wave", "still"], PolygonMeshFile.Read(In("out.json")).Mesh.Clips.Select(one => one.Name));
+        Assert.False(Run("mesh", Made("crate")).Answer.TryGetProperty("clips", out _));
+    }
+
+    [Fact]
+    public void AClipFile_IsNeverWrittenOverAnotherOne_NorUnderANameThatIsNone()
+    {
+        Refused("is a file that is read", In("flag.fbx"), Write("flag@wave.fbx", $"{{ {Flag} }}"));
+        Refused("written for something else", In("flag.fbx"), Write("a.json", $"{{ {Flag} }}"), "--fbx", In("flag@still.fbx"));
+        Refused("written for something else", In("flag.fbx"), Write("b.json", $"{{ {Flag.Replace("still", "WAVE")} }}"));
+        Refused("the mesh has none", In("flag.fbx"), Made("crate"));
+        foreach (string name in new[] { "Rig|wave", "up/wave", "con", "wave.", "a:b" })
+            Refused("no file can be named", In("flag.fbx"), Write("c.json", $"{{ {Flag.Replace("still", name)} }}"));
+        Assert.DoesNotContain("flag@still.fbx", Directory.GetFiles(_folder).Select(Path.GetFileName));
+
+        void Refused(string said, string clips, string mesh, params string[] more)
+        {
+            (int code, JsonElement answer) = Run(["mesh", mesh, "--clips", clips, .. more]);
+            Assert.Equal(2, code);
+            Assert.Contains(said, Texts(answer.GetProperty("errors"))[0], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void WhatAStepTakesFromAClip_IsTold()
+    {
+        string file = Write("flag.json", $"{{ {Flag}, \"steps\": [{{ \"do\": \"bones\", \"merge\": [\"cloth\"] }}] }}");
+
+        (int code, JsonElement answer) = Run("mesh", file);
+
+        Assert.True(code == 0, answer.ToString());
+        string note = Assert.Single(Texts(answer.GetProperty("notes")));
+        Assert.Contains("'wave'", note, StringComparison.Ordinal);
+        Assert.Contains("'cloth'", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AClipThatIsLookedAt_IsInTheAnswer()
+    {
+        string file = Write(
+            "flag.json",
+            $"{{ {Flag}, \"steps\": [{{ \"do\": \"check\", \"clip\": \"wave\", \"speed\": 0.5 }}] }}"
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file);
+
+        Assert.True(code == 0, answer.ToString());
+        JsonElement check = Assert.Single(answer.GetProperty("checks").EnumerateArray());
+        Assert.Equal(("wave", 0.04, 0.5), (Text("clip"), check.GetProperty("seconds").GetDouble(), Number("speed")));
+        Assert.False(check.GetProperty("loop").GetProperty("closed").GetBoolean());
+        Assert.Equal("cloth", check.GetProperty("loop").GetProperty("bone").GetString());
+        Assert.Equal(0, check.GetProperty("torn").GetProperty("edges").GetInt32());
+        Assert.Contains("no bone has 'foot' in its name", Texts(check.GetProperty("notes")).First(), StringComparison.Ordinal);
+        Assert.False(Run("mesh", Made("crate")).Answer.TryGetProperty("checks", out _));
+
+        string? Text(string name) => check.GetProperty(name).GetString();
+        double Number(string name) => check.GetProperty(name).GetDouble();
+    }
+
     [Fact]
     public void AFinishedModel_BecomesASmallerOne_WithPicturesOfItsOwn()
     {
@@ -328,6 +442,7 @@ public sealed class DlenderMeshTests : IDisposable
     [InlineData("mesh", "a.json", "--fbx")]
     [InlineData("mesh", "a.json", "--out", "folder")]
     [InlineData("mesh", "a.json", "--fbx", "same", "--picture", "./same")]
+    [InlineData("mesh", "a.json", "--sheet", "same", "--picture", "./same")]
     public void WrongArguments_Give2(params string[] arguments)
     {
         (int code, JsonElement answer) = Run(arguments);
@@ -359,7 +474,7 @@ public sealed class DlenderMeshTests : IDisposable
         string mesh = Made("vase");
         byte[] before = File.ReadAllBytes(mesh);
 
-        foreach (string option in new[] { "--out-mesh", "--fbx", "--picture", "--colour", "--normals", "--mask" })
+        foreach (string option in new[] { "--out-mesh", "--fbx", "--picture", "--sheet", "--colour", "--normals", "--mask" })
         {
             (int code, JsonElement answer) = Run("mesh", mesh, option, In(target));
 
@@ -415,7 +530,7 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["--help"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["--help"], output, TextWriter.Null, CancellationToken.None));
 
         Assert.Contains("dlender mesh <mesh file>", output.ToString(), StringComparison.Ordinal);
     }
@@ -425,16 +540,19 @@ public sealed class DlenderMeshTests : IDisposable
     {
         using var output = new StringWriter();
 
-        Assert.Equal(0, DlenderProgram.Run(["format", "mesh"], output, CancellationToken.None));
+        Assert.Equal(0, DlenderProgram.Run(["format", "mesh", "all"], output, TextWriter.Null, CancellationToken.None));
         string page = output.ToString().ReplaceLineEndings("\n");
         string[] examples =
         [
             .. page.Split("\n{").Skip(1).Select(rest => "{" + rest[..(rest.IndexOf("\n}", StringComparison.Ordinal) + 2)]),
         ];
-        // The last two are built by ModelsDocumentationTests, which has the models for them.
-        Assert.Equal(4, examples.Length);
+        // The four before the last are built by ModelsDocumentationTests and TypedSetTests, which have the models for them.
+        Assert.Equal(7, examples.Length);
         Assert.Equal(PolygonFormat.GuardExample.ReplaceLineEndings("\n"), examples[2]);
-        Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[3]);
+        Assert.Equal(PolygonFormat.TypedExample.ReplaceLineEndings("\n"), examples[3]);
+        Assert.Equal(PolygonFormat.MovedExample.ReplaceLineEndings("\n"), examples[4]);
+        Assert.Equal(PolygonFormat.RigExample.ReplaceLineEndings("\n"), examples[5]);
+        Assert.Equal(PolygonFormat.NamedExample.ReplaceLineEndings("\n"), examples[6]);
         (int code, JsonElement answer) = Run("mesh", Write("gutter.json", examples[0]), "--fbx", In("gutter.fbx"));
 
         Assert.True(code == 0, answer.ToString());
@@ -454,6 +572,31 @@ public sealed class DlenderMeshTests : IDisposable
         Assert.True(code == 0, answer.ToString());
         Assert.Equal(0, answer.GetProperty("openEdges").GetInt32());
         Assert.True(File.Exists(In("new-colour.png")) && File.Exists(In("new-front.png")) && File.Exists(In("new-side.png")));
+
+        (code, answer) = Run("mesh", Write("wedge.json", examples[6]), "--glb", In("wedge.glb"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal((8, 0, 0), (Whole("triangles"), Whole("openEdges"), Whole("inward")));
+
+        int Whole(string key) => answer.GetProperty(key).GetInt32();
+    }
+
+    [Fact]
+    public void ThePageOfTheMeshFile_IsShort_AndThoseNamedBehindItFollowInTheirOrder()
+    {
+        Assert.Equal(PolygonFormat.Overview, Page("format", "mesh"));
+        Assert.Equal(PolygonFormat.PageOf("ground"), Page("format", "mesh", "ground"));
+        Assert.Equal(
+            PolygonFormat.PageOf("views") + Environment.NewLine + Environment.NewLine + PolygonFormat.PageOf("animate"),
+            Page("format", "mesh", "views", "animate")
+        );
+
+        static string Page(params string[] args)
+        {
+            using var output = new StringWriter();
+            Assert.Equal(0, DlenderProgram.Run(args, output, TextWriter.Null, CancellationToken.None));
+            return output.ToString()[..^Environment.NewLine.Length];
+        }
     }
 
     [Fact]
@@ -501,6 +644,40 @@ public sealed class DlenderMeshTests : IDisposable
         return file.Name;
     }
 
+    [Fact]
+    public void MomentsOfAClip_BecomeAPictureEach()
+    {
+        string file = Write(
+            "moments.json",
+            $$"""
+            { {{Flag}}, "views": [
+              { "name": "a", "size": 32, "clip": "wave", "moments": [0, 0.04, { "at": 0.02, "centre": [0, 0, 0], "across": 3 }] },
+              { "name": "b", "size": 32 }] }
+            """
+        );
+
+        (int code, JsonElement answer) = Run("mesh", file, "--picture", In("seen.png"));
+
+        Assert.True(code == 0, answer.ToString());
+        Assert.Equal(
+            ["picture.a-0", "picture.a-1", "picture.a-2", "picture.b"],
+            answer.GetProperty("files").EnumerateObject().Select(one => one.Name)
+        );
+        Assert.All(["a-0", "a-1", "a-2", "b"], name => Assert.True(File.Exists(In($"seen-{name}.png"))));
+        // The flag has moved.
+        Assert.NotEqual(File.ReadAllBytes(In("seen-a-0.png")), File.ReadAllBytes(In("seen-a-1.png")));
+        Assert.Equal(2, Run("mesh", file, "--picture", In("seen.png"), "--fbx", In("seen-A-1.png")).Code);
+
+        string late = Write(
+            "late.json",
+            $"{{ {Flag}, \"views\": [{{ \"name\": \"a\", \"clip\": \"wave\", \"moments\": [1] }}] }}"
+        );
+        (code, answer) = Run("mesh", late, "--picture", In("late.png"));
+        Assert.Equal(1, code);
+        Assert.Contains("the clip 'wave' goes from 0 to 0.04", answer.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(In("late-a-0.png")));
+    }
+
     /// <summary>The way of a finished model to a small one with pictures.</summary>
     private static string ChairSteps(string model, int triangles) =>
         $$"""
@@ -521,7 +698,7 @@ public sealed class DlenderMeshTests : IDisposable
     private static (int Code, JsonElement Answer) Run(params string[] arguments)
     {
         using var output = new StringWriter();
-        int code = DlenderProgram.Run(arguments, output, CancellationToken.None);
+        int code = DlenderProgram.Run(arguments, output, TextWriter.Null, CancellationToken.None);
         return (code, JsonElement.Parse(output.ToString()));
     }
 

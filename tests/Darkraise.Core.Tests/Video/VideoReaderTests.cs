@@ -136,7 +136,7 @@ public sealed class VideoReaderTests
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, options)!;
 
         Assert.True(decoder.TryDecode(packets[0]));
-        Assert.Throws<ImageLimitExceededException>(() => decoder.TryDecode(packets[1] with { Data = new byte[most + 1] }));
+        Assert.Throws<LimitExceededException>(() => decoder.TryDecode(packets[1] with { Data = new byte[most + 1] }));
         Assert.False(decoder.TryDecode(packets[1]));
         Assert.True(decoder.TryDecode(packets[GroupLength]));
     }
@@ -211,6 +211,16 @@ public sealed class VideoReaderTests
     }
 
     [Fact]
+    public void Fewer_threads_than_none_are_refused()
+    {
+        VideoSample sample = VideoSample.Vp9;
+        VideoDecodeOptions options = VideoSample.Options with { Threads = -1 };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => VideoPacketDecoder.TryCreate(sample.Read().Track, options));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VideoReader.Open(ByteSource.FromMemory(sample.File), options));
+    }
+
+    [Fact]
     public void A_decoder_that_is_gone_decodes_nothing()
     {
         (MediaTrack track, List<MediaPacket> packets) = VideoSample.Vp9.Read();
@@ -257,7 +267,7 @@ public sealed class VideoReaderTests
         foreach (VideoDecodeOptions options in (VideoDecodeOptions[])[pixels, bytes])
         {
             using VideoReader reader = VideoReader.Open(ByteSource.FromMemory(sample.File), options);
-            Assert.Throws<ImageLimitExceededException>(() => reader.TryRead(out _));
+            Assert.Throws<LimitExceededException>(() => reader.TryRead(out _));
         }
     }
 

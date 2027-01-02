@@ -17,14 +17,21 @@ internal sealed class RarReader : ArchiveReader
 
     // For each file, the one its run of solid files starts with; -1 when there is none.
     private readonly int[] _firsts;
+    private readonly WorkBudget _work;
     private RarDecoder? _decoder;
     private int _next = -1;
     private RunStream? _open;
 
-    internal RarReader(IReadOnlyList<IByteSource> volumes, bool isRar5, ArchiveOptions options)
+    internal RarReader(
+        IReadOnlyList<IByteSource> volumes,
+        bool isRar5,
+        ArchiveOptions options,
+        CancellationToken cancellationToken
+    )
     {
         _options = options;
-        _headers = isRar5 ? new Rar5Headers(options) : new Rar4Headers(options);
+        _work = new WorkBudget(options.MaxExpandedBytes);
+        _headers = isRar5 ? new Rar5Headers(options, cancellationToken) : new Rar4Headers(options, cancellationToken);
         foreach (IByteSource volume in volumes)
         {
             if (!_headers.Read(volume))
@@ -73,13 +80,18 @@ internal sealed class RarReader : ArchiveReader
         }
     }
 
-    internal override OpenedEntry Open(ArchiveEntry entry)
+    internal override OpenedEntry Open(ArchiveEntry entry, CancellationToken cancellationToken)
     {
         RarFile file = _files[entry.Index];
         CheckReadable(file);
         Checksum? checksum = file.Digest is { } digest ? new Blake2sp(digest) : Checksum.OfCrc(file.Crc);
         if (file.Method == 0)
-            return new OpenedEntry(Packed(file), file.Length, checksum);
+        {
+            var work = new WorkBudget(_options.MaxExpandedBytes, cancellationToken);
+            return new OpenedEntry(Packed(file, work), file.Length, checksum);
+        }
+
+        _work.Renew(cancellationToken);
 
         int first = _firsts[entry.Index],
             start = first;
@@ -88,7 +100,7 @@ internal sealed class RarReader : ArchiveReader
             throw new MalformedFileException("The solid RAR archive has no first file.");
         if (_decoder is not null && _open?.IsLost == false && _next > first && _next <= entry.Index)
         {
-            Skip(_open, long.MaxValue, ref left);
+            Skip(_open, long.MaxValue, ref left, cancellationToken);
             start = _next;
         }
         else
@@ -105,13 +117,13 @@ internal sealed class RarReader : ArchiveReader
             CheckReadable(one);
             if (one.Length > left)
                 throw ArchiveFile.TooLarge(_options);
-            _open = new RunStream(new RarStream(_decoder!, one, one.IsSolid));
+            _open = new RunStream(new RarStream(_decoder!, one, one.IsSolid, _work));
             if (index != entry.Index)
-                Skip(_open, long.MaxValue, ref left);
+                Skip(_open, long.MaxValue, ref left, cancellationToken);
         }
 
         _next = entry.Index + 1;
-        return new OpenedEntry(_open!, file.Length, checksum);
+        return new OpenedEntry(_open!, file.Length, checksum, IsShared: true);
     }
 
     private static void CheckReadable(RarFile file)
@@ -145,8 +157,8 @@ internal sealed class RarReader : ArchiveReader
             ? new Rar4Decoder(_options.MaxDictionaryBytes)
             : new Rar5Decoder(new DictionaryBudget(_options.MaxDictionaryBytes).Take(Math.Max(size, 1 << 18)));
 
-    private static JoinedStream Packed(RarFile file) =>
-        new(file.Parts.Select(part => new SourceStream(part.Source, part.At, part.Length)));
+    private static JoinedStream Packed(RarFile file, WorkBudget? work = null) =>
+        new(file.Parts.Select(part => new SourceStream(part.Source, part.At, part.Length, work)));
 
     private static ArchiveEntry EntryOf(RarFile file, int index) =>
         new(index, file.Path)
@@ -162,10 +174,10 @@ internal sealed class RarReader : ArchiveReader
     {
         private readonly RarDecoder _decoder;
 
-        internal RarStream(RarDecoder decoder, RarFile file, bool isSolid)
+        internal RarStream(RarDecoder decoder, RarFile file, bool isSolid, WorkBudget? work = null)
         {
             _decoder = decoder;
-            decoder.Start(Packed(file), file.Length, isSolid);
+            decoder.Start(Packed(file, work), file.Length, isSolid);
         }
 
         public override int Read(Span<byte> buffer) => _decoder.Read(buffer);
@@ -173,7 +185,7 @@ internal sealed class RarReader : ArchiveReader
 }
 
 /// <summary>Reads the headers of a RAR archive, one volume after the other.</summary>
-internal abstract class RarHeaders(ArchiveOptions options)
+internal abstract class RarHeaders(ArchiveOptions options, CancellationToken cancellationToken)
 {
     private RarFile? _split;
     private long _headerBytes;
@@ -193,6 +205,7 @@ internal abstract class RarHeaders(ArchiveOptions options)
 
     private protected void Account(int size)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         _headerBytes += size;
         if (_headerBytes > Options.MaxHeaderBytes)
             throw ArchiveFile.TooManyHeaders(Options);
@@ -221,7 +234,7 @@ internal abstract class RarHeaders(ArchiveOptions options)
         else
         {
             if (Files.Count == Options.MaxEntries)
-                throw new ImageLimitExceededException($"The archive has more than {Options.MaxEntries} entries.");
+                throw new LimitExceededException($"The archive has more than {Options.MaxEntries} entries.");
             Files.Add(file);
         }
 

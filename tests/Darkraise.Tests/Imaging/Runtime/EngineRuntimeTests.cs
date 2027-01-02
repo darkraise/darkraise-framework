@@ -140,4 +140,68 @@ public sealed class EngineRuntimeTests
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Create_ThatFails_LeavesNothingBehind(bool failInRecovery)
+    {
+        string root = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
+        string scratchDir = Path.Combine(root, "scratch");
+        string recoveryDir = Path.Combine(root, "recovery");
+        string application = $"t{Guid.NewGuid():N}"[..8];
+        if (failInRecovery)
+            File.WriteAllText(recoveryDir, "a file where the folder should be");
+        try
+        {
+            Assert.ThrowsAny<Exception>(() =>
+                EngineRuntime.Create(
+                    new EngineOptions
+                    {
+                        ApplicationName = application,
+                        ScratchDirectory = scratchDir,
+                        WorkerThreads = 2,
+                        Gpu = failInRecovery ? GpuMode.Off : GpuMode.ForceOn,
+                        AcceleratorFactory = () => throw new InvalidOperationException("no device"),
+                        Recovery = new RecoveryOptions { RecoveryDirectory = recoveryDir },
+                    }
+                )
+            );
+
+            Assert.Empty(Directory.GetFiles(scratchDir));
+            if (!failInRecovery)
+            {
+                string session = Assert.Single(Directory.GetDirectories(recoveryDir));
+                Assert.True(global::Darkraise.Imaging.Recovery.SessionLock.IsDead(Path.Combine(session, "session.lock")));
+            }
+            // The system lists a thread for a moment after a join of it has returned.
+            if (OperatingSystem.IsLinux())
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () =>
+                            !Directory
+                                .GetDirectories("/proc/self/task")
+                                .Any(task => ThreadName(task).StartsWith(application, StringComparison.Ordinal)),
+                        TimeSpan.FromSeconds(10)
+                    ),
+                    "A thread of the engine is still there."
+                );
+        }
+        finally
+        {
+            TryDeleteScratchDir(root);
+        }
+    }
+
+    private static string ThreadName(string task)
+    {
+        try
+        {
+            return File.ReadAllText(Path.Combine(task, "comm"));
+        }
+        catch (IOException)
+        {
+            return ""; // the thread ended
+        }
+    }
 }

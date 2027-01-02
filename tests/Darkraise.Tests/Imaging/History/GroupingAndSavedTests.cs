@@ -614,4 +614,29 @@ public sealed class GroupingAndSavedTests
         Assert.True(doc.History.IsDirty); // no match -> marker untouched -> stays dirty
         Assert.Null(doc.History.SavedEntryId);
     }
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(4, 2)]
+    [InlineData(2, 0)]
+    public async Task AGroupThatRecordedNothing_LeavesTheHistoryAsItWas(int edits, int undone)
+    {
+        await using var e = NewEngine();
+        var doc = await DocAsync(e);
+        for (int i = 0; i < edits; i++)
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), (byte)(i + 1)), ct: Ct);
+        for (int i = 0; i < undone; i++)
+            await doc.History.UndoAsync(Ct);
+        var before = doc.History.Snapshot;
+        bool dirty = doc.History.IsDirty;
+
+        using (doc.History.OpenGroup("nothing"))
+        using (doc.History.OpenGroup("nested")) { }
+
+        var after = doc.History.Snapshot;
+        Assert.Equal(before.Entries.Select(x => x.Id), after.Entries.Select(x => x.Id));
+        Assert.Equal(before.CurrentIndex, after.CurrentIndex);
+        Assert.Equal(dirty, doc.History.IsDirty);
+        Assert.Equal(undone > 0, doc.History.CanRedo);
+    }
 }

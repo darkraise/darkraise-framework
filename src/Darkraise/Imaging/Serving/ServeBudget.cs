@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Serving;
 
@@ -86,7 +87,7 @@ internal static class ServeBudget
     {
         if (total > budget)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 total == long.MaxValue
                     ? $"Serving needs more than the memory budget of {budget} bytes before decoding."
                     : $"Serving needs {total} bytes before decoding, above the memory budget of {budget} bytes."

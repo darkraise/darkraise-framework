@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using Darkraise.Assets;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Assets;
 
@@ -196,7 +196,7 @@ public sealed class ImagePreviewProviderTests : IDisposable
         var provider = new ImagePreviewProvider(CodecRegistry.CreateDefault(), limits);
         AssetEntry entry = _folder.WritePng("a.png", 8, 4, (_, _) => (10, 20, 30, 255));
 
-        Assert.Throws<ImageLimitExceededException>(() => provider.CreatePreview(entry, 4));
+        Assert.Throws<LimitExceededException>(() => provider.CreatePreview(entry, 4));
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class ImagePreviewProviderTests : IDisposable
         BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(28), 24);
         AssetEntry entry = _folder.Write("huge.bmp", header, AssetKind.Image);
 
-        Assert.Throws<ImageLimitExceededException>(() => _provider.CreatePreview(entry, 64));
+        Assert.Throws<LimitExceededException>(() => _provider.CreatePreview(entry, 64));
     }
 
     [Fact]

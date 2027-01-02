@@ -6,6 +6,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -88,7 +89,7 @@ internal sealed class WicDecoder(WicFactory factory)
             ThrowIfFailed(decoder.GetFrameCount(out uint frames), "get frame count");
             if (frames > limits.MaxFrames)
             {
-                throw new ImageLimitExceededException($"The image has {frames} frames; the limit is {limits.MaxFrames}.");
+                throw new LimitExceededException($"The image has {frames} frames; the limit is {limits.MaxFrames}.");
             }
             ThrowIfFailed(decoder.GetFrame(0, out frame), "get frame");
             ThrowIfFailed(frame.GetSize(out uint width, out uint height), "get size");

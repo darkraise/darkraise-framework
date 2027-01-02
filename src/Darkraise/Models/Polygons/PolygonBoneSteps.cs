@@ -42,7 +42,7 @@ public sealed record BonesStep(
 
     internal override void Do(PolygonWork work, CancellationToken cancellationToken)
     {
-        base.Do(work, cancellationToken);
+        work.Mesh = BoneChange.Change(work.Mesh, this, work.Limits, cancellationToken, work.Told);
         work.Carried = BoneChange.Carried(work.Mesh, cancellationToken);
     }
 }
@@ -55,12 +55,17 @@ public sealed record BonesStep(
 [Experimental("DRMODEL001")]
 public sealed record PolygonNewBone(string Name, string? Parent, Vector3 At, Quaternion Turn);
 
-/// <summary>Bends the mesh by its bones, first by the aims and then by the turns, and makes that the rest of both.</summary>
+/// <summary>Bends the mesh by its bones, first by the aims and then by the turns, and makes that its rest.</summary>
 /// <param name="Aims">Bones that are to point somewhere, one after the other.</param>
 /// <param name="Turns">Bones that are turned, one after the other.</param>
 [Experimental("DRMODEL001")]
 public sealed record PoseStep(IReadOnlyList<PolygonAim> Aims, IReadOnlyList<PolygonTurn> Turns) : PolygonStep
 {
+    /// <summary>
+    /// Whether the pose becomes the rest of the bones too. If not they stay where they were, and the bent mesh hangs on them so.
+    /// </summary>
+    public bool Rest { get; init; } = true;
+
     /// <inheritdoc/>
     public override string Name => "pose";
 

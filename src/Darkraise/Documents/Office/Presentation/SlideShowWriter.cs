@@ -20,9 +20,9 @@ internal sealed class SlideShowWriter
     private SlideShowWriter(PackageWriter package, SlideShow show) =>
         (_package, _show, _design) = (package, show, new SlideDesign(package, show.Width, show.Height));
 
-    internal static void Write(SlideShow show, Stream stream)
+    internal static void Write(SlideShow show, Stream stream, CancellationToken cancellationToken)
     {
-        using var package = new PackageWriter(stream);
+        using var package = new PackageWriter(stream, cancellationToken);
         new SlideShowWriter(package, show).Write();
         package.Finish(show.Properties);
     }

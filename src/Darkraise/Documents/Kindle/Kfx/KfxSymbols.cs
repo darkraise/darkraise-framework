@@ -154,7 +154,8 @@ internal static class KfxSymbols
     internal const int BindingRight = 221,
         ScaleToFit = 326,
         PdfFormat = 565,
-        RightToLeft = 375;
+        RightToLeft = 375,
+        LeftToRight = 376;
 
     /// <summary>Parts of a book that are fragments of its file.</summary>
     internal const int StylePart = 157,

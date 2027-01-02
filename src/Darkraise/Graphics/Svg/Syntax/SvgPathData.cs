@@ -11,7 +11,7 @@ namespace Darkraise.Graphics.Svg.Syntax;
 /// <summary>Reads path data, as in the <c>d</c> attribute. What comes after the first mistake is left out, as SVG asks.</summary>
 internal static class SvgPathData
 {
-    internal static GraphicsPath Parse(string text)
+    internal static GraphicsPath Parse(string text, SvgWork work)
     {
         var reader = new SvgReader(text);
         var path = new PathBuilder();
@@ -22,6 +22,7 @@ internal static class SvgPathData
         char before = '\0',
             drawn = '\0';
         Span<double> n = stackalloc double[6];
+        int counted = 0;
         while (!reader.IsDone())
         {
             char command = reader.Current;
@@ -117,6 +118,9 @@ internal static class SvgPathData
                     path.ArcTo(n[0], n[1], n[2] * Math.PI / 180, largeArc, sweep, at.X, at.Y);
                     break;
             }
+
+            work.AddNumbers(2L * (path.PointCount - counted));
+            counted = path.PointCount;
 
             // Numbers after a move draw lines, and the next numbers still count as coming after the move.
             before = before is 'M' or 'm' && kind == 'l' && command == (before == 'M' ? 'L' : 'l') ? before : command;

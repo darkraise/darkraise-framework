@@ -16,6 +16,7 @@ namespace Darkraise.Imaging.Formats.Dfp;
 // FILE-FORMAT options (stable across versions): camelCase names; enums as strings (resilient to enum
 // reordering, unlike numeric ordinals); nulls omitted; affines via Matrix3x2DJsonConverter (6-element array).
 [JsonSourceGenerationOptions(
+    MaxDepth = DfpJson.MaxDepth,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true,

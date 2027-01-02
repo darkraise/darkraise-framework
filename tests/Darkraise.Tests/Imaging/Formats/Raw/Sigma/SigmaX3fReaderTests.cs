@@ -370,7 +370,7 @@ public class SigmaX3fReaderTests
             () => new X3fTestFile().Image(2, 3, new byte[60], 5, 4, 15).Build()
         ),
         ["a picture over the limits"] = (
-            typeof(ImageLimitExceededException),
+            typeof(LimitExceededException),
             () => new X3fTestFile().Image(3, 0x1E, Shielded(), 60_000, 60_000).Build()
         ),
         ["planes shorter than their codes"] = (
@@ -398,7 +398,7 @@ public class SigmaX3fReaderTests
             typeof(MalformedFileException),
             () => Made().With(X3fTestFile.Numbers("ImageDepth", [1], 40)).Build()
         ),
-        ["65 sections"] = (typeof(ImageLimitExceededException), () => Changed(Made().Build(), DirectoryOf, 8, 65)),
+        ["65 sections"] = (typeof(LimitExceededException), () => Changed(Made().Build(), DirectoryOf, 8, 65)),
         ["a section outside the file"] = (typeof(MalformedFileException), () => Changed(Made().Build(), DirectoryOf, 16, 9999)),
         ["no directory"] = (typeof(MalformedFileException), () => Changed(Made().Build(), DirectoryOf, 0, 0)),
         ["settings of an unknown type"] = (typeof(UnsupportedFormatException), () => Changed(Made().Build(), SettingsOf, 8, 7)),
@@ -461,7 +461,7 @@ public class SigmaX3fReaderTests
             }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => new SigmaX3fReader().ReadFrame(source, context));
+        Assert.Throws<LimitExceededException>(() => new SigmaX3fReader().ReadFrame(source, context));
     }
 
     [Fact]

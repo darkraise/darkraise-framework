@@ -106,9 +106,7 @@ public sealed class GifMetadataDecodeTests
         };
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
-                Identify(file, DecodeLimits.Default with { MaxMetadataBytes = limit })
-            );
+            Assert.Throws<LimitExceededException>(() => Identify(file, DecodeLimits.Default with { MaxMetadataBytes = limit }));
         }
         finally
         {

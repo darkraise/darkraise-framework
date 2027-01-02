@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Xunit;
@@ -144,7 +143,7 @@ public sealed class CharacterMapTests
     [Fact]
     public void A_font_without_a_cmap_table_has_no_map_and_no_warning()
     {
-        FontFace face = FontFile.Load(new SfntBuilder().Build(), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(new SfntBuilder().Build(), cancellationToken: Token).Faces[0];
 
         Assert.Empty(face.CharacterMaps);
         Assert.Null(face.CharacterMap);
@@ -169,7 +168,7 @@ public sealed class CharacterMapTests
     public void A_table_that_declares_more_subtables_than_it_holds_is_dropped()
     {
         FontFace face = FontFile
-            .Load(new SfntBuilder().Set("cmap", Words(0, 2, 3, 1, 0, 12)).Build(), cancellationToken: Token)
+            .Read(new SfntBuilder().Set("cmap", Words(0, 2, 3, 1, 0, 12)).Build(), cancellationToken: Token)
             .Faces[0];
 
         Assert.Empty(face.CharacterMaps);
@@ -236,13 +235,13 @@ public sealed class CharacterMapTests
         byte[] record = [.. Words(3, 1), .. Long(offset)];
         byte[] table = [.. Words(0, 8_000), .. Enumerable.Repeat(record, 8_000).SelectMany(b => b), .. new byte[600]];
         byte[] font = new SfntBuilder().Set("cmap", table).BuildOverlappingCollection(256, "cmap");
-        var options = new FontLoadOptions { Limits = new FontLimits { MaxDecompressedBytes = 16 << 20 } };
+        var options = new FontReadOptions { Limits = new FontLimits { MaxDecompressedBytes = 16 << 20 } };
         long requested = 0;
 
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, options, Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Read(font, options, Token));
         }
         finally
         {
@@ -259,7 +258,7 @@ public sealed class CharacterMapTests
     {
         FontCorpusCase row = FontCorpus.Case("synth-cmap-unicode");
         FontCorpus.Require(row);
-        FontFace sound = FontFile.Load(FontCorpus.Read(row.File), cancellationToken: Token).Faces[0];
+        FontFace sound = FontFile.Read(FontCorpus.Read(row.File), cancellationToken: Token).Faces[0];
         Assert.True(sound.TryGetTable("cmap", out ReadOnlyMemory<byte> table));
         byte[] formats8And10 = Cmap(
             (3, 10, [.. Words(8, 0), .. new byte[8204 - 4], .. Long(1), .. Long(0x41), .. Long(0x45), .. Long(1)]),
@@ -275,7 +274,7 @@ public sealed class CharacterMapTests
                 for (int i = random.Next(4); i >= 0 && damaged.Length > 0; i--)
                     damaged[random.Next(damaged.Length)] = (byte)(random.Next(3) == 0 ? 0xFF : random.Next(256));
 
-                FontFace face = FontFile.Load(new SfntBuilder().Set("cmap", damaged).Build(), cancellationToken: Token).Faces[0];
+                FontFace face = FontFile.Read(new SfntBuilder().Set("cmap", damaged).Build(), cancellationToken: Token).Faces[0];
                 foreach (CharacterMap map in face.CharacterMaps)
                 {
                     int previous = -1;
@@ -301,7 +300,7 @@ public sealed class CharacterMapTests
 
     private static FontFace Load(SfntBuilder builder, (int, int, byte[])[] subtables, int glyphs = 100) =>
         FontFile
-            .Load(
+            .Read(
                 builder
                     .Set("maxp", Words(1, 0, glyphs))
                     .Set("hmtx", Words([500, .. new int[glyphs]]))

@@ -17,7 +17,17 @@ public sealed class BidiScalingTests
     private const int TargetLength = 1 << 20;
 
     public static TheoryData<string> Cases() =>
-        ["digits", "numbers", "unmatched-brackets", "pairs", "nested-pairs", "isolates", "deep-separators", "alternating"];
+        [
+            "digits",
+            "numbers",
+            "unmatched-brackets",
+            "pairs",
+            "nested-pairs",
+            "isolates",
+            "deep-separators",
+            "separators-in-isolates",
+            "alternating",
+        ];
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -45,6 +55,8 @@ public sealed class BidiScalingTests
             "isolates" => Repeat(new string('\u2068', 125) + "1 " + new string('\u2069', 125), TargetLength),
             // 63 RLEs reach level 125; L1 resets every tab to 0, so each line jumps between 0 and 126.
             "deep-separators" => new string('\u202B', 63) + Repeat("a\t", TargetLength),
+            // The separator starts the level run that the isolate's end lies in.
+            "separators-in-isolates" => Repeat("\u2066\u05D0\n\u2069", TargetLength / 8),
             "alternating" => Repeat("a\u05D0", TargetLength),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };

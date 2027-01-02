@@ -5,6 +5,8 @@ namespace Darkraise.Documents.Office.Spreadsheet;
 /// <param name="Last">The cell at the bottom right.</param>
 public readonly record struct CellRange(CellAddress First, CellAddress Last)
 {
+    internal bool IsValid => First.IsValid && Last.IsValid;
+
     /// <summary>Reads a range such as <c>A1:C4</c>, or the address of one cell.</summary>
     /// <param name="text">The text.</param>
     /// <param name="range">The range.</param>

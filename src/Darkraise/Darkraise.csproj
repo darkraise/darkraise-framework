@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -8,8 +8,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Title>Darkraise Framework</Title>
-    <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, client for LLM providers (Anthropic, OpenAI and compatible servers, Gemini, Ollama), local inference of translation, language and embedding models on the processor or Vulkan, proofreading, SSH, SFTP and Telnet client, SMTP, Telegram, HTML/XPath parsing, shared MVVM abstractions, and a tiled, layered image engine.</Description>
-    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;llm;ai;anthropic;openai;gemini;ollama;inference;gguf;vulkan;machine-translation;ssh;sftp;telnet;terminal;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies;imaging;image-editor</PackageTags>
+    <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, client for LLM providers (Anthropic, OpenAI and compatible servers, Gemini, Ollama), local inference of translation, language and embedding models on the processor or Vulkan, proofreading, SSH, SFTP and Telnet client, SMTP, Telegram, HTML/XPath parsing, shared MVVM abstractions, a tiled, layered image engine with portable codecs, PDF, vector graphics and SVG, fonts and text shaping, books and Office documents, archives, audio, video and text recognition.</Description>
+    <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;llm;ai;anthropic;openai;gemini;ollama;inference;gguf;vulkan;machine-translation;ssh;sftp;telnet;terminal;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies;imaging;image-editor;pdf;svg;fonts;epub;docx;audio;video;ocr</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

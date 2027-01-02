@@ -12,6 +12,97 @@ public sealed class VorbisDecoderTests
     private readonly VorbisDecoder _decoder = new();
 
     [Fact]
+    public void A_floor_with_heights_that_no_floor_has_is_drawn_all_the_same()
+    {
+        // A codebook in which each entry is its own code, so that heights are told far beyond the 64 that this floor has. Drawn as they
+        // are, two of them are as far from each other as no number tells.
+        const int Entries = 1 << 22,
+            CodeBits = 22;
+        (int Place, int Value)[] points =
+        [
+            (3547, Entries - 1),
+            .. new[]
+            {
+                513,
+                963,
+                1356,
+                1697,
+                1992,
+                2248,
+                2468,
+                2658,
+                2818,
+                2955,
+                3072,
+                3171,
+                3254,
+                3321,
+                3378,
+                3424,
+                3461,
+                3489,
+                3512,
+                3528,
+                3539,
+                3546,
+                3545,
+            }.Select(place => (place, 0)),
+            (3540, 3_706_704),
+        ];
+        var bits = new List<bool>();
+        Put(1, 16);
+        Put(points.Length, 5);
+        foreach (var _ in points)
+            Put(0, 4);
+        // One class of one point without choices, which takes the first codebook; heights count four times.
+        Put(0, 3 + 2);
+        Put(1, 8);
+        Put(3, 2);
+        Put(15, 4);
+        foreach ((int place, _) in points)
+            Put(place, 15);
+        Put(0x564342, 24);
+        Put(1, 16);
+        Put(Entries, 24);
+        Put(1, 1);
+        Put(CodeBits - 1, 5);
+        Put(Entries, 23);
+        Put(0, 4);
+        Put(1, 1);
+        Put(0, 6 + 6);
+        foreach ((_, int value) in points)
+        {
+            for (int i = CodeBits - 1; i >= 0; i--)
+                Put(value >> i & 1, 1);
+        }
+
+        Put(0, 32);
+        byte[] data = new byte[(bits.Count + 7) / 8];
+        for (int i = 0; i < bits.Count; i++)
+            data[i / 8] |= (byte)(bits[i] ? 1 << i % 8 : 0);
+        var reader = new VorbisBits();
+        reader.Start(data, data.Length);
+        long budget = 0;
+        VorbisFloor floor = VorbisFloor.Read(reader, 1);
+        VorbisCodebook book = VorbisCodebook.Read(reader, ref budget, AudioLimits.Default.MaxCodebookValues);
+        float[] curve = new float[4096];
+
+        Assert.True(floor.Decode(reader, [book], new int[floor.Values], new bool[floor.Values], curve, curve.Length));
+
+        Assert.All(curve, height => Assert.InRange(height, 1e-8f, 1f));
+        // The curve rises to the first point, which is as high as can be.
+        Assert.Equal(1f, curve[3547]);
+        for (int i = 1; i < 3500; i++)
+            Assert.True(curve[i] >= curve[i - 1], $"The curve falls at {i}.");
+
+        void Put(int value, int count)
+        {
+            for (int i = 0; i < count; i++)
+                bits.Add((value >> i & 1) != 0);
+        }
+    }
+
+    [Fact]
     public void Open_ReportsTheStream()
     {
         using AudioStream stream = Open(_decoder, File.ReadAllBytes(VorbisCase("mono-44100-odd-length")));
@@ -122,7 +213,7 @@ public sealed class VorbisDecoderTests
     public void Seek_InAChainedFileWithADamagedPageGivesWhatPlayingGives(int fromTheEnd)
     {
         float[] tone = [.. Enumerable.Range(0, 110_250).Select(i => MathF.Sin(i * 0.0001f * (1000 + (i / 100f))) / 2)];
-        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions()),
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(22_050, 1, tone), new VorbisEncoderOptions()),
             damaged = [.. whole];
         Assert.True(PageOffsets(whole).Count > 4);
         damaged[PageOffsets(damaged)[^fromTheEnd] + 60] ^= 1;
@@ -144,7 +235,7 @@ public sealed class VorbisDecoderTests
     {
         const int Files = 200;
         float[] tone = [.. Enumerable.Range(0, 60_000).Select(i => MathF.Sin(i * 0.02f * (1 + (i / 90_000f))) / 2)];
-        byte[] whole = VorbisEncoder.Encode(new AudioClip(tone, 1, 22_050), new VorbisEncoderOptions());
+        byte[] whole = VorbisEncoder.Encode(new AudioClip(22_050, 1, tone), new VorbisEncoderOptions());
         List<long> offsets = [.. PageOffsets(whole), whole.Length];
         int heard = 0;
         for (int seed = 0; seed < Files; seed++)

@@ -323,6 +323,13 @@ public static class DcpReader
         for (int i = 0; i < values.Length; i++)
         {
             values[i] = BitConverter.Int32BitsToSingle(r.ReadI32LE());
+            // A NaN passes every clamp after the table, so it would reach the picture.
+            if (!float.IsFinite(values[i]))
+            {
+                throw new MalformedFileException(
+                    $"Camera profile tag 0x{tag:X4} at {valueAt} has a non-finite number at entry {i}."
+                );
+            }
         }
         return values;
     }

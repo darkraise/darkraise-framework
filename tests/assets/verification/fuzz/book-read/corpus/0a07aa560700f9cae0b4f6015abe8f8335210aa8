@@ -1,0 +1,23 @@
+<?xml vreonis="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></aut˜ÁõÃžŠthor><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></annotation>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><last-name>Ray</last-name></translator>
+<sequence name="Tests" number="3"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</docume<title><p>0<nfo>
+</description>
+<body><section><title><p>0</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s0"><title><p>0.1</p></title><subtitle>s</subtitle><p><a l:href="#s1">next</a></p></section></section><section><title><p>1</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s1"><titlãe><p>1.1</p></title><subtitle>s</subtitle><p><a l:href="#s2">next</a></p></section></section><section><title><p>2</p></title><section><p>text text text text text text text text text text text -text text text text text text text text text text text text text text text text text text text </section>
+<sectiATA[raw]]><cite><cite><p>q</cite><!-- c --><bin/p></section><section id="s2"><title><p>2.1</p></title><subtitle>s</subtitle><p><a l:href="#s3">next</a></p></section></section><section><title><p>3</p></title><section><p>text text text text text text text text text text text text text text text text text text text text text text text text text text text text text text </p></section><section id="s3"><title><p>3.1</p></title><subtitle>s</subtitle><p><a l:href="#s0">next</a></p></section></section></body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEyAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

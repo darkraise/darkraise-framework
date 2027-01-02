@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Numerics;
 using Darkraise.Graphics;
-using Darkraise.Imaging;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Tests.Graphics;
@@ -52,6 +54,79 @@ public sealed class MeshPaintTests
 
         Assert.All(actual, color => Assert.True((color - new Vector4(0.25f, 0.5f, 0.75f, 1)).Length() < 1e-5f));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Triangles_over_each_other_are_limited(bool isMoved)
+    {
+        Paint paint = CreatePile(100);
+        if (isMoved)
+            paint = paint.WithMatrix(Matrix3x2D.Translation(-1, -1));
+        using PixelBuffer pixels = PixelBuffer.Allocate(64, 64, PixelFormat.Rgba8);
+
+        // Each covers all 4096 pixels, and takes 16 for each of the 64 rows.
+        new Canvas(pixels, default, new GraphicsLimits { MaxMeshPixels = 512_000 }).FillClip(paint);
+        var canvas = new Canvas(pixels, default, new GraphicsLimits { MaxMeshPixels = 511_999 });
+        Assert.Throws<LimitExceededException>(() => canvas.FillClip(paint));
+
+        // What is outside the clip costs nothing.
+        canvas.Clip(GraphicsPath.Rectangle(new RectD(0, 0, 32, 64)));
+        canvas.FillClip(paint);
+    }
+
+    [Fact]
+    public void Small_triangles_cost_what_they_cover()
+    {
+        MeshVertex[] vertices = [.. Enumerable.Range(0, 65 * 65).Select(i => new MeshVertex(new PointD(i % 65, i / 65), Red))];
+        var paint = MeshPaint.FromLattice(vertices, 65);
+
+        Assert.Equal((64 * 64) + (64 * 64 * 2 * 16), paint.CountWork(Matrix3x2D.Identity, new RectI(0, 0, 64, 64)));
+        Assert.Equal(0, paint.CountWork(Matrix3x2D.Identity, new RectI(100, 0, 64, 64)));
+    }
+
+    [Fact]
+    public void The_cost_of_a_small_area_does_not_take_a_look_at_the_whole_mesh()
+    {
+        const int Side = 1_001;
+        var vertices = new MeshVertex[Side * Side];
+        for (int i = 0; i < vertices.Length; i++)
+            vertices[i] = new MeshVertex(new PointD(i % Side, i / Side), Red);
+        var paint = MeshPaint.FromLattice(vertices, Side);
+        var clock = Stopwatch.StartNew();
+
+        long[] costs =
+        [
+            .. Enumerable
+                .Range(0, 10_000)
+                .Select(i => paint.CountWork(Matrix3x2D.Identity, new RectI(i % 900, 1 + (i % 990), 4, 4))),
+        ];
+
+        // Reading all two million triangles for each area takes more than a minute, and those in its rows about a second.
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
+        Assert.Equal(costs[1], costs[902]);
+        Assert.True(costs[1] >= (4 * 4) + (4 * 4 * 2 * 16), $"{costs[1]}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_row_of_many_triangles_can_be_stopped(bool isMoved)
+    {
+        Paint paint = CreatePile(3);
+        if (isMoved)
+            paint = paint.WithMatrix(Matrix3x2D.Translation(-1, -1));
+
+        Assert.Throws<OperationCanceledException>(() =>
+            paint.Fill(Matrix3x2D.Identity, 0, 0, new Vector4[8], new CancellationToken(true))
+        );
+    }
+
+    private static MeshPaint CreatePile(int triangles) =>
+        new(
+            [new(new PointD(-9, -9), Red), new(new PointD(999, -9), Green), new(new PointD(-9, 999), Blue)],
+            [.. Enumerable.Repeat((int[])[0, 1, 2], triangles).SelectMany(corners => corners)]
+        );
 
     [Fact]
     public void The_later_triangle_shows()
@@ -145,14 +220,12 @@ public sealed class MeshPaintTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MeshPaint([new(new(double.NaN, 0), Red)], [0, 0, 0]));
         Assert.Throws<ArgumentException>(() => MeshPaint.FromLattice([vertex, vertex, vertex], 2));
         Assert.Throws<ArgumentException>(() => new MeshPatch([new(0, 0)], [Red, Red, Red, Red]));
-        Assert.Throws<ImageLimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 21) + 1)]));
+        Assert.Throws<LimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 21) + 1)]));
         var huge = new MeshPatch(
             [.. Enumerable.Range(0, 12).Select(i => new PointD(i * 1e6, i % 3 * 1e6))],
             [Red, Red, Red, Red]
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Fill(new MeshPaint(Enumerable.Repeat(huge, 600)), Matrix3x2D.Identity, 1)
-        );
+        Assert.Throws<LimitExceededException>(() => Fill(new MeshPaint(Enumerable.Repeat(huge, 600)), Matrix3x2D.Identity, 1));
     }
 
     private static double Cross(PointD a, PointD b, PointD c) => ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));

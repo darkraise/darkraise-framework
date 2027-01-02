@@ -52,7 +52,7 @@ internal sealed class PageLayers
             {
                 case "Djbz":
                     if (++dictionaries > MaxDictionaries)
-                        throw new ImageLimitExceededException("A page of the DjVu file has too many dictionaries.");
+                        throw new LimitExceededException("A page of the DjVu file has too many dictionaries.");
                     shapes = ReadShapes(part.Read(), shapes, document, page.Options.MaxPixels, cancellationToken);
                     break;
                 case "Sjbz" when layers.Mask is null:
@@ -129,7 +129,7 @@ internal sealed class PageLayers
         if (width == 0 || height == 0)
             throw DjvuFile.Damaged("a fax page has no size");
         if ((long)width * height > maxPixels)
-            throw new ImageLimitExceededException($"A page has {width}x{height} pixels; the limit is {maxPixels}.");
+            throw new LimitExceededException($"A page has {width}x{height} pixels; the limit is {maxPixels}.");
         var mask = new PageMask(width, height, hasColours: false);
         var decoder = new CcittFaxDecoder(data.AsMemory(8), new CcittFaxOptions(CcittFaxCoding.Group4), width);
         byte[] line = new byte[(width + 7) / 8];

@@ -155,7 +155,7 @@ public sealed record Jpeg2000Options(bool Lossless, double Ratio, PixelDepthOpti
 // kernels and quality exactly.
 /// <summary>The size of an exported picture.</summary>
 /// <param name="Axis">What <paramref name="Value"/> measures.</param>
-/// <param name="Value">The size.</param>
+/// <param name="Value">The size: a finite number above 0.</param>
 /// <param name="Filter">The filter of the resizing.</param>
 public sealed record ResizeOnExport(ResizeAxis Axis, double Value, ResampleFilter Filter);
 

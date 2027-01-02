@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.JpegXl.Frames;
 
@@ -55,7 +56,7 @@ internal sealed record JxlFrameScan(JxlFrame? Preview, IReadOnlyList<JxlFrame> F
             JxlCheckpoints.Check(JxlCheckpoint.FrameHeader, frames.Count, cancellationToken);
             if (frames.Count >= limits.MaxFrames)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The JPEG XL codestream has more than {limits.MaxFrames} frames, the MaxFrames limit."
                 );
             }
@@ -77,7 +78,7 @@ internal sealed record JxlFrameScan(JxlFrame? Preview, IReadOnlyList<JxlFrame> F
         ArgumentNullException.ThrowIfNull(limits);
         if (width > int.MaxValue || height > int.MaxValue)
         {
-            throw new ImageLimitExceededException($"The JPEG XL image declares {width} x {height} pixels.");
+            throw new LimitExceededException($"The JPEG XL image declares {width} x {height} pixels.");
         }
 
         limits.CheckImage((int)width, (int)height);

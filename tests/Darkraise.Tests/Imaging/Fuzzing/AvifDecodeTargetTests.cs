@@ -22,7 +22,7 @@ public sealed class AvifDecodeTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     // The selectors the theories run: every frame with grain (the seeds' first), the top-left quarter of frame 0

@@ -77,7 +77,7 @@ public sealed class TiffCodec : IImageCodec
     /// <returns>Page 0's description, with <see cref="ImageInfo.FrameCount"/> the number of pages.</returns>
     /// <exception cref="MalformedFileException">The header or the first directory cannot be read, or page 0's tags are inconsistent.</exception>
     /// <exception cref="UnsupportedFormatException">Page 0 uses a feature the codec does not read; the message names the tag and value.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The chain holds more than <see cref="DecodeLimits.MaxFrames"/> directories, its entries or the metadata pass
     /// <see cref="DecodeLimits.MaxMetadataBytes"/>, or page 0 passes an image limit or has more than 16 samples a pixel.
     /// </exception>
@@ -128,7 +128,7 @@ public sealed class TiffCodec : IImageCodec
     /// <exception cref="ArgumentOutOfRangeException">The frame does not exist, or the region misses the page.</exception>
     /// <exception cref="MalformedFileException">The page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">The page uses a feature the codec does not read; the message names it.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// The page passes an image limit, its pixels and segment table pass <see cref="DecodeLimits.MaxDecompressedBytes"/>
     /// alone or with a JPEG segment's coefficient store or a JPEG tile's decoded samples while they are held, the bytes
     /// read pass <see cref="DecodeLimits.MaxInputBytes"/>, or a JPEG strip or tile holds more pixels than the larger of
@@ -139,6 +139,7 @@ public sealed class TiffCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         return Deliver(source, request, new OneFrameSink(sink), all: false, cancellationToken);
     }
 
@@ -161,7 +162,7 @@ public sealed class TiffCodec : IImageCodec
     /// </exception>
     /// <exception cref="MalformedFileException">A page's tags are inconsistent, or a strip or tile is cut, out of the file or corrupt.</exception>
     /// <exception cref="UnsupportedFormatException">A page uses a feature the codec does not read; the pages before it were delivered.</exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// A page passes an image limit, or takes the bytes decompressed or read past the limit; the pages before it were
     /// delivered.
     /// </exception>
@@ -170,6 +171,7 @@ public sealed class TiffCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         return Deliver(source, request, sink, all: true, cancellationToken);
     }
 
@@ -424,7 +426,7 @@ public sealed class TiffCodec : IImageCodec
             long largest = Math.Max(stored, stride * BandRowsFor(stride));
             if (largest > Array.MaxLength)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"TIFF page {page.Index} needs a buffer of {largest} bytes for its {(page.Tiled ? "row of tiles" : "rows")}, more than an array holds."
                 );
             }

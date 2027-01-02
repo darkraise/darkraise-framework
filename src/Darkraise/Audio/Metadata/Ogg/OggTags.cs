@@ -50,8 +50,6 @@ internal sealed class OggTags
         _serial = BinaryPrimitives.ReadUInt32LittleEndian(page.AsSpan(14));
         if (first.Length < (_isOpus ? 19 : 30))
             throw new MalformedFileException("The header of the Ogg file is too short.");
-        uint rate = _isOpus ? 48_000 : BinaryPrimitives.ReadUInt32LittleEndian(first[12..]);
-        int skipped = _isOpus ? BinaryPrimitives.ReadUInt16LittleEndian(first[10..]) : 0;
 
         var packets = new List<byte[]>();
         using var packet = new MemoryStream();
@@ -106,12 +104,11 @@ internal sealed class OggTags
         if (!packets[0].AsSpan().StartsWith(mark))
             throw new MalformedFileException("The second packet of the Ogg file does not hold its comments.");
         _comment = VorbisComment.Parse(packets[0].AsSpan(mark.Length), source);
-        long? end = FindEnd(page);
         Info = new(
             _isOpus ? AudioFormat.OggOpus : AudioFormat.OggVorbis,
-            rate == 0 || end is not { } frames || frames < skipped
-                ? null
-                : TagFields.ReadSeconds((double)(frames - skipped) / rate),
+            OggReader.FindDuration(source.Bytes, _serial, FindEnd(page), source.MostBytes) is { } played
+                ? TagFields.ReadSeconds(played.TotalSeconds)
+                : null,
             _comment.Read([], source)
         );
     }

@@ -91,7 +91,7 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
     /// Creates a whole-image store after checking its size, every component's MCU rows at 64 coefficients of 2 bytes a
     /// block, against <see cref="DecodeLimits.MaxDecompressedBytes"/>. No table is latched until <see cref="BeginScan"/>.
     /// </summary>
-    /// <exception cref="ImageLimitExceededException">The store would pass the limit.</exception>
+    /// <exception cref="LimitExceededException">The store would pass the limit.</exception>
     public static JpegCoefficientStore WholeImage(JpegFrame frame, DecodeLimits limits, Action<int> rowComplete)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -100,7 +100,7 @@ internal sealed class JpegCoefficientStore : IJpegCoefficientSink
         foreach (JpegComponent component in frame.Components)
             bytes += (long)BlocksPerLine(frame, component) * frame.McuRows * component.V * 64 * sizeof(short);
         if (bytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG's coefficient store needs {bytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
         return new JpegCoefficientStore(frame, rowComplete, wholeImage: true);

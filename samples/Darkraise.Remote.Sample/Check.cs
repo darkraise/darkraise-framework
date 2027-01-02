@@ -35,7 +35,7 @@ internal static class Check
             if (failed > 0 && !scenarios.HasLoggedIn)
             {
                 skipped++;
-                await output.WriteLineAsync($"skip {name}: known-host failed");
+                await output.WriteLineAsync($"skip {name}: known-host failed", CancellationToken.None);
                 continue;
             }
 
@@ -60,23 +60,25 @@ internal static class Check
                     $"FAIL {name}: {Describe(failure, limit.IsCancellationRequested, cancellationToken.IsCancellationRequested)}";
             }
 
-            await output.WriteLineAsync(line);
+            // A cancelled run still tells what it did, so no line of the report takes the token.
+            await output.WriteLineAsync(line, CancellationToken.None);
             for (; named < scenarios.LeftBehind.Count; named++)
             {
-                await output.WriteLineAsync($"left behind: {scenarios.LeftBehind[named]}");
+                await output.WriteLineAsync($"left behind: {scenarios.LeftBehind[named]}", CancellationToken.None);
             }
         }
 
         if (cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync("cancelled");
+            await output.WriteLineAsync("cancelled", CancellationToken.None);
             return 1;
         }
 
         await output.WriteLineAsync(
             failed > 0 ? $"{failed} scenarios failed"
-            : skipped > 0 ? $"{passed} scenarios passed, {skipped} skipped"
-            : $"{passed} scenarios passed"
+                : skipped > 0 ? $"{passed} scenarios passed, {skipped} skipped"
+                : $"{passed} scenarios passed",
+            CancellationToken.None
         );
         return failed > 0 ? 1 : 0;
     }

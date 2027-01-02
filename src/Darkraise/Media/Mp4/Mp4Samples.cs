@@ -8,7 +8,9 @@ namespace Darkraise.Media.Mp4;
 /// <param name="Offset">Where it begins in the file.</param>
 /// <param name="Size">How many bytes it has.</param>
 /// <param name="DecodeTime">When it is decoded, counted from the start of the track's media.</param>
-/// <param name="Duration">How long it lasts.</param>
+/// <param name="Duration">
+/// How long it lasts. In the file that is how long it is until the next one is decoded; see <see cref="Mp4Samples.Read"/>.
+/// </param>
 /// <param name="Shift">How much later it is shown than decoded.</param>
 /// <param name="IsKey">Whether decoding can begin with it.</param>
 /// <param name="Entry">Which of the descriptions of the track is its own.</param>
@@ -20,7 +22,17 @@ internal readonly record struct Mp4Sample(
     long Shift,
     bool IsKey,
     int Entry = 0
-);
+)
+{
+    /// <summary>When it is shown, counted from the start of the track's media.</summary>
+    internal long Shown => DecodeTime + Shift;
+
+    /// <summary>The shorter of two durations, of which 0 is one that is not known.</summary>
+    internal static long ShorterOf(long one, long other) =>
+        one <= 0 ? other
+        : other <= 0 ? one
+        : Math.Min(one, other);
+}
 
 /// <summary>The samples that the tables at the start or the end of the file tell about.</summary>
 internal abstract class Mp4Samples
@@ -28,6 +40,9 @@ internal abstract class Mp4Samples
     internal abstract long Count { get; }
 
     internal abstract Mp4Sample this[long index] { get; }
+
+    /// <summary>A sample that lasts until the next one is shown, and not until the next one is decoded.</summary>
+    internal virtual Mp4Sample Read(long index) => this[index];
 
     /// <summary>The last sample at or before one that decoding can begin with; the first when there is none.</summary>
     internal virtual long FindKey(long index) => index;
@@ -58,18 +73,27 @@ internal sealed class Mp4TableSamples : Mp4Samples
 {
     private const int TableHead = 8;
 
+    // How far from a picture the one can be decoded that is shown next; pictures of two fields may have two samples.
+    private const int Reach = 2 * DecodeTimes.MostDepth;
+
     private readonly IsoTrack _track;
     private readonly byte[]? _keys;
 
     // The first sample of each run that has another description than the one before.
     private readonly List<(long First, int Entry)> _entries = [(0, 0)];
 
+    // Of a track whose pictures are decoded in another order than they are shown: when some of them are shown, each at the place
+    // that its number has among these.
+    private readonly (long Index, long Time)[] _shown = [];
+    private readonly Mp4Edit _edit;
+
     /// <param name="track">The tables.</param>
     /// <param name="source">The file.</param>
     /// <param name="tables">The boxes in the <c>stbl</c> box.</param>
-    internal Mp4TableSamples(IsoTrack track, MediaSource source, IReadOnlyList<IsoBox> tables)
+    /// <param name="edit">What the edit list tells.</param>
+    internal Mp4TableSamples(IsoTrack track, MediaSource source, IReadOnlyList<IsoBox> tables, Mp4Edit edit)
     {
-        _track = track;
+        (_track, _edit) = (track, edit);
         if (track.SampleCount == 0)
             return;
         if (tables.FirstOrDefault(box => box.TypeName == "stss") is { PayloadSize: >= TableHead } keys)
@@ -77,8 +101,18 @@ internal sealed class Mp4TableSamples : Mp4Samples
         if (tables.FirstOrDefault(box => box.TypeName == "ctts") is { PayloadSize: >= TableHead } shifts)
         {
             byte[] table = source.ReadKept(shifts.PayloadOffset, shifts.PayloadSize, "a table of times");
+            bool isReordered = false;
             for (int at = TableHead + 4; at + 4 <= table.Length; at += 8)
+            {
                 Early = Math.Max(Early, -(long)BinaryPrimitives.ReadInt32BigEndian(table.AsSpan(at)));
+                isReordered |= !table.AsSpan(at, 4).SequenceEqual(table.AsSpan(TableHead + 4, 4));
+            }
+
+            if (isReordered)
+            {
+                _shown = new (long, long)[4 * Reach];
+                Array.Fill(_shown, (-1, 0));
+            }
         }
 
         if (track.SampleEntries.Count > 1)
@@ -158,7 +192,39 @@ internal sealed class Mp4TableSamples : Mp4Samples
             return new Mp4Sample(one.Offset, one.Size, one.DecodeTime, one.Duration, shift, one.IsSync, EntryOf(index));
         }
     }
+
+    internal override Mp4Sample Read(long index)
+    {
+        Mp4Sample sample = this[index];
+        if (_shown.Length == 0)
+            return sample;
+        long next = long.MaxValue;
+        for (long i = Math.Max(index - Reach, 0); i <= Math.Min(index + Reach, Count - 1); i++)
+        {
+            ref (long Index, long Time) near = ref _shown[i % _shown.Length];
+            if (near.Index != i)
+                near = (i, this[i].Shown);
+            if (near.Time > sample.Shown)
+                next = Math.Min(next, near.Time);
+        }
+
+        if (next < long.MaxValue)
+            return sample with { Duration = next - sample.Shown };
+        // Of the picture that is shown last the tables do not tell it when others are decoded behind it. The next one can be decoded
+        // on the other side of a pause, but then the last of them does not last over it.
+        long lasts = Mp4Sample.ShorterOf(sample.Duration, this[Count - 1].Duration);
+        // An edit list knows it, though in a coarse unit.
+        if (_edit.End - sample.Shown is > 0 and var told && Math.Abs(told - lasts) > _edit.Error)
+            lasts = told;
+        return sample with { Duration = lasts };
+    }
 }
+
+/// <summary>What an edit list tells of a track, in the unit of its media.</summary>
+/// <param name="Start">What its times are later by in the file.</param>
+/// <param name="End">When the last picture has been shown; null when the list does not say.</param>
+/// <param name="Error">How much that is rounded.</param>
+internal readonly record struct Mp4Edit(long Start, long? End, long Error);
 
 /// <summary>
 /// Uncompressed sound, of which the tables tell each moment: here a packet has many. The size that they tell is not that of a

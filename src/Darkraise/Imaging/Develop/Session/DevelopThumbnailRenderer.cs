@@ -156,26 +156,14 @@ public sealed class DevelopThumbnailRenderer
             for (int x = 0; x < tw; x++)
             {
                 var (sx0, sx1) = LayerThumbnailRenderer.SourceSpan(x, tw, source.Width);
-                long b = 0,
-                    g = 0,
-                    r = 0,
-                    a = 0;
-                int n = 0;
+                var average = new LayerThumbnailRenderer.StraightAverage();
                 for (int yy = sy0; yy < sy1; yy++)
                 for (int xx = sx0; xx < sx1; xx++)
                 {
                     int i = (yy * source.Width + xx) * 4;
-                    b += src[i];
-                    g += src[i + 1];
-                    r += src[i + 2];
-                    a += src[i + 3];
-                    n++;
+                    average.Add(src[i], src[i + 1], src[i + 2], src[i + 3]);
                 }
-                int o = (y * tw + x) * 4;
-                dst[o] = (byte)(b / n);
-                dst[o + 1] = (byte)(g / n);
-                dst[o + 2] = (byte)(r / n);
-                dst[o + 3] = (byte)(a / n);
+                average.WriteTo(dst.AsSpan((y * tw + x) * 4, 4));
             }
         }
         return new ThumbnailBitmap

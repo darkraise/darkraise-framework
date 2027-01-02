@@ -26,6 +26,18 @@ internal readonly record struct FontInfo(
     internal float HalfLeading(float lineHeight) =>
         MathF.Floor((lineHeight - Ascent - Descent) / 2 * DevicePixelRatio + 1f / 256) / DevicePixelRatio;
 
+    // The metrics of a line whose baseline goes through the middle of the letters. Of an odd height the larger half is above, as
+    // in Chrome.
+    internal FontInfo Central
+    {
+        get
+        {
+            float height = Ascent + Descent;
+            float above = MathF.Ceiling(MathF.Round(height * DevicePixelRatio) / 2) / DevicePixelRatio;
+            return this with { Ascent = above, Descent = height - above };
+        }
+    }
+
     // A width that follows from the font's characters, as a field's does, in whole device pixels.
     internal float WholeWidth(float width) => MathF.Ceiling(width * DevicePixelRatio - 1f / 128) / DevicePixelRatio;
 
@@ -43,10 +55,27 @@ internal readonly record struct TextSpacing(float Letter, float Word)
             style.Length(BoxStyles.WordSpacing, (float)style.FontSize)
         );
 
+    // The units of a text that take no letter spacing, for After; null for none.
+    internal bool[]? KeptTogether(ReadOnlySpan<char> text) => Letter == 0 ? null : Characters.KeptTogether(text);
+
     // What a unit of the text advances further. The carets inside a character stay at its start, so the unit that ends it
     // takes the letter spacing.
-    internal float After(char c, bool endsCharacter) =>
-        (endsCharacter && Characters.TakesSpacing(c) ? Letter : 0) + (c is ' ' or '\u00A0' ? Word : 0);
+    internal float After(char c, bool takesLetter) =>
+        (takesLetter && Characters.TakesSpacing(c) ? Letter : 0) + (c is ' ' or '\u00A0' ? Word : 0);
+
+    // The advance of each unit of a text with these caret offsets, with the spacing; kept is what KeptTogether gives of it.
+    internal float[] Advances(ReadOnlySpan<char> text, ReadOnlySpan<float> carets, ReadOnlySpan<bool> kept)
+    {
+        float[] advances = new float[text.Length];
+        int next = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (i == next)
+                next += Characters.LengthAt(text, i);
+            advances[i] = carets[i + 1] - carets[i] + After(text[i], takesLetter: i + 1 == next && (kept.IsEmpty || !kept[i]));
+        }
+        return advances;
+    }
 }
 
 /// <summary>What one layout pass shares: the measurer, the breaker, the viewport and the fonts resolved so far.</summary>
@@ -73,7 +102,7 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     private readonly Dictionary<ComputedStyle, FontInfo> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HtmlElement, CaseLanguage> _languages = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(FontHandle, string), float> _advances = [];
+    private readonly Dictionary<(FontHandle, string, bool), float> _advances = [];
     private readonly Dictionary<ComputedStyle, FontHandle> _smallFonts = new(ReferenceEqualityComparer.Instance);
 
     internal ITextMeasurer Measurer { get; } = measurer;
@@ -94,10 +123,17 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // it a field paints its markup's checkedness and no value.
     internal Func<HtmlElement, FieldPaint?>? Fields { get; init; }
 
+    // Whether a box of the page lays its content out vertically.
+    internal bool IsVertical { get; init; }
+
     // The box layouts this pass has made, and how many it may make before flex layout stops measuring.
     internal int BoxLayouts { get; set; }
 
     internal int MaxBoxLayouts { get; init; } = LayoutLimits.MaxBoxLayouts;
+
+    // How often a box that was laid out has been laid out at another size only to be measured. What holds it is then no more as
+    // it was left.
+    internal int Remeasured { get; set; }
 
     // The time and the memory the pass may take.
     internal LayoutBudget Budget { get; init; } = new(meter: null);
@@ -168,13 +204,16 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         return font;
     }
 
-    internal float AdvanceOf(FontInfo font, string text)
+    internal float AdvanceOf(FontInfo font, string text, bool isUpright = false)
     {
-        if (!_advances.TryGetValue((font.Handle, text), out float advance))
+        if (!_advances.TryGetValue((font.Handle, text, isUpright), out float advance))
         {
             float[] carets = new float[text.Length + 1];
-            Measurer.MeasureRun(font.Handle, text, carets, out _);
-            _advances[(font.Handle, text)] = advance = carets[text.Length];
+            if (isUpright)
+                Measurer.MeasureRun(font.Handle, text, TextRunContext.Upright, carets, out _);
+            else
+                Measurer.MeasureRun(font.Handle, text, carets, out _);
+            _advances[(font.Handle, text, isUpright)] = advance = carets[text.Length];
         }
         return advance;
     }
@@ -186,15 +225,7 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     {
         carets = new float[text.Length + 1];
         Measurer.MeasureRun(font.Handle, text, carets, out _);
-        float[] advances = new float[text.Length];
-        int next = 0;
-        for (int i = 0; i < text.Length; i++)
-        {
-            if (i == next)
-                next += Characters.LengthAt(text, i);
-            advances[i] = carets[i + 1] - carets[i] + spacing.After(text[i], endsCharacter: i + 1 == next);
-        }
-        return advances;
+        return spacing.Advances(text, carets, spacing.KeptTogether(text));
     }
 
     // The width a field that is sized by its text gives it. As in Chrome a space that begins the text has no word spacing here.
@@ -203,12 +234,13 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
         float width = AdvanceOf(font, text);
         if (spacing == default)
             return width;
+        bool[]? kept = spacing.KeptTogether(text);
         int next = 0;
         for (int i = 0; i < text.Length; i++)
         {
             if (i == next)
                 next += Characters.LengthAt(text, i);
-            width += spacing.After(text[i], endsCharacter: i + 1 == next);
+            width += spacing.After(text[i], takesLetter: i + 1 == next && kept?[i] is not true);
         }
         return text.StartsWith(' ') ? width - spacing.Word : width;
     }

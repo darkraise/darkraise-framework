@@ -103,7 +103,7 @@ public sealed class CodecRegistry
     /// <returns>The image's description.</returns>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
-    /// <exception cref="ImageLimitExceededException">The source or the image passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The source or the image passes <paramref name="limits"/>.</exception>
     /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
     public ImageInfo Identify(
         IByteSource source,
@@ -138,7 +138,7 @@ public sealed class CodecRegistry
     /// </exception>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
-    /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
     /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
     public ImageInfo Decode(
         IByteSource source,
@@ -151,19 +151,10 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        RefuseRegionWithTargetSize(request);
+        request.RefuseRegionWithTargetSize();
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
         RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
         return Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
-    }
-
-    private static void RefuseRegionWithTargetSize(DecodeRequest request)
-    {
-        if (request.Region is not null && request.TargetSize is not null)
-            throw new ArgumentException(
-                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
-                nameof(request)
-            );
     }
 
     /// <summary>
@@ -186,7 +177,7 @@ public sealed class CodecRegistry
     /// </exception>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
-    /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
+    /// <exception cref="LimitExceededException">The source, the frame index or the image passes the request's limits.</exception>
     /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
     public ImageInfo DecodeFrames(
         IByteSource source,
@@ -199,7 +190,7 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        RefuseRegionWithTargetSize(request);
+        request.RefuseRegionWithTargetSize();
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
         RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
         return Invoke(codec, () => codec.DecodeFrames(source, request, sink, cancellationToken));
@@ -224,7 +215,7 @@ public sealed class CodecRegistry
     /// The content is a known format no codec here decodes, or no conversion reaches <paramref name="target"/>.
     /// </exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
-    /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The source, the frame index or the image passes <paramref name="limits"/>.</exception>
     /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
     public PixelBuffer DecodeToBuffer(
         IByteSource source,
@@ -264,7 +255,7 @@ public sealed class CodecRegistry
     /// </exception>
     /// <exception cref="CodecUnavailableException">The content is a known format no codec here decodes.</exception>
     /// <exception cref="UnsupportedFormatException">No codec here and no known signature recognises the content.</exception>
-    /// <exception cref="ImageLimitExceededException">The source, the frame index or the image passes <paramref name="limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The source, the frame index or the image passes <paramref name="limits"/>.</exception>
     /// <exception cref="CodecFaultException">The codec failed with something other than a file-format, I/O, cancellation or memory failure.</exception>
     public PixelBuffer DecodeRegion(
         IByteSource source,
@@ -375,7 +366,7 @@ public sealed class CodecRegistry
     {
         ArgumentNullException.ThrowIfNull(limits);
         if (source.Length > limits.MaxInputBytes)
-            throw new ImageLimitExceededException($"The source is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
+            throw new LimitExceededException($"The source is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
         byte[] header = ReadHeader(source, Math.Max(MaxDecoderSniffLength(), KnownSignatures.Length));
         // The codec that recognised the content decodes it: a higher-priority codec of the same id that declined may
         // not read this variant at all.
@@ -389,7 +380,7 @@ public sealed class CodecRegistry
         }
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         if (frame >= limits.MaxFrames)
-            throw new ImageLimitExceededException($"Frame {frame} is past the limit of {limits.MaxFrames} frames.");
+            throw new LimitExceededException($"Frame {frame} is past the limit of {limits.MaxFrames} frames.");
         if (frame > 0 && (codec.Capabilities & CodecCapabilities.MultiFrameDecode) == 0)
             throw new ArgumentException(
                 $"The '{codec.Format.Id}' codec decodes frame 0 only; frame {frame} was requested.",

@@ -34,11 +34,13 @@ public sealed class DjvuDocument : IDisposable
     /// <summary>Opens a document.</summary>
     /// <param name="path">Its file. The other files of a document that is spread over several are looked for beside it.</param>
     /// <param name="options">Its limits; null for <see cref="DjvuOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="UnsupportedFormatException">The file is not a DjVu document.</exception>
     /// <exception cref="MalformedFileException">The document is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static DjvuDocument Open(string path, DjvuOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static DjvuDocument Open(string path, DjvuOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         options ??= DjvuOptions.Default;
@@ -52,22 +54,28 @@ public sealed class DjvuDocument : IDisposable
             };
         }
 
-        return Open(ByteSource.FromFile(path), options);
+        return Open(ByteSource.FromFile(path), options, cancellationToken);
     }
 
     /// <summary>Opens a document.</summary>
     /// <param name="source">Its bytes, which belong to the document from now on and end with it.</param>
     /// <param name="options">Its limits, and where its other files are; null for <see cref="DjvuOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Ends the opening.</param>
     /// <exception cref="UnsupportedFormatException">The bytes are not a DjVu document.</exception>
     /// <exception cref="MalformedFileException">The document is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The bytes cannot be read.</exception>
-    public static DjvuDocument Open(IByteSource source, DjvuOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static DjvuDocument Open(
+        IByteSource source,
+        DjvuOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
         try
         {
-            return new DjvuDocument(new DjvuFile(source, options ?? DjvuOptions.Default));
+            return new DjvuDocument(new DjvuFile(source, options ?? DjvuOptions.Default, cancellationToken));
         }
         catch
         {
@@ -77,22 +85,25 @@ public sealed class DjvuDocument : IDisposable
     }
 
     /// <summary>Lists the contents of the document; empty when it has none.</summary>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The contents are damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
-    public IReadOnlyList<DjvuOutlineItem> GetOutline() => _outline ??= OutlineReader.Read(this);
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
+    public IReadOnlyList<DjvuOutlineItem> GetOutline(CancellationToken cancellationToken = default) =>
+        _outline ??= OutlineReader.Read(this, cancellationToken);
 
     /// <summary>
     /// Reads what the document says about itself, on its first page: names such as <c>title</c>, <c>author</c> and <c>year</c>,
     /// which are the same in upper and lower case. It is not kept.
     /// </summary>
+    /// <param name="cancellationToken">Ends the reading.</param>
     /// <exception cref="MalformedFileException">The first page is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">The first page needs a file that is not there.</exception>
-    /// <exception cref="ImageLimitExceededException">There is more than the options allow.</exception>
+    /// <exception cref="LimitExceededException">There is more than the options allow.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public IReadOnlyDictionary<string, string> GetMetadata()
+    public IReadOnlyDictionary<string, string> GetMetadata(CancellationToken cancellationToken = default)
     {
         var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Expression note in Pages.Count == 0 ? [] : PageNotes.Read(Pages[0]))
+        foreach (Expression note in Pages.Count == 0 ? [] : PageNotes.Read(Pages[0], cancellationToken))
         {
             if (note.Head != "metadata")
                 continue;

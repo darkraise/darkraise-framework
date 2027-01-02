@@ -1,6 +1,6 @@
 // Ported from djvu-rs 0.43.0 (crate djvu-bzz), MIT License, Copyright (c) 2026 Lev Matyushkin.
 
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Coding;
 
@@ -18,7 +18,13 @@ internal static class BzzDecoder
     /// <param name="data">The part.</param>
     /// <param name="maxBytes">The most it may give.</param>
     /// <param name="enough">How many bytes the caller needs; blocks after them are not read.</param>
-    internal static byte[] Decode(ReadOnlySpan<byte> data, long maxBytes, long enough = long.MaxValue)
+    /// <param name="cancellationToken">Ends the work.</param>
+    internal static byte[] Decode(
+        ReadOnlySpan<byte> data,
+        long maxBytes,
+        long enough = long.MaxValue,
+        CancellationToken cancellationToken = default
+    )
     {
         var decoder = new ZpDecoder(data);
         Span<byte> states = stackalloc byte[300];
@@ -26,6 +32,7 @@ internal static class BzzDecoder
         var output = new MemoryStream();
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int size = 1;
             while (size < 1 << 24)
                 size = (size << 1) | (decoder.ReadEven() ? 1 : 0);
@@ -35,7 +42,7 @@ internal static class BzzDecoder
             if (size > MaxBlock)
                 throw DjvuFile.Damaged("a block of text is too large");
             if (output.Length + size > maxBytes)
-                throw new ImageLimitExceededException($"A text of the file has more than {maxBytes} bytes.");
+                throw new LimitExceededException($"A text of the file has more than {maxBytes} bytes.");
             output.Write(ReadBlock(ref decoder, states, size));
         }
     }

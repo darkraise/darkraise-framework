@@ -54,11 +54,10 @@ internal sealed record DdsFormat(
     public int BlockBytes => Encoding is DdsEncoding.Bc1 or DdsEncoding.Bc4 ? 8 : 16;
 
     // The stored bytes of one row of blocks, or of one row of pixels.
-    public long RowBytes(int width) =>
-        IsBlockCompressed ? (long)Math.Max(1, (width + 3) / 4) * BlockBytes : (((long)width * BitsPerPixel) + 7) / 8;
+    public long RowBytes(int width) => IsBlockCompressed ? (width + 3L) / 4 * BlockBytes : (((long)width * BitsPerPixel) + 7) / 8;
 
     // The stored rows: rows of blocks, or rows of pixels.
-    public int StoredRows(int height) => IsBlockCompressed ? Math.Max(1, (height + 3) / 4) : height;
+    public int StoredRows(int height) => IsBlockCompressed ? (int)((height + 3L) / 4) : height;
 
     private static readonly PixelFormat Rgba8Premultiplied = new(
         ColorModel.Rgb,

@@ -38,7 +38,7 @@ public sealed class PdfPageText
     /// Finds the paragraphs, headings and cells, in the order they are read. They are kept for the next call.
     /// </summary>
     /// <param name="cancellationToken">Stops the search.</param>
-    /// <exception cref="Darkraise.Imaging.ImageLimitExceededException">
+    /// <exception cref="Darkraise.IO.LimitExceededException">
     /// The search takes more than <see cref="PdfLimits.MaxContentBytes"/> allows.
     /// </exception>
     /// <exception cref="OperationCanceledException">The search was stopped.</exception>
@@ -61,7 +61,7 @@ public sealed class PdfPageText
             PdfCharacter character = Create(glyph, text.Length);
             characters.Add(character);
             if (character.Origin != PdfCharacterOrigin.LineEndHyphen)
-                text.Append(character.Value.ToString());
+                text.Append(character.Value);
         }
 
         return new PdfPageText(text.ToString(), characters, glyphs, file.Limits.MaxContentBytes);

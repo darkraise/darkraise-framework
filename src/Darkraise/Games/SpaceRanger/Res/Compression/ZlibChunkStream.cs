@@ -4,8 +4,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Games.SpaceRanger.Res.Io;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Games.SpaceRanger.Res.Compression;
 
@@ -95,7 +95,7 @@ public static class ZlibChunkStream
     /// chunk's length is cut short, passes the input or is below <paramref name="chunkHeaderSize"/>, a chunk is
     /// corrupt, or the chunks unpack to fewer bytes than <paramref name="expectedSize"/>.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// <paramref name="expectedSize"/> passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
     /// </exception>
     public static byte[] Decompress(ReadOnlySpan<byte> input, int expectedSize, int chunkHeaderSize = 0) =>
@@ -120,7 +120,7 @@ public static class ZlibChunkStream
     /// chunk's length is cut short, passes the input or is below <paramref name="chunkHeaderSize"/>, a chunk is
     /// corrupt, or the chunks unpack to fewer bytes than <paramref name="expectedSize"/>.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">
+    /// <exception cref="LimitExceededException">
     /// <paramref name="expectedSize"/> passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
@@ -157,7 +157,7 @@ public static class ZlibChunkStream
         }
         if (expectedSize > limits.MaxDecompressedBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pkg entry declares {expectedSize} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
         }

@@ -10,6 +10,8 @@ namespace Darkraise.Imaging.Selections.Commands;
 // the selection auto-deselects with a warning rather than erroring.
 public sealed class ModifySelectionCommand(SelectionModification modification) : DocumentCommand
 {
+    internal const double MaxFeatherRadius = 1000;
+
     private readonly SelectionModification _modification = modification;
 
     public override string DisplayName => "Modify Selection";
@@ -29,11 +31,25 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
         var bounds = active.Bounds;
         var modified = _modification switch
         {
-            FeatherModification f => ModifyOps.Feather(mask, bounds, f.Radius, ctx.Store, ctx.RecordDelta),
-            ExpandModification e => ModifyOps.ExpandContract(mask, bounds, e.Pixels, ctx.Store, ctx.RecordDelta),
-            ContractModification c => ModifyOps.ExpandContract(mask, bounds, -c.Pixels, ctx.Store, ctx.RecordDelta),
-            BorderModification b => ModifyOps.Border(mask, bounds, b.Width, ctx.Store, ctx.RecordDelta),
-            SmoothModification s => ModifyOps.Smooth(mask, bounds, s.Radius, ctx.Store, ctx.RecordDelta),
+            FeatherModification f => ModifyOps.Feather(mask, bounds, f.Radius, ctx.Store, ctx.RecordDelta, ctx.Cancellation),
+            ExpandModification e => ModifyOps.ExpandContract(
+                mask,
+                bounds,
+                e.Pixels,
+                ctx.Store,
+                ctx.RecordDelta,
+                ctx.Cancellation
+            ),
+            ContractModification c => ModifyOps.ExpandContract(
+                mask,
+                bounds,
+                -c.Pixels,
+                ctx.Store,
+                ctx.RecordDelta,
+                ctx.Cancellation
+            ),
+            BorderModification b => ModifyOps.Border(mask, bounds, b.Width, ctx.Store, ctx.RecordDelta, ctx.Cancellation),
+            SmoothModification s => ModifyOps.Smooth(mask, bounds, s.Radius, ctx.Store, ctx.RecordDelta, ctx.Cancellation),
             _ => throw new InvalidSelectionOperationException(
                 SelectionErrorReason.ParameterOutOfRange,
                 $"Unknown modification {_modification.GetType().Name}."
@@ -53,7 +69,7 @@ public sealed class ModifySelectionCommand(SelectionModification modification) :
     {
         switch (m)
         {
-            case FeatherModification f when f.Radius is < 0.1 or > 1000:
+            case FeatherModification f when f.Radius is not (>= 0.1 and <= MaxFeatherRadius):
                 throw OutOfRange("Feather radius", f.Radius, "0.1..1000");
             case ExpandModification e when e.Pixels is < 1 or > 500:
                 throw OutOfRange("Expand pixels", e.Pixels, "1..500");

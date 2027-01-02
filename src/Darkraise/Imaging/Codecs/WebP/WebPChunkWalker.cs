@@ -385,14 +385,15 @@ internal static class WebPChunkWalker
             if (kind < 0 || (_vp8xFlags & MetadataFlags[kind]) == 0 || _metadata[kind] is not null)
                 return;
             if (item.Size > limits.MaxMetadataBytes - _metadataCharged)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The '{item.FourCc}' chunk at byte {item.Header} brings the file's metadata to {_metadataCharged + item.Size} bytes; the limit is {limits.MaxMetadataBytes}."
                 );
             _metadataCharged += item.Size;
             _metadata[kind] = item;
         }
 
-        // Row (j): an EXIF payload starting "Exif\0\0" is reported from its TIFF byte-order mark.
+        // Row (j): an EXIF payload starting "Exif\0\0" is reported from its TIFF byte-order mark, and an
+        // empty chunk as none.
         private byte[]? ReadMetadata(int kind)
         {
             if (_metadata[kind] is not { } item)
@@ -406,7 +407,7 @@ internal static class WebPChunkWalker
                     skip = 6;
             }
 
-            return _reader.ReadData(new RiffChunk(item.Id, item.Data + skip, item.Size - skip));
+            return item.Size == skip ? null : _reader.ReadData(new RiffChunk(item.Id, item.Data + skip, item.Size - skip));
         }
 
         private int ReadLoopCount(Item anim)
@@ -564,7 +565,7 @@ internal static class WebPChunkWalker
         private void AddFrame(WebPFrameRecord frame)
         {
             if (_frames.Count >= limits.MaxFrames)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The ANMF chunk at byte {frame.AnmfOffset} would be frame {_frames.Count + 1}; the limit is {limits.MaxFrames}."
                 );
             if ((long)frame.X + frame.Width > _canvasWidth || (long)frame.Y + frame.Height > _canvasHeight)
@@ -579,7 +580,7 @@ internal static class WebPChunkWalker
         private static void CheckLength(Item chunk)
         {
             if (chunk.Available > Array.MaxLength)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The '{chunk.FourCc}' chunk at byte {chunk.Header} holds {chunk.Available} bytes, more than one buffer can hold."
                 );
         }

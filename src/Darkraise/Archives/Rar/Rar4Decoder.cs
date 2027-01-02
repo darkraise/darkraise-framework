@@ -74,6 +74,7 @@ internal sealed class Rar4Decoder(long maxMemory) : RarDecoder(WindowBytes)
         Array.Clear(_lengths);
         _programs.Clear();
         _lastDistance = _lastLength = _lastProgram = 0;
+        _escape = 2;
         _isModelStarted = _isPpmd = false;
         _needsTables = true;
     }
@@ -340,7 +341,8 @@ internal sealed class Rar4Decoder(long maxMemory) : RarDecoder(WindowBytes)
         long memory = 0;
         if ((flags & 0x20) != 0)
             memory = new DictionaryBudget(maxMemory).Take((_bits.Read(8) + 1L) << 20);
-        _escape = (flags & 0x40) != 0 ? (int)_bits.Read(8) : 2;
+        if ((flags & 0x40) != 0)
+            _escape = (int)_bits.Read(8);
         _feed.Check();
         if (memory > 0)
         {

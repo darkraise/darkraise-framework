@@ -14,6 +14,9 @@ internal sealed class TagSource(IByteSource source, AudioTagOptions options)
 
     internal long Length => source.Length;
 
+    /// <summary>The bytes that may be read into memory.</summary>
+    internal long MostBytes => options.MaxTagBytes;
+
     /// <summary>What is left of the bytes that may be read into memory.</summary>
     internal long BytesLeft => _bytes;
 

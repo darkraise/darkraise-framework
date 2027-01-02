@@ -130,7 +130,7 @@ public sealed class WicDecodeCodecTests
     {
         IByteSource tagged = Source(WithBlocks(WicEncoded(Wic.ContainerFormatJpeg)));
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             WicRegistry().Identify(tagged, new DecodeLimits { MaxMetadataBytes = 16 }, cancellationToken: Ct)
         );
     }

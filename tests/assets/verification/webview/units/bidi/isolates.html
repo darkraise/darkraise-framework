@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The values of unicode-bidi, on inline boxes and on blocks</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  i { font-style: normal; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: normal; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: normal; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: normal; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: normal; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: embed; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: embed; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: embed; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: embed; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: isolate; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: isolate; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: isolate; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: isolate; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: bidi-override; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: bidi-override; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: bidi-override; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: bidi-override; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: isolate-override; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: isolate-override; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: isolate-override; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: isolate-override; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: plaintext; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: plaintext; direction: ltr"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <span style="unicode-bidi: plaintext; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span style="unicode-bidi: plaintext; direction: rtl"><i>12</i> <i>abc</i> <i>וז</i> <i>-</i></span> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <bdi dir="ltr"><i>12</i> <i>abc</i></bdi> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <bdi dir="ltr"><i>12</i> <i>abc</i></bdi> <b>גדה</b></div>
+  <div dir="ltr"><b>אב</b> <bdo dir="rtl"><i>12</i> <i>abc</i></bdo> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <bdo dir="rtl"><i>12</i> <i>abc</i></bdo> <b>גדה</b></div>
+  <div dir="ltr"><b>ab</b> <bdo dir="ltr"><i>אב</i> <i>גדה</i></bdo> <b>cd</b></div>
+  <div dir="rtl"><b>ab</b> <bdo dir="ltr"><i>אב</i> <i>גדה</i></bdo> <b>cd</b></div>
+  <div dir="ltr"><b>אב</b> <span dir="rtl"><i>12</i> <span dir="ltr"><i>וז</i> <i>abc</i></span> <i>!</i></span> <b>גדה</b></div>
+  <div dir="rtl"><b>אב</b> <span dir="rtl"><i>12</i> <span dir="ltr"><i>וז</i> <i>abc</i></span> <i>!</i></span> <b>גדה</b></div>
+  <div dir="ltr" style="unicode-bidi: bidi-override"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="ltr" style="unicode-bidi: isolate-override"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="ltr" style="unicode-bidi: plaintext"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="ltr" style="unicode-bidi: embed"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="rtl" style="unicode-bidi: bidi-override"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="rtl" style="unicode-bidi: isolate-override"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="rtl" style="unicode-bidi: plaintext"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="rtl" style="unicode-bidi: embed"><i>12</i> <i>אבג</i> <i>de</i> <i>.</i></div>
+  <div dir="ltr" style="unicode-bidi: plaintext; white-space: pre-line"><i>ab</i> <i>אבג</i>
+<i>אב</i> <i>cde</i>
+<i>12</i> <i>-</i>
+<i>+</i><br><i>אב</i> <i>cd</i></div>
+  <div dir="rtl" style="unicode-bidi: plaintext; white-space: pre-line"><i>ab</i> <i>אבג</i>
+<i>אב</i> <i>cde</i>
+<i>12</i> <i>-</i>
+<i>+</i><br><i>אב</i> <i>cd</i></div>
+</body>
+</html>

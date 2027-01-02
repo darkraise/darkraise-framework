@@ -23,8 +23,8 @@ public sealed class BoneWeightsTests
 
         // A ring is sixteen points, 0.05 above the one before.
         float[] high = [.. Enumerable.Range(0, 41).Select(ring => WeightOf(done.Skin!.Weights.Span[ring * 16], 1))];
-        Assert.Equal(0, high[..14].Max());
-        Assert.Equal(1, high[27..].Min());
+        Assert.Equal(0, high.Take(14).Max());
+        Assert.Equal(1, high.Skip(27).Min());
         Assert.Equal(0.5f, high[20], 0.02f);
         for (int ring = 1; ring < high.Length; ring++)
             Assert.InRange(high[ring] - high[ring - 1], 0, 0.4f);

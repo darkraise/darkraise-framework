@@ -304,7 +304,7 @@ internal static class WpQa
     }
 
     public static bool IsTyped(Exception ex) =>
-        ex is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+        ex is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 
     public static string[] Codes(ImageInfo info) => [.. info.Warnings.Select(w => w.Code).Order(StringComparer.Ordinal)];
 
@@ -1451,7 +1451,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
     {
         (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
         Assert.True(
-            thrown is ImageLimitExceededException,
+            thrown is LimitExceededException,
             $"{what}: DecodeFrames threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}"
         );
         Assert.True(largest < smallerThan, $"{what}: decode requested {largest} bytes before refusing");
@@ -1459,7 +1459,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
             return;
         (thrown, largest) = Probe(() => WpQa.Identify(file, limits));
         Assert.True(
-            thrown is ImageLimitExceededException,
+            thrown is LimitExceededException,
             $"{what}: Identify threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}"
         );
         Assert.True(largest < smallerThan, $"{what}: Identify requested {largest} bytes before refusing");
@@ -1555,7 +1555,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
             long canvasBytes = (long)info.Width * info.Height * 4;
             var limits = new DecodeLimits { MaxDecompressedBytes = 1_000 };
             (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-            Assert.True(thrown is ImageLimitExceededException, $"{id}: {thrown?.GetType().Name ?? "nothing"}");
+            Assert.True(thrown is LimitExceededException, $"{id}: {thrown?.GetType().Name ?? "nothing"}");
             Assert.True(largest < canvasBytes, $"{id}: requested {largest} bytes, the canvas is {canvasBytes}");
             Assert.NotEmpty(
                 WpQa.DecodeAll(file, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 64 << 20 } }).Frames
@@ -1569,7 +1569,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] file = WpQa.Riff(WpBits.DeclaringGroups(40_000));
         var limits = new DecodeLimits { MaxDecompressedBytes = 16 << 20 };
         (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.True(thrown is ImageLimitExceededException, $"threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
+        Assert.True(thrown is LimitExceededException, $"threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
         Assert.True(largest < 16 << 20, $"requested {largest} bytes");
 
         // The same declaration with a handful of groups is a malformed file, not a limit.
@@ -1587,7 +1587,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
         byte[] file = WpQa.Animation(20_000, 40_000, [new WpFrame(0, 0, 1, 1, 10, true, false, [Pixel1x1])]);
         var limits = new DecodeLimits { MaxPixels = long.MaxValue, MaxDecompressedBytes = long.MaxValue };
         (Exception? thrown, long largest) = Probe(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.True(thrown is ImageLimitExceededException, $"threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
+        Assert.True(thrown is LimitExceededException, $"threw {thrown?.GetType().Name ?? "nothing"}: {thrown?.Message}");
         Assert.True(largest < 1 << 20, $"requested {largest} bytes");
     }
 
@@ -1711,7 +1711,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(500, WpQa.Identify(file, limits).FrameCount);
         Got first = WpQa.DecodeOne(file, 0, limits);
         WpQa.AssertFrame(WpQa.Filled(10, 10, new Col(0, 0, 0)), first);
-        Assert.Throws<ImageLimitExceededException>(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
+        Assert.Throws<LimitExceededException>(() => WpQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
     }
 
     [Fact]

@@ -183,7 +183,7 @@ public sealed class Vp8LDecoderTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Decode(data, 4, 4, limits: new DecodeLimits { MaxDecompressedBytes = 1 << 20 })
             );
         }

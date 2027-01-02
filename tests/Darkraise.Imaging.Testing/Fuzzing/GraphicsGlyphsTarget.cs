@@ -52,7 +52,7 @@ public static class GraphicsGlyphsTarget
         if (input.Length is < 2 or > FontRun.MaxFileBytes)
             return;
         CancellationToken token = context.CancellationToken;
-        FontFile file = FontFile.Load(input, new FontLoadOptions { Limits = FontRun.Limits }, token);
+        FontFile file = FontFile.Read(input, new FontReadOptions { Limits = FontRun.Limits }, token);
         context.MarkIdentifyDone();
         FontFace face = file.Faces[0];
         FontInstance font = face.Axes.Count > 0 ? face.CreateInstance(FontRun.Settings(face)) : face.DefaultInstance;

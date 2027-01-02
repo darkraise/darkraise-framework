@@ -24,6 +24,12 @@ internal sealed class SvgNode(SvgNode? parent, string name)
     /// </summary>
     internal long InheritedLength { get; private set; } = parent?.InheritedLength ?? 0;
 
+    /// <summary>The characters of its own values.</summary>
+    internal long Length => InheritedLength - (Parent?.InheritedLength ?? 0);
+
+    /// <summary>The size of its font in pixels, once that has been asked for.</summary>
+    internal double? FontSize { get; set; }
+
     /// <summary>The words of a piece of text.</summary>
     internal string Text { get; set; } = "";
 
@@ -105,14 +111,6 @@ internal sealed class SvgNode(SvgNode? parent, string name)
         };
 
     internal ColorRgba? GetColor(string attribute) => Get(attribute) is { } text ? SvgColors.Parse(text) : null;
-
-    /// <summary>A transform; one that cannot be used counts as none.</summary>
-    internal Matrix3x2D? GetTransform(string attribute) =>
-        Get(attribute) is { } text && SvgTransforms.Parse(text) is { } matrix
-            ? SvgTransforms.IsValid(matrix)
-                ? matrix
-                : Matrix3x2D.Identity
-            : null;
 
     internal List<double>? GetNumbers(string attribute)
     {

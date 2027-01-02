@@ -103,64 +103,112 @@ public sealed class RoundLog
     )
     {
         ArgumentNullException.ThrowIfNull(round);
+        return Add([round], partsFile, putInPlace, cancellationToken)[0];
+    }
+
+    /// <summary>
+    /// Adds several rounds of one parts file, such as its variants: all of them or none, their numbers in a row. Each is judged as
+    /// if it had been added alone, so those before it in the list count too.
+    /// </summary>
+    /// <param name="rounds">The rounds, one at least; their numbers are set here.</param>
+    /// <param name="partsFile">The bytes of the parts file, which is kept for each of them.</param>
+    /// <param name="putInPlace">What belongs to the rounds and must not be there without them; it runs once, before they are written.</param>
+    /// <param name="cancellationToken">Ends the wait for another program.</param>
+    /// <returns>The rounds with their numbers and verdicts, in the same order.</returns>
+    /// <exception cref="IOException">The folder cannot be written, or another program held it for half a minute.</exception>
+    public IReadOnlyList<AddedRound> Add(
+        IReadOnlyList<Round> rounds,
+        ReadOnlySpan<byte> partsFile,
+        Action? putInPlace = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rounds);
+        if (rounds.Count == 0)
+            throw new ArgumentException("there is no round to add", nameof(rounds));
         string kept = Path.Combine(_folder, "rounds");
         Directory.CreateDirectory(kept);
         using FileStream held = Hold(Path.Combine(kept, "lock"), cancellationToken);
         _rounds = Read(_folder)._rounds;
-        round = round with { Number = _rounds.Count == 0 ? 1 : _rounds.Max(other => other.Number) + 1 };
-        Round[] same = [.. _rounds.Where(other => other.Only == round.Only)];
+        List<Round> all = [.. _rounds];
+        int first = all.Count == 0 ? 1 : all.Max(other => other.Number) + 1;
+        var added = new List<AddedRound>();
+        foreach (Round round in rounds)
+        {
+            added.Add(Judge(round with { Number = first + added.Count }, all));
+            all.Add(added[^1].Round);
+        }
+
+        string[] files =
+        [
+            .. added.Select(one =>
+                Path.Combine(kept, string.Create(CultureInfo.InvariantCulture, $"{one.Round.Number:0000}.json"))
+            ),
+        ];
+        string lines = Path.Combine(_folder, LogName);
+        var old = new List<string>();
+        var placed = new List<string>();
+        try
+        {
+            foreach (string file in files)
+                File.WriteAllBytes(file + ".new", partsFile);
+            WriteLog(lines, lines + ".new", added);
+            putInPlace?.Invoke();
+            foreach (string file in files)
+            {
+                if (File.Exists(file))
+                {
+                    // Of a log that was taken away.
+                    File.Move(file, file + ".old", overwrite: true);
+                    old.Add(file);
+                }
+
+                File.Move(file + ".new", file);
+                placed.Add(file);
+            }
+
+            File.Move(lines + ".new", lines, overwrite: true);
+        }
+        catch
+        {
+            placed.ForEach(File.Delete);
+            old.ForEach(file => File.Move(file + ".old", file));
+            foreach (string file in files)
+                File.Delete(file + ".new");
+            File.Delete(lines + ".new");
+            throw;
+        }
+
+        old.ForEach(file => File.Delete(file + ".old"));
+        _rounds = all;
+        return added;
+    }
+
+    /// <summary>Holds a round against those before it.</summary>
+    private static AddedRound Judge(Round round, List<Round> rounds)
+    {
+        Round[] same = [.. rounds.Where(other => other.Only == round.Only)];
         Round[] before = [.. same.Where(other => other.ViewsHash == round.ViewsHash)];
         Round? best = null;
         foreach (Round other in before.Where(other => Qualities(other).ToHashSet().SetEquals(Qualities(round))))
             if (best is null || Compare(other, best) > 0)
                 best = other;
-        string file = Path.Combine(kept, string.Create(CultureInfo.InvariantCulture, $"{round.Number:0000}.json"));
-        string lines = Path.Combine(_folder, LogName);
-        bool hasOld = false;
-        bool isPlaced = false;
-        try
-        {
-            File.WriteAllBytes(file + ".new", partsFile);
-            WriteLog(lines, lines + ".new", round);
-            putInPlace?.Invoke();
-            if (File.Exists(file))
-            {
-                // Of a log that was taken away.
-                File.Move(file, file + ".old", overwrite: true);
-                hasOld = true;
-            }
-
-            File.Move(file + ".new", file);
-            isPlaced = true;
-            File.Move(lines + ".new", lines, overwrite: true);
-        }
-        catch
-        {
-            if (isPlaced)
-                File.Delete(file);
-            if (hasOld)
-                File.Move(file + ".old", file);
-            File.Delete(file + ".new");
-            File.Delete(lines + ".new");
-            throw;
-        }
-
-        if (hasOld)
-            File.Delete(file + ".old");
-        _rounds.Add(round);
         return new AddedRound(round, same.Length + 1, Judge(round, best, before.LastOrDefault()));
     }
 
-    /// <summary>Writes the log with one round more. The lines before stay as they are, byte for byte: an older version may have told more in them.</summary>
-    private static void WriteLog(string from, string to, Round round)
+    /// <summary>Writes the log with the rounds added. The lines before stay as they are, byte for byte: an older version may have told more in them.</summary>
+    private static void WriteLog(string from, string to, List<AddedRound> added)
     {
         byte[] before = File.Exists(from) ? File.ReadAllBytes(from) : [];
         using FileStream log = File.Create(to);
         log.Write(before);
         if (before.Length > 0 && before[^1] != '\n')
             log.WriteByte((byte)'\n');
-        log.Write(JsonSerializer.SerializeToUtf8Bytes(round, RoundJson.Default.Round));
-        log.WriteByte((byte)'\n');
+        foreach (AddedRound one in added)
+        {
+            log.Write(JsonSerializer.SerializeToUtf8Bytes(one.Round, RoundJson.Default.Round));
+            log.WriteByte((byte)'\n');
+        }
     }
 
     /// <summary>
@@ -297,6 +345,7 @@ public sealed record Round
     public double? Mean { get; init; }
 
     /// <summary>The outline agreement of each view, in percent.</summary>
+    [JsonRequired]
     public IReadOnlyDictionary<string, double> Views { get; init; } = new Dictionary<string, double>();
 
     /// <summary>The bad edges.</summary>
@@ -316,9 +365,12 @@ public sealed record Round
 
     /// <summary>The hash of the pictures it was compared with, or null without pictures.</summary>
     public string? ViewsHash { get; init; }
+
+    /// <summary>What was set in place of the values under <c>named</c> in the parts file that is kept, or null for nothing.</summary>
+    public IReadOnlyDictionary<string, string>? Set { get; init; }
 }
 
-/// <summary>A round as <see cref="RoundLog.Add"/> kept it.</summary>
+/// <summary>A round as <see cref="RoundLog"/> kept it.</summary>
 /// <param name="Round">The round with its number.</param>
 /// <param name="Tries">How many rounds of its kind there are now: of the whole figure, or of the one part.</param>
 /// <param name="Verdict">Better, worse or as good as the best one of its kind before, and in what; or that it is the first of its kind.</param>

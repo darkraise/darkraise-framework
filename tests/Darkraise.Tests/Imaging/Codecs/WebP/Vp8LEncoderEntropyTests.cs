@@ -265,4 +265,42 @@ public sealed class Vp8LEncoderEntropyTests
             image.Argb.AsSpan(y * image.Width, width).CopyTo(argb.AsSpan(y * width));
         return (argb, width, height);
     }
+
+    // One histogram can take a millisecond to compare with every cluster, so each is a point to cancel at: 256 tiles that
+    // differ are costed, mapped to their clusters and added to them.
+    [Fact]
+    public void Every_histogram_of_an_image_is_a_checkpoint()
+    {
+        const int Side = 64;
+        const int Tiles = 16 * 16;
+        var refs = new Vp8LBackwardRefs(Side * Side);
+        var random = new Random(5);
+        for (int i = 0; i < Side * Side; i++)
+            refs.Add(PixOrCopy.CreateLiteral((uint)random.Next()));
+        var symbols = new uint[Tiles];
+        int checks = 0;
+        WebPCheckpoints.Hook = (_, _) => checks++;
+        try
+        {
+            Vp8LHistogram.GetHistoImageSymbols(
+                Side,
+                Side,
+                refs,
+                100,
+                false,
+                2,
+                0,
+                new Vp8LHistogramSet(Tiles, 0),
+                new Vp8LHistogram(0),
+                symbols,
+                CancellationToken.None
+            );
+        }
+        finally
+        {
+            WebPCheckpoints.Hook = null;
+        }
+
+        Assert.InRange(checks, Tiles * 2, int.MaxValue);
+    }
 }

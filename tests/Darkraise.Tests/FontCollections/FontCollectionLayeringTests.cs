@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.IO;
 using Darkraise.Text.FontCollections;
 using Xunit;
 
@@ -19,7 +20,7 @@ public sealed class FontCollectionLayeringTests
         typeof(FileFormatException),
         typeof(MalformedFileException),
         typeof(UnsupportedFormatException),
-        typeof(ImageLimitExceededException),
+        typeof(LimitExceededException),
     ];
 
     [Fact]

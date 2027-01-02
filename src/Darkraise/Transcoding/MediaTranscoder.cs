@@ -225,7 +225,7 @@ public static class MediaTranscoder
         IReadOnlyList<MediaTrack> tracks;
         SourceTimes times;
         using (MediaReader reader = MediaReader.Open(source, null, crew.Token))
-            (tracks, times) = (reader.Tracks, SourceTimes.Find(reader, crew.Token));
+            (tracks, times) = (reader.Tracks, SourceTimes.Find(reader, reader.Tracks, crew.Token));
         MediaTrack[] videos = options.KeepsVideo
             ? [.. Of(tracks, MediaKind.Video).OrderBy(track => track.IsDefault ? 0 : 1)]
             : s_none;

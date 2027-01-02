@@ -285,7 +285,7 @@ internal sealed partial class Realm
                 || used != count
             )
                 throw JsException.Uri("URI malformed");
-            result.Append(rune.ToString());
+            result.Append(rune);
         }
         Heap.Allocate(Heap.StringBytes(result.Length));
         return result.ToString();

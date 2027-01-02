@@ -57,7 +57,7 @@ internal static partial class PngChunkReader
             if (numFrames == 0)
                 return new ApngWalk(source, header, Defect("range-field", chunkStart));
             if (numFrames > (uint)limits.MaxFrames)
-                throw new ImageLimitExceededException($"The APNG declares {numFrames} frames; the limit is {limits.MaxFrames}.");
+                throw new LimitExceededException($"The APNG declares {numFrames} frames; the limit is {limits.MaxFrames}.");
             if (numPlays > int.MaxValue)
                 return new ApngWalk(source, header, Defect("range-field", chunkStart));
             return new ApngWalk(source, header, (int)numFrames, (int)numPlays);

@@ -230,7 +230,7 @@ public class CanonCrwTests
 
         byte[] file = [.. "II"u8, 14, 0, 0, 0, .. "HEAPCCDR"u8, .. inner];
 
-        Assert.Throws<ImageLimitExceededException>(() => CiffFile.Open(CameraStream.Source(file), CameraStream.Context()));
+        Assert.Throws<LimitExceededException>(() => CiffFile.Open(CameraStream.Source(file), CameraStream.Context()));
     }
 
     [Fact]

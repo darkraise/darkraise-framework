@@ -148,13 +148,7 @@ internal sealed class HevcVideoDecoder : IUnitDecoder
         else if (beginsSequence)
             _firstOrder = null;
         // Gray frames stand for those from before the place where decoding began.
-        _frames.Mark(
-            header,
-            order,
-            1 << sequence.Log2MaxPicOrderCntLsb,
-            wanted => wanted < _firstOrder ? MakeGray(sequence, wanted) : null
-        );
-        _frames.MakeRoom(sequence);
+        _frames.Mark(header, order, sequence, _firstOrder, wanted => MakeGray(sequence, wanted));
         (_isBegun, _isEnded, _recovery) = (true, false, null);
 
         bool isWhole = _firstOrder is null || order >= _settlesAt;

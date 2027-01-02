@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Justified vertical lines of ideographs</title>
+<style>
+  body { writing-mode: vertical-rl; margin: 8px; font-size: 20px; }
+  p { margin: 0 0 0 6px; height: 235px; text-align: justify; background: #eee; text-spacing-trim: space-all; }
+  i { font-style: normal; }
+</style>
+</head>
+<body>
+  <p><i>漢</i><i>字</i><i>か</i><i>な</i><i>カ</i><i>ー</i><i>漢</i><i>字</i><i>漢</i> <i>字漢字漢</i><i>字</i></p>
+  <p><i>漢字</i>ab<i>漢</i><i>字</i> cd<i>漢</i> ef漢字漢字漢字漢</p>
+  <p>ab <i>漢</i><i style="padding: 0 3px">字</i>cd<i style="padding: 0 3px">字</i><i>、</i><i>「</i><i>字</i>漢字漢字漢</p>
+  <p><i>漢</i><img width="15" height="10" alt=""><i>漢</i>a<i style="display: inline-block">漢字</i><i>漢</i><i>…</i><i>漢</i>漢字漢字漢字漢</p>
+  <p><i>漢</i>&nbsp;<i>漢</i><i>が</i><i>😀</i><i>①</i><i>→</i><i>漢</i><i>ｱ</i><i>漢字漢字漢字</i></p>
+  <p style="text-indent: 30px"><i>漢</i><i>字</i><i>漢</i>12<i>漢</i><i>字漢字漢字漢字</i><br><i>漢</i><i>字</i></p>
+  <p>漢字漢<b><i>漢</i>字</b>ab<b><i>漢</i>字</b><b>ab</b><i>漢字漢字</i></p>
+</body>
+</html>

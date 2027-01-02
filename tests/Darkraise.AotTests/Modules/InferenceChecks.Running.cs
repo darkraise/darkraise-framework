@@ -193,7 +193,7 @@ internal static partial class InferenceChecks
         [
             .. Enumerable.Range(0, rows).Select(row => Probabilities.IndexOfLargest(logits.AsSpan(row * columns, columns))),
         ];
-        float largest = logits[^columns..].Max();
+        float largest = logits.TakeLast(columns).Max();
         context.Require(
             next.SequenceEqual(expected) && Math.Abs(largest - expectedLargest) < 1e-3f,
             $"the next tokens are {string.Join(' ', next)}, the last with the logit {largest}"

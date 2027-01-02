@@ -118,12 +118,12 @@ public sealed class VideoFrame : IDisposable
         Live().CopyRow(plane, top + row, left, target);
     }
 
-    /// <summary>The same picture for one more, who disposes it too.</summary>
-    internal VideoFrame Share(TimeSpan time, CicpColour? color) =>
+    /// <summary>The same picture for one more, who disposes it too; it is shown as long as this one when nothing else is said.</summary>
+    internal VideoFrame Share(TimeSpan time, CicpColour? color, TimeSpan? duration = null) =>
         new(Live(), Width, Height, BitDepth, Chroma, color)
         {
             Time = time,
-            Duration = Duration,
+            Duration = duration ?? Duration,
             IsKey = IsKey,
             CropLeft = CropLeft,
             CropTop = CropTop,

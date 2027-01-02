@@ -68,6 +68,9 @@ internal static class StyledHeights
 
     private static bool FollowsHeight(LayoutBox box, LayoutBox? holder)
     {
+        // Its lines are as long as its container is high, and make it so wide.
+        if (box.Crossing is { IsOrthogonal: true })
+            return true;
         if (box.IsAnonymous || box.Kind == BoxKind.Inline)
             return false;
         ComputedStyle style = box.Style;

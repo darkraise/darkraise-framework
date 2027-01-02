@@ -91,6 +91,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         WebPFile file = Open(source, request, cancellationToken);
         return DecodeFrames(source, file, request, new OneFrameSink(sink), request.Frame, cancellationToken);
     }
@@ -101,6 +102,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         WebPFile file = Open(source, request, cancellationToken);
         return DecodeFrames(source, file, request, sink, file.Frames.Count - 1, cancellationToken);
     }
@@ -141,9 +143,9 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         DecodeLimits limits = request.Limits;
         long canvasBytes = (long)file.CanvasWidth * file.CanvasHeight * 4;
         if (canvasBytes > Array.MaxLength)
-            throw new ImageLimitExceededException($"The WebP canvas needs {canvasBytes} bytes, more than one buffer can hold.");
+            throw new LimitExceededException($"The WebP canvas needs {canvasBytes} bytes, more than one buffer can hold.");
         if (canvasBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The WebP canvas needs {canvasBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 
@@ -170,7 +172,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
             int frameBytes = frame.Width * frame.Height * 4;
             charged += frameBytes;
             if (charged > limits.MaxDecompressedBytes)
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The WebP canvas and frames 0 to {index} need {charged} bytes; the limit is {limits.MaxDecompressedBytes}."
                 );
             compositor.Prepare(index);
@@ -293,7 +295,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
 
         long planeBytes = (long)frame.Width * frame.Height;
         if (charged + planeBytes > limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The ALPH plane needs {planeBytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += planeBytes;

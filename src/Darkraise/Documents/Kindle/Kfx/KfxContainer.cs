@@ -30,7 +30,7 @@ internal sealed class KfxContainer
     private readonly List<string?> _names = [];
     private int _firstName;
 
-    internal KfxContainer(IByteSource source, KindleOptions options)
+    internal KfxContainer(IByteSource source, KindleOptions options, CancellationToken cancellationToken)
     {
         (_source, _maxResourceBytes) = (source, options.MaxResourceBytes);
         byte[] header = Read(0, HeaderBytes);
@@ -47,6 +47,7 @@ internal sealed class KfxContainer
         long unread = source.Length;
         for (int at = 0; at + EntryBytes <= index.Length; at += EntryBytes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ReadOnlySpan<byte> entry = index.AsSpan(at, EntryBytes);
             uint name = BinaryPrimitives.ReadUInt32LittleEndian(entry),
                 kind = BinaryPrimitives.ReadUInt32LittleEndian(entry[4..]);
@@ -92,7 +93,7 @@ internal sealed class KfxContainer
         (long start, long length) = _files[file];
         return length <= _maxResourceBytes
             ? Read(start, length)
-            : throw new ImageLimitExceededException($"A file of the book has more than {_maxResourceBytes} bytes.");
+            : throw new LimitExceededException($"A file of the book has more than {_maxResourceBytes} bytes.");
     }
 
     private static ReadOnlySpan<byte> ProtectedMark =>
@@ -109,7 +110,7 @@ internal sealed class KfxContainer
     private static long Spend(ref long left, long length)
     {
         if (length > left)
-            throw new ImageLimitExceededException("The text of the book is longer than the limit.");
+            throw new LimitExceededException("The text of the book is longer than the limit.");
         left -= Math.Max(length, 0);
         return length;
     }

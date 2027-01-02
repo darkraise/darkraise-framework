@@ -1,7 +1,7 @@
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Resampling;
+using Darkraise.IO;
 using Darkraise.Video;
 using Darkraise.Video.Encoders;
 
@@ -32,12 +32,16 @@ internal sealed class PictureScaler(int width, int height, int rotation, CicpCol
     private readonly Dictionary<(int From, int To, double Shift, double Pace), ResampleWeights> _weights = [];
     private PicturePool<ushort>? _converted;
 
+    /// <summary>What the colours of the video mean, where its pictures do not say so; null when that is what the new ones do.</summary>
+    internal CicpColour? Source { get; init; }
+
     /// <summary>Makes the picture that is shown at a time. The frame stays the caller's.</summary>
     internal VideoFrame Scale(VideoFrame frame, TimeSpan time)
     {
-        if (!HasSameColors(frame))
+        CicpColour told = ColorOf(frame);
+        if (told.FullRange != color.FullRange || MatrixOf(told.Matrix) != MatrixOf(color.Matrix))
         {
-            using VideoFrame own = Convert(frame);
+            using VideoFrame own = Convert(frame, told);
             return Scale(own, time);
         }
 
@@ -72,18 +76,20 @@ internal sealed class PictureScaler(int width, int height, int rotation, CicpCol
     }
 
     // What does not say what its colours mean has those of the video.
-    private bool HasSameColors(VideoFrame frame)
+    private CicpColour ColorOf(VideoFrame frame)
     {
         const int Untold = 2;
-        return frame.Color is not { } told
-            || told.FullRange == color.FullRange && (told.Matrix == Untold || MatrixOf(told.Matrix) == MatrixOf(color.Matrix));
-
-        // Two numbers stand for BT.601.
-        static int MatrixOf(int matrix) => matrix == 5 ? 6 : matrix;
+        CicpColour video = Source ?? color;
+        return frame.Color is not { } told ? video
+            : told.Matrix == Untold ? told with { Matrix = video.Matrix }
+            : told;
     }
 
+    // Two numbers stand for BT.601.
+    private static int MatrixOf(int matrix) => matrix == 5 ? 6 : matrix;
+
     // Goes over red, green and blue.
-    private VideoFrame Convert(VideoFrame frame)
+    private VideoFrame Convert(VideoFrame frame, CicpColour told)
     {
         int depth = frame.BitDepth > 8 ? 10 : 8;
         (int, int) half = ((frame.Width + 1) / 2, (frame.Height + 1) / 2);
@@ -92,7 +98,8 @@ internal sealed class PictureScaler(int width, int height, int rotation, CicpCol
         Picture<ushort> picture = _converted.Take();
         try
         {
-            using PixelBuffer pixels = frame.ToPixels();
+            using VideoFrame own = frame.Share(frame.Time, told);
+            using PixelBuffer pixels = own.ToPixels();
             SourcePictures.Convert(pixels, picture, depth, color);
             return new VideoFrame(picture, frame.Width, frame.Height, depth, ChromaFormat.Yuv420, color)
             {
@@ -124,7 +131,7 @@ internal sealed class PictureScaler(int width, int height, int rotation, CicpCol
         int most = (1 << frame.BitDepth) - 1;
         int bands = Math.Clamp(toHeight / LeastRows, 1, threads);
         if ((long)vertical.Stride * toWidth * bands > MostKept)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"A picture of {frame.Width} x {frame.Height} pixels has too different a shape from the first ones of the video."
             );
         if (bands == 1)

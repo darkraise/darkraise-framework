@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 
 namespace Darkraise.Documents.Kindle.Mobi;
@@ -146,7 +146,7 @@ internal sealed partial class MobiMarkup(Func<string, string?> findFile, Func<st
             around.Attribute("id")?.Remove();
             _repeated += around.Attributes().Sum(attribute => (long)attribute.Value.Length);
             if (_repeated > MaxRepeated)
-                throw new ImageLimitExceededException("The markup of the book gives too much when it is made valid.");
+                throw new LimitExceededException("The markup of the book gives too much when it is made valid.");
         }
 
         wrap.IsUsed = true;

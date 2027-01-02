@@ -177,7 +177,7 @@ internal sealed class CappedBufferStream(long cap, string outputName) : Stream
     {
         if (written + retained > cap)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"Output {outputName} needs more than its cap of {cap} encoded bytes ({written} written, {retained} held by the encoder)."
             );
         }

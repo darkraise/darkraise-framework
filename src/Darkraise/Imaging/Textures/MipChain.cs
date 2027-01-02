@@ -34,6 +34,15 @@ public static class MipChain
         PixelBuffer source,
         MipOptions? options = null,
         CancellationToken cancellationToken = default
+    ) => GenerateLevels(source, options, premultiplied: false, cancellationToken);
+
+    // Premultiplied says that the source's colour is multiplied by its alpha, whatever its format says: a level whose
+    // alpha is scaled to keep its coverage then has its colour scaled with it.
+    internal static IReadOnlyList<PixelBuffer> GenerateLevels(
+        PixelBuffer source,
+        MipOptions? options,
+        bool premultiplied,
+        CancellationToken cancellationToken
     )
     {
         TexturePixels.CheckReadable(source, nameof(source));
@@ -57,7 +66,13 @@ public static class MipChain
                 return levels;
 
             Decode(current, linear, options.NormalMap);
-            float coverage = options.PreserveAlphaCoverage ? Coverage(current, options.AlphaCutoff, 1f) : 0f;
+            float steps = format.SampleType switch
+            {
+                SampleType.UInt8 => byte.MaxValue,
+                SampleType.UInt16 => ushort.MaxValue,
+                _ => 0f,
+            };
+            float coverage = options.PreserveAlphaCoverage ? Coverage(current, options.AlphaCutoff, 1f, steps) : 0f;
             for (int level = 1; level < count; level++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -71,8 +86,10 @@ public static class MipChain
 
                 float[] stored = (float[])current.Clone();
                 if (options.PreserveAlphaCoverage)
-                    ScaleAlpha(stored, AlphaScale(stored, options.AlphaCutoff, coverage));
+                    ScaleAlpha(stored, AlphaScale(stored, options.AlphaCutoff, coverage, steps));
                 Encode(stored, linear, options.NormalMap);
+                if (premultiplied && options.PreserveAlphaCoverage)
+                    ScaleColour(stored, current);
                 levels.Add(TexturePixels.WriteAll(stored, width, height, format, source, cancellationToken));
             }
             return levels;
@@ -113,31 +130,62 @@ public static class MipChain
             NormalMaps.NormalizeVector(ref pixels[i], ref pixels[i + 1], ref pixels[i + 2]);
     }
 
-    private static float Coverage(float[] pixels, float cutoff, float scale)
+    // The share of the pixels whose alpha, once scaled and stored in `steps` steps (0 for a float format), passes.
+    private static float Coverage(float[] pixels, float cutoff, float scale, float steps)
     {
         int passing = 0;
         for (int i = 3; i < pixels.Length; i += C)
         {
-            if (pixels[i] * scale > cutoff)
+            float alpha = TexturePixels.Saturate(pixels[i] * scale);
+            if (steps > 0f)
+                alpha = MathF.Floor((alpha * steps) + 0.5f) / steps;
+            if (alpha > cutoff)
                 passing++;
         }
         return passing / (float)(pixels.Length / C);
     }
 
-    // The alpha scale at which the level's coverage is the wanted one, by bisection.
-    private static float AlphaScale(float[] pixels, float cutoff, float wanted)
+    // The scale nearest to 1 at which the level's coverage is the smallest it can have from the wanted one up, or the
+    // largest it can have when it cannot reach that. A coverage rises in steps, so many scales give the same one.
+    private static float AlphaScale(float[] pixels, float cutoff, float wanted, float steps)
     {
-        float low = 0f;
-        float high = 8f;
-        for (int step = 0; step < 16; step++)
+        const float Most = 8f;
+        float unscaled = Coverage(pixels, cutoff, 1f, steps);
+        if (unscaled == wanted)
+            return 1f;
+        if (unscaled < wanted)
+        {
+            float reached = MathF.Min(wanted, Coverage(pixels, cutoff, Most, steps));
+            return unscaled >= reached ? 1f : Bisect(1f, Most, scale => Coverage(pixels, cutoff, scale, steps) >= reached).Above;
+        }
+        float lowest = Bisect(0f, 1f, scale => Coverage(pixels, cutoff, scale, steps) >= wanted).Above;
+        float kept = Coverage(pixels, cutoff, lowest, steps);
+        return unscaled == kept ? 1f : Bisect(lowest, 1f, scale => Coverage(pixels, cutoff, scale, steps) > kept).Below;
+    }
+
+    // The two sides of the point between low and high from which on the test passes; it passes at high.
+    private static (float Below, float Above) Bisect(float low, float high, Func<float, bool> passes)
+    {
+        for (int step = 0; step < 20; step++)
         {
             float middle = (low + high) * 0.5f;
-            if (Coverage(pixels, cutoff, middle) < wanted)
-                low = middle;
-            else
+            if (passes(middle))
                 high = middle;
+            else
+                low = middle;
         }
-        return (low + high) * 0.5f;
+        return (low, high);
+    }
+
+    // Scales each pixel's colour by what its alpha was scaled by.
+    private static void ScaleColour(float[] scaled, float[] unscaled)
+    {
+        for (int i = 0; i < scaled.Length; i += C)
+        {
+            float scale = unscaled[i + 3] > 0f ? scaled[i + 3] / unscaled[i + 3] : 0f;
+            for (int c = 0; c < 3; c++)
+                scaled[i + c] *= scale;
+        }
     }
 
     private static void ScaleAlpha(float[] pixels, float scale)

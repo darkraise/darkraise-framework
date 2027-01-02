@@ -39,7 +39,8 @@ public sealed class MemoryManagerTests
         var mm = new MemoryManager(budgetBytes: 1024 * 1024 * 1024);
         mm.DebitResident(500);
         mm.DebitScratch(200);
-        mm.SetUndoBytes(50);
+        mm.AddUndoBytes(80);
+        mm.AddUndoBytes(-30);
         Assert.Equal(new MemoryStatus(1024 * 1024 * 1024, 500, 200, 50), mm.Status);
         mm.CreditResident(500);
         Assert.Equal(0, mm.Status.ResidentBytes);

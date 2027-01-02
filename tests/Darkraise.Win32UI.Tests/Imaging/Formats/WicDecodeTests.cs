@@ -3,6 +3,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
@@ -49,7 +50,7 @@ public sealed class WicDecodeTests
     {
         var store = NewStore();
         byte[] hostile = MalformedImages.PngWithDeclaredDims(40_000, 40_000); // header lies; > MaxAxisPixels
-        Assert.Throws<ImageLimitExceededException>(() => new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _));
+        Assert.Throws<LimitExceededException>(() => new WicDecoder(new WicFactory()).Decode(hostile, store, out _, out _));
         Assert.Equal(0, store.Pool.ResidentBytes); // nothing allocated before the size check
     }
 

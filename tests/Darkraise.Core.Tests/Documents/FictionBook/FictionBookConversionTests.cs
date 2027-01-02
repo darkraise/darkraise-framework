@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents;
@@ -146,6 +147,35 @@ public class FictionBookConversionTests
 
         Assert.Equal(Depth, body.Descendants(s_book + "p").Count(line => line.Value == "a"));
         Assert.Empty(body.Descendants(s_book + "poem"));
+    }
+
+    [Fact]
+    public void Links_that_lead_nowhere_become_text()
+    {
+        XElement body = Convert(
+                new PageBook(
+                    "<p>a <a href='gone.xhtml'>b <a href='gone.xhtml#a'>c <b>d</b></a></a> e</p><p><a href='#t'>f</a></p><p id='t'>g</p>"
+                )
+            )
+            .Element(s_book + "body")!;
+
+        Assert.Equal(["a b c d e", "f", "g"], body.Descendants(s_book + "p").Select(line => line.Value));
+        Assert.Equal("f", Assert.Single(body.Descendants(s_book + "a")).Value);
+    }
+
+    [Fact]
+    public void Many_links_that_lead_nowhere_are_taken_out_in_linear_time()
+    {
+        const int Count = 100_000;
+        var book = new PageBook(
+            $"<p>{string.Concat(Enumerable.Repeat("<b>a</b>", Count))}{string.Concat(Enumerable.Repeat("<a href='gone.xhtml'>b</a>", Count))}</p>"
+        );
+        long start = Stopwatch.GetTimestamp();
+
+        XElement line = Convert(book).Element(s_book + "body")!.Descendants(s_book + "p").Single();
+
+        Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20));
+        Assert.Equal(new string('a', Count) + new string('b', Count), line.Value);
     }
 
     private static XElement Convert(IBook book)

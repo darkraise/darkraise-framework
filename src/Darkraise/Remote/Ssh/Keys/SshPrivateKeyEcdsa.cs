@@ -62,14 +62,7 @@ internal sealed class SshPrivateKeyEcdsa : SshPrivateKeyMaterial
         using SecretBuffer number = SecretBuffer.Padded(d, curve.FieldSize);
         try
         {
-            return ECDsa.Create(
-                new ECParameters
-                {
-                    Curve = curve.Curve,
-                    Q = q,
-                    D = number.Bytes,
-                }
-            );
+            return ECDsa.Create(curve.GetParameters(q, number.Bytes));
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException or PlatformNotSupportedException)
         {

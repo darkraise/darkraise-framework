@@ -81,5 +81,5 @@ internal static class JsonResolution
         }
     }
 
-    public static JsonTypeInfo<T> For<T>(JsonSerializerOptions options) => (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+    public static JsonTypeInfo<T> For<T>(JsonSerializerOptions options) => options.GetTypeInfo<T>();
 }

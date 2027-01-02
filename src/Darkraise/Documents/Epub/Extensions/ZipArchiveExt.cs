@@ -6,10 +6,11 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
 
-public static class ZipArchiveExt
+internal static class ZipArchiveExt
 {
     public static void CreateEntry(this ZipArchive archive, string file, string content)
     {
@@ -96,52 +97,38 @@ public static class ZipArchiveExt
     public static byte[] LoadBytes(this ZipArchive archive, string entryName)
     {
         var entry = archive.GetEntryImproved(entryName);
-        using var stream = entry.Open();
+        using var stream = entry.OpenRead();
         var data = stream.ReadToEnd();
         return data;
     }
 
     public static string LoadText(this ZipArchive archive, string entryName)
     {
-        var data = archive.LoadBytes(entryName).TrimEncodingPreamble();
-        var str = Format.Constants.DefaultEncoding.GetString(data, 0, data.Length);
-        return str;
+        return XmlText.Decode(archive.LoadBytes(entryName));
     }
 
     public static XDocument LoadXml(this ZipArchive archive, string entryName)
     {
-        var entry = archive.GetEntryImproved(entryName);
-
-        using var stream = entry.Open();
-        var xml = LoadXDocumentWithoutDtd(stream, entryName);
-        return xml;
+        // The reader of a text goes by its characters, whatever encoding its declaration names.
+        using var xml = new StringReader(archive.LoadText(entryName));
+        return LoadXDocumentWithoutDtd(settings => XmlReader.Create(xml, settings), entryName);
     }
 
     public static XDocument LoadXml(Stream stream, string entryName) => LoadXDocumentWithoutDtd(stream, entryName);
 
-    public static XDocument LoadHtml(this ZipArchive archive, string entryName)
-    {
-        var html = archive.LoadText(entryName);
-        return LoadXDocumentWithoutDtd(html, entryName);
-    }
+    public static XDocument LoadHtml(this ZipArchive archive, string entryName) => archive.LoadXml(entryName);
+
+    private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath) =>
+        LoadXDocumentWithoutDtd(settings => XmlReader.Create(stream, settings), entryPath);
 
     /// <summary>
-    /// Loads the given xml into an XDocument without loading external DTD definitions (which seems to not work in some cases).
-    /// </summary>
-    private static XDocument LoadXDocumentWithoutDtd(string xml, string entryPath)
-    {
-        using var stream = new MemoryStream(Format.Constants.DefaultEncoding.GetBytes(xml));
-        return LoadXDocumentWithoutDtd(stream, entryPath);
-    }
-
-    /// <summary>
-    /// Loads the given stream into a XDocument without loading external DTD definitions (which seems to not work in some cases),
+    /// Loads what the given reader reads into a XDocument without loading external DTD definitions (which seems to not work in some cases),
     /// refusing an element nested deeper than <see cref="DepthLimitedXmlReader.MaxDepth"/> levels.
     /// </summary>
-    private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath)
+    private static XDocument LoadXDocumentWithoutDtd(Func<XmlReaderSettings, XmlReader> open, string entryPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
-        using var reader = new DepthLimitedXmlReader(XmlReader.Create(stream, settings), entryPath);
+        using var reader = new DepthLimitedXmlReader(open(settings), entryPath);
         return XDocument.Load(reader);
     }
 

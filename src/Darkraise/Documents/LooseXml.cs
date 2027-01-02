@@ -53,7 +53,7 @@ internal static class LooseXml
         isMended = false;
         try
         {
-            if (ReadExactly(text, cancellationToken) is { } root)
+            if (ReadExactly(text, space, cancellationToken) is { } root)
                 return root;
         }
         catch (XmlException) { }
@@ -92,7 +92,7 @@ internal static class LooseXml
         return -1;
     }
 
-    private static XElement? ReadExactly(string text, CancellationToken cancellationToken)
+    private static XElement? ReadExactly(string text, XNamespace space, CancellationToken cancellationToken)
     {
         using var reader = XmlReader.Create(
             new StringReader(text),
@@ -113,7 +113,8 @@ internal static class LooseXml
                 case XmlNodeType.Element:
                     if (reader.Depth >= MaxDepth || reader.AttributeCount > MaxAttributes)
                         return null;
-                    var element = new XElement((XNamespace)reader.NamespaceURI + reader.LocalName);
+                    XNamespace names = reader.NamespaceURI.Length == 0 ? space : reader.NamespaceURI;
+                    var element = new XElement(names + reader.LocalName);
                     bool isEmpty = reader.IsEmptyElement;
                     while (reader.MoveToNextAttribute())
                     {

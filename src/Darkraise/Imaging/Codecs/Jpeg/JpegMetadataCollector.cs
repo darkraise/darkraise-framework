@@ -100,7 +100,7 @@ internal sealed class JpegMetadataCollector(DecodeLimits limits)
     /// <param name="marker">The segment's marker.</param>
     /// <param name="prefix">Up to <see cref="PrefixLength"/> bytes of the body.</param>
     /// <param name="length">The body's whole length.</param>
-    /// <exception cref="ImageLimitExceededException">The kept metadata would pass the limit.</exception>
+    /// <exception cref="LimitExceededException">The kept metadata would pass the limit.</exception>
     public JpegMetadataBlock Charge(int marker, ReadOnlySpan<byte> prefix, int length)
     {
         (JpegMetadataBlock block, int overhead) = marker switch
@@ -115,7 +115,7 @@ internal sealed class JpegMetadataCollector(DecodeLimits limits)
             return block;
         long kept = length - overhead;
         if (_charged + kept > limits.MaxMetadataBytes)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The file holds at least {(_charged + kept).ToString(CultureInfo.InvariantCulture)} bytes of metadata; "
                     + $"the limit is {limits.MaxMetadataBytes.ToString(CultureInfo.InvariantCulture)}."
             );

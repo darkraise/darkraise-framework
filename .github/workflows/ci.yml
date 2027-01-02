@@ -187,8 +187,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: core, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests }
-          - { part: framework, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework }
+          - { part: core 1, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests --part 1/2 }
+          - { part: core 2, target: tests/Darkraise.Tests/Darkraise.Tests.csproj, program: tests --part 2/2 }
+          - { part: framework 1, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework --part 1/2 }
+          - { part: framework 2, target: tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj, program: framework --part 2/2 }
           - { part: solution, target: Darkraise Framework.slnx, program: acceptance }
     steps:
       - uses: actions/checkout@v4
@@ -198,7 +200,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Restore
         run: dotnet restore "${{ matrix.target }}"
@@ -209,9 +211,9 @@ jobs:
 
       # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
       # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only. They are in
-      # the program that the part `core` builds.
+      # the program that the parts `core` build, and the first runs them.
       - name: SQLite engine tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'core 1' }}
         timeout-minutes: 20
         shell: bash
         run: |
@@ -251,7 +253,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
-          if [ "${{ matrix.part }}" = core ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
+          if [ "${{ matrix.part }}" = "core 1" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ "${{ matrix.part }}" = solution ]; then
             suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
             suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
@@ -290,7 +292,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Restore
         if: ${{ matrix.part == 'jit' }}
@@ -422,7 +424,7 @@ jobs:
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+        run: dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 979 --timeout 1140s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
@@ -935,7 +937,7 @@ jobs:
       - uses: ./.github/actions/setup-dotnet
 
       - name: SharpFuzz
-        run: dotnet tool install SharpFuzz.CommandLine --version 2.3.0 --tool-path "$RUNNER_TEMP/tools"
+        run: dotnet tool install SharpFuzz.CommandLine --version 2.3.0 --allow-roll-forward --tool-path "$RUNNER_TEMP/tools"
 
       - name: Publish
         run: dotnet publish tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"
@@ -1050,7 +1052,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Tool check
         if: matrix.rid == 'linux-arm64'
@@ -1079,7 +1081,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 516
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 528
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -1095,7 +1097,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 516
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 528
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
@@ -1180,7 +1182,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Tool check
         if: matrix.rid == 'linux-arm64'
@@ -1192,7 +1194,7 @@ jobs:
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference | tr -d '\r')"
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference | tr -d '\r')"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 
@@ -1285,7 +1287,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       # Unquoted on purpose: the validated value splits into the script's arguments.
       - name: Fixed scenes
@@ -1391,7 +1393,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       # CAPTURES_ARGS is unquoted on purpose: the validated value splits into options. The pages stay one argument, the
       # comma-separated list the harness splits; it drops a part that matches no page without a word, so each part is
@@ -1502,7 +1504,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       # reference.mjs speaks the DevTools protocol through Node's built-in WebSocket (Node 22 and later).
       - uses: actions/setup-node@v4

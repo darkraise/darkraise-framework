@@ -164,7 +164,7 @@ public sealed class ErrorReaderTests
         Assert.True((kind, code, message, status) == (error.Kind, error.Code, error.Message, error.StatusCode), $"{id}: {error}");
         Assert.Equal(body, error.Body);
         Assert.Equal(
-            id.StartsWith('A') ? JsonDocument.Parse(body).RootElement.GetProperty("request_id").GetString() : null,
+            id.StartsWith('A') ? JsonElement.Parse(body).GetProperty("request_id").GetString() : null,
             error.RequestId
         );
     }

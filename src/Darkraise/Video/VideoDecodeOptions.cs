@@ -23,5 +23,7 @@ public sealed record VideoDecodeOptions
     /// <summary>What decodes HEVC, when a host asks for it.</summary>
     internal VideoDecoderFactory? CreateHevc { get; init; }
 
+    internal void Check() => ArgumentOutOfRangeException.ThrowIfNegative(Threads);
+
     internal int ThreadCount => Threads > 0 ? Math.Min(Threads, 64) : Math.Min(Environment.ProcessorCount, 8);
 }

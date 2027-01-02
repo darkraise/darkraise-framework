@@ -96,7 +96,7 @@ public sealed class FanOutTests
         );
         byte[] converted = new byte[resized.Width * resized.Height * 3];
         ColorTransform
-            .Create(ColorProfile.Parse(icc), PixelFormat.Rgb8, ColorProfile.SRgb, PixelFormat.Rgb8)
+            .Create(ColorProfile.Read(icc), PixelFormat.Rgb8, ColorProfile.SRgb, PixelFormat.Rgb8)
             .Transform(Tight(resized), converted, resized.Width * resized.Height);
         byte[] expected = Orient(converted, resized.Width, resized.Height, orientation, 3);
 

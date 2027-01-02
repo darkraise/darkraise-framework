@@ -91,7 +91,7 @@ public sealed class PdfField
     public int? MaxLength { get; }
 
     /// <summary>Where it is seen.</summary>
-    public IReadOnlyList<PdfFieldPlace> Places => _places;
+    public IReadOnlyList<PdfFieldPlace> Places => _places.AsReadOnly();
 
     /// <summary>Whether each character has a cell of its own.</summary>
     internal bool IsComb =>

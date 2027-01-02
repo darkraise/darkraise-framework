@@ -12,7 +12,7 @@ internal static class PlatformFixture
             CallSiteCensus.RepositoryRoot(),
             "tests/Darkraise.Testing.Platform.Fixture/bin",
             new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
-            "net10.0",
+            "net11.0",
             OperatingSystem.IsWindows() ? "darkraise-testing-platform-fixture.exe" : "darkraise-testing-platform-fixture"
         );
 

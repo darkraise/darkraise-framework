@@ -107,7 +107,7 @@ internal static partial class WebViewDemos
         }
     }
 
-    // The page's seven sections; the first view is the one tools/capture.sh --state drives most.
+    // The page's eight sections; the first view is the one tools/capture.sh --state drives most.
     private sealed class WebViewPage : LPC.StackPanel, ICaptureStates
     {
         private readonly WebView _file;
@@ -117,6 +117,7 @@ internal static partial class WebViewDemos
         private readonly WebView _find;
         private readonly WebView _effects;
         private readonly WebView _saving;
+        private readonly WebView _rightToLeft;
         private readonly CheckBox _animate;
         private readonly Slider _zoom;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
@@ -155,6 +156,9 @@ internal static partial class WebViewDemos
             _saving = View.WebView().Height(260).Build();
             _saving.LoadHtml(SavingPage, Pages);
 
+            _rightToLeft = View.WebView().Height(420).Build();
+            _rightToLeft.LoadHtml(RightToLeftPage, Pages);
+
             Add(Section("Page from a file", FileCode, _file));
             Add(Section("Page from a string", StringCode, _string, _status));
             Add(Section("Zoom", ZoomCode, Row(_zoom, reset), _zoomed));
@@ -162,6 +166,7 @@ internal static partial class WebViewDemos
             Add(Section("Find in page", FindCode, find, _find));
             Add(Section("Effects and animations", EffectsCode, _animate, _effects));
             Add(Section("Saving a file", SavingCode, _saving));
+            Add(Section("Right to left", RightToLeftCode, _rightToLeft));
         }
 
         public IReadOnlyList<string> States { get; } =
@@ -184,6 +189,7 @@ internal static partial class WebViewDemos
             "effects",
             "effects-zoomed",
             "saving",
+            "right-to-left",
         ];
 
         public async Task EnterAsync(string state)
@@ -260,6 +266,9 @@ internal static partial class WebViewDemos
                 case "saving":
                     _saving.HoverElement("#csv");
                     shown = _saving;
+                    break;
+                case "right-to-left":
+                    shown = _rightToLeft;
                     break;
                 case "details-open":
                     Reveal(_form, "#guidelines");

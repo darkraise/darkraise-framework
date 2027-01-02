@@ -1,7 +1,7 @@
 namespace Darkraise.Imaging.Formats.Hardening;
 
 /// <summary>The most a reader of a document accepts from one, whatever the file says.</summary>
-public static class FormatCaps
+internal static class FormatCaps
 {
     /// <summary>The bytes of a manifest.</summary>
     public const long ManifestBytes = 64L * 1024 * 1024;
@@ -43,6 +43,10 @@ public static class FormatCaps
 
     /// <summary>The runs of one style in a text layer.</summary>
     public const int StyleRuns = 4_096;
+
+    // Each channel names a surface of its own, and a surface costs kilobytes even when the file holds no tile of it.
+    /// <summary>The saved alpha channels of a document.</summary>
+    public const int AlphaChannels = 1_000;
 
     /// <summary>The points of a path.</summary>
     public const int PathPoints = 65_536;

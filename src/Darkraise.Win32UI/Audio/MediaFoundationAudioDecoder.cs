@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Darkraise.Audio;
 using Darkraise.Imaging;
@@ -107,6 +108,7 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
     private int _pendingCount;
     private bool _ended;
     private long _frame;
+    private ExceptionDispatchInfo? _failure;
 
     private MediaFoundationAudioStream(AudioStreamInfo info, nint reader)
         : base(info) => _reader = reader;
@@ -114,6 +116,18 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
     ~MediaFoundationAudioStream() => Dispose(false);
 
     public static MediaFoundationAudioStream Open(byte[] file, AudioLimits limits, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return OpenReader(file, limits, cancellationToken);
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            throw new UnsupportedFormatException("Media Foundation is not available on this system.");
+        }
+    }
+
+    private static MediaFoundationAudioStream OpenReader(byte[] file, AudioLimits limits, CancellationToken cancellationToken)
     {
         if (NativeMethods.MFStartup(NativeMethods.MfVersion, NativeMethods.MfStartupLite) < 0)
             throw new UnsupportedFormatException("Media Foundation is not available on this system.");
@@ -183,6 +197,12 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
 
     protected override int ReadFrames(Span<float> destination, CancellationToken cancellationToken)
     {
+        if (_failure is { } failure)
+        {
+            _failure = null;
+            failure.Throw();
+        }
+
         int channels = Info.Channels;
         int wanted = destination.Length / channels;
         if (Info.FrameCount is long count)
@@ -190,7 +210,7 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
         int written = 0;
         while (written < wanted)
         {
-            if (_pendingAt == _pendingCount && !Next(cancellationToken))
+            if (_pendingAt == _pendingCount && !TryNext(written, cancellationToken))
                 break;
             int take = Math.Min(wanted - written, (_pendingCount - _pendingAt) / channels);
             _pending.AsSpan(_pendingAt, take * channels).CopyTo(destination[(written * channels)..]);
@@ -207,6 +227,7 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
     // frame is behind the position.
     protected override long SeekFrames(long frame, CancellationToken cancellationToken)
     {
+        _failure = null;
         if (Info.FrameCount is long count && frame >= count)
             return _frame = frame;
         if (frame < _frame)
@@ -238,6 +259,25 @@ internal sealed unsafe class MediaFoundationAudioStream : AudioStream
         }
 
         base.Dispose(disposing);
+    }
+
+    // Next in the middle of a read: a failure ends the read when it already has frames to return. A cancelled read goes on in
+    // the next one, and any other failure is thrown there.
+    private bool TryNext(int written, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Next(cancellationToken);
+        }
+        catch (OperationCanceledException) when (written > 0)
+        {
+            return false;
+        }
+        catch (MalformedFileException exception) when (written > 0)
+        {
+            _failure = ExceptionDispatchInfo.Capture(exception);
+            return false;
+        }
     }
 
     // Reads the next decoded sample into the pending buffer; false at the end.

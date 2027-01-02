@@ -2,9 +2,11 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub.Format;
 using Darkraise.Documents.Epub.Format.Writers;
+using Darkraise.Documents.FictionBook;
 using Darkraise.IO;
 
 namespace Darkraise.Documents.Epub;
@@ -23,6 +25,10 @@ public class EpubWriter
     private readonly string? ncxPath = "EPUB/toc.ncx";
     private readonly string? navPath;
     private bool _isNavigationChanged;
+
+    // The names that are taken; null until one is asked for, and again when something was removed.
+    private HashSet<string>? _paths;
+    private IdentifierSet? _identifiers;
 
     // The package document as it was read, which tells whether the book was changed.
     private readonly string? _before;
@@ -144,7 +150,7 @@ public class EpubWriter
     /// <param name="book">The book, whose files and paths are kept.</param>
     /// <param name="filename">
     /// The path of the new file, which must not be the one the book is read from. A file that is there stays until the new one is
-    /// whole.
+    /// whole, and is then replaced by it, so other names of it (hard links) keep the old one.
     /// </param>
     /// <param name="cancellationToken">Ends the writing.</param>
     /// <exception cref="Darkraise.Imaging.FileFormatException">A file of the book cannot be read.</exception>
@@ -186,6 +192,14 @@ public class EpubWriter
         return epub;
     }
 
+    /// <summary>Adds a file to the book.</summary>
+    /// <param name="filename">Its path from the folder of the package document, not escaped.</param>
+    /// <param name="content">What is in it.</param>
+    /// <param name="type">What it is.</param>
+    /// <exception cref="ArgumentException">
+    /// The book has a file of that name, whatever the case of its letters, the name leads out of the book, or the type names no
+    /// media type.
+    /// </exception>
     public void AddFile(string filename, byte[] content, EpubContentType type)
     {
         ValidateFile(filename, content);
@@ -193,6 +207,14 @@ public class EpubWriter
         AddFile(filename, content, type, ContentType.ContentTypeToMimeType[type]);
     }
 
+    /// <summary>Adds a file to the book.</summary>
+    /// <param name="filename">Its path from the folder of the package document, not escaped.</param>
+    /// <param name="content">What is in it.</param>
+    /// <param name="mediaType">Its media type, such as <c>text/css</c>.</param>
+    /// <exception cref="ArgumentException">
+    /// The book has a file of that name, whatever the case of its letters, the name leads out of the book, or the media type is not
+    /// one that can be added.
+    /// </exception>
     public void AddFile(string filename, byte[] content, string mediaType)
     {
         ValidateFile(filename, content);
@@ -216,6 +238,14 @@ public class EpubWriter
         AddFile(filename, content, type, mediaType);
     }
 
+    /// <summary>Adds a text to the book, in UTF-8.</summary>
+    /// <param name="filename">Its path from the folder of the package document, not escaped.</param>
+    /// <param name="content">The text.</param>
+    /// <param name="type">What it is.</param>
+    /// <exception cref="ArgumentException">
+    /// The book has a file of that name, whatever the case of its letters, the name leads out of the book, or the type names no
+    /// media type.
+    /// </exception>
     public void AddFile(string filename, string content, EpubContentType type)
     {
         AddFile(filename, Format.Constants.DefaultEncoding.GetBytes(content), type);
@@ -272,7 +302,7 @@ public class EpubWriter
 
     private void AddFile(string filename, byte[] content, EpubContentType type, string mediaType)
     {
-        string href = PathExt.Escape(filename);
+        string href = TakePath(filename, nameof(filename));
         var file = new EpubByteFile
         {
             AbsolutePath = filename,
@@ -334,13 +364,11 @@ public class EpubWriter
         );
     }
 
+    /// <summary>Adds an author.</summary>
+    /// <param name="author">The name, of which control characters that XML does not allow are left out.</param>
     public void AddAuthor(string author)
     {
-        if (string.IsNullOrWhiteSpace(author))
-        {
-            throw new ArgumentNullException(nameof(author));
-        }
-
+        author = Clean(author);
         Opf.Metadata.Creators.Add(new OpfMetadataCreator { Text = author });
     }
 
@@ -348,6 +376,8 @@ public class EpubWriter
     /// <param name="language">A BCP 47 tag such as <c>en</c>.</param>
     public void AddLanguage(string language)
     {
+        ArgumentNullException.ThrowIfNull(language);
+        language = LooseXml.Clean(language);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
         Opf.Metadata.Languages.Add(language);
     }
@@ -362,11 +392,7 @@ public class EpubWriter
 
     public void RemoveAuthor(string author)
     {
-        if (string.IsNullOrWhiteSpace(author))
-        {
-            throw new ArgumentNullException(nameof(author));
-        }
-
+        author = Clean(author);
         foreach (var entity in Opf.Metadata.Creators.Where(e => e.Text == author).ToList())
         {
             Opf.Metadata.Creators.Remove(entity);
@@ -378,31 +404,37 @@ public class EpubWriter
         Opf.Metadata.Titles.Clear();
     }
 
+    /// <summary>Gives the book one title in place of those it has.</summary>
+    /// <param name="title">The title, of which control characters that XML does not allow are left out.</param>
     public void SetTitle(string title)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            throw new ArgumentNullException(nameof(title));
-        }
-
+        title = Clean(title);
         RemoveTitle();
         Opf.Metadata.Titles.Add(title);
     }
 
+    /// <summary>Adds a document at the end of the book and of its table of contents.</summary>
+    /// <param name="title">Its title in the table of contents, of which control characters that XML does not allow are left out.</param>
+    /// <param name="html">The document, which has to be XHTML.</param>
+    /// <param name="fileId">The name of its file without the ending; null for one that is made.</param>
+    /// <returns>
+    /// The chapter. Its <see cref="EpubChapter.Id"/> is <paramref name="fileId"/> where that is an identifier that XML allows and
+    /// nothing else in the book has.
+    /// </returns>
+    /// <exception cref="ArgumentException">The book has a file of that name, or the name leads out of the book.</exception>
     public EpubChapter AddChapter(string title, string html, string? fileId = null)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            throw new ArgumentNullException(nameof(title));
-        }
-
+        title = Clean(title);
         ArgumentNullException.ThrowIfNull(html);
-
         fileId ??= CreateId();
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileId);
+        string filename = fileId + ".html",
+            href = TakePath(filename, nameof(fileId)),
+            id = FictionBookNames.Identify(fileId, "chapter", Identifiers);
         var file = new EpubTextFile
         {
-            AbsolutePath = fileId + ".html",
-            Href = fileId + ".html",
+            AbsolutePath = filename,
+            Href = href,
             ContentType = EpubContentType.Xhtml11,
             MimeType = ContentType.ContentTypeToMimeType[EpubContentType.Xhtml11],
             Content = Format.Constants.DefaultEncoding.GetBytes(html),
@@ -411,7 +443,7 @@ public class EpubWriter
 
         var manifestItem = new OpfManifestItem
         {
-            Id = fileId,
+            Id = id,
             Href = file.Href,
             MediaType = file.MimeType,
         };
@@ -449,14 +481,19 @@ public class EpubWriter
 
         return new EpubChapter
         {
-            Id = fileId,
+            Id = id,
             Title = title,
             RelativePath = file.AbsolutePath,
         };
     }
 
+    /// <summary>
+    /// Takes all documents and pictures but the cover out of the book, with the guide and what of the table of contents, the
+    /// landmarks and the page list leads to them.
+    /// </summary>
     public void ClearChapters()
     {
+        var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // The table of contents is written again, also where it is a chapter too.
         var spineItems = Opf
             .Spine.ItemRefs.Select(spine => Opf.Manifest.Items.Single(e => e.Id == spine.IdRef))
@@ -473,10 +510,14 @@ public class EpubWriter
                 // The HTML file is not referenced by anything outside spine item, thus can be removed from the archive.
                 if (resources.Html.FirstOrDefault(e => e.Href == href.Path) is { } file)
                     resources.Html.Remove(file);
+                if (Resolve(href.Path, opfPath) is { } path)
+                    removed.Add(path);
             }
 
             Opf.Manifest.Items.Remove(item);
         }
+
+        RemoveOverlaysOf(spineItems);
 
         Opf.Spine.ItemRefs.Clear();
         Opf.Guide = null;
@@ -501,7 +542,106 @@ public class EpubWriter
 
             if (resources.Images.FirstOrDefault(e => e.Href == new Href(item.Href).Path) is { } image)
                 resources.Images.Remove(image);
+            if (Resolve(item.Href, opfPath) is { } path)
+                removed.Add(path);
         }
+
+        RemoveLinksTo(removed);
+        (_paths, _identifiers) = (null, null);
+    }
+
+    private void RemoveOverlaysOf(List<OpfManifestItem> documents)
+    {
+        foreach (string id in documents.Select(item => item.MediaOverlay).OfType<string>().Distinct())
+        {
+            if (
+                Opf.Manifest.Items.Any(item => item.MediaOverlay == id)
+                || Opf.Manifest.Items.FirstOrDefault(item => item.Id == id) is not { } overlay
+            )
+                continue;
+            Opf.Manifest.Items.Remove(overlay);
+            if (resources.Other.FirstOrDefault(file => file.Href == overlay.Href) is { } resource)
+                resources.Other.Remove(resource);
+        }
+    }
+
+    private void RemoveLinksTo(HashSet<string> removed)
+    {
+        if (format.Ncx?.PageList is { } pages)
+        {
+            pages.PageTargets = [.. pages.PageTargets.Where(page => !IsRemoved(page.ContentSrc, ncxPath!))];
+            // One without pages is not allowed.
+            if (pages.PageTargets.Count == 0)
+                format.Ncx.PageList = null;
+        }
+
+        if (format.Nav?.Body is not { Dom: { } body } navigation)
+            return;
+        XNamespace names = body.Name.Namespace;
+        XName listName = names + NavElements.Ol,
+            entryName = names + NavElements.Li,
+            linkName = names + NavElements.A;
+        var links = new Dictionary<XElement, List<XElement>>();
+        foreach (XElement link in body.Descendants(names + NavElements.Nav).Descendants(linkName))
+        {
+            if (
+                !IsRemoved((string?)link.Attribute("href"), navPath!)
+                || link.Ancestors(entryName).FirstOrDefault() is not { } entry
+            )
+                continue;
+            if (!links.TryGetValue(entry, out List<XElement>? own))
+                links.Add(entry, own = []);
+            own.Add(link);
+        }
+
+        if (links.Count == 0)
+            return;
+        _isNavigationChanged = true;
+        var changes = new Dictionary<XElement, XNode[]>();
+        // The last first, so that an entry comes after those under it.
+        foreach (XElement entry in body.Descendants(entryName).Reverse().ToList())
+        {
+            bool isEmptied = RemoveEmptied(entry);
+            if (!links.TryGetValue(entry, out List<XElement>? own) && !isEmptied)
+                continue;
+            if (entry.Elements(listName).Any(list => !changes.ContainsKey(list)))
+            {
+                foreach (XElement link in own ?? [])
+                    changes.Add(link, [new XElement(names + NavElements.Span, link.Attribute("id"), link.Nodes())]);
+            }
+            // A heading without entries under it is not allowed.
+            else if (
+                own is not null
+                || !entry.Descendants(linkName).Any(link => !changes.ContainsKey(link.Ancestors(entryName).First()))
+            )
+                changes.Add(entry, []);
+        }
+
+        foreach (XElement nav in body.Descendants(names + NavElements.Nav).ToList())
+        {
+            if (RemoveEmptied(nav))
+                changes[nav] = [];
+        }
+
+        navigation.Navs = [.. navigation.Navs.Where(nav => nav.Dom is not { } dom || !changes.ContainsKey(dom))];
+        TreeChanges.Apply(changes);
+
+        // A list without entries is not allowed, nor a navigation without a list.
+        bool RemoveEmptied(XElement parent)
+        {
+            bool isAny = false;
+            foreach (XElement list in parent.Elements(listName))
+            {
+                if (!list.Elements(entryName).Any() || !list.Elements(entryName).All(changes.ContainsKey))
+                    continue;
+                changes.Add(list, []);
+                isAny = true;
+            }
+
+            return isAny;
+        }
+
+        bool IsRemoved(string? url, string from) => Resolve(url, from) is { } path && removed.Contains(path);
     }
 
     public void RemoveCover()
@@ -517,38 +657,32 @@ public class EpubWriter
         {
             resources.Images.Remove(resource);
         }
+
+        (_paths, _identifiers) = (null, null);
     }
 
+    /// <summary>
+    /// Gives the book another cover picture. Its file is called <c>cover</c>, with a number behind it where the book has such a
+    /// file already.
+    /// </summary>
+    /// <param name="data">The file of the picture.</param>
+    /// <param name="imageFormat">The format of the picture.</param>
     public void SetCover(byte[] data, ImageFormat imageFormat)
     {
         ArgumentNullException.ThrowIfNull(data);
+        (string extension, EpubContentType type) = imageFormat switch
+        {
+            ImageFormat.Gif => (".gif", EpubContentType.ImageGif),
+            ImageFormat.Jpeg => (".jpeg", EpubContentType.ImageJpeg),
+            ImageFormat.Png => (".png", EpubContentType.ImagePng),
+            ImageFormat.Svg => (".svg", EpubContentType.ImageSvg),
+            _ => throw new ArgumentException($"Unsupported cover format: {imageFormat}", nameof(imageFormat)),
+        };
 
         RemoveCover();
-
-        string filename;
-        EpubContentType type;
-
-        switch (imageFormat)
-        {
-            case ImageFormat.Gif:
-                filename = "cover.gif";
-                type = EpubContentType.ImageGif;
-                break;
-            case ImageFormat.Jpeg:
-                filename = "cover.jpeg";
-                type = EpubContentType.ImageJpeg;
-                break;
-            case ImageFormat.Png:
-                filename = "cover.png";
-                type = EpubContentType.ImagePng;
-                break;
-            case ImageFormat.Svg:
-                filename = "cover.svg";
-                type = EpubContentType.ImageSvg;
-                break;
-            default:
-                throw new ArgumentException($"Unsupported cover format: {imageFormat}", nameof(imageFormat));
-        }
+        string filename = "cover" + extension;
+        for (int number = 2; !Paths.Add(Resolve(filename, opfPath)!); number++)
+            filename = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"cover-{number}{extension}");
 
         var coverResource = new EpubByteFile
         {
@@ -562,11 +696,19 @@ public class EpubWriter
 
         var coverItem = new OpfManifestItem
         {
-            Id = OpfManifest.ManifestItemCoverImageProperty,
+            Id = FictionBookNames.Identify(
+                OpfManifest.ManifestItemCoverImageProperty,
+                OpfManifest.ManifestItemCoverImageProperty,
+                Identifiers
+            ),
             Href = coverResource.Href,
             MediaType = coverResource.MimeType,
         };
-        coverItem.Properties.Add(OpfManifest.ManifestItemCoverImageProperty);
+        // EPUB 2 has no properties of a file.
+        if (Opf.EpubVersion == EpubVersion.Epub2)
+            Opf.Metadata.Metas.Add(new OpfMetadataMeta { Name = "cover", Text = coverItem.Id });
+        else
+            coverItem.Properties.Add(OpfManifest.ManifestItemCoverImageProperty);
         Opf.Manifest.Items.Add(coverItem);
     }
 
@@ -578,11 +720,12 @@ public class EpubWriter
         return stream.ReadToEnd();
     }
 
-    public void Write(string filename)
-    {
-        using var file = File.Create(filename);
-        Write(file);
-    }
+    /// <summary>Writes the book to a file.</summary>
+    /// <param name="filename">
+    /// The path of the file, which may be the one the book was read from. A file that is there stays until the new one is whole,
+    /// and is then replaced by it, so other names of it (hard links) keep the old one.
+    /// </param>
+    public void Write(string filename) => FileReplacement.Write(filename, Write);
 
     public void Write(Stream stream)
     {
@@ -594,13 +737,25 @@ public class EpubWriter
         );
         archive.CreateEntry(Format.Constants.OcfPath, OcfWriter.Format(opfPath));
         Complete();
-        archive.CreateEntry(opfPath, OpfWriter.Format(Opf));
+        // Some books declare a file more than once, or one of those that are made here.
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "mimetype",
+            Format.Constants.OcfPath,
+            Unescape(opfPath),
+        };
+        archive.CreateEntry(opfPath.TrimStart('/'), OpfWriter.Format(Opf));
 
         if (format.Ncx != null)
         {
             // ncxPath is set whenever the format carries an NCX.
             archive.CreateEntry(Unescape(ncxPath!), NcxWriter.Format(format.Ncx));
+            written.Add(Unescape(ncxPath!));
         }
+
+        string? navigation = navPath != null && (_isNavigationChanged || Opf.Dom is null) ? Unescape(navPath) : null;
+        if (navigation is not null)
+            written.Add(navigation);
 
         var allFiles = new[]
         {
@@ -613,16 +768,16 @@ public class EpubWriter
         var relativePath = PathExt.GetDirectoryPath(opfPath);
         foreach (var file in allFiles)
         {
-            var absolutePath = PathExt.Combine(relativePath, file.Href);
-            if (absolutePath != navPath || !_isNavigationChanged)
+            string name = Unescape(PathExt.Combine(relativePath, file.Href));
+            if (written.Add(name))
             {
-                archive.CreateEntry(Unescape(absolutePath), file.Content);
+                archive.CreateEntry(name, file.Content);
             }
         }
 
-        if (navPath != null && (_isNavigationChanged || Opf.Dom is null))
+        if (navigation is not null)
         {
-            archive.CreateEntry(Unescape(navPath), WriteNavigation());
+            archive.CreateEntry(navigation, WriteNavigation());
         }
     }
 
@@ -677,8 +832,73 @@ public class EpubWriter
         return $"{Format.Constants.XmlDeclaration}\n{Format.Constants.Html5Doctype}\n{root}";
     }
 
+    // The paths of all files, as a reader compares them.
+    private HashSet<string> Paths =>
+        _paths ??= new HashSet<string>(
+            Opf.Manifest.Items.Select(item => Resolve(item.Href, opfPath))
+                .Concat(
+                    new[] { "mimetype", Format.Constants.OcfPath, opfPath, ncxPath, navPath }.Select(path => Resolve(path, ""))
+                )
+                .OfType<string>(),
+            StringComparer.OrdinalIgnoreCase
+        );
+
+    private IdentifierSet Identifiers
+    {
+        get
+        {
+            if (_identifiers is not null)
+                return _identifiers;
+            _identifiers = new IdentifierSet(StringComparer.Ordinal);
+            IEnumerable<string?> others =
+                Opf.Dom?.DescendantsAndSelf()
+                    .Where(element => element.Name != OpfElements.Item && element.Name != OpfElements.ItemRef)
+                    .Select(element => ((string?)element.Attribute("id"))?.Trim())
+                ?? Opf.Metadata.Identifiers.Select(identifier => identifier.Id);
+            foreach (
+                string id in others
+                    .Concat(Opf.Manifest.Items.Select(item => item.Id))
+                    .Concat(Opf.Spine.ItemRefs.Select(item => item.Id))
+                    .OfType<string>()
+            )
+                _identifiers.TryTake(id);
+            return _identifiers;
+        }
+    }
+
+    // The address of a new file, whose name is taken from now on.
+    private string TakePath(string filename, string argument)
+    {
+        string href = PathExt.Escape(filename);
+        if (Resolve(href, opfPath) is not { } path)
+            throw new ArgumentException($"'{filename}' is no path inside the book.", argument);
+        return Paths.Add(path) ? href : throw new ArgumentException($"The book has a file '{path}' already.", argument);
+    }
+
+    // The path of a file that is linked to; null for the same file, for one that is not in the book and for no path at all.
+    private static string? Resolve(string? url, string from)
+    {
+        string path = url?.Split('#')[0].Trim() ?? "";
+        if (path.Length == 0 || EpubPackage.IsRemote(path))
+            return null;
+        try
+        {
+            return EpubPackage.NormalizeLookupPath(path.ToAbsolutePath(from));
+        }
+        catch (Exception exception) when (exception is EpubParseException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static string Clean(string? text, [CallerArgumentExpression(nameof(text))] string? argument = null)
+    {
+        string clean = LooseXml.Clean(text ?? "");
+        return string.IsNullOrWhiteSpace(clean) ? throw new ArgumentNullException(argument) : clean;
+    }
+
     // Names in the archive are not escaped, as those in a URL are.
-    private static string Unescape(string path) => Uri.UnescapeDataString(path).TrimStart('/');
+    private static string Unescape(string path) => EpubPackage.NormalizeLookupPath(path);
 
     // An identifier may not begin with a digit.
     private static string CreateId() => $"id-{Guid.NewGuid():N}";

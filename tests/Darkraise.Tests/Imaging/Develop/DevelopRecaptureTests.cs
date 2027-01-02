@@ -4,6 +4,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
+using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
@@ -168,5 +169,69 @@ public sealed class DevelopRecaptureTests
             Assert.True(h.Document.LastDevelopEntryRecaptured);
         await using var second = await h.Document.BeginDevelopAsync(Ct);
         Assert.False(h.Document.LastDevelopEntryRecaptured);
+    }
+
+    [Fact]
+    public async Task AfterAProfileConversion_ANeutralCommitChangesNothing()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.CommitDevelopAsync(DevelopParameters.Defaults);
+        await h.Document.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), ct: Ct);
+        Assert.False(h.Document.BaseLayerChangedSinceDevelop);
+        var converted = Pixels(h.BaseRasterSurface());
+
+        await using (await h.Document.BeginDevelopAsync(Ct))
+            Assert.Equal(converted, Pixels(h.Document.CurrentRevision.Develop!.Source.Pixels));
+        var result = await h.CommitDevelopAsync(DevelopParameters.Defaults);
+
+        Assert.True(result.Succeeded, result.Failure?.Message);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(converted, Pixels(h.BaseRasterSurface()));
+    }
+
+    [Fact]
+    public async Task AfterAProfileConversion_TheSettingsStay_AndUndoBringsTheOldSourceBack()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.CommitDevelopAsync(Brighter);
+        var source = h.Document.CurrentRevision.Develop!.Source.Pixels;
+        var before = Pixels(source);
+        await h.Document.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), ct: Ct);
+
+        var state = h.Document.CurrentRevision.Develop!;
+        Assert.Equal(Brighter, state.Parameters);
+        Assert.NotEqual(before, Pixels(state.Source.Pixels));
+        await using (await h.Document.BeginDevelopAsync(Ct))
+            Assert.False(h.Document.LastDevelopEntryRecaptured);
+
+        await h.UndoAsync();
+        Assert.Same(source, h.Document.CurrentRevision.Develop!.Source.Pixels);
+        Assert.Equal(before, Pixels(h.Document.CurrentRevision.Develop!.Source.Pixels));
+    }
+
+    [Fact]
+    public async Task AfterAProfileConversion_PaintOnTheBaseStillWarns()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.CommitDevelopAsync(Brighter);
+        await h.PaintOnTheBaseLayerAsync();
+        await h.Document.ExecuteAsync(new ConvertToProfileCommand(ColorProfile.AdobeRgbCompatible), ct: Ct);
+
+        Assert.True(h.Document.BaseLayerChangedSinceDevelop);
+    }
+
+    private static byte[] Pixels(TileSurface surface)
+    {
+        var pixels = new List<byte>();
+        for (int ty = 0; ty < surface.TilesY; ty++)
+        for (int tx = 0; tx < surface.TilesX; tx++)
+        {
+            using var lease = surface.ReadTile(new TileIndex(tx, ty));
+            int columns = Math.Min(256, surface.Size.Width - (tx * 256)),
+                rows = Math.Min(256, surface.Size.Height - (ty * 256));
+            for (int y = 0; y < rows; y++)
+                pixels.AddRange(lease.Pixels.Slice(y * 256 * 4, columns * 4));
+        }
+        return [.. pixels];
     }
 }

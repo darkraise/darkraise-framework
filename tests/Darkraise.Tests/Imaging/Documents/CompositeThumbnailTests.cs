@@ -189,6 +189,36 @@ public sealed class CompositeThumbnailTests
         Assert.Equal(expected, thumbnail.Bgra.ToArray());
     }
 
+    [Theory]
+    [InlineData(ColorDepth.Bpc8)]
+    [InlineData(ColorDepth.Bpc16)]
+    public async Task ASeeThroughColour_IsNotBrightened(ColorDepth depth)
+    {
+        await using var engine = NewEngine();
+        var document = await NewDocumentAsync(engine, 300, 300, BackgroundFill.Color(0x80646464), depth);
+
+        AssertEveryPixel(await document.RenderCompositeThumbnailAsync(32, Ct), 100, 100, 100, 128);
+    }
+
+    // Through a level of the pyramid (2x2 boxes of one column of each) and straight from the pixels.
+    [Theory]
+    [InlineData(32)]
+    [InlineData(16)]
+    public async Task HalfTransparentColumns_KeepTheirColour_InTheCompositeAndTheLayerThumbnail(int maxSize)
+    {
+        await using var engine = NewEngine();
+        var document = await NewPaintedDocumentAsync(
+            engine,
+            64,
+            64,
+            (x, _) => x % 2 == 0 ? ((byte)30, (byte)200, (byte)90, (byte)255) : Transparent
+        );
+
+        AssertEveryPixel(await document.RenderCompositeThumbnailAsync(maxSize, Ct), 30, 200, 90, 128);
+        var layer = document.CurrentRevision.Root.Children[0].Id;
+        AssertEveryPixel(await document.Thumbnails.RenderLayerThumbnailAsync(layer, maxSize, Ct), 30, 200, 90, 127);
+    }
+
     [Fact]
     public async Task ARenderCancelledOnceItHasStarted_Throws()
     {

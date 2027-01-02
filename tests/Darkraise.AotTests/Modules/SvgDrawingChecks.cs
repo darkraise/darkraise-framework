@@ -37,7 +37,7 @@ internal static class SvgDrawingChecks
         {
             using PixelBuffer drawn = Draw("<rect/><rect/><rect/>", rasterizer);
         }
-        catch (Darkraise.Imaging.ImageLimitExceededException)
+        catch (Darkraise.IO.LimitExceededException)
         {
             isRefused = true;
         }

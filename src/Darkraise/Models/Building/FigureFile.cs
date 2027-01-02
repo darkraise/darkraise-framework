@@ -21,6 +21,7 @@ public sealed class FigureFile
     private const string UsualColour = "#C8C8C8";
     internal const int LongestName = 100;
     private const int MostLayers = 64;
+    private static readonly Dictionary<string, string> NothingSet = [];
 
     private FigureFile() { }
 
@@ -60,6 +61,9 @@ public sealed class FigureFile
     /// <summary>Whether the file says how the figure walks, for <see cref="WalkClip"/>.</summary>
     public bool IsWalking => Walk is not null;
 
+    /// <summary>Whether another seed could give another figure: a value of its <c>named</c> is drawn, or the seed is used.</summary>
+    public required bool UsesSeed { get; init; }
+
     /// <summary>Where the face is in one of the pictures, or null when the file does not say.</summary>
     public FaceBox? Face => Paint.Face;
 
@@ -92,10 +96,9 @@ public sealed class FigureFile
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         limits ??= BuildLimits.Default;
-        string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         using IByteSource source = ByteSource.FromFile(path);
         byte[] file = ReferenceSet.ReadAll(source, limits.MaxFileBytes, "the file");
-        return Read(file, name => ByteSource.FromFile(Path.Combine(folder, name)), limits, cancellationToken);
+        return Read(file, ReferenceSet.Beside(path), limits, cancellationToken);
     }
 
     /// <summary>Reads a parts file from its bytes; the files it names come from <paramref name="open"/>.</summary>
@@ -110,13 +113,37 @@ public sealed class FigureFile
         Func<string, IByteSource> open,
         BuildLimits? limits = null,
         CancellationToken cancellationToken = default
+    ) => Read(file, open, NothingSet, limits, cancellationToken);
+
+    /// <summary>Reads a parts file from its bytes, with other values for some of its names.</summary>
+    /// <param name="file">The file, JSON in UTF-8.</param>
+    /// <param name="open">Opens a file by its path as the text gives it; the source is disposed after use.</param>
+    /// <param name="set">What takes the place of a value under <c>named</c>, by its name; <c>seed</c> is always there.</param>
+    /// <param name="limits">The limits to hold; <see cref="BuildLimits.Default"/> when null.</param>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <returns>The figure, whose pictures are cut out.</returns>
+    /// <exception cref="FileFormatException">Something in the file is wrong or past a limit; the message names the place.</exception>
+    public static FigureFile Read(
+        ReadOnlyMemory<byte> file,
+        Func<string, IByteSource> open,
+        IReadOnlyDictionary<string, string> set,
+        BuildLimits? limits = null,
+        CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(set);
         limits ??= BuildLimits.Default;
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
+        (JsonDocument workedOut, bool usesSeed) = NamedValues.Parse(
+            file,
+            limits.MaxDepth,
+            limits.MaxFileBytes,
+            set,
+            cancellationToken
+        );
+        using JsonDocument document = workedOut;
         FileNode root = FileNode.Root(document);
         string[] known = [.. FigureFormat.FileKeys.Select(key => key.Name)];
         foreach ((string key, FileNode value) in root.Members())
@@ -171,6 +198,7 @@ public sealed class FigureFile
             PaintNumbers = paintNumbers,
             RigNumbers = rigNumbers,
             Parts = parts,
+            UsesSeed = usesSeed,
             IsPainted = paint is not null,
             Paint = painting,
             Rig = bones,

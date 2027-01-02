@@ -11,7 +11,7 @@ public sealed record DevelopPresetScan(ImmutableArray<DevelopPreset> Presets, Im
 
 /// <summary>
 /// One <c>.dfpreset</c> JSON file per preset in <paramref name="root"/> (decision D47), written through
-/// <see cref="AtomicFile.Replace"/> on the channel that already exists for presets.
+/// <see cref="AtomicFile"/> on the channel that already exists for presets.
 ///
 /// <para><b>Deliberately unlike <c>ExportPresetStore</c>, which keeps every export preset in ONE file.</b>
 /// A develop preset is meant to be shared and imported one at a time, which an export preset is not; one

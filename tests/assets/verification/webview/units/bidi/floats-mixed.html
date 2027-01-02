@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floats in lines of both directions</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  body { width: 260px; }
+  i { width: 25px; height: 21px; background: #ccc; }
+  p { margin: 0; }
+  .l { float: left; }
+  .r { float: right; }
+  .w { width: 67px; }
+  .p { padding: 0 6px 0 11px; }
+  .s { float: right; }
+  .n { width: calc(70% - 6px); margin-top: -14px; }
+  .e { height: 40px; margin-left: 100px; }
+  .e b { display: block; height: 5px; }
+  div { display: flow-root; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+  <div dir="ltr"><b>٢١</b><i class="l"></i><b>ab</b></div>
+  <div dir="ltr"><b>٢١</b><i class="l"></i><b>אב</b><i class="r"></i><b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="ltr" style="width: 120px"><b>abc</b><i class="l w"></i><i class="l"></i><b>אב</b><i class="r w"></i><b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="ltr" style="width: 120px"><b>גד</b> <b>abc</b><i class="r w"></i><i class="l w"></i><i class="r"></i><b>אב</b> <b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="ltr"><b>אב</b> <span class="p"><i class="l"></i></span><b>cd</b> <span><i class="r"></i></span><b>הו</b> <b>ef</b></div>
+  <div dir="ltr"><span class="p"><i class="r"></i></span><b>הו</b> <b>ef</b></div>
+  <div dir="ltr"><section><b>אב</b><i class="l"></i><p><b>12</b> <b>cd</b> <b>הו</b> <b>ef</b></p></section><b>זח</b> <b>gh</b> <b>34</b> <b>טי</b></div>
+  <div dir="ltr"><section class="s"><i class="l"></i><p class="n" style="display: flow-root"><b>ab</b></p></section></div>
+  <div dir="ltr"><section class="s"><i class="r"></i><p class="n" style="display: flow-root"><b>אב</b></p></section></div>
+  <div dir="rtl"><b>٢١</b><i class="l"></i><b>ab</b></div>
+  <div dir="rtl"><b>٢١</b><i class="l"></i><b>אב</b><i class="r"></i><b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="rtl" style="width: 120px"><b>abc</b><i class="l w"></i><i class="l"></i><b>אב</b><i class="r w"></i><b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="rtl" style="width: 120px"><b>גד</b> <b>abc</b><i class="r w"></i><i class="l w"></i><i class="r"></i><b>אב</b> <b>cd</b> <b>12</b> <b>הו</b></div>
+  <div dir="rtl"><b>אב</b> <span class="p"><i class="l"></i></span><b>cd</b> <span><i class="r"></i></span><b>הו</b> <b>ef</b></div>
+  <div dir="rtl"><span class="p"><i class="r"></i></span><b>הו</b> <b>ef</b></div>
+  <div dir="rtl"><section><b>אב</b><i class="l"></i><p><b>12</b> <b>cd</b> <b>הו</b> <b>ef</b></p></section><b>זח</b> <b>gh</b> <b>34</b> <b>טי</b></div>
+  <div dir="rtl"><section class="s"><i class="l"></i><p class="n" style="display: flow-root"><b>ab</b></p></section></div>
+  <div dir="rtl"><section class="s"><i class="r"></i><p class="n" style="display: flow-root"><b>אב</b></p></section></div>
+  <div dir="rtl" class="e" style="width: 0px"><i class="l"></i><p style="display: flow-root; "><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 0px"><i class="l"></i><p style="display: flow-root; width: 3px"><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 5px"><i class="l"></i><p style="display: flow-root; "><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 5px"><i class="l"></i><p style="display: flow-root; width: 3px"><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 0px"><i class="r"></i><p style="display: flow-root; "><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 0px"><i class="r"></i><p style="display: flow-root; width: 3px"><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 5px"><i class="r"></i><p style="display: flow-root; "><b></b></p></div>
+  <div dir="rtl" class="e" style="width: 5px"><i class="r"></i><p style="display: flow-root; width: 3px"><b></b></p></div>
+</body>
+</html>

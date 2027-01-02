@@ -1,8 +1,22 @@
+using Darkraise.Layout.Text;
+
 namespace Darkraise.Win32UI.Graphics;
 
 public interface IShapedTextContext
 {
     ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters);
+
+    // Shapes a run of a web page's text as in its paragraph. The clusters stay in the order of the text; from right to left the
+    // first one is the rightmost. A context without that mode shapes the run on its own.
+    internal ShapedText Shape(
+        string text,
+        string fontFamily,
+        float emSize,
+        int fontStyle,
+        ReadOnlySpan<TextCluster> clusters,
+        TextRunContext? context
+    ) => Shape(text, fontFamily, emSize, fontStyle, clusters);
+
     void Draw(ShapedText text, float x, float baseline, Color foreground);
 
     /// <summary>

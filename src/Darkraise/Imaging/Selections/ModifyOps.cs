@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -36,8 +38,9 @@ internal static class ModifyOps
         RectI bounds,
         double radius,
         TileStore store,
-        Action<TileDeltaSet> recordDelta
-    ) => SelectionKernels.GaussianBlurMask(m, radius / 2.0, bounds, store, recordDelta);
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct = default
+    ) => SelectionKernels.GaussianBlurMask(m, radius / 2.0, bounds, store, recordDelta, ct);
 
     // Signed n: + expands, − contracts. new coverage = clamp01(0.5 + (n − d)) — a 1-px AA ramp at the
     // shifted contour (doc 04). d = 0.5 gives the 50% crossing exactly n px from the old contour.
@@ -46,83 +49,168 @@ internal static class ModifyOps
         RectI bounds,
         int pixels,
         TileStore store,
-        Action<TileDeltaSet> recordDelta
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct = default
     )
     {
         var work = Inflate(bounds, Math.Abs(pixels) + 1, m.Size);
-        var sdf = SignedDistanceField(m, work);
-        return MapDistance(m, work, sdf, d => 0.5 + (pixels - d), store, recordDelta);
+        var sdf = SignedDistanceField(m, work, ct);
+        return MapDistance(m, work, sdf, d => 0.5 + (pixels - d), store, recordDelta, ct);
     }
 
     // Soft band centred on the contour: coverage = clamp01((w/2 + 0.5) − |d|) (doc 04). Full inside
     // |d| ≤ w/2 − 0.5, ramps to 0 by |d| = w/2 + 0.5, so the 50% band width is ~w.
-    public static MaskSurface Border(MaskSurface m, RectI bounds, int width, TileStore store, Action<TileDeltaSet> recordDelta)
+    public static MaskSurface Border(
+        MaskSurface m,
+        RectI bounds,
+        int width,
+        TileStore store,
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct = default
+    )
     {
         var work = Inflate(bounds, (width / 2) + 2, m.Size);
-        var sdf = SignedDistanceField(m, work);
+        var sdf = SignedDistanceField(m, work, ct);
         double half = (width / 2.0) + 0.5;
-        return MapDistance(m, work, sdf, d => half - Math.Abs(d), store, recordDelta);
+        return MapDistance(m, work, sdf, d => half - Math.Abs(d), store, recordDelta, ct);
     }
 
-    // Sliding-window median over a (2r+1)² square, edges clamped to the canvas. A 256-bin histogram is
-    // seeded for each row's first column then updated by dropping the trailing column and adding the
-    // leading one (O(r) per pixel, O(1) bins). The window has an odd pixel count, so the median is the
-    // unique middle element at rank (N+1)/2 (the lower median if an even window ever arose).
-    public static MaskSurface Smooth(MaskSurface m, RectI bounds, int radius, TileStore store, Action<TileDeltaSet> recordDelta)
+    private const int Bins = 256;
+    private const int CoarseBins = 16;
+
+    // Sliding-window median over a (2r+1)² square, edges clamped to the canvas, in time that does not depend on r
+    // for each pixel (Perreault and Hébert): every column keeps the histogram of its 2r+1 samples, a row down
+    // changes two of its counts, and a pixel to the right adds one column's histogram to the window's and takes
+    // one away. The window has an odd pixel count, so the median is the unique middle element at rank (N+1)/2.
+    // A count is at most 201² (r <= 100), which a ushort holds.
+    public static MaskSurface Smooth(
+        MaskSurface m,
+        RectI bounds,
+        int radius,
+        TileStore store,
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct = default
+    )
     {
         var work = Inflate(bounds, radius, m.Size);
         int side = (2 * radius) + 1;
         int rank = ((side * side) + 1) / 2;
+        var columns = new Histograms(T + (2 * radius));
+        var rowStart = new Histograms(1);
+        var window = new Histograms(1);
+        var leaving = new byte[T + (2 * radius)];
+        var entering = new byte[T + (2 * radius)];
         using var writer = new SurfaceWriter(m.Surface, store);
-        foreach (var tile in TileMath.TilesCovering(work))
+        for (int x0 = work.X; x0 < work.Right; )
         {
-            int tileX0 = tile.X * T,
-                tileY0 = tile.Y * T;
-            int x0 = Math.Max(work.X, tileX0),
-                x1 = Math.Min(work.Right, tileX0 + T);
-            int y0 = Math.Max(work.Y, tileY0),
-                y1 = Math.Min(work.Bottom, tileY0 + T);
-            if (x1 <= x0 || y1 <= y0)
-                continue;
-            var dst = writer.GetTileSpan(tile);
-            var hist = new int[256];
-            for (int gy = y0; gy < y1; gy++)
+            int x1 = Math.Min(work.Right, ((x0 / T) + 1) * T),
+                count = x1 - x0 + (2 * radius);
+            columns.Clear();
+            rowStart.Clear();
+            for (int wy = work.Y - radius; wy <= work.Y + radius; wy++)
             {
-                Array.Clear(hist);
-                for (int wy = gy - radius; wy <= gy + radius; wy++)
-                for (int wx = x0 - radius; wx <= x0 + radius; wx++)
-                    hist[MaskReads.Clamped(m, wx, wy)]++;
-                for (int gx = x0; gx < x1; gx++)
+                MaskReads.CopyRow(m, x0 - radius, wy, entering.AsSpan(0, count));
+                for (int c = 0; c < count; c++)
                 {
-                    dst[((gy - tileY0) * T) + (gx - tileX0)] = Median(hist, rank);
-                    if (gx + 1 < x1)
+                    columns.Change(c, entering[c], 1);
+                    if (c < side)
+                        rowStart.Change(0, entering[c], 1);
+                }
+            }
+            for (int gy = work.Y; gy < work.Bottom; gy++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (gy > work.Y)
+                {
+                    MaskReads.CopyRow(m, x0 - radius, gy - radius - 1, leaving.AsSpan(0, count));
+                    MaskReads.CopyRow(m, x0 - radius, gy + radius, entering.AsSpan(0, count));
+                    for (int c = 0; c < count; c++)
                     {
-                        int removeCol = gx - radius,
-                            addCol = gx + radius + 1;
-                        for (int wy = gy - radius; wy <= gy + radius; wy++)
+                        if (leaving[c] == entering[c])
+                            continue;
+                        columns.Change(c, leaving[c], -1);
+                        columns.Change(c, entering[c], 1);
+                        if (c < side)
                         {
-                            hist[MaskReads.Clamped(m, removeCol, wy)]--;
-                            hist[MaskReads.Clamped(m, addCol, wy)]++;
+                            rowStart.Change(0, leaving[c], -1);
+                            rowStart.Change(0, entering[c], 1);
                         }
                     }
                 }
+                var dst = writer.GetTileSpan(new TileIndex(x0 / T, gy / T)).Slice(((gy % T) * T) + (x0 % T), x1 - x0);
+                window.CopyFrom(rowStart);
+                for (int i = 0; ; i++)
+                {
+                    dst[i] = window.ValueAt(rank);
+                    if (i + 1 == dst.Length)
+                        break;
+                    window.Slide(columns, i, i + side);
+                }
             }
+            x0 = x1;
         }
         var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
         recordDelta(delta);
         return mask;
     }
 
-    private static byte Median(int[] hist, int rank)
+    // Moves a window's counts on by one column.
+    internal static void Slide(Span<ushort> window, ReadOnlySpan<ushort> leaving, ReadOnlySpan<ushort> entering)
     {
-        int cum = 0;
-        for (int i = 0; i < 256; i++)
+        var sums = MemoryMarshal.Cast<ushort, Vector128<ushort>>(window);
+        var less = MemoryMarshal.Cast<ushort, Vector128<ushort>>(leaving)[..sums.Length];
+        var more = MemoryMarshal.Cast<ushort, Vector128<ushort>>(entering)[..sums.Length];
+        for (int i = 0; i < sums.Length; i++)
+            sums[i] = sums[i] - less[i] + more[i];
+        for (int i = sums.Length * Vector128<ushort>.Count; i < window.Length; i++)
+            window[i] += (ushort)(entering[i] - leaving[i]);
+    }
+
+    // Histograms of 256 counts, with the sums of each sixteen beside them so that a rank is found in two short scans.
+    private sealed class Histograms(int count)
+    {
+        private readonly ushort[] _fine = new ushort[count * Bins];
+        private readonly ushort[] _coarse = new ushort[count * CoarseBins];
+
+        public void Clear()
         {
-            cum += hist[i];
-            if (cum >= rank)
-                return (byte)i;
+            Array.Clear(_fine);
+            Array.Clear(_coarse);
         }
-        return 255;
+
+        public void CopyFrom(Histograms other)
+        {
+            other._fine.AsSpan().CopyTo(_fine);
+            other._coarse.AsSpan().CopyTo(_coarse);
+        }
+
+        public void Change(int histogram, byte value, int by)
+        {
+            _fine[(histogram * Bins) + value] += (ushort)by;
+            _coarse[(histogram * CoarseBins) + (value >> 4)] += (ushort)by;
+        }
+
+        public void Slide(Histograms columns, int leaving, int entering)
+        {
+            ModifyOps.Slide(_fine, columns._fine.AsSpan(leaving * Bins, Bins), columns._fine.AsSpan(entering * Bins, Bins));
+            ModifyOps.Slide(
+                _coarse,
+                columns._coarse.AsSpan(leaving * CoarseBins, CoarseBins),
+                columns._coarse.AsSpan(entering * CoarseBins, CoarseBins)
+            );
+        }
+
+        public byte ValueAt(int rank)
+        {
+            int seen = 0,
+                group = 0;
+            while (seen + _coarse[group] < rank)
+                seen += _coarse[group++];
+            int value = group * CoarseBins;
+            while ((seen += _fine[value]) < rank)
+                value++;
+            return (byte)value;
+        }
     }
 
     // Signed distance from the 50% contour over `work`, row-major (work.Width × work.Height). Boundary
@@ -138,71 +226,75 @@ internal static class ModifyOps
     // (~0.5px) when the nearest boundary pixel sits between the query and the contour, but overshoots by
     // up to 2|d₀| (~1px worst case for a hard 0/255 edge) when it sits on the opposite side. Validated on
     // disc fixtures only — thin or high-curvature features are untested and could approach ~1.5px.
-    internal static double[] SignedDistanceField(MaskSurface m, RectI work)
+    internal static double[] SignedDistanceField(MaskSurface m, RectI work, CancellationToken ct = default)
     {
         int w = work.Width,
             h = work.Height,
             n = w * h;
-        var f = new double[n];
-        var seedD0 = new double[n];
-        var inside = new bool[n];
+        var field = new double[n];
+        var coverage = new byte[n];
         int seedCount = 0;
+        // The rows above, at and below the current one, with a sample more at each end.
+        var above = new byte[w + 2];
+        var row = new byte[w + 2];
+        var below = new byte[w + 2];
+        ReadUnclamped(m, work.X - 1, work.Y - 1, above);
+        ReadUnclamped(m, work.X - 1, work.Y, row);
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
         {
-            int gx = work.X + x,
-                gy = work.Y + y;
-            int v = MaskReads.Clamped(m, gx, gy);
-            bool ins = v >= 128;
-            int i = (y * w) + x;
-            inside[i] = ins;
-            seedD0[i] = 0.5 - (v / 255.0);
-            bool boundary =
-                ins != InsideAt(m, gx - 1, gy)
-                || ins != InsideAt(m, gx + 1, gy)
-                || ins != InsideAt(m, gx, gy - 1)
-                || ins != InsideAt(m, gx, gy + 1);
-            if (boundary)
+            ct.ThrowIfCancellationRequested();
+            ReadUnclamped(m, work.X - 1, work.Y + y + 1, below);
+            for (int x = 1, i = y * w; x <= w; x++, i++)
             {
-                f[i] = 0;
-                seedCount++;
+                byte v = coverage[i] = row[x];
+                bool ins = Inside(v);
+                bool boundary =
+                    ins != Inside(row[x - 1]) || ins != Inside(row[x + 1]) || ins != Inside(above[x]) || ins != Inside(below[x]);
+                field[i] = boundary ? 0 : Inf;
+                if (boundary)
+                    seedCount++;
             }
-            else
-            {
-                f[i] = Inf;
-            }
+            (above, row, below) = (row, below, above);
         }
 
-        var sdf = new double[n];
         if (seedCount == 0)
         {
             // Uniform region (no contour): every pixel saturates to its own side.
             for (int i = 0; i < n; i++)
-                sdf[i] = inside[i] ? -Inf : Inf;
-            return sdf;
+                field[i] = Inside(coverage[i]) ? -Inf : Inf;
+            return field;
         }
 
         var site = new int[n];
-        Edt2D(f, site, w, h);
+        Edt2D(field, site, w, h, ct);
         for (int i = 0; i < n; i++)
         {
-            double dist = Math.Sqrt(f[i]) + Math.Abs(seedD0[site[i]]);
-            sdf[i] = inside[i] ? -dist : dist;
+            double dist = Math.Sqrt(field[i]) + Math.Abs(0.5 - (coverage[site[i]] / 255.0));
+            field[i] = Inside(coverage[i]) ? -dist : dist;
         }
-        return sdf;
+        return field;
     }
 
-    // Selected-ness for contour detection only: off-canvas is unselected (doc-04), not clamped to the
-    // edge pixel like `MaskReads.Clamped`. Interior queries never leave the canvas, so this only changes
-    // the result for the 4-neighbour reads of pixels adjacent to the canvas boundary.
-    private static bool InsideAt(MaskSurface m, int x, int y) =>
-        x >= 0 && x < m.Size.Width && y >= 0 && y < m.Size.Height && MaskReads.Clamped(m, x, y) >= 128;
+    private static bool Inside(byte coverage) => coverage >= 128;
+
+    // For contour detection off-canvas is unselected (doc-04), not clamped to the edge pixel as MaskReads reads it.
+    private static void ReadUnclamped(MaskSurface m, int x, int y, Span<byte> row)
+    {
+        if (y < 0 || y >= m.Size.Height)
+        {
+            row.Clear();
+            return;
+        }
+        MaskReads.CopyRow(m, x, y, row);
+        row[..Math.Clamp(-x, 0, row.Length)].Clear();
+        row[Math.Clamp(m.Size.Width - x, 0, row.Length)..].Clear();
+    }
 
     // Exact Felzenszwalb–Huttenlocher squared Euclidean distance transform (separable, O(wh)). On entry
     // f holds 0 at sites and Inf elsewhere; on return f holds the squared distance to the nearest site
     // and `site` the flat index of that nearest site. Columns pass then rows pass; the column pass's
     // nearest-row is threaded through so the row pass can name the true 2-D nearest site.
-    internal static void Edt2D(double[] f, int[] site, int w, int h)
+    internal static void Edt2D(double[] f, int[] site, int w, int h, CancellationToken ct = default)
     {
         int max = Math.Max(w, h);
         var v = new int[max];
@@ -214,6 +306,7 @@ internal static class ModifyOps
 
         for (int x = 0; x < w; x++)
         {
+            ct.ThrowIfCancellationRequested();
             for (int y = 0; y < h; y++)
                 line[y] = f[(y * w) + x];
             Dt1D(line, dline, argline, h, v, z);
@@ -226,6 +319,7 @@ internal static class ModifyOps
 
         for (int y = 0; y < h; y++)
         {
+            ct.ThrowIfCancellationRequested();
             int rowBase = y * w;
             for (int x = 0; x < w; x++)
                 line[x] = f[rowBase + x];
@@ -243,7 +337,7 @@ internal static class ModifyOps
     // the locations of the envelope's parabolas, `z` their intersection abscissae; both are scratch
     // supplied by the caller. `arg[q]` is the source index of the parabola that wins at q. f[q] + q² −
     // (f[vk] + vk²) keeps the equal-Inf background terms cancelling exactly.
-    private static void Dt1D(double[] f, double[] d, int[] arg, int n, int[] v, double[] z)
+    internal static void Dt1D(double[] f, double[] d, int[] arg, int n, int[] v, double[] z)
     {
         int k = 0;
         v[0] = 0;
@@ -285,13 +379,15 @@ internal static class ModifyOps
         double[] sdf,
         Func<double, double> f,
         TileStore store,
-        Action<TileDeltaSet> recordDelta
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct
     )
     {
         int w = work.Width;
         using var writer = new SurfaceWriter(m.Surface, store);
         foreach (var tile in TileMath.TilesCovering(work))
         {
+            ct.ThrowIfCancellationRequested();
             int tileX0 = tile.X * T,
                 tileY0 = tile.Y * T;
             int x0 = Math.Max(work.X, tileX0),

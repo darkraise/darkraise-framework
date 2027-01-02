@@ -12,7 +12,7 @@ A test project is an executable that references both projects, the generator as 
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>darkraise-core-tests</AssemblyName>
     <RootNamespace>Darkraise.Tests</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>

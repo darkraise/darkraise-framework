@@ -5,7 +5,7 @@ namespace Darkraise.Imaging.Codecs.Jbig2;
 // E.3.4); Huffman and MMR data that ends early is malformed.
 //
 // Each charges work before it allocates or decodes, checks it at every Jbig2Checkpoint it passes, and fails with
-// MalformedFileException or ImageLimitExceededException only. A result is new and owned by the caller. The methods hold
+// MalformedFileException or LimitExceededException only. A result is new and owned by the caller. The methods hold
 // no state and may run on several threads, each with its own Jbig2Work.
 internal static class Jbig2Procedures
 {

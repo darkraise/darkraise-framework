@@ -416,9 +416,9 @@ public sealed class Jp2BoxesTests
         );
 
         Assert.NotNull(Read(file, limits: new DecodeLimits { MaxItems = 6, MaxMetadataBytes = 35 }).Exif);
-        Assert.Throws<ImageLimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxItems = 5 }));
-        Assert.Throws<ImageLimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxMetadataBytes = 34 }));
-        Assert.Throws<ImageLimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxMetadataBytes = 14 }));
+        Assert.Throws<LimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxItems = 5 }));
+        Assert.Throws<LimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxMetadataBytes = 34 }));
+        Assert.Throws<LimitExceededException>(() => Read(file, limits: new DecodeLimits { MaxMetadataBytes = 14 }));
     }
 
     [Fact]

@@ -104,6 +104,7 @@ public static class Subdivision
             Marks = [.. mesh.Marks.Select(mark => mark with { Faces = Take(mark.Faces.Span, faceOf) })],
             Nodes = mesh.Nodes,
             Skin = mesh.Skin?.With(weights!),
+            Clips = mesh.Clips,
         };
     }
 

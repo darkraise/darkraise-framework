@@ -84,6 +84,7 @@ public sealed class DdsCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         cancellationToken.ThrowIfCancellationRequested();
         DdsLayout layout = DdsLayout.Read(source, request.Limits, cancellationToken);
         IReadOnlyList<DdsSubImage> subImages = layout.Texture.SubImages;
@@ -91,12 +92,26 @@ public sealed class DdsCodec : IImageCodec
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(request.Frame, subImages.Count);
 
         DdsSubImage sub = subImages[PickFrame(layout.Texture, request.Frame, request.TargetSize)];
+        DecodeSubImage(source, layout, sub, request.Limits, sink, cancellationToken);
+        return InfoOf(layout);
+    }
+
+    private static void DecodeSubImage(
+        IByteSource source,
+        DdsLayout layout,
+        DdsSubImage sub,
+        DecodeLimits limits,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         DdsFormat format = layout.Format;
         int outPixelBytes = format.Output.BytesPerPixel(0);
         long outBytes = (long)sub.Width * sub.Height * outPixelBytes;
-        if (outBytes > request.Limits.MaxDecompressedBytes)
-            throw new ImageLimitExceededException(
-                $"The DDS sub-image decodes to {outBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
+        if (outBytes > limits.MaxDecompressedBytes)
+            throw new LimitExceededException(
+                $"The DDS sub-image decodes to {outBytes} bytes; the limit is {limits.MaxDecompressedBytes}."
             );
 
         sink.Begin(
@@ -107,30 +122,50 @@ public sealed class DdsCodec : IImageCodec
             DecodeBlocks(source, offset, format, sub, sink, cancellationToken);
         else
             DecodePixels(source, offset, format, sub, sink, cancellationToken);
-        return InfoOf(layout);
     }
 
     /// <summary>
     /// Decodes the sub-images from <see cref="DecodeRequest.Frame"/> onwards, in file order, each at its own size and with
-    /// a zero delay: they are a texture's levels, faces and slices, not an animation. A sink that declines a frame ends the
-    /// decode there.
+    /// a zero delay: they are a texture's levels, faces and slices, not an animation. A region is in each sub-image's own
+    /// coordinates, and the target size is not used. A sink that declines a frame ends the decode there.
     /// </summary>
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The first frame does not exist, or the region misses a sub-image, as it may miss a small mip level; the ones before
+    /// it were delivered.
+    /// </exception>
     public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         cancellationToken.ThrowIfCancellationRequested();
         DdsLayout layout = DdsLayout.Read(source, request.Limits, cancellationToken);
-        int count = layout.Texture.SubImages.Count;
+        IReadOnlyList<DdsSubImage> subImages = layout.Texture.SubImages;
+        int count = subImages.Count;
         ArgumentOutOfRangeException.ThrowIfNegative(request.Frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(request.Frame, count);
         for (int frame = request.Frame; frame < count; frame++)
         {
+            DdsSubImage sub = subImages[frame];
+            var whole = new RectI(0, 0, sub.Width, sub.Height);
+            RectI extent = request.Region is { } region ? RectI.Intersect(region, whole) : whole;
+            if (extent.IsEmpty)
+                throw new ArgumentOutOfRangeException(
+                    nameof(request),
+                    $"The region {request.Region} misses DDS sub-image {frame}, which is {sub.Width}x{sub.Height}."
+                );
             if (sink.BeginFrame(frame, TimeSpan.Zero) is not { } pixels)
                 break;
-            Decode(source, new DecodeRequest { Frame = frame, Limits = request.Limits }, pixels, cancellationToken);
+            DecodeSubImage(
+                source,
+                layout,
+                sub,
+                request.Limits,
+                extent == whole ? pixels : new CroppingSink(pixels, extent),
+                cancellationToken
+            );
         }
         return InfoOf(layout);
     }
@@ -140,7 +175,8 @@ public sealed class DdsCodec : IImageCodec
     /// <see cref="DdsEncoderOptions"/>; any other options encode with its defaults (BC7, linear, no mip levels). One
     /// frame is a 2D texture; several are the items of a texture array, the faces of a cube map or a supplied mip
     /// chain, as <see cref="DdsEncoderOptions.Layout"/> says. Each frame is encoded before the next one is asked for,
-    /// and nothing is written when the encode is refused or cancelled.
+    /// and nothing is written when the encode is refused or cancelled. DDS has no place for
+    /// <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </summary>
     /// <inheritdoc />
     /// <exception cref="ArgumentException">
@@ -198,6 +234,15 @@ public sealed class DdsCodec : IImageCodec
             throw new MalformedFileException("The DDS pixel data is truncated.");
     }
 
+    // The least that one band holds: a stored row and the output rows it decodes to.
+    private static void CheckBand(DdsSubImage sub, long storedBytes, long outputBytes)
+    {
+        if (Math.Max(storedBytes, outputBytes) > Array.MaxLength)
+            throw new LimitExceededException(
+                $"A row of DDS sub-image {sub.Frame}, {sub.Width} pixels wide, needs {Math.Max(storedBytes, outputBytes)} bytes; the limit is {Array.MaxLength}."
+            );
+    }
+
     private static void DecodeBlocks(
         IByteSource source,
         long offset,
@@ -207,10 +252,11 @@ public sealed class DdsCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
-        int blocksWide = Math.Max(1, (sub.Width + 3) / 4);
+        int blocksWide = (int)((sub.Width + 3L) / 4);
         int blockRows = format.StoredRows(sub.Height);
-        int blockRowBytes = blocksWide * format.BlockBytes;
         int pixelBytes = format.Output.BytesPerPixel(0);
+        CheckBand(sub, format.RowBytes(sub.Width), blocksWide * 16L * pixelBytes);
+        int blockRowBytes = (int)format.RowBytes(sub.Width);
         int pitch = blocksWide * 4 * pixelBytes;
         int rowsPerBand = Math.Clamp(BandBytes / Math.Max(blockRowBytes, pitch * 4), 1, blockRows);
 
@@ -291,6 +337,7 @@ public sealed class DdsCodec : IImageCodec
         CancellationToken cancellationToken
     )
     {
+        CheckBand(sub, format.RowBytes(sub.Width), (long)sub.Width * format.Output.BytesPerPixel(0));
         int rowBytes = (int)format.RowBytes(sub.Width);
         int outStride = sub.Width * format.Output.BytesPerPixel(0);
         int rowsPerBand = Math.Clamp(BandBytes / Math.Max(rowBytes, outStride), 1, sub.Height);

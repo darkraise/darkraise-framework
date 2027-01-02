@@ -68,7 +68,7 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         {
             try
             {
-                return new FontFileTextMeasurer(FontFile.Load(File.ReadAllBytes(path)).Faces[index]);
+                return new FontFileTextMeasurer(FontFile.Read(File.ReadAllBytes(path)).Faces[index]);
             }
             catch (Exception e) when (IsUnreadable(e))
             {
@@ -119,6 +119,20 @@ internal sealed class FontFolderTextMeasurer : ITextMeasurer
         (FontFileTextMeasurer measurer, FontHandle own) = _fonts[font.Value];
         measurer.MeasureRun(own, text, caretOffsets, out metrics);
     }
+
+    public void MeasureRun(
+        FontHandle font,
+        ReadOnlySpan<char> text,
+        TextRunContext? context,
+        Span<float> caretOffsets,
+        out FontLineMetrics metrics
+    )
+    {
+        (ITextMeasurer measurer, FontHandle own) = _fonts[font.Value];
+        measurer.MeasureRun(own, text, context, caretOffsets, out metrics);
+    }
+
+    bool ITextMeasurer.ShapesVertically => true;
 
     public bool TryWriteOutline(FontHandle font, string text, IReadOnlyList<float> advances, IGlyphOutlineSink sink)
     {

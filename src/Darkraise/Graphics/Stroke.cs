@@ -1,6 +1,6 @@
 using Darkraise.Graphics.Stroking;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics;
 
@@ -76,7 +76,7 @@ public sealed record Stroke
     /// <param name="path">The path the pen follows.</param>
     /// <param name="matrix">Moves the path and the pen; the result is in the matrix's target space.</param>
     /// <param name="limits">What the outline may cost.</param>
-    /// <exception cref="ImageLimitExceededException">The outline has more points than the limit.</exception>
+    /// <exception cref="LimitExceededException">The outline has more points than the limit.</exception>
     public GraphicsPath GetOutline(GraphicsPath path, Matrix3x2D matrix, GraphicsLimits? limits = null) =>
         GetOutline(path, matrix, limits ?? GraphicsLimits.Default, null);
 

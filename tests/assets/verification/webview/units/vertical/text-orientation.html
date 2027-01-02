@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letters that stand upright and letters that are turned</title>
+<style>
+  body { margin: 8px; font-size: 15px; }
+  section { writing-mode: vertical-rl; height: 151px; margin-bottom: 6px; background: #eee; }
+  .tall { font-size: 23.4px; }
+  .up { text-orientation: upright; }
+  .side { text-orientation: sideways; }
+</style>
+</head>
+<body>
+  <section class="tall"><span>漢字漢字</span><br><span>abcd</span><br><span>漢字ab漢字</span><br><span>漢「字」、。ー</span><br><span>…—“”(1)</span></section>
+  <section class="tall up"><span>漢字漢字</span><br><span>abcd</span><br><span>漢 ab 字</span><br><span>…—“”(1)</span><br><span>é漢a</span></section>
+  <section class="tall side"><span>漢字漢字</span><br><span>abcd</span><br><span>漢字ab漢字</span><br><span>漢「字」、。ー</span></section>
+  <section style="writing-mode: vertical-lr; line-height: 30px" class="tall"><span>漢字ab漢字</span> <span class="up">漢a</span> <span class="side">漢a</span> b<span>漢</span></section>
+  <section><span>漢字漢字漢字漢字漢字漢字</span> <span>漢字ab漢字ab漢字ab漢字ab</span> <i>字</i></section>
+  <section class="tall"><span>漢<b>字a<i>b</i></b><b>漢</b>a</span> <b>字</b> ab <i>漢</i> ab</section>
+  <section class="tall" style="letter-spacing: 3px"><span>漢字ab漢</span> <span>a</span> <span class="up">ab漢</span></section>
+  <section class="tall" style="text-align: justify"><span>ab</span> <span>ab</span> <i>ab</i> ab <b>字</b></section>
+  <section class="tall" style="font-variant-caps: small-caps"><span>漢aA漢</span><br><span class="up">漢aA漢</span></section>
+  <section class="tall" style="height: auto; width: 300px"><div style="height: max-content"><span>漢字漢字 ab</span></div><div style="height: min-content"><span>漢字ab cd漢字</span></div><div style="float: left"><span>漢ab</span></div></section>
+</body>
+</html>

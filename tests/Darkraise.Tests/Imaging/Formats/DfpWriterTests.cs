@@ -298,6 +298,48 @@ public sealed class DfpWriterTests
         Assert.Equal(before, store.Pool.ResidentBytes);
     }
 
+    [Fact]
+    public void Write_LeavesTransparentTilesOutOfTheMap()
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var size = new SizeI(512, 512);
+        var clear = new RasterLayer(Common(1, "clear"), TileSurface.CreateUniform(size, TileFormat.Bgra8, 0, store), default);
+        var root = GroupLayer.NewRoot(size).WithChildren([clear]);
+        var revision = DocumentRevision.CreateInitial(new RevisionId(0), size, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, root);
+        try
+        {
+            var manifest = ManifestOf(WriteWithFingerprint(store, revision, null));
+
+            Assert.Single(manifest.Surfaces);
+            Assert.Empty(manifest.TileMap.Entries);
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
+
+    [Fact]
+    public void Write_RefusesAManifestOverTheReadersCap()
+    {
+        var (store, revision) = UniformDoc(TileFormat.Bgra8, 512);
+        try
+        {
+            var writer = new DfpWriter(store, new ColorEngine(), TestEngines.Text, manifestCap: 200);
+            using var output = new MemoryStream();
+
+            var ex = Assert.Throws<SaveRefusedException>(() =>
+                writer.Write(output, revision, new DfpSaveOptions(), null, null, TestContext.Current.CancellationToken)
+            );
+
+            Assert.Contains("200-byte cap", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------
 
     private static DfpManifest ReadManifest(ZipArchive zip)

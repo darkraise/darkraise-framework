@@ -4,6 +4,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Effects;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -74,6 +75,71 @@ public sealed class StructuralCommandsTests : IAsyncDisposable
         var dup = await doc.ExecuteAsync(new DuplicateLayersCommand([newId]), null, TestContext.Current.CancellationToken);
         Assert.True(dup.Succeeded);
         Assert.Equal(3, doc.CurrentRevision.Root.Children.Length);
+    }
+
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(-0.1f)]
+    [InlineData(float.NaN)]
+    public async Task An_opacity_out_of_range_is_refused(float opacity)
+    {
+        var doc = await Doc();
+        var id = doc.CurrentRevision.Root.Children[0].Id;
+        RasterLayer added = NewRaster(doc, new LayerId(50));
+        DocumentCommand[] commands =
+        [
+            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(Opacity: opacity)),
+            new SetLayerPropertiesCommand(id, new LayerPropertyChanges(FillOpacity: opacity)),
+            new AddLayerCommand(
+                added.WithCommon(added.Common with { Opacity = opacity }),
+                new LayerInsertion(id, InsertRelation.Above)
+            ),
+        ];
+        foreach (DocumentCommand command in commands)
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                doc.ExecuteAsync(command, null, TestContext.Current.CancellationToken)
+            );
+        }
+        Assert.Equal(1f, Assert.Single(doc.CurrentRevision.Root.Children).Opacity);
+    }
+
+    [Fact]
+    public async Task An_added_layers_effects_are_checked()
+    {
+        var doc = await Doc();
+        RasterLayer added = NewRaster(doc, new LayerId(50));
+        var effects = new LayerEffectStack([
+            new DropShadowEffect(new ColorRgba(0, 0, 0, 255), 1f, LayerEffect.MaxLengthPx + 1, 0, 5, 0, BlendMode.Normal, true),
+        ]);
+        var command = new AddLayerCommand(
+            added.WithCommon(added.Common with { Effects = effects }),
+            new LayerInsertion(doc.CurrentRevision.Root.Children[0].Id, InsertRelation.Above)
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            doc.ExecuteAsync(command, null, TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-72)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public async Task A_new_document_needs_a_resolution(double ppi)
+    {
+        await Doc();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            _engines[0]
+                .Documents.CreateAsync(
+                    new SizeI(8, 8),
+                    ppi,
+                    ColorDepth.Bpc8,
+                    ColorProfileId.SRgb,
+                    BackgroundFill.White,
+                    TestContext.Current.CancellationToken
+                )
+        );
     }
 
     [Fact]

@@ -59,6 +59,7 @@ internal sealed partial class SvgConverter
 
     private void AddChildren(SvgNode node, State state, SvgGroup parent)
     {
+        _work.Charge(node.Children.Count);
         foreach (SvgNode child in node.Elements)
             AddElement(child, state, parent);
     }
@@ -127,6 +128,7 @@ internal sealed partial class SvgConverter
     // The shapes and texts of a clip; other elements mean nothing there.
     private void AddClipChildren(SvgNode clip, State state, SvgGroup parent)
     {
+        _work.Charge(clip.Children.Count);
         foreach (SvgNode node in clip.Elements)
         {
             bool isPart =
@@ -158,7 +160,7 @@ internal sealed partial class SvgConverter
         _work.AddElement();
         SvgWork.CheckStack();
         if (++_depth > MaxDepth)
-            throw new Imaging.ImageLimitExceededException(
+            throw new Darkraise.IO.LimitExceededException(
                 $"The SVG document's elements refer to each other more than {MaxDepth} deep."
             );
     }
@@ -242,17 +244,23 @@ internal sealed partial class SvgConverter
 
     private bool IsShown(SvgNode node) =>
         node.Get("display") != "none"
-        && !(node.Get("transform") is { } text && SvgTransforms.Parse(text) is { } matrix && !SvgTransforms.IsValid(matrix))
+        && !(ParseTransform(node, "transform") is { } matrix && !SvgTransforms.IsValid(matrix))
         && IsConditionMet(node);
 
     private bool IsConditionMet(SvgNode node)
     {
         if (node.Has("requiredExtensions"))
             return false;
-        if (node.Get("requiredFeatures") is { } features && !features.Split(' ').All(Features.Contains))
-            return false;
+        if (node.Get("requiredFeatures") is { } features)
+        {
+            _work.ChargeReading(features);
+            if (!features.Split(' ').All(Features.Contains))
+                return false;
+        }
+
         if (node.Get("systemLanguage") is not { } languages)
             return true;
+        _work.ChargeReading(languages);
         foreach (string language in languages.Split(','))
         {
             string wanted = language.Trim();
@@ -264,9 +272,18 @@ internal sealed partial class SvgConverter
         return false;
     }
 
-    private static Matrix3x2D GetTransform(SvgNode node, string attribute, State state)
+    private Matrix3x2D? ParseTransform(SvgNode node, string attribute)
     {
-        Matrix3x2D matrix = node.GetTransform(attribute) ?? Matrix3x2D.Identity;
+        if (node.Get(attribute) is not { } text)
+            return null;
+        _work.ChargeReading(text);
+        return SvgTransforms.Parse(text);
+    }
+
+    // A transform that cannot be used counts as none.
+    private Matrix3x2D GetTransform(SvgNode node, string attribute, State state)
+    {
+        Matrix3x2D matrix = ParseTransform(node, attribute) is { } own && SvgTransforms.IsValid(own) ? own : Matrix3x2D.Identity;
         if (node.Get("transform-origin") is not { } text || SvgTransforms.ParseOrigin(text) is not { } origin)
             return matrix;
         double x = ToUser(origin.X, node, "width", state),
@@ -302,6 +319,9 @@ internal sealed partial class SvgConverter
         /// <summary>Whether the element is part of a clip: only its shape counts.</summary>
         internal bool IsInClip { get; init; }
 
+        /// <summary>What has been looked at of this state.</summary>
+        internal Influence Influence { get; init; } = new();
+
         /// <summary>The markers the element lies in.</summary>
         internal IReadOnlyList<SvgNode> Markers { get; init; } = [];
 
@@ -314,6 +334,18 @@ internal sealed partial class SvgConverter
         internal double? UseWidth { get; init; }
 
         internal double? UseHeight { get; init; }
+
+        internal SizeD ViewSize => new(ViewBox.Width, ViewBox.Height);
+
+        /// <summary>The state for an element that others name, which may come to the same for all of them.</summary>
+        internal State ForShared() =>
+            this with
+            {
+                Influence = new Influence(Influence),
+                // The size is that of one svg, and the element does not lie in it.
+                UseWidth = null,
+                UseHeight = null,
+            };
     }
 
     private static readonly HashSet<string> Features =

@@ -13,7 +13,8 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
 ```
 
 - `PdfDocument.Open` takes a path, bytes or an `IByteSource`. Objects are read when they are asked for, so the source stays open
-  until the document is disposed. Any number of threads may read one document.
+  until the document is disposed. The document owns the source: `Open` disposes it when the file cannot be opened. Any number of
+  threads may read one document.
 - `Pages` is looked up at its first use. A page has its paper (`MediaBox`), what is shown of it (`CropBox`) and its `Rotation`,
   its own or those of the page tree around it.
 - `PdfPasswordException` means that the file needs a password, or another one (`HadPassword`). `Permissions` is what the author
@@ -30,6 +31,15 @@ using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scal
 - `GetBlocks` finds the lines and words in the order they are read, columns one after the other. The page says nothing about that,
   so it is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
   numbers in a margin join the line beside them, and tables come row by row.
+
+Lines with text from right to left come in the order they are read. A file does not say which way a line runs: as in PDFium, it is
+the way that more of its parts run, and from left to right when they are as many, so that a short line such as an Arabic word and an
+English one can come with the two exchanged. Inside a line the words of each language keep their order, and a bracket or a blank
+between two languages goes with the line; PDFium turns both round in some of these lines. So does a full stop, a comma or a sign
+behind a number or a letter with marks, which PDFium puts in front of it; digits that touch a Latin word, or that the file shows
+together with it, go with the word. A run that the file marks as `ReversedChars`, as Chrome's files do, is turned round as a whole,
+its marks and ligatures in the order of the text. On a page without that mark, an `ActualText` from right to left for a part of a
+word is taken as PDFium takes it, which puts some marks before their letter.
 
 Characters come from `ActualText`, a font's `ToUnicode` map, its encoding and glyph names, Adobe's maps of Chinese, Japanese and
 Korean characters, or the font program itself. A font that is not in the file is measured with the stand-in PDFium uses, so its
@@ -59,7 +69,7 @@ Drawing reads the page anew each time. Different pages may be drawn at once, and
 ## Writing
 
 ```csharp
-ShapingFont font = ShapingFont.Create(FontFile.Load(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
+ShapingFont font = ShapingFont.Create(FontFile.Read(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
 var black = new SolidPaint(new ColorRgba(0, 0, 0, 255));
 
 using FileStream output = File.Create("report.pdf");
@@ -84,9 +94,9 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   as a picture of `PdfWriterOptions.PaintResolution` pixels an inch.
 - **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
   font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
-  included, so it can be searched and copied. A null paint writes text that is found and not seen. Colour
-  glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
-  embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
+  included, so it can be searched and copied (see "Text from right to left"). A null paint writes text that is found and not
+  seen. Colour glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's
+  licence allows embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
 - **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
   as it is, so a turn that its EXIF data asks for is the caller's to make. Any number of pages may show one picture.
 - **Scans.** `writer.AddScan(picture, page, dotsPerInch)` (namespace `Darkraise.Pdf.Ocr`) adds a page that shows a scanned picture
@@ -94,6 +104,8 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
   over a page that shows its picture already, and `PdfPageWriter.AddHiddenText(text, place)` stretches any text over a rectangle.
   They need no font. Words of pages that are tilted by more than two degrees are in their places too, but some programs, poppler
   among them, tear them apart when they copy text.
+- **Pages from right to left.** With `writer.IsRightToLeft` the file says that its pages follow each other that way, as in an Arabic
+  book. Programs that copy text then take each line for one from right to left, which puts English or Japanese lines in a wrong order.
 - **Links, bookmarks and attachments** may lead to pages that are added later.
 - **Encryption.** `PdfEncryption` encrypts a new file with 256 bits of AES (revision 6), its attachments and description included.
   Permissions are a request that programs may ignore.
@@ -102,8 +114,8 @@ disposed, a picture or an attachment when it is added, and `Finish` writes the r
 
 `PdfWriter.Append` adds to a file: its own bytes come first as they are, and what is new or changed after them, so a signature stays
 valid for what it signed. `AddPage`, `DrawOn` (over or beneath what a page has, in the coordinates it is shown in, turned or not),
-`Attach`, `Bookmarks` and the options' title and other words work on it, and it keeps its encryption. The output is another stream
-than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
+`Attach`, `Bookmarks` and the options' title and other words work on it, and it keeps its encryption. The title and other words go into
+the file's XMP metadata too, where it has such; metadata that is damaged is left out then. The output is another stream than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
 are not looked at; that is the host's part.
 
 Pages can be moved, turned and taken out (`MovePage`, `TurnPage`, `RemovePage`), and `AddPage` and `AddPages` copy pages of other
@@ -112,6 +124,30 @@ taken gets another (`name-2`), and a copied signature loses its value. What a re
 copy of the other pages into a new file is without it.
 
 Not in it: tags for screen readers, and PDF/A.
+
+### Text from right to left
+
+Glyphs are written from the left to the right, and readers turn what runs from right to left round by themselves. Each letter has a
+code of its own for that: where a glyph stands for several letters, such as a lam with an alef, or several glyphs for one, such as
+a letter with its marks, the embedded font gets a glyph composed of them, and a blank for each further letter. The marks of a
+letter share one code. No part of a word is off the line or in an `ActualText`, which readers put at other places.
+
+- pdftotext, PDFium and this module read Hebrew with points and Arabic with marks and ligatures in the order of the text. pdftotext
+  gives the marks of one letter the other way round, which Unicode takes as the same text when they are of different kinds.
+- A bracket is written as the one that is seen. This module and PDFium turn it round; pdftotext does not, and gives the other one.
+- Which way a line of both directions runs, each reader guesses, and pdftotext puts the blanks and points beside a number or a
+  word of the other direction on its other side, and a colon and a quotation mark that follow each other in the wrong order.
+  PDFium, and so Chrome, gives the words of an English phrase in an Arabic line from the last to the first, and reads a word with
+  points backwards in a line that runs from left to right.
+- A font holds 16,384 composed glyphs. After that, and for a letter with more than 64 glyphs, an `ActualText` stands in.
+
+### Vertical text
+
+Letters that stand upright one below the other are written with a second font of the same file, for vertical writing (`Identity-V`,
+with the distances in `W2`), so that readers know a column for a line. This module and pdftotext read columns from right to
+left. What lies turned in them, as Latin words, is written as turned horizontal text: pdftotext gives a column that mixes the two
+in parts, and a column of one or two letters can come behind the first letters of the next one, here too. Letters
+of several sizes in one column can break its order in pdftotext.
 
 ## Forms
 
@@ -237,7 +273,7 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 bookmarks and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each
 step of its unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use,
 `MaxDrawingWork` the steps that drawing one takes, and `MaxPages`. `PdfRenderOptions.MaxPixels` bounds the picture itself. Past
-one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
+one, `LimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
 read until they take about 256 MiB, and reads them again after that.
 
 ## Inside

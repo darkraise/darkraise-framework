@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Imaging.Tests.Codecs.Avif;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Fuzzing;
@@ -21,7 +22,7 @@ public sealed class Av1FrameTargetTests(ITestOutputHelper output)
     [
         typeof(MalformedFileException).FullName!,
         typeof(UnsupportedFormatException).FullName!,
-        typeof(ImageLimitExceededException).FullName!,
+        typeof(LimitExceededException).FullName!,
     ];
 
     private static FuzzTarget Av1Frame => FuzzTargets.Find("av1-frame") ?? throw new InvalidOperationException("no av1-frame");

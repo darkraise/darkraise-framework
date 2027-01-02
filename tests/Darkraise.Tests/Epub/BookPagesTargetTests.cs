@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Xunit;
@@ -39,6 +40,19 @@ public sealed class BookPagesTargetTests
             damaged[at] = (byte)random.Next(32, 127);
             AssertPasses(damaged, $"{name}, byte {at} set to {(char)damaged[at]}");
         }
+    }
+
+    [Theory]
+    [InlineData("\u05D0a1(")]
+    [InlineData("<bdi>\u05D0\u05B8)</bdi> ")]
+    [InlineData("<b dir=\"ltr\">\u0644</b>\u0627<i>\u0651</i>")]
+    public void Many_short_runs_pass(string unit)
+    {
+        const string Start = "<html xmlns=\"http://www.w3.org/1999/xhtml\" dir=\"rtl\"><body><p>",
+            End = "</p></body></html>";
+        int count = (BookPagesTarget.MaxFileBytes - Start.Length - End.Length) / Encoding.UTF8.GetByteCount(unit);
+
+        AssertPasses(Encoding.UTF8.GetBytes(Start + string.Concat(Enumerable.Repeat(unit, count)) + End), unit);
     }
 
     private static byte[] Read(string name) => File.ReadAllBytes(VerificationAssets.Path($"fuzz/book-pages/seeds/{name}"));

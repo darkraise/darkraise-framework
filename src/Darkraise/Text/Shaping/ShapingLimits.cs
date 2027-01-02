@@ -1,10 +1,10 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Shaping;
 
 /// <summary>
 /// The work and sizes shaping a run, or reading a font's layout tables, is refused for, with HarfBuzz 11.4.5's values:
-/// a cap reached fails the call with <see cref="ImageLimitExceededException"/>, and a table past its budget is left out
+/// a cap reached fails the call with <see cref="LimitExceededException"/>, and a table past its budget is left out
 /// with a <see cref="ShapingWarning"/>. Every limit is at least 1 and at most <see cref="int.MaxValue"/>, unless it says
 /// less.
 /// </summary>

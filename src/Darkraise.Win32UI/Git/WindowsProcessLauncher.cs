@@ -14,21 +14,23 @@ namespace Darkraise.Win32UI.Git;
 // (PROC_THREAD_ATTRIBUTE_HANDLE_LIST).
 internal static unsafe class WindowsProcessLauncher
 {
-    // Process.Start creates its pipe ends inheritable and starts every child with bInheritHandles, holding this private
-    // lock from creating the pipes to closing the child's ends. Taking the same lock keeps a concurrent Process.Start
-    // from inheriting git's pipe ends and holding them open after git exits.
-    internal static readonly Lazy<object?> ProcessStartLock = new(FindProcessStartLock);
+    // Process.Start makes inheritable duplicates of the child's handles and creates the child with bInheritHandles while it
+    // holds this private lock, for writing or, when the caller names the inherited handles, for reading. Taking it for
+    // writing excludes both, so a concurrent Process.Start cannot inherit git's pipe ends and hold them open after git exits.
+    internal static readonly Lazy<ReaderWriterLockSlim?> ProcessStartLock = new(FindProcessStartLock);
 
-    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_createProcessLock")]
-    private static extern ref object CreateProcessLock(Process? process);
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_processStartLock")]
+    private static extern ref ReaderWriterLockSlim RuntimeStartLock(
+        [UnsafeAccessorType("System.Diagnostics.ProcessUtils, System.Diagnostics.Process")] object? utils
+    );
 
-    private static object? FindProcessStartLock()
+    private static ReaderWriterLockSlim? FindProcessStartLock()
     {
         try
         {
-            return CreateProcessLock(null);
+            return RuntimeStartLock(null);
         }
-        catch (MissingFieldException)
+        catch (Exception ex) when (ex is MissingFieldException or TypeLoadException)
         {
             return null;
         }
@@ -43,7 +45,7 @@ internal static unsafe class WindowsProcessLauncher
     internal static (Process Process, Stream StandardInput, Stream StandardOutput, Stream StandardError) Launch(
         ProcessStartInfo startInfo,
         nint job,
-        object startLock,
+        ReaderWriterLockSlim startLock,
         Func<string>? pipeName = null
     )
     {
@@ -91,50 +93,49 @@ internal static unsafe class WindowsProcessLauncher
         try
         {
             descriptor = CurrentUserDescriptor();
-            lock (startLock)
+            startLock.EnterWriteLock();
+            try
             {
-                try
-                {
-                    CreateOverlappedPipe(pipeName(), inbound: false, descriptor, ref inWrite, ref inRead);
-                    CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref outRead, ref outWrite);
-                    CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref errRead, ref errWrite);
-                    attributes = AttributeList(values, inRead, outWrite, errWrite, job);
+                CreateOverlappedPipe(pipeName(), inbound: false, descriptor, ref inWrite, ref inRead);
+                CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref outRead, ref outWrite);
+                CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref errRead, ref errWrite);
+                attributes = AttributeList(values, inRead, outWrite, errWrite, job);
 
-                    var startup = new STARTUPINFOEXW();
-                    startup.StartupInfo.Cb = (uint)sizeof(STARTUPINFOEXW);
-                    startup.StartupInfo.Flags = NativeMethods.STARTF_USESTDHANDLES;
-                    startup.StartupInfo.StdInput = inRead;
-                    startup.StartupInfo.StdOutput = outWrite;
-                    startup.StartupInfo.StdError = errWrite;
-                    startup.AttributeList = attributes;
-                    fixed (char* block = environment)
-                    {
-                        if (
-                            !NativeMethods.CreateProcessW(
-                                null,
-                                commandLine,
-                                0,
-                                0,
-                                true,
-                                flags,
-                                (nint)block,
-                                directory,
-                                ref startup,
-                                out info
-                            )
-                        )
-                            throw new Win32Exception(Marshal.GetLastPInvokeError());
-                    }
-                    created = true;
-                }
-                finally
+                var startup = new STARTUPINFOEXW();
+                startup.StartupInfo.Cb = (uint)sizeof(STARTUPINFOEXW);
+                startup.StartupInfo.Flags = NativeMethods.STARTF_USESTDHANDLES;
+                startup.StartupInfo.StdInput = inRead;
+                startup.StartupInfo.StdOutput = outWrite;
+                startup.StartupInfo.StdError = errWrite;
+                startup.AttributeList = attributes;
+                fixed (char* block = environment)
                 {
-                    // Inheritable, so they are closed before the lock is released: a concurrent Process.Start must
-                    // never inherit them.
-                    Close(ref inRead);
-                    Close(ref outWrite);
-                    Close(ref errWrite);
+                    if (
+                        !NativeMethods.CreateProcessW(
+                            null,
+                            commandLine,
+                            0,
+                            0,
+                            true,
+                            flags,
+                            (nint)block,
+                            directory,
+                            ref startup,
+                            out info
+                        )
+                    )
+                        throw new Win32Exception(Marshal.GetLastPInvokeError());
                 }
+                created = true;
+            }
+            finally
+            {
+                // Inheritable, so they are closed before the lock is released: a concurrent Process.Start must
+                // never inherit them.
+                Close(ref inRead);
+                Close(ref outWrite);
+                Close(ref errWrite);
+                startLock.ExitWriteLock();
             }
 
             // Still suspended, so it cannot have exited: GetProcessById throws for a process that is gone, and the

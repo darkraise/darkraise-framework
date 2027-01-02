@@ -75,7 +75,7 @@ internal sealed class RawSegmentDecoder : IDisposable
 
     /// <param name="segment">Which one.</param>
     /// <param name="codecBytes">What a codec may hold beside the decoder's own buffers.</param>
-    /// <exception cref="ImageLimitExceededException">The segment is too large, or its codec needs more memory.</exception>
+    /// <exception cref="LimitExceededException">The segment is too large, or its codec needs more memory.</exception>
     public void Decode(int segment, long codecBytes)
     {
         _context.CancellationToken.ThrowIfCancellationRequested();
@@ -141,7 +141,7 @@ internal sealed class RawSegmentDecoder : IDisposable
         long largest = Math.Max(input, Math.Max(samples, scratch));
         return largest <= Array.MaxLength
             ? ((int)input, (int)samples, (int)scratch)
-            : throw new ImageLimitExceededException($"A row of a raw picture's segment takes {largest} bytes.");
+            : throw new LimitExceededException($"A row of a raw picture's segment takes {largest} bytes.");
     }
 
     private static long RowBytes(RawSegmentLayout layout, int channels) =>
@@ -186,7 +186,7 @@ internal sealed class RawSegmentDecoder : IDisposable
         using IByteSource stream = _jpegStart is null ? segment : new SharedTablesSource(_jpegStart, segment);
         if (stream.Length > codecBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The JPEG stream at offset {offset} is {stream.Length} bytes; the limit leaves {codecBytes} to hold it."
             );
         }
@@ -238,7 +238,7 @@ internal sealed class RawSegmentDecoder : IDisposable
     {
         if ((Int128)width * height * channels > _mostSamples)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The stream at offset {offset} holds {width}x{height} pixels of {channels} channels; its segment may hold {_mostSamples} samples."
             );
         }

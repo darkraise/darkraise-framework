@@ -20,6 +20,8 @@ internal sealed partial class SvgConverter
 
     private readonly Dictionary<(SvgFont Font, ushort Glyph), SvgGroup?> _glyphs = [];
     private readonly Dictionary<(SvgFont Font, int Start), SvgTree> _glyphTrees = [];
+    private readonly Shared<SvgPathLine> _lines = new();
+    private readonly Dictionary<string, string> _families = [];
 
     private void AddText(SvgNode node, State state, SvgGroup parent)
     {
@@ -46,7 +48,12 @@ internal sealed partial class SvgConverter
     private int CountCharacters(SvgNode node)
     {
         if (!node.IsText)
+        {
+            _work.Charge(node.Children.Count);
             return node.Children.Where(child => child.IsText || IsShown(child)).Sum(CountCharacters);
+        }
+
+        _work.Charge(node.Text.Length);
         int count = 0;
         foreach (char c in node.Text)
             count += char.IsLowSurrogate(c) ? 0 : 1;
@@ -75,7 +82,7 @@ internal sealed partial class SvgConverter
                 Set(node, "dy", first, count, (ref SvgCharacter character, double value) => character.MoveY = value);
             }
 
-            if (node.GetNumbers("rotate") is { } turns)
+            if (GetNumbers(node, "rotate") is { } turns)
             {
                 _work.Charge(count);
                 for (int i = 0; i < count; i++)
@@ -97,6 +104,9 @@ internal sealed partial class SvgConverter
 
         void Set(SvgNode node, string attribute, int first, int count, Setter set)
         {
+            if (node.Get(attribute) is not { } text)
+                return;
+            _work.ChargeReading(text);
             if (node.GetLengths(attribute) is not { } lengths)
                 return;
             for (int i = 0; i < Math.Min(lengths.Count, count); i++)
@@ -142,11 +152,21 @@ internal sealed partial class SvgConverter
 
     private (SvgPathLine Line, double Offset)? GetPathLine(SvgNode node, State state)
     {
-        if (_tree.Linked(node) is not { } shape || GetPath(shape, state) is not { } path)
+        if (_tree.Linked(node) is not { } shape)
             return null;
-        path = path.Transform(GetTransform(shape, "transform", state));
-        _work.Charge(path.Points.Length * 128L);
-        var line = new SvgPathLine(path);
+        if (!_lines.TryGet(shape, state, out SvgPathLine? line))
+        {
+            _work.Charge(shape.Length);
+            State own = state.ForShared();
+            if (GetPath(shape, own) is not { } path)
+                return null;
+            path = path.Transform(GetTransform(shape, "transform", own));
+            _work.Charge(path.Points.Length * 128L);
+            _work.AddNumbers(path.Verbs.Length * (long)SvgPathLine.CurveSize);
+            line = new SvgPathLine(path);
+            _lines.Add(shape, own, line);
+        }
+
         SvgLength offset = node.GetLength("startOffset") ?? default;
         return (
             line,
@@ -232,13 +252,14 @@ internal sealed partial class SvgConverter
         static bool IsLanguage(string? tag) => tag is { Length: > 0 and <= 64 };
     }
 
-    private static List<(double, string?)> GetShifts(SvgNode node, State state)
+    private List<(double, string?)> GetShifts(SvgNode node, State state)
     {
         var shifts = new List<(double, string?)>();
         foreach (SvgNode outer in node.Ancestors.TakeWhile(outer => outer.Name != "text"))
         {
             if (outer.Get("baseline-shift") is not { } text)
                 continue;
+            _work.AddNumbers(2);
             if (SvgLength.Parse(text) is not { } length)
                 shifts.Add((0, text));
             else if (length.Unit == SvgUnit.Percent)
@@ -252,8 +273,12 @@ internal sealed partial class SvgConverter
 
     private string GetFamilies(SvgNode node)
     {
+        string value = node.FindValue("font-family") ?? "";
+        if (_families.TryGetValue(value, out string? known))
+            return known;
+        _work.ChargeReading(value);
         var families = new List<string>();
-        foreach (string part in (node.FindValue("font-family") ?? "").Split(','))
+        foreach (string part in value.Split(','))
         {
             string family = part.Trim();
             bool isQuoted = family.Length > 2 && family[0] is '\'' or '"' && family[^1] == family[0];
@@ -264,7 +289,7 @@ internal sealed partial class SvgConverter
                 families.Add(family);
         }
 
-        return families.Count == 0 ? _options.FontFamily : string.Join('\n', families);
+        return _families[value] = families.Count == 0 ? _options.FontFamily : string.Join('\n', families);
     }
 
     private static int GetWidth(SvgNode node) =>

@@ -423,6 +423,8 @@ public sealed class DcpReaderTests
             { "declares encoding 7", DcpTestFixtures.WithLookTableEncoding(7) },
             { "not FLOAT", DcpTestFixtures.WithHueSatMapWrongType() },
             { "cell bound", DcpTestFixtures.WithOversizedHueSatMapDims() },
+            { "non-finite number at entry 7", DcpTestFixtures.WithHueSatMapNumber(7, float.NaN) },
+            { "non-finite number at entry 0", DcpTestFixtures.WithHueSatMapNumber(0, float.NegativeInfinity) },
             { "not LONG", DcpTestFixtures.WithHueSatMapDimsWrongType() },
             { "entries, not 3", DcpTestFixtures.WithHueSatMapDimsWrongCount() },
             { "defines one LONG", DcpTestFixtures.WithLookTableEncodingWrongType() },

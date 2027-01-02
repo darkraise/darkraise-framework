@@ -15,7 +15,7 @@ Run it in the worktree the item names.
 | 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged and pushed; the faster script engine too, 2026-12-30 | `feat/webview-js-speed` | `darkraise-framework-webview` |
 | 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built and merged | `origin/feat/remote-windows-suite` | none on this host |
 | 4 | Imaging and documents | built but for small rests, merged into local `master` 2026-12-31, not pushed; waits for its CI run | `feat/imaging-book-pages` | `darkraise-framework-imaging` |
-| 5 | Data module (Entity Framework) | building, stopped on 2026-12-24 by a usage limit | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
+| 5 | Data module (Entity Framework) | building: SQL front end, hardening, `UseSqlite` and migrations (all but phases 15, 18, 20 and 21) are on the branch (2027-01-02); running: the SQLite provider's rows (14 to 19), then its interchange, CI and documents with the last migration phases, performance, release | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
 | 7 | Asset viewer | built and merged; acceptance and release open | `master` | `darkraise-framework` |
 | 8 | Framework improvement | M0 to M2 closed, M3 to M16 not started | none yet | to be decided |
@@ -56,9 +56,10 @@ Done.
 
 - Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md`; note: `docs/dforge/work/2026-12-23-1245-imaging-wave-b/handoff.md`. Read both in the imaging worktree. A session works there: ask before starting a second one.
 - Built and merged into `master`: codecs and their hardening, canvas, glyphs, text backend, SVG, PDF, EPUB and FictionBook, archives and comics, Kindle with KFX, DjVu, Markdown and the HTML sanitizer, Office, audio tags, conversion to EPUB 3, text recognition, media containers, audio and video decoders and encoders, streaming packages, transcoding, books laid out on pages and as PDF, and the hinting of TrueType glyphs.
-- `master` was pushed at `c6b1954370` on 2026-12-31 and its run was red. The fixes are on `feat/imaging-ci-fixes`: at `dd3ab9b332` Linux (52911490164) and Windows (52911499598) are green. macOS and Arm wait for the nightly run. Records: `docs/dforge/work/2026-12-29-1000-imaging-hardening/plan.md`, `docs/dforge/work/2026-12-30-1500-book-pages/plan.md` and `docs/dforge/work/2026-12-31-0230-glyph-hinting/plan.md`.
+- Pushed on 2026-12-31: `master` at `8cda72957d` is green on Linux and Windows (run 52917653121), and the packages are published as `2.0.0-preview.63`. macOS and Arm wait for the nightly run. Records: `docs/dforge/work/2026-12-29-1000-imaging-hardening/plan.md`, `docs/dforge/work/2026-12-30-1500-book-pages/plan.md` and `docs/dforge/work/2026-12-31-0230-glyph-hinting/plan.md`.
 - Left: text from right to left across elements and vertical writing in pages.
 - The Windows part `core` takes 17 of its 20 minutes: split it before more tests join it.
+- Two tests failed once each on CI and passed in the next run: `ScenariosTests.A_server_that_refuses_a_tunnel_is_named_by_forward_and_jump` (Remote) and `Postgres.CancellationTests.A_command_completing_despite_cancel_closes_its_connection` (Data).
 - The nightly fuzz job of `figure-read` will probably end red without a finding: the merge of its corpus takes more than the 30 minutes of `tools/fuzz/run.py`.
 - `feat/net11` moves the framework to .NET 11. It is not merged without the owner's word, and doment and the modder must follow.
 
@@ -113,7 +114,7 @@ Done.
 4. Does "one CI run after everything is done" mean each branch or the whole programme? Recommended: each branch, so that finished work lands.
 5. Does a red nightly part hold every merge (gate 14), or only the branches that touch it? Recommended: only those.
 6. .NET 11: when, and SDK 11 on this host?
-7. Data: after `to.Orders.AddRange(from.Orders); db.Remove(from);` a save deletes the orders and EF Core keeps them. Recommended: keep them as well. Until the answer the difference stays and is documented.
+7. Answered: as EF Core, the orders are kept (owner, 2026-12-31).
 8. Data: the choices taken for the owner in the performance, migrations, provider and release plans are listed in the data note.
 
 ## Rules in force

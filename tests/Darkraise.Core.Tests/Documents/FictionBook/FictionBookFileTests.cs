@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Darkraise.Documents;
 using Darkraise.Documents.FictionBook;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Documents.FictionBook;
 
@@ -185,9 +186,9 @@ public class FictionBookFileTests
             entry.Write(new byte[100_000]);
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(FictionBookFixture.Bytes, small));
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(new MemoryStream(FictionBookFixture.Bytes), small));
-        Assert.Throws<ImageLimitExceededException>(() => FictionBookFile.Read(packed.ToArray(), new FictionBookOptions(1000)));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(FictionBookFixture.Bytes, small));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(new MemoryStream(FictionBookFixture.Bytes), small));
+        Assert.Throws<LimitExceededException>(() => FictionBookFile.Read(packed.ToArray(), new FictionBookOptions(1000)));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read("<html/>"u8.ToArray()));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read([]));
         Assert.Throws<MalformedFileException>(() => FictionBookFile.Read("PK\u0003\u0004nothing"u8.ToArray()));
@@ -228,6 +229,88 @@ public class FictionBookFileTests
         XElement info = XDocument.Load(new MemoryStream(saved.ToArray())).Descendants(s_book + "title-info").Single();
         Assert.Equal("fr", info.Element(s_book + "src-lang")!.Value);
         Assert.NotNull(info.Element(s_book + "annotation")!.Element(s_book + "p")!.Element(s_book + "strong"));
+    }
+
+    [Fact]
+    public void A_replaced_cover_leaves_no_picture_that_nothing_shows()
+    {
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+        using FictionBookFile book = FictionBookFile.Read(FictionBookFixture.Bytes);
+        int before = book.Resources.Count;
+
+        for (byte i = 0; i < 3; i++)
+            book.SetCover([.. jpeg, i], "image/jpeg");
+
+        // The first cover is a picture of the text too.
+        Assert.Equal(before + 1, book.Resources.Count);
+        Assert.Contains(book.Resources, one => one.Path == "images/picture.png");
+        Assert.Equal([.. jpeg, 2], book.ReadResource(book.CoverPath!));
+    }
+
+    [Theory]
+    [InlineData(24, false)]
+    [InlineData(25, false)]
+    [InlineData(26, false)]
+    [InlineData(25, true)]
+    [InlineData(26, true)]
+    public void A_picture_is_read_to_its_last_byte(int length, bool hasStraySign)
+    {
+        byte[] picture = [0xFF, 0xD8, 0xFF, 0xE0, .. Enumerable.Range(1, length - 4).Select(one => (byte)one)];
+        string data = Convert.ToBase64String(picture);
+        data = hasStraySign ? data.Insert(10, "*") : data.TrimEnd('=');
+        string text = FictionBookFixture.Whole.Replace(FictionBookFixture.Picture, data, StringComparison.Ordinal);
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal(picture, book.ReadResource(book.CoverPath!));
+    }
+
+    [Theory]
+    [InlineData("/9j/4AECAwQFBgcICQo=", "/9j/4AECAwQFBgcICQp=")]
+    [InlineData("/9j/4AECAwQFBgcICQ==", "/9j/4AECAwQFBgcICR==")]
+    [InlineData("/9j/4AECAwQFBgcICQ==", "/9j/4AEC*AwQFBgcICR==")]
+    public void A_picture_whose_last_letter_tells_too_much_is_read(string exact, string loose)
+    {
+        string text = FictionBookFixture.Whole.Replace(FictionBookFixture.Picture, loose, StringComparison.Ordinal);
+
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal(Convert.FromBase64String(exact), book.ReadResource(book.CoverPath!));
+    }
+
+    // The format has no direction, only languages.
+    [Theory]
+    [InlineData("he", " dir=\"rtl\"", "<p>a</p><p lang=\"ru\" xml:lang=\"ru\" dir=\"ltr\">b</p>")]
+    [InlineData("ar-EG", " dir=\"rtl\"", "<p>a</p><p lang=\"ru\" xml:lang=\"ru\" dir=\"ltr\">b</p>")]
+    [InlineData("az-Arab-IR", " dir=\"rtl\"", "<p>a</p><p lang=\"ru\" xml:lang=\"ru\" dir=\"ltr\">b</p>")]
+    [InlineData("yi-Latn", "", "<p>a</p><p lang=\"ru\" xml:lang=\"ru\">b</p>")]
+    [InlineData("en", "", "<p>a</p><p lang=\"ru\" xml:lang=\"ru\">b</p>")]
+    public void A_page_runs_as_its_language_is_written(string language, string root, string lines)
+    {
+        string text = FictionBookFixture
+            .Wrap("<body><section><p>a</p><p xml:lang=\"ru\">b</p></section></body>")
+            .Replace("<lang>en</lang>", $"<lang>{language}</lang>");
+        using FictionBookFile book = FictionBookFile.Read(Encoding.UTF8.GetBytes(text));
+
+        string page = Read(book, 0);
+
+        Assert.Contains($"xml:lang=\"{language}\"{root} xmlns=\"", page);
+        Assert.Contains(lines, page);
+    }
+
+    [Fact]
+    public void A_part_in_another_language_runs_its_own_way()
+    {
+        using FictionBookFile book = FictionBookFile.Read(
+            Encoding.UTF8.GetBytes(
+                FictionBookFixture.Wrap("<body><section xml:lang=\"fa\"><p>a</p><p xml:lang=\"en\">b</p></section></body>")
+            )
+        );
+
+        Assert.Contains(
+            "lang=\"fa\" xml:lang=\"fa\" dir=\"rtl\"><p>a</p><p lang=\"en\" xml:lang=\"en\" dir=\"ltr\">b</p>",
+            Read(book, 0)
+        );
     }
 
     private static string Read(FictionBookFile book, int section) =>

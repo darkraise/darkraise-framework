@@ -1,9 +1,12 @@
 using System.Buffers.Binary;
+using Darkraise.Audio.Metadata;
+using Darkraise.Audio.Metadata.Ogg;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Media;
 using Darkraise.Media.Matroska;
 using Darkraise.Media.MpegTs;
+using Darkraise.Media.Ogg;
 
 namespace Darkraise.Tests.Media;
 
@@ -344,6 +347,204 @@ public class MediaOddFilesTests
         Assert.Equal(10, ReadAll(file).Count);
     }
 
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    [InlineData(MediaCodecs.Flac)]
+    public void Ogg_recorded_from_a_running_stream_begins_at_once(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound);
+        long late = 36_000L * sound.Track.SampleRate;
+        byte[] recorded = Later(file, late),
+            chained = [.. file, .. recorded];
+        using MediaReader plain = Open(file),
+            reader = Open(recorded),
+            twice = Open(chained),
+            twicePlain = Open([.. file, .. file]);
+
+        Assert.Equal(TimeSpan.Zero, plain.StartTime);
+        Assert.Equal((TimeSpan.FromHours(10), plain.Duration), (reader.StartTime, reader.Duration));
+        Assert.Equal(twicePlain.Duration, twice.Duration);
+        Assert.Equal(TimesOf(plain), TimesOf(reader));
+        Assert.Equal(TimesOf(twicePlain), TimesOf(twice));
+        foreach ((MediaReader one, MediaReader other) in ((MediaReader, MediaReader)[])[(plain, reader), (twicePlain, twice)])
+        {
+            one.Seek(one.Duration!.Value * 0.8);
+            other.Seek(one.Duration!.Value * 0.8);
+            Assert.Equal(TimesOf(one), TimesOf(other));
+        }
+
+        static long[] TimesOf(MediaReader reader)
+        {
+            var times = new List<long>();
+            while (reader.TryRead(out MediaPacket packet))
+                times.Add(packet.Time);
+            return [.. times];
+        }
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    [InlineData(MediaCodecs.Flac)]
+    public void Ogg_whose_first_sound_is_damaged_keeps_its_times(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec, 6);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound);
+        long late = 36_000L * sound.Track.SampleRate;
+        OggPage lost = FirstOfSound(file);
+        using MediaReader plain = Open(file),
+            damaged = Open(Damaged(file)),
+            recorded = Open(Damaged(Later(file, late))),
+            joined = Open([.. file[..(int)lost.Offset], .. file[(int)lost.End..]]);
+        List<MediaPacket> whole = MediaRoundTripTests.ReadAll(plain),
+            left = MediaRoundTripTests.ReadAll(damaged);
+
+        Assert.True(left.Count < whole.Count);
+        Assert.Equal((TimeSpan.Zero, plain.Duration), (damaged.StartTime, damaged.Duration));
+        // The first packet of Vorbis behind a gap is not heard, as the one before it is missing.
+        Assert.Equal(whole[^(left.Count - 1)..].Select(packet => packet.Time), left[1..].Select(packet => packet.Time));
+        // Where a running stream was joined, pages are missing too, and its times are far from 0 also when it is damaged.
+        Assert.True(joined.StartTime > TimeSpan.Zero && joined.Duration < plain.Duration);
+        Assert.Equal(joined.StartTime + TimeSpan.FromHours(10), recorded.StartTime);
+
+        byte[] Damaged(byte[] file)
+        {
+            byte[] damaged = [.. file];
+            damaged[(int)lost.BodyOffset + 9] ^= 0x55;
+            return damaged;
+        }
+
+        static OggPage FirstOfSound(byte[] file)
+        {
+            for (int at = 0; ; )
+            {
+                OggPage page = OggPage.ReadHead(file.AsSpan(at), at)!;
+                if (page.Granule > 0)
+                    return page;
+                at = (int)page.End;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(MediaCodecs.Opus)]
+    [InlineData(MediaCodecs.Vorbis)]
+    public void Tags_of_Ogg_files_behind_each_other_tell_the_length_of_all(string codec)
+    {
+        SampleTrack sound = SampleTracks.Create(codec);
+        byte[] file = SampleTracks.Write(MediaFormat.Ogg, null, sound),
+            recorded = Later(file, 36_000L * sound.Track.SampleRate);
+        using MediaReader plain = Open(file);
+        TimeSpan one = plain.Duration!.Value;
+
+        AssertLength(one, file);
+        AssertLength(one, recorded);
+        AssertLength(2 * one, [.. file, .. file]);
+        AssertLength(2 * one, [.. file, .. recorded]);
+        AssertLength(2 * one, [.. recorded, .. file]);
+
+        static void AssertLength(TimeSpan expected, byte[] file) =>
+            Assert.InRange(
+                AudioTagFile.Read(ByteSource.FromMemory(file)).Duration!.Value.Ticks,
+                expected.Ticks - 1,
+                expected.Ticks + 1
+            );
+    }
+
+    [Fact]
+    public void Tags_of_Ogg_files_behind_each_other_cost_no_more_than_their_limit()
+    {
+        const int Most = 1 << 20,
+            // The end of a file and some places in it are looked at whatever the limit is.
+            Fixed = 1 << 22;
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Opus, 60);
+        byte[] file = SampleTracks.Write(
+            MediaFormat.Ogg,
+            null,
+            sound with
+            {
+                Packets = [.. sound.Packets.Select(packet => packet with { Data = (byte[])[0xFC, .. new byte[1200]] })],
+            }
+        );
+        byte[] three = [.. file, .. file, .. file],
+            noise = [.. file, .. Enumerable.Repeat("OggS"u8.ToArray(), Most / 8).SelectMany(one => one), .. file];
+        var small = new AudioTagOptions { MaxTagBytes = Most };
+        using MediaReader plain = Open(file);
+        double one = plain.Duration!.Value.TotalSeconds;
+
+        Assert.True(three.Length > 2 * (Most + Fixed));
+        AssertCost(one, file, small);
+        AssertCost(null, three, small);
+        AssertCost(null, noise, small);
+        AssertCost(3 * one, three, AudioTagOptions.Default);
+
+        static void AssertCost(double? expected, byte[] file, AudioTagOptions options)
+        {
+            var source = new CountingSource(file);
+            AudioTagInfo info = AudioTagFile.Read(source, options);
+            Assert.Equal(AudioFormat.OggOpus, info.Format);
+            Assert.Equal(expected is null, info.Duration is null);
+            if (expected is { } seconds)
+                Assert.InRange(info.Duration!.Value.TotalSeconds, seconds - 0.001, seconds + 0.001);
+            if (options.MaxTagBytes == Most)
+                Assert.InRange(source.Bytes, 1, Most + Fixed);
+        }
+    }
+
+    private sealed class CountingSource(byte[] file) : IByteSource
+    {
+        private readonly IByteSource _file = ByteSource.FromMemory(file);
+
+        internal long Bytes { get; private set; }
+
+        public long Length => _file.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            int read = _file.ReadAt(offset, destination);
+            Bytes += read;
+            return read;
+        }
+
+        public void Dispose() => _file.Dispose();
+    }
+
+    [Theory]
+    [InlineData(48_000, 3)]
+    [InlineData(32_000, 3)]
+    [InlineData(24_000, 4)]
+    [InlineData(16_000, 4)]
+    public void A_transport_stream_tells_of_which_standard_its_sound_is(int rate, byte type)
+    {
+        SampleTrack sound = SampleTracks.Create(MediaCodecs.Mp3);
+        byte[] file = SampleTracks.Write(MediaFormat.MpegTs, null, sound with { Track = sound.Track with { SampleRate = rate } });
+
+        // The first stream of the program, its number and that nothing more is said of it.
+        Assert.True(file.AsSpan(0, 2 * 188).IndexOf((ReadOnlySpan<byte>)[type, 0xE1, 0, 0xF0, 0]) > 188);
+    }
+
+    // The pages of sound count on from a later time.
+    private static byte[] Later(byte[] file, long samples)
+    {
+        byte[] later = [.. file];
+        for (int at = 0; at < later.Length; )
+        {
+            OggPage page = OggPage.ReadHead(later.AsSpan(at), at)!;
+            Span<byte> bytes = later.AsSpan(at, (int)(page.End - page.Offset));
+            if (page.Granule > 0)
+            {
+                BinaryPrimitives.WriteInt64LittleEndian(bytes[6..], page.Granule + samples);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes[22..], OggPages.Crc(bytes));
+            }
+
+            at += bytes.Length;
+        }
+
+        return later;
+    }
+
     [Fact]
     public void A_lost_page_does_not_join_two_packets()
     {
@@ -406,7 +607,7 @@ public class MediaOddFilesTests
         (file[at + 6], file[at + 7]) = (0, 1);
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(at + 8), 1_000_000);
 
-        Assert.Throws<Darkraise.Imaging.ImageLimitExceededException>(() => ReadAll(file));
+        Assert.Throws<Darkraise.IO.LimitExceededException>(() => ReadAll(file));
     }
 
     [Fact]

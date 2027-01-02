@@ -445,6 +445,36 @@ public sealed class MotionFaultsTests
             Animations = model.Animations,
         };
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(33)]
+    public void The_ground_is_looked_at_between_the_moments_of_the_skin_too(int moment)
+    {
+        // The figure is under the ground at one sixty-fourth of the clip alone: half as many moments would not see it.
+        Model model = new MovedFigure().Column("leg", MovedFigure.Still, 0, 0, 5, 100, 200).Build();
+        AnimationChannel lift = model.Animations[0].Channels.Single(channel => channel.Path == AnimationPath.Translation);
+        const float Step = 1f / MotionFaults.GroundMoments;
+        float at = moment * Step;
+        var clip = new ModelAnimation
+        {
+            Channels =
+            [
+                new AnimationChannel
+                {
+                    Node = lift.Node,
+                    Path = AnimationPath.Translation,
+                    Times = new[] { 0, at - (Step / 2), at, at + (Step / 2), 1 },
+                    Values = new float[] { 0, 0, 0, 0, 0, 0, 0, -0.5f, 0, 0, 0, 0, 0, 0, 0 },
+                },
+            ],
+        };
+
+        MotionFaults faults = MotionFaults.Find(model, clip, MovedFigure.MetresPerDot);
+
+        Assert.InRange(faults.Lowest.Time, at - 1e-4, at + 1e-4);
+        Assert.InRange(faults.Highest.Metres - faults.Lowest.Metres, 0.499, 0.501);
+    }
+
     private static MovedFigure LegInTube(int tube, float start = 0) =>
         new MovedFigure { Swing = 15, Start = start }
             .Column("leg", MovedFigure.Swinging, 0, 0, 5, 100, 200)

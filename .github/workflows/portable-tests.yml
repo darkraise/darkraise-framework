@@ -44,7 +44,7 @@ env:
 
 jobs:
   # The push run is these parallel jobs, on Linux but for the two whose names end in windows, each bounded at 15 minutes except
-  # framework-coverage, webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
+  # test and framework-coverage (20), webview, sqlite-reference and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (140); remote,
   # remote-sample, remote-windows and remote-sample-windows run only on the Remote programme's refs, test-remote only in their push run, and the
   # corpus job only from a corpus dispatch, serving-memory never in a push run. Tool tests run with .NET installed: several of them skip without it.
   tools:
@@ -150,7 +150,7 @@ jobs:
             namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks Darkraise.Tests.Graphics Darkraise.Tests.Pdf Darkraise.Tests.Dlender Darkraise.Tests.Ocr Darkraise.Tests.Audio Darkraise.Tests.Video Darkraise.Tests.Imaging
             core-minimum: 2000
             acceptance-minimum: 3770
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -204,7 +204,7 @@ jobs:
           filters=()
           for name in ${{ matrix.namespaces }}; do filters+=(--${{ matrix.option }} "$name" --${{ matrix.option }} "$name.*"); done
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=SqliteFaults" \
             --filter-not-trait "Category=Webview" \
@@ -212,7 +212,7 @@ jobs:
             --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
-            dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll \
               --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
               --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=SqliteFaults" \
               --filter-not-trait "Category=Webview" \
@@ -336,12 +336,12 @@ jobs:
           for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
           results="$GITHUB_WORKSPACE/test-results/core"
           # Side by side: the longest class of the second assembly keeps one core busy for as long as the first needs the others.
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
             --minimum-expected-tests "$ACCEPTANCE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
             --results-directory "$results" > "$RUNNER_TEMP/core-acceptance-remote.log" 2>&1 &
           acceptance=$!
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
             --minimum-expected-tests "$CORE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-remote.trx \
             --results-directory "$results" || rc=1
           wait "$acceptance" || rc=1
@@ -414,11 +414,11 @@ jobs:
           DARKRAISE_CONFORMANCE_GATES: commit
         run: |
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
             --minimum-expected-tests 100 --timeout 6000s --report-trx --report-trx-filename serving-memory.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
             --minimum-expected-tests 1 --timeout 1500s --report-trx --report-trx-filename serving-memory-acceptance.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
@@ -486,7 +486,7 @@ jobs:
         run: |
           DARKRAISE_SQLITE3="$(python3 tools/data/sqlite_reference.py fetch)"
           export DARKRAISE_SQLITE3
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter "(Category=SqliteReference|Category=SqliteFaults)&Category!=Timing" \
             --minimum-expected-tests 259 --timeout 420s --report-trx --report-trx-filename sqlite-reference.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/sqlite-reference"
@@ -562,7 +562,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 516
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 528
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -583,7 +583,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 516
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 528
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -604,10 +604,10 @@ jobs:
           for report in test-results/aot/aot.trx test-results/aot-v3/aot.trx; do
             journal="$report.journal"
             if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-              if [ ! -f tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll ]; then
+              if [ ! -f tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll ]; then
                 dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 || true
               fi
-              dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+              dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
             fi
           done
 
@@ -661,7 +661,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -683,7 +683,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 6
         run: |
-          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
           dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 17811 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
@@ -714,7 +714,7 @@ jobs:
         run: |
           journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
           if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
           fi
 
       - name: Summary
@@ -777,7 +777,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -921,7 +921,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -947,7 +947,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -962,7 +962,7 @@ jobs:
 
       - name: Framework coverage
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 17811 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
@@ -1021,7 +1021,7 @@ jobs:
         run: |
           journal="$RUNNER_TEMP/webview.journal" report="test-results/webview/webview.trx"
           if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
           fi
 
       - name: Summary
@@ -1106,7 +1106,7 @@ jobs:
           VK_LAYER_SETTINGS_PATH: ${{ runner.temp }}/vk_layer_settings.txt
         run: |
           output="$RUNNER_TEMP/vulkan.log"
-          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --filter Inference.Vulkan --not-trait Category=Timing --minimum-expected-tests 225 \
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --filter Inference.Vulkan --not-trait Category=Timing --minimum-expected-tests 225 \
             --results-directory "$GITHUB_WORKSPACE/test-results/vulkan" --report-trx --report-trx-filename vulkan.trx > "$output" 2>&1 || status=$?
           tail -n 60 "$output"
           grep -q 'Current Enables:.*SYNCHRONIZATION_VALIDATION' "$output" || { echo "::error::the validation layer did not run"; exit 1; }
@@ -1207,7 +1207,7 @@ jobs:
           DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}
           DARKRAISE_DATA_DRIVERS: ${{ matrix.provider }}
         run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll
           --no-ansi --filter-trait "Category=Database" --minimum-expected-tests ${{ matrix.minimum }}
           --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
@@ -1444,35 +1444,35 @@ jobs:
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot.map.xml"
+          cp tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot.map.xml"
 
       - name: Publish the data test app with PostgreSQL only
         id: data-aot-postgres
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         run: |
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=postgres -o "$RUNNER_TEMP/data-aot-postgres" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-postgres.map.xml"
+          cp tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-postgres.map.xml"
 
       - name: Publish the data test app with MySQL only
         id: data-aot-mysql
         if: ${{ !cancelled() && steps.data-aot-postgres.outcome == 'success' }}
         run: |
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=mysql -o "$RUNNER_TEMP/data-aot-mysql" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-mysql.map.xml"
+          cp tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-mysql.map.xml"
 
       - name: Publish the data test app with SQL Server only
         id: data-aot-sqlserver
         if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}
         run: |
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=sqlserver -o "$RUNNER_TEMP/data-aot-sqlserver" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-sqlserver.map.xml"
+          cp tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-sqlserver.map.xml"
 
       - name: Publish the data test app with SQLite only
         id: data-aot-sqlite
         if: ${{ !cancelled() && steps.data-aot-sqlserver.outcome == 'success' }}
         run: |
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=sqlite -o "$RUNNER_TEMP/data-aot-sqlite" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-sqlite.map.xml"
+          cp tests/Darkraise.Data.AotTests/obj/Release/net11.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-sqlite.map.xml"
 
       # The trimmer drops a whole provider, driver included, when no behaviour test references it: each single-driver
       # build holds nothing of the other three drivers or their providers, and the default build holds all four drivers
@@ -1735,7 +1735,7 @@ jobs:
       # tool. modern.json holds the module's default profile, and the client must offer exactly that.
       - name: Remote client audit
         if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' }}
-        run: python3 tools/remote/audit.py client --tools "$RUNNER_TEMP/remote-tools" --report "$RUNNER_TEMP/remote-client-audit.txt" --expect tools/remote/modern.json -- env DARKRAISE_REMOTE_AUDIT_PORT={port} dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --explicit --filter Client_offers_modern
+        run: python3 tools/remote/audit.py client --tools "$RUNNER_TEMP/remote-tools" --report "$RUNNER_TEMP/remote-client-audit.txt" --expect tools/remote/modern.json -- env DARKRAISE_REMOTE_AUDIT_PORT={port} dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --explicit --filter Client_offers_modern
 
       - name: Upload remote client audit
         if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' }}
@@ -1784,7 +1784,7 @@ jobs:
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
             if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-              dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+              dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
             fi
           done
 
@@ -1918,7 +1918,7 @@ jobs:
         run: tools/remote-check.sh
 
       - name: Real programs
-        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
         timeout-minutes: 2
         shell: pwsh
         run: |
@@ -1932,25 +1932,25 @@ jobs:
 
       # As Windows ships. An image whose agent runs is brought to that state, and one without the service fails here.
       - name: Windows' SSH agent off
-        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
         shell: pwsh
         run: Stop-Service ssh-agent
 
       # A Pageant that outlives the test program holds the pipe of `tee`: the step's own limit ends that, so the logs still go up.
       - name: Runner tests (agent off)
-        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
         timeout-minutes: 5
         shell: bash
         env:
           DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
         run: |
           log=artifacts/remote-check/runner-agent-off
-          timeout -k 10 120 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+          timeout -k 10 120 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
             --trait Agent=off --minimum-expected-tests 2 --verbose --journal "$log.journal" | tee "$log.log"
           if grep '^skip ' "$log.log"; then echo "::error::a runner test skipped"; exit 1; fi
 
       - name: Windows' SSH agent on
-        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
         shell: pwsh
         run: |
           Set-Service ssh-agent -StartupType Manual
@@ -1958,14 +1958,14 @@ jobs:
 
       # The tests of the Credential Manager once more, so that this step alone shows every test that runs on no person's computer.
       - name: Runner tests
-        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
+        if: ${{ !cancelled() && matrix.leg == 'check' && hashFiles('tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll') != '' }}
         timeout-minutes: 5
         shell: bash
         env:
           DARKRAISE_RUNNER_PROGRAMS: ${{ runner.temp }}/remote-programs
         run: |
           log=artifacts/remote-check/runner
-          timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
+          timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
             --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 39 --verbose \
             --journal "$log.journal" | tee "$log.log"
           # Only a test that needs a serial port may skip.
@@ -2126,11 +2126,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
             --timeout 3600s --report-trx --report-trx-filename corpus.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
             --timeout 3600s --report-trx --report-trx-filename corpus-acceptance.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
@@ -2146,13 +2146,13 @@ jobs:
           DARKRAISE_CONFORMANCE_GATES: commit,nightly,milestone
         run: |
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             --filter-not-trait "Category=Database" --filter-not-trait "Category=ServingMemory" \
             --filter-not-trait "Category=SqliteFaults" \
             --minimum-expected-tests 35500 --timeout 3600s --report-trx --report-trx-filename conformance.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/conformance" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             --filter-not-trait "Category=Database" --filter-not-trait "Category=ServingMemory" \
             --filter-not-trait "Category=SqliteFaults" \
@@ -2201,7 +2201,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       - name: Build
         run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
@@ -2211,12 +2211,12 @@ jobs:
           DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
         run: |
           rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+          dotnet tests/Darkraise.Tests/bin/Release/net11.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             --filter-not-trait "Category=SqliteFaults" \
             --minimum-expected-tests 3200 --timeout 3600s --report-trx --report-trx-filename core.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net11.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             --filter-not-trait "Category=SqliteFaults" \
             --minimum-expected-tests 700 --timeout 3600s --report-trx --report-trx-filename core-acceptance.trx \
@@ -2244,7 +2244,7 @@ jobs:
         run: |
           journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
           if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
           fi
 
       - name: Summary

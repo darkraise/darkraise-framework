@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Color.Icc;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color;
@@ -30,15 +31,15 @@ public sealed class ColorProfileWriterTests
         Assert.Equal(first, builtIn.ToIcc().ToArray());
         Assert.True(builtIn.IccBytes.IsEmpty);
 
-        ColorProfile parsed = ColorProfile.Parse(first);
+        ColorProfile parsed = ColorProfile.Read(first);
         Assert.Same(builtIn, parsed);
         Assert.True(parsed.IccBytes.IsEmpty);
 
         // Limits hold for a built-in's bytes as for any profile's.
-        Assert.Throws<ImageLimitExceededException>(() =>
-            ColorProfile.Parse(first, new ColorProfileLimits { MaxProfileBytes = first.Length - 1 })
+        Assert.Throws<LimitExceededException>(() =>
+            ColorProfile.Read(first, new ColorProfileLimits { MaxProfileBytes = first.Length - 1 })
         );
-        Assert.Throws<ImageLimitExceededException>(() => ColorProfile.Parse(first, new ColorProfileLimits { MaxTags = 4 }));
+        Assert.Throws<LimitExceededException>(() => ColorProfile.Read(first, new ColorProfileLimits { MaxTags = 4 }));
     }
 
     [Theory]
@@ -133,7 +134,7 @@ public sealed class ColorProfileWriterTests
         var description = Tags(icc)[0];
         icc[description.Offset + description.Size - 1] ^= 0x01;
 
-        ColorProfile copy = ColorProfile.Parse(icc);
+        ColorProfile copy = ColorProfile.Read(icc);
         Assert.NotSame(builtIn, copy);
         Assert.NotEqual(builtIn.Id, copy.Id);
         Assert.NotEqual(builtIn.Description, copy.Description);
@@ -169,7 +170,7 @@ public sealed class ColorProfileWriterTests
                 break;
         }
         byte[] bytes = IccCorpus.ReadFile("cases/profiles/cmyk-lut16.icc");
-        Assert.Equal(bytes, ColorProfile.Parse(bytes).ToIcc().ToArray());
+        Assert.Equal(bytes, ColorProfile.Read(bytes).ToIcc().ToArray());
     }
 
     private static ColorProfile Named(string name) =>

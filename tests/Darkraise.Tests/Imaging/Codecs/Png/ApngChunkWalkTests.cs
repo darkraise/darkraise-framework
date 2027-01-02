@@ -224,7 +224,7 @@ public sealed class ApngChunkWalkTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(over), limits, default));
+            Assert.Throws<LimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(over), limits, default));
         }
         finally
         {

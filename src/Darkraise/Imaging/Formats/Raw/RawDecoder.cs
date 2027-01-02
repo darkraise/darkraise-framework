@@ -25,7 +25,7 @@ public sealed class RawDecoder : IRawDecoder
 {
     /// <inheritdoc/>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file)
     {
         using IByteSource source = ByteSource.FromMemory(file.ToArray());
@@ -43,7 +43,7 @@ public sealed class RawDecoder : IRawDecoder
     /// </param>
     /// <param name="ct">Cancels the decode.</param>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct)
     {
         using IByteSource source = ByteSource.FromMemory(file.ToArray());
@@ -58,7 +58,7 @@ public sealed class RawDecoder : IRawDecoder
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     public RawCameraColor ReadCameraColor(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(limits);
@@ -91,7 +91,7 @@ public sealed class RawDecoder : IRawDecoder
     /// </param>
     /// <param name="cancellationToken">Cancels the decode.</param>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The file passes a limit.</exception>
     public RawCameraColor DecodeCameraSpace(
         IByteSource source,
         DecodeLimits limits,
@@ -127,7 +127,7 @@ public sealed class RawDecoder : IRawDecoder
     /// <returns>False, with nothing written to <paramref name="sink"/>, when the file has no preview that can be read.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A side of <paramref name="target"/> is below 1.</exception>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">No preview could be drawn, and a limit kept one out.</exception>
+    /// <exception cref="LimitExceededException">No preview could be drawn, and a limit kept one out.</exception>
     public bool DecodePreview(
         IByteSource source,
         DecodeLimits limits,

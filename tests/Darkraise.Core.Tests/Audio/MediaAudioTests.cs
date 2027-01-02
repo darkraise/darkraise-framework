@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Audio;
+using Darkraise.Audio.Encoders;
+using Darkraise.Audio.Metadata.Ogg;
 using Darkraise.Audio.Vorbis;
 using Darkraise.Imaging;
 using Darkraise.IO;
@@ -39,6 +41,104 @@ public sealed class MediaAudioTests
                 Enumerable.Range(-slack, 2 * slack + 1).Where(shift => frame + shift >= 0),
                 shift => part.AsSpan().SequenceEqual(all.AsSpan(2 * (frame + shift), 500))
             );
+        }
+    }
+
+    [Theory]
+    [InlineData(MediaFormat.Matroska)]
+    [InlineData(MediaFormat.Ogg)]
+    [InlineData(MediaFormat.MpegTs)]
+    public void What_an_encoder_adds_at_the_end_of_Opus_is_not_heard(MediaFormat format)
+    {
+        const int Frames = 48_100;
+        AudioPacketEncoder encoder = AudioPacketEncoder.Create(new OpusEncoderOptions(), 48_000, 1);
+        encoder.Write(new float[Frames]);
+        encoder.Finish();
+        using var file = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(file, format))
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        Assert.Equal(Frames, FramesOf(file.ToArray()));
+        // Copied once more, the end stays where it is.
+        Assert.Equal(Frames, FramesOf(Copy(file.ToArray(), format)));
+
+        static int FramesOf(byte[] file)
+        {
+            using AudioStream stream = new MediaAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
+            return ReadAll(stream).Length;
+        }
+    }
+
+    // The last page of an Ogg file can cut off more than one packet.
+    [Theory]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.MpegTs, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Opus, 1400, MediaFormat.Mp4, true)]
+    [InlineData(MediaCodecs.Opus, 3000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Opus, 3000, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Vorbis, 3000, MediaFormat.Mp4, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Ogg, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Matroska, false)]
+    [InlineData(MediaCodecs.Flac, 6000, MediaFormat.Mp4, true)]
+    public void Packets_that_are_cut_off_as_a_whole_are_not_heard_in_a_copy(
+        string codec,
+        int cut,
+        MediaFormat format,
+        bool isFragmented
+    )
+    {
+        const int Frames = 60_000;
+        AudioEncoderOptions options = codec switch
+        {
+            MediaCodecs.Opus => new OpusEncoderOptions(),
+            MediaCodecs.Vorbis => new VorbisEncoderOptions(),
+            _ => new FlacEncoderOptions(),
+        };
+        AudioPacketEncoder encoder = AudioPacketEncoder.Create(options, 48_000, 1);
+        encoder.Write(new float[Frames]);
+        encoder.Finish();
+        using var written = new MemoryStream();
+        using (MediaWriter writer = MediaWriter.Create(written, MediaFormat.Ogg))
+        {
+            writer.AddTrack(encoder.Track);
+            while (encoder.TryTake(out MediaPacket packet))
+                writer.Write(packet);
+            writer.Finish();
+        }
+
+        byte[] file = written.ToArray();
+        int at = file.AsSpan().LastIndexOf("OggS"u8);
+        Span<byte> last = file.AsSpan(at);
+        BinaryPrimitives.WriteInt64LittleEndian(last[6..], BinaryPrimitives.ReadInt64LittleEndian(last[6..]) - cut);
+        BinaryPrimitives.WriteUInt32LittleEndian(last[22..], OggPages.Crc(last));
+
+        var fragmented = new MediaWriteOptions { IsFragmented = isFragmented };
+        byte[] copy = Copy(file, format, fragmented);
+
+        Assert.Equal((Frames - cut, 0L), HeardIn(file));
+        Assert.Equal((Frames - cut, 0L), HeardIn(copy));
+        Assert.Equal((Frames - cut, 0L), HeardIn(Copy(copy, MediaFormat.Ogg)));
+
+        static (int Frames, long Late) HeardIn(byte[] file)
+        {
+            using AudioStream stream = new MediaAudioDecoder().Open(ByteSource.FromMemory(file), AudioDecodeOptions.Default);
+            using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
+            int frames = ReadAll(stream).Length;
+            // How many thousandths of a second the file claims to last longer than it is heard; transport streams do not tell it.
+            long late =
+                reader.Format == MediaFormat.MpegTs
+                    ? 0
+                    : (long)Math.Round((reader.Duration!.Value.TotalSeconds - frames / 48_000.0) * 500);
+            return (frames, late);
         }
     }
 
@@ -221,6 +321,58 @@ public sealed class MediaAudioTests
         Assert.Equal(10, stream.Read(samples.AsSpan(0, 10)));
     }
 
+    [Theory]
+    [InlineData("flac")]
+    [InlineData("vorbis.ogg")]
+    [InlineData("opus.ogg")]
+    [InlineData("opus.mka")]
+    [InlineData("opus.mp4")]
+    [InlineData("opus.ts")]
+    public void Reading_goes_on_at_the_position_behind_a_seek_that_was_cancelled(string kind)
+    {
+        const int Often = 48_000;
+        // A sweep sounds nowhere as it does elsewhere.
+        float[] sweep = new float[15 * Often],
+            read = new float[Often / 10];
+        for (int i = 0; i < sweep.Length; i++)
+            sweep[i] = 0.4f * (float)Math.Sin(Math.Tau * (200 + 40.0 * i / Often) * i / Often);
+        byte[] file = Encode(new AudioClip(Often, 1, sweep), kind);
+        AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault();
+        using AudioStream whole = decoders.Open(ByteSource.FromMemory(file), Path.GetExtension(kind));
+        float[] all = ReadAll(whole);
+        int cancelled = 0;
+        for (int reads = 1; reads <= 30; reads++)
+        {
+            foreach ((int from, int to) in ((int, int)[])[(0, 12 * Often), (9 * Often, 2000)])
+            {
+                using var cancellation = new CancellationTokenSource();
+                using var source = new CountingSource(file);
+                using AudioStream stream = decoders.Open(source, Path.GetExtension(kind));
+                stream.Seek(from);
+                stream.Read(read);
+                long position = stream.Position;
+                source.CancelAfter(reads, cancellation);
+                try
+                {
+                    stream.Seek(to, cancellation.Token);
+                    position = to;
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled++;
+                }
+
+                Assert.Equal(position, stream.Position);
+                Assert.Equal(read.Length, stream.Read(read));
+                Assert.Equal(position + read.Length, stream.Position);
+                for (int i = 0; i < read.Length; i++)
+                    Assert.Equal(all[position + i], read[i], 1e-4f);
+            }
+        }
+
+        Assert.True(cancelled > 0, "No seek was cancelled.");
+    }
+
     [Fact]
     public void Packets_larger_than_the_limit_of_sound_are_refused()
     {
@@ -321,11 +473,11 @@ public sealed class MediaAudioTests
             BitsPerSample = 16,
         };
 
-    private static byte[] Copy(byte[] file, MediaFormat format)
+    private static byte[] Copy(byte[] file, MediaFormat format, MediaWriteOptions? options = null)
     {
         using MediaReader reader = MediaReader.Open(ByteSource.FromMemory(file));
         using var output = new MemoryStream();
-        using MediaWriter writer = MediaWriter.Create(output, format);
+        using MediaWriter writer = MediaWriter.Create(output, format, options);
         Assert.Empty(writer.CopyFrom(reader));
         writer.Finish();
         return output.ToArray();
@@ -337,8 +489,53 @@ public sealed class MediaAudioTests
         float[] samples = new float[channels * frames];
         for (int i = 0; i < samples.Length; i++)
             samples[i] = 0.4f * MathF.Sin(MathF.Tau * (200 + 150 * (i % channels)) * (i / channels) / Rate);
-        return new AudioClip(samples, channels, Rate);
+        return new AudioClip(Rate, channels, samples);
+    }
+
+    private static byte[] Encode(AudioClip clip, string kind)
+    {
+        using var output = new MemoryStream();
+        (MediaFormat? format, AudioEncoderOptions options) = kind switch
+        {
+            "flac" => ((MediaFormat?)null, (AudioEncoderOptions)new FlacEncoderOptions()),
+            "vorbis.ogg" => (MediaFormat.Ogg, new VorbisEncoderOptions()),
+            "opus.ogg" => (MediaFormat.Ogg, new OpusEncoderOptions()),
+            "opus.mka" => (MediaFormat.Matroska, new OpusEncoderOptions()),
+            "opus.mp4" => (MediaFormat.Mp4, new OpusEncoderOptions()),
+            _ => (MediaFormat.MpegTs, new OpusEncoderOptions()),
+        };
+        using (var writer = AudioFileWriter.Create(output, format, options, clip.SampleRate, clip.Channels))
+        {
+            writer.Write(clip.Samples);
+            writer.Finish();
+        }
+
+        return output.ToArray();
     }
 
     private static AudioStream Open(byte[] file) => AudioDecoderRegistry.CreateDefault().Open(ByteSource.FromMemory(file), null);
+
+    private sealed class CountingSource(byte[] file) : IByteSource
+    {
+        private CancellationTokenSource? _cancellation;
+        private int _left;
+
+        public long Length => file.Length;
+
+        public void CancelAfter(int reads, CancellationTokenSource cancellation) =>
+            (_left, _cancellation) = (reads, cancellation);
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            if (--_left == 0)
+                _cancellation?.Cancel();
+            if (offset >= file.Length)
+                return 0;
+            int count = (int)Math.Min(destination.Length, file.Length - offset);
+            file.AsSpan((int)offset, count).CopyTo(destination);
+            return count;
+        }
+
+        public void Dispose() { }
+    }
 }

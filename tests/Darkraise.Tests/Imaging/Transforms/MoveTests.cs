@@ -197,6 +197,27 @@ public sealed class MoveTests
     }
 
     [Fact]
+    public void LayerHitTest_SkipsALayerCutToAHiddenOne()
+    {
+        using var store = new TestStore();
+        var canvas = new SizeI(256, 256);
+        var all = new RectI(0, 0, 256, 256);
+        LayerNode bottom = UniformRaster(1, Red, canvas, store.Store);
+        LayerNode clipped = SquareRaster(3, Green, all, canvas, store.Store);
+        clipped = clipped.WithCommon(clipped.Common with { ClipsToBelow = true });
+
+        LayerId? Hit(bool baseIsVisible) =>
+            LayerHitTest.TopmostAt(
+                Rev(store.Store, canvas, bottom, SquareRaster(2, Red, all, canvas, store.Store, visible: baseIsVisible), clipped),
+                new PointD(50, 50),
+                global::Darkraise.Imaging.Testing.TestEngines.Text
+            );
+
+        Assert.Equal(new LayerId(3), Hit(baseIsVisible: true));
+        Assert.Equal(new LayerId(1), Hit(baseIsVisible: false));
+    }
+
+    [Fact]
     public void LayerHitTest_HonoursAlphaThreshold()
     {
         using var store = new TestStore();

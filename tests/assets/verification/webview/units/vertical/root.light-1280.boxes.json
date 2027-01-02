@@ -1,0 +1,23 @@
+{
+  "page": "units/vertical/root.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[839.47,0,440.53,800]},
+    {"path":"/html[1]/body[1]","box":[847.47,8,411.09,784]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[1226.56,8,32,784],"lines":1},
+    {"path":"/html[1]/body[1]/p[1]","box":[1157.13,8,48,784],"lines":3},
+    {"path":"/html[1]/body[1]/div[1]","box":[1125.47,8,15.66,407.66]},
+    {"path":"/html[1]/body[1]/p[2]","box":[1093.47,8,16,784],"lines":1},
+    {"path":"/html[1]/body[1]/p[2]/i[1]","box":[1093.47,72.02,16,32.02],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[877.47,8,200,32],"lines":2},
+    {"path":"/html[1]/body[1]/div[3]","box":[10,20,30,40]},
+    {"path":"/html[1]/body[1]/div[4]","box":[847.47,8,30,40]},
+    {"path":"/html[1]/body[1]/div[5]","box":[857.47,28,30,784],"lines":1}
+  ],
+  "probes": []
+}

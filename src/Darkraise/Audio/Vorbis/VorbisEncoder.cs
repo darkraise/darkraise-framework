@@ -11,6 +11,7 @@ public sealed record VorbisEncoderOptions : AudioEncoderOptions
 
     /// <summary>
     /// From 0 (smallest) to 1 (closest to the source): how much noise there is, which stays the same however many bits that takes.
+    /// Any other number is refused with an <see cref="ArgumentOutOfRangeException"/> when the encoder is made.
     /// </summary>
     public float Quality { get; init; } = 0.5f;
 
@@ -18,7 +19,12 @@ public sealed record VorbisEncoderOptions : AudioEncoderOptions
     public IReadOnlyList<string> Comments { get; init; } = [];
 
     internal override AudioPacketEncoder Create(int sampleRate, int channels) =>
-        new VorbisPacketEncoder(sampleRate, channels, this);
+        new VorbisPacketEncoder(sampleRate, channels, this with { Quality = Check(Quality) });
+
+    private static float Check(float quality) =>
+        quality is >= 0 and <= 1
+            ? quality
+            : throw new ArgumentOutOfRangeException(nameof(quality), quality, "The quality goes from 0 to 1.");
 }
 
 /// <summary>

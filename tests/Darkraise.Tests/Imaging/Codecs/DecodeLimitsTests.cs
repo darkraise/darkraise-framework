@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
@@ -51,7 +52,7 @@ public sealed class DecodeLimitsTests
     [InlineData(16_385, 16_385)]
     public void CheckImage_RefusesEachLimit(int width, int height)
     {
-        Assert.Throws<ImageLimitExceededException>(() => DecodeLimits.Default.CheckImage(width, height));
+        Assert.Throws<LimitExceededException>(() => DecodeLimits.Default.CheckImage(width, height));
 
         DecodeLimits.Default.CheckImage(16_384, 16_384);
     }

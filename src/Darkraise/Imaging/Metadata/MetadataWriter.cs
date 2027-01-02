@@ -52,7 +52,7 @@ public static class MetadataWriter
     /// twice, the edit would change bytes that the image data or another structure holds too, or something it removes cannot
     /// be located or is in another page or a SubIFD too (refused before a byte is written).
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">A limit is passed.</exception>
+    /// <exception cref="LimitExceededException">A limit is passed.</exception>
     /// <exception cref="NotSupportedException">The container cannot hold a block the edit writes, or is read only.</exception>
     /// <exception cref="OperationCanceledException">The rewrite was cancelled.</exception>
     public static MetadataWriteResult Rewrite(
@@ -87,16 +87,7 @@ public static class MetadataWriter
             );
         }
 
-        var unreadable = new Dictionary<MetadataKinds, long>();
-        foreach (var block in scan.Blocks)
-        {
-            if (!block.Parsed)
-            {
-                unreadable.TryAdd(block.Kind, block.Offset);
-            }
-        }
-
-        var resolved = Resolve(scan.Set, unreadable, capabilities, id, $"{id} container", edit, options, cancellationToken);
+        var resolved = Resolve(scan, capabilities, edit, options, cancellationToken);
         var warnings = new List<MetadataWarning>(scan.Set.Warnings);
         var makerNote = MetadataReader.Container(id).Rewrite(scan, resolved, output, options, warnings, cancellationToken);
         return new MetadataWriteResult
@@ -196,6 +187,35 @@ public static class MetadataWriter
         | (edit.Icc.Action == BlockAction.Replace ? MetadataKinds.Icc : 0)
         | (edit.Thumbnail.Action == BlockAction.Replace ? MetadataKinds.Thumbnail : 0);
 
+    // An edit resolved against the blocks of another picture of the file being rewritten.
+    internal static ResolvedEdit Resolve(
+        ContainerScan scan,
+        MetadataEdit edit,
+        MetadataWriteOptions options,
+        CancellationToken cancellationToken
+    ) => Resolve(scan, Capabilities[scan.Set.ContainerId!], edit, options, cancellationToken);
+
+    private static ResolvedEdit Resolve(
+        ContainerScan scan,
+        MetadataKinds capabilities,
+        MetadataEdit edit,
+        MetadataWriteOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        var unreadable = new Dictionary<MetadataKinds, long>();
+        foreach (var block in scan.Blocks)
+        {
+            if (!block.Parsed)
+            {
+                unreadable.TryAdd(block.Kind, block.Offset);
+            }
+        }
+
+        string id = scan.Set.ContainerId!;
+        return Resolve(scan.Set, unreadable, capabilities, id, $"{id} container", edit, options, cancellationToken);
+    }
+
     private static ResolvedEdit Resolve(
         MetadataSet set,
         Dictionary<MetadataKinds, long> unreadable,
@@ -240,6 +260,8 @@ public static class MetadataWriter
         private byte[]? _thumbnail;
         private MetadataKinds _replaced;
         private readonly HashSet<ushort> _removedPointers = [];
+        private MetadataKinds _removedKinds;
+        private bool _removesPosition;
 
         public void Apply(MetadataEdit.Operation operation, CancellationToken cancellationToken)
         {
@@ -345,7 +367,9 @@ public static class MetadataWriter
                 _replaced,
                 _unplaced,
                 _mapped,
-                _removedPointers
+                _removedPointers,
+                _removedKinds,
+                _removesPosition
             );
 
         private BlockChange<T> Changed<T>(MetadataKinds kind, T? value)
@@ -369,6 +393,7 @@ public static class MetadataWriter
                 );
             }
 
+            _removesPosition |= o.Slot == MwgSlots.Gps && o.Value is null;
             bool hasIptc = _iptc is not null || unreadable.ContainsKey(MetadataKinds.Iptc);
             var kinds = MwgWriter.Kinds(o.Slot, capabilities, hasIptc);
             if (kinds == 0)
@@ -497,6 +522,7 @@ public static class MetadataWriter
                 TouchThumbnail();
             }
 
+            _removedKinds |= kinds & (MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Iptc);
             foreach (var kind in BlockKinds)
             {
                 if ((kinds & kind) == 0)

@@ -19,9 +19,9 @@ internal static class OutputEncoder
     private static readonly TimeSpan MaxAvifDelay = TimeSpan.FromMilliseconds(uint.MaxValue);
 
     // The first encode format with the working format's colour model and sample type, else the first with its colour
-    // model, else the first listed. Among those with the model and sample type, one that keeps alpha exactly when the
-    // working pixels have it and the output's file can carry it comes first, since a codec may list its opaque form
-    // before its alpha form.
+    // model, else the first listed. At each step but the last, one that keeps alpha exactly when the working pixels
+    // have it and the output's file can carry it comes first, since a codec may list its opaque form before its alpha
+    // form.
     public static PixelFormat ChooseFormat(IImageCodec codec, PixelFormat working, string formatId, EncoderOptions? options)
     {
         ArgumentNullException.ThrowIfNull(codec);
@@ -44,6 +44,11 @@ internal static class OutputEncoder
         foreach (PixelFormat format in formats)
         {
             if (format.ColorModel == working.ColorModel && format.SampleType == working.SampleType)
+                return format;
+        }
+        foreach (PixelFormat format in formats)
+        {
+            if (format.ColorModel == working.ColorModel && (format.AlphaMode != AlphaMode.None) == wantsAlpha)
                 return format;
         }
         foreach (PixelFormat format in formats)
@@ -255,9 +260,54 @@ internal static class OutputEncoder
                         premultiplied
                     );
                     break;
+                case SampleType.Float16:
+                    FlattenFloatRow(
+                        System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(row),
+                        buffer.Width,
+                        channels,
+                        alpha,
+                        first,
+                        colour,
+                        premultiplied
+                    );
+                    break;
                 default:
-                    throw new CodecUnavailableException($"Serving cannot flatten the alpha of {format} pixels.");
+                    FlattenFloatRow(
+                        System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(row),
+                        buffer.Width,
+                        channels,
+                        alpha,
+                        first,
+                        colour,
+                        premultiplied
+                    );
+                    break;
             }
+        }
+    }
+
+    private static void FlattenFloatRow<T>(
+        Span<T> row,
+        int width,
+        int channels,
+        int alpha,
+        int first,
+        double[] colour,
+        bool premultiplied
+    )
+        where T : unmanaged, System.Numerics.IBinaryFloatingPointIeee754<T>
+    {
+        for (int x = 0; x < width; x++)
+        {
+            Span<T> pixel = row.Slice(x * channels, channels);
+            double a = double.CreateTruncating(pixel[alpha]);
+            a = a > 0 ? Math.Min(a, 1) : 0; // NaN is 0
+            for (int c = 0; c < colour.Length; c++)
+            {
+                double value = double.CreateTruncating(pixel[first + c]);
+                pixel[first + c] = T.CreateTruncating((premultiplied ? value : value * a) + (colour[c] * (1 - a)));
+            }
+            pixel[alpha] = T.One;
         }
     }
 

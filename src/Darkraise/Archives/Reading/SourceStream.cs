@@ -4,7 +4,13 @@ using Darkraise.IO;
 namespace Darkraise.Archives.Reading;
 
 /// <summary>A part of a source as a stream.</summary>
-internal sealed class SourceStream(IByteSource source, long offset, long length) : DecodingStream
+/// <param name="source">The source.</param>
+/// <param name="offset">Where the part begins.</param>
+/// <param name="length">How long it is.</param>
+/// <param name="work">
+/// What ends the work. It is asked here because every decoder comes by, also one that takes much and gives nothing.
+/// </param>
+internal sealed class SourceStream(IByteSource source, long offset, long length, WorkBudget? work = null) : DecodingStream
 {
     private long _offset = offset;
     private long _left = length;
@@ -14,6 +20,7 @@ internal sealed class SourceStream(IByteSource source, long offset, long length)
         int count = (int)Math.Min(buffer.Length, _left);
         if (count == 0)
             return 0;
+        work?.ThrowIfCancelled();
         int read = source.ReadAt(_offset, buffer[..count]);
         if (read == 0)
             throw ByteFeed.Truncated();

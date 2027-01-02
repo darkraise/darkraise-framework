@@ -6,8 +6,8 @@
 
 using System.Buffers;
 using System.Numerics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Rasterization;
 
@@ -20,7 +20,7 @@ internal static class CoverageRasterizer
     private const int OnePixel = EdgeList.OnePixel;
     private const int PixelBits = EdgeList.PixelBits;
 
-    // Cells in one band: about a megabyte of cover and area.
+    // Cells in one band: about two megabytes of cover and area.
     private const int BandCells = 1 << 17;
     private const int MaxBandRows = 64;
 
@@ -155,8 +155,9 @@ internal static class CoverageRasterizer
         private readonly int _words;
         private readonly long _maxSteps;
 
-        // Two numbers a cell, cover and area; column 0 collects what lies left of the region.
-        private readonly int[] _sums;
+        // Two numbers a cell, cover and area; column 0 collects what lies left of the region. As 32-bit numbers they would
+        // wrap where 16,384 edges cross a cell, and 32,768 shapes on each other would be none.
+        private readonly long[] _sums;
         private readonly ulong[] _touched;
         private readonly byte[] _coverage;
         private int _top;
@@ -169,7 +170,7 @@ internal static class CoverageRasterizer
             _stride = (width + 1) * 2;
             _words = (width >> 6) + 1;
             _maxSteps = maxSteps;
-            _sums = ArrayPool<int>.Shared.Rent(checked(_stride * rows));
+            _sums = ArrayPool<long>.Shared.Rent(checked(_stride * rows));
             _touched = ArrayPool<ulong>.Shared.Rent(_words * rows);
             _coverage = ArrayPool<byte>.Shared.Rent(width);
             _sums.AsSpan(0, _stride * rows).Clear();
@@ -178,7 +179,7 @@ internal static class CoverageRasterizer
 
         public readonly void Dispose()
         {
-            ArrayPool<int>.Shared.Return(_sums);
+            ArrayPool<long>.Shared.Return(_sums);
             ArrayPool<ulong>.Shared.Return(_touched);
             ArrayPool<byte>.Shared.Return(_coverage);
         }
@@ -327,7 +328,7 @@ internal static class CoverageRasterizer
         {
             _steps += steps;
             if (_steps > _maxSteps)
-                throw new ImageLimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
+                throw new LimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
         }
 
         private readonly void Touch(int row, int column, int height, int width)
@@ -342,13 +343,13 @@ internal static class CoverageRasterizer
         // Turns the band's cells into coverage and clears them.
         internal readonly void Sweep(FillRule rule, int rows, ICoverageSink sink)
         {
-            int fill = rule == FillRule.EvenOdd ? 0x100 : int.MinValue;
+            long fill = rule == FillRule.EvenOdd ? 0x100 : long.MinValue;
             for (int r = 0; r < rows; r++)
             {
                 Span<ulong> touched = _touched.AsSpan(r * _words, _words);
-                Span<int> sums = _sums.AsSpan(r * _stride, _stride);
-                int cover = 0,
-                    next = 0,
+                Span<long> sums = _sums.AsSpan(r * _stride, _stride);
+                long cover = 0;
+                int next = 0,
                     first = -1;
                 for (int word = 0; word < touched.Length; word++)
                 {
@@ -359,7 +360,7 @@ internal static class CoverageRasterizer
                     for (; bits != 0; bits &= bits - 1)
                     {
                         int column = (word << 6) + BitOperations.TrailingZeroCount(bits);
-                        int height = sums[column * 2],
+                        long height = sums[column * 2],
                             area = sums[(column * 2) + 1];
                         sums[column * 2] = 0;
                         sums[(column * 2) + 1] = 0;
@@ -395,9 +396,9 @@ internal static class CoverageRasterizer
             }
         }
 
-        private static byte Coverage(int area, int fill)
+        private static byte Coverage(long area, long fill)
         {
-            int coverage = area >> ((PixelBits * 2) + 1 - 8);
+            long coverage = area >> ((PixelBits * 2) + 1 - 8);
             if ((coverage & fill) != 0)
                 coverage = ~coverage;
             return coverage > 255 && fill < 0 ? (byte)255 : (byte)coverage;

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Ocr.Network;
 
 namespace Darkraise.Ocr.Layout;
@@ -118,7 +118,7 @@ internal static class InkPieces
                 if (piece < 0)
                 {
                     if (pieces.Count == MaxPieces)
-                        throw new ImageLimitExceededException($"The page has more than {MaxPieces} specks.");
+                        throw new LimitExceededException($"The page has more than {MaxPieces} specks.");
                     piece = pieces.Count;
                     pieces.Add(
                         new Piece

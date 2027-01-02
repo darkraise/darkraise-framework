@@ -326,7 +326,7 @@ public sealed class TiffRewriteTests
             description
         );
 
-        var e = Assert.Throws<ImageLimitExceededException>(() =>
+        var e = Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(source, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 
@@ -371,7 +371,7 @@ public sealed class TiffRewriteTests
 
         using IByteSource bytes = ByteSource.FromMemory(source);
         using var output = new MemoryStream();
-        var e = Assert.Throws<ImageLimitExceededException>(() =>
+        var e = Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(bytes, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 
@@ -1129,6 +1129,55 @@ public sealed class TiffRewriteTests
         }
 
         Assert.NotNull(Read(Rewrite(source, new MetadataEdit().SetRating(3))).Exif!.Gps);
+    }
+
+    // The read and an edit see IFD0's blocks alone, so a position that only another page or a SubIFD holds would stay.
+    [Theory]
+    [InlineData("gps", "page")]
+    [InlineData("gps", "sub")]
+    [InlineData("xmp", "page")]
+    [InlineData("xmp", "sub")]
+    [InlineData("none", "page")]
+    [InlineData("none", "sub")]
+    public void Remove_gps_is_refused_where_only_another_directory_has_a_position(string block, string place)
+    {
+        var tiff = new TiffTestFile();
+        TiffTestDirectory page = tiff.Add(tiff.Page(4, 4));
+        TiffTestDirectory other =
+            place == "page" ? tiff.Add(tiff.Page(4, 4)) : tiff.NewDirectory().Ascii(ExifTags.Artist, "Someone else");
+        if (place == "sub")
+        {
+            page.Pointer(ExifTags.SubIfds, other);
+        }
+
+        if (block == "gps")
+        {
+            TiffTestDirectory gps = tiff.NewDirectory().Bytes(ExifTags.GpsLatitude, 5, new byte[24]);
+            other.Pointer(ExifTags.GpsIfd, gps);
+        }
+
+        string property = block == "xmp" ? "GPSLatitude='1,2N'" : "Flash='1'";
+        other.Bytes(
+            ExifTags.Xmp,
+            1,
+            Encoding.UTF8.GetBytes(
+                "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+                    + $"<rdf:Description xmlns:e='http://ns.adobe.com/exif/1.0/' e:{property}/></rdf:RDF></x:xmpmeta>"
+            )
+        );
+        byte[] source = tiff.Build();
+        Assert.Null(Read(source).Properties.Gps);
+
+        if (block == "none")
+        {
+            Assert.Equal(source, Rewrite(source, new MetadataEdit().RemoveGps()));
+        }
+        else
+        {
+            AssertRefused(source, new MetadataEdit().RemoveGps());
+        }
+
+        Assert.Equal(3, Read(Rewrite(source, new MetadataEdit().SetRating(3))).Properties.Rating);
     }
 
     // A type of an unknown size and an offset past the end both hide where the value is, so a removal cannot zero it.

@@ -4,7 +4,8 @@ namespace Darkraise.Audio.Metadata;
 /// <param name="Format">What the file is.</param>
 /// <param name="Duration">
 /// How long it plays, if the file says so. An estimate for an MP3 file whose bit rate changes and that does not count its
-/// frames.
+/// frames. Ogg files behind each other in one file, and one without a page of its sound in the last MiB, have to be read whole for
+/// it, so it is null when they are longer than <see cref="AudioTagOptions.MaxTagBytes"/>.
 /// </param>
 /// <param name="Tags">Its tags.</param>
 public sealed record AudioTagInfo(AudioFormat Format, TimeSpan? Duration, AudioTags Tags);
@@ -36,7 +37,8 @@ public sealed record AudioTagOptions
 
     /// <summary>
     /// The most bytes that are read into memory: the tags with their pictures and, for MP4, the tables of the file. 256 MiB by
-    /// default.
+    /// default. It is also how much of an Ogg file is read at most only to find its <see cref="AudioTagInfo.Duration"/>, which is
+    /// null past that and does not make the file one that is refused.
     /// </summary>
     public int MaxTagBytes { get; init; } = 1 << 28;
 

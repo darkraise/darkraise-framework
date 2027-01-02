@@ -510,13 +510,26 @@ public sealed class DevelopParametersTests
     public void ParametersWrittenBeforeTheMemberExisted_ReadWithNothingSwitchedOff_AndWriteBackUnchanged()
     {
         const string older =
-            """{"whiteBalance":{"mode":"AsShot","temperatureK":6500,"tint":0},"tone":{"exposureEv":1,"contrast":0,"highlights":0,"shadows":0,"whites":0,"blacks":0},"isIdentity":false}""";
+            """{"whiteBalance":{"mode":"AsShot","temperatureK":6500,"tint":0},"tone":{"exposureEv":1,"contrast":0,"highlights":0,"shadows":0,"whites":0,"blacks":0},"presence":{"vibrance":0,"saturation":0},"isIdentity":false}""";
 
         var read = JsonSerializer.Deserialize(older, DevelopJsonContext.Default.DevelopParameters)!;
 
         Assert.Equal(DevelopSections.None, read.DisabledSections);
         Assert.Equal(1, read.Tone.ExposureEv);
         Assert.Equal(older, JsonSerializer.Serialize(read, DevelopJsonContext.Default.DevelopParameters));
+    }
+
+    [Fact]
+    public void AMemberMissingFromTheFile_ReadsAsItsDefault()
+    {
+        var read = JsonSerializer.Deserialize(
+            """{"whiteBalance":{"mode":"Custom"}}""",
+            DevelopJsonContext.Default.DevelopParameters
+        )!;
+
+        Assert.Equal(6500, read.WhiteBalance.TemperatureK);
+        Assert.Equal(new ToneSettings(), read.Tone);
+        Assert.Equal(new PresenceSettings(), read.Presence);
     }
 
     [Fact]

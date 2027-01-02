@@ -1,6 +1,8 @@
+using Darkraise.IO;
+
 namespace Darkraise.Documents.Office;
 
-/// <summary>The limits under which Office files are read. A file that is over one throws an <c>ImageLimitExceededException</c>.</summary>
+/// <summary>The limits under which Office files are read. A file that is over one throws a <c>LimitExceededException</c>.</summary>
 public sealed class OfficeOptions
 {
     /// <summary>The settings a call without any uses.</summary>

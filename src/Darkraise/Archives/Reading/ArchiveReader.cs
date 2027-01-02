@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Reading;
 
@@ -14,7 +14,7 @@ internal abstract class ArchiveReader : IDisposable
     internal virtual string? Comment => null;
 
     /// <summary>Opens the content of an entry; the one that was opened before is not read any more.</summary>
-    internal abstract OpenedEntry Open(ArchiveEntry entry);
+    internal abstract OpenedEntry Open(ArchiveEntry entry, CancellationToken cancellationToken);
 
     public virtual void Dispose() { }
 
@@ -22,19 +22,21 @@ internal abstract class ArchiveReader : IDisposable
     /// <param name="stream">The stream; null for none.</param>
     /// <param name="count">How many bytes.</param>
     /// <param name="left">How many bytes may still be decoded for the entry that is opened.</param>
-    private protected static void Skip(Stream? stream, long count, ref long left)
+    /// <param name="cancellationToken">Ends the work.</param>
+    private protected static void Skip(Stream? stream, long count, ref long left, CancellationToken cancellationToken)
     {
         if (stream is null)
             return;
         byte[] buffer = new byte[1 << 15];
         for (int read; count > 0; count -= read)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             read = stream.Read(buffer, 0, (int)Math.Min(count, buffer.Length));
             if (read == 0)
                 return;
             left -= read;
             if (left < 0)
-                throw new ImageLimitExceededException("Too many bytes would have to be decoded to reach the entry.");
+                throw new LimitExceededException("Too many bytes would have to be decoded to reach the entry.");
         }
     }
 }
@@ -44,4 +46,11 @@ internal abstract class ArchiveReader : IDisposable
 /// <param name="Length">How many they are; null when only their end tells.</param>
 /// <param name="Checksum">What they add up to; null when the archive does not say.</param>
 /// <param name="IsEncrypted">Whether a wrong password may be the cause of a difference.</param>
-internal readonly record struct OpenedEntry(Stream Content, long? Length, Checksum? Checksum, bool IsEncrypted = false);
+/// <param name="IsShared">Whether the entries behind it are read from the same stream, which then does not end with it.</param>
+internal readonly record struct OpenedEntry(
+    Stream Content,
+    long? Length,
+    Checksum? Checksum,
+    bool IsEncrypted = false,
+    bool IsShared = false
+);

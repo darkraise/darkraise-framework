@@ -184,7 +184,7 @@ public abstract class WicCodec : IImageCodec
     {
         long length = source.Length;
         if (length > limits.MaxInputBytes || length > Array.MaxLength)
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The source is {length} bytes; the limit is {Math.Min(limits.MaxInputBytes, Array.MaxLength)}."
             );
         var bytes = new byte[length];

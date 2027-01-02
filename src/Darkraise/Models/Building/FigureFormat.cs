@@ -102,7 +102,7 @@ public static class FigureFormat
     internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
     internal static readonly FormatKey LayerKindKey = new("kind", "a layer's name", "Which layer it is.");
 
-    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Paint, Rig, Walk, Parts];
+    internal static readonly FormatKey[] FileKeys = [Version, Name, NamedValues.FileKey, Views, Colours, Paint, Rig, Walk, Parts];
     internal static readonly FormatKey[] PartKeys =
     [
         PartName,
@@ -149,8 +149,15 @@ public static class FigureFormat
         TableLayer.Kind,
     ];
 
-    /// <summary>The reference pictures, the bones of the figure, how a part follows them, and how they walk.</summary>
-    internal static readonly FormatPage[] Topics = [ViewsPage.Page, RigSpec.Page, PartBones.Page, WalkSpec.Page];
+    /// <summary>The named values, the reference pictures, the bones of the figure, how a part follows them, and how they walk.</summary>
+    internal static readonly FormatPage[] Topics =
+    [
+        NamedValues.Page,
+        ViewsPage.Page,
+        RigSpec.Page,
+        PartBones.Page,
+        WalkSpec.Page,
+    ];
 
     /// <summary>What figures have taught that concerns more than one shape or layer.</summary>
     internal static readonly string[] Advice =
@@ -187,7 +194,7 @@ public static class FigureFormat
         }
         """;
 
-    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the views, the bones and the walk.</summary>
+    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint, then the named values, the views, the bones and the walk.</summary>
     public static IReadOnlyList<string> Names { get; } = [.. Pages.Select(page => page.Name)];
 
     /// <summary>What every parts file has in common, a list of the pages, and a whole small file.</summary>
@@ -212,7 +219,8 @@ public static class FigureFormat
             Pages.FirstOrDefault(page => page.Name == name)
             ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
         (string what, string beside, string where) =
-            page == ViewsPage.Page ? ("a key of the file", "", "beside \"parts\"")
+            page == NamedValues.Page ? ("a key of the file", " of named", "at the top of the file")
+            : page == ViewsPage.Page ? ("a key of the file", "", "beside \"parts\"")
             : page == RigSpec.Page ? ("a key of the file", " of every bone", "beside \"parts\"")
             : page == WalkSpec.Page ? ("a key of the file", "", "beside \"rig\"")
             : page == PartBones.Page ? ("a key of a part", " of every blend", "in parts, with the bones of the page rig")
@@ -275,7 +283,7 @@ public static class FigureFormat
         AddPages(text, Modifiers.Select(kind => kind.Page));
         text.Append("\nLayers of paint, each with a page of its own:\n");
         AddPages(text, Layers.Select(kind => kind.Page));
-        text.Append("\nThe pictures, the bones and the walk, each with a page of its own:\n");
+        text.Append("\nNames for values, the pictures, the bones and the walk, each with a page of its own:\n");
         AddPages(text, Topics);
         text.Append("\nWhat figures have taught; the pages say more:\n");
         AddAdvice(text, Advice);

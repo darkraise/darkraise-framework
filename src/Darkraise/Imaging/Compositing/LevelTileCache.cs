@@ -21,9 +21,9 @@ internal readonly record struct LevelSource(TileSurface Surface, ulong Outside)
 /// <summary>
 /// Reduced-resolution tiles of any surface, built lazily from level 0 and kept for one transform gesture.
 ///
-/// <para>Colour is averaged in premultiplied space. The document composite's own pyramid averages straight
-/// channels, which is exact for the opaque composite it serves and wrong for a layer: averaging a transparent
-/// black pixel into an opaque one darkens every soft edge.</para>
+/// <para>Colour is averaged in premultiplied space, as the document composite's own pyramid does
+/// (<see cref="PyramidMath"/>): averaging a transparent black pixel into an opaque one darkens every soft
+/// edge.</para>
 ///
 /// <para>A level tile whose four children are the same uniform value is that uniform value, with no buffer.
 /// A photograph's untouched background layer therefore costs nothing at any level.</para>

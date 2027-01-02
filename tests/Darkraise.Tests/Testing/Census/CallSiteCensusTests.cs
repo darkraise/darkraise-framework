@@ -113,7 +113,7 @@ public sealed class CallSiteCensusTests
 
     [Fact]
     public void The_package_parses_the_builds_language_version() =>
-        Assert.True(LanguageVersionFacts.MapSpecifiedToEffectiveVersion(LanguageVersion.Default) >= LanguageVersion.CSharp14);
+        Assert.True(LanguageVersionFacts.MapSpecifiedToEffectiveVersion(LanguageVersion.Default) >= LanguageVersion.CSharp15);
 
     [Fact]
     public void The_references_hold_xunit_and_core()

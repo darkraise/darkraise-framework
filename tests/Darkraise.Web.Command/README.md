@@ -5,17 +5,23 @@ macOS, publishes with NativeAOT, needs no package and is not packed. It never us
 addresses are read.
 
 ```
-darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--max-chars N]
-                  boxes|text|markdown|report|--eval SCRIPT  PAGE.html|--batch
+darkraise-webpage [--size WxH] [--scheme light|dark] [--wait MS] [--fonts DIR] [--shaped] [--max-chars N]
+                  boxes|lines|text|markdown|report|--eval SCRIPT  PAGE.html|--batch
+darkraise-webpage --to DIR sections BOOK
 ```
 
 | Output | What is printed |
 |---|---|
 | `boxes` | a line per element: its path (`/html[1]/body[1]/div[2]`), a tab, then `x y width height` of its border box from the viewport's top left, or `-` for an element without a box; `head` and what an `svg` holds are left out |
+| `lines` | the same, then how many lines the element's own text is on and, for an inline element, the rectangle of each of its parts, with `;` between them |
 | `text` | the text shown, a line per block; the cells of a table row are separated by tabs |
 | `markdown` | headings, lists, links, images, tables, code, quotations, bold, emphasis and struck text; the first row of a table is its head |
 | `report` | a line per issue: severity, kind, place and message, separated by tabs |
 | `--eval SCRIPT` | the script's value: an object as JSON, anything else as its text |
+
+`sections` takes a book of any format that `BookFile` opens, writes each section to a folder as the HTML its pages are laid out
+from, with the book's other files beside it, and prints the sections' files in reading order. `tools/webview/book_compare.mjs`
+opens them in Chrome.
 
 Text and Markdown come from the laid out page: hidden elements, what a closed `details` holds and what is `visibility: hidden`
 are left out, and generated text, `text-transform` and a table's row order are as shown. The values of form fields are left out.
@@ -28,6 +34,8 @@ text that only a style makes bold is plain.
 - `--fonts DIR` measures text with the font files in a folder and those below it instead of the system's. Each run of text is
   measured with one font by its characters' widths: no shaping, kerning or fallback for characters it lacks, so that line
   breaks can differ from a browser's.
+- `--shaped` sets the text as the pages of a book are set, with the same fonts: kerning, ligatures, the letter forms of each
+  script, other fonts of the folder for the characters one lacks, and the line breaks of Unicode.
 - `--max-chars N` cuts the output after that many characters, a million by default.
 - `--batch` reads the pages' paths from the input, a line each. After a page's output come a line end and the line
   `== CODE PATH`; the output is flushed there, so that a program can ask for one page after another.

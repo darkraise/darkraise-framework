@@ -95,7 +95,7 @@ public static class CompositeThumbnail
             if (counts[i] == 0 || alphaSum == 0)
                 continue;
             int o = i * 4;
-            // Premultiplied sums over the summed alpha give the straight colour of the averaged area.
+            // Colours weighted by their alpha over the summed alpha give the straight colour of the averaged area.
             bgra[o] = Straight(sums[o], alphaSum);
             bgra[o + 1] = Straight(sums[o + 1], alphaSum);
             bgra[o + 2] = Straight(sums[o + 2], alphaSum);
@@ -127,13 +127,12 @@ public static class CompositeThumbnail
     private static void Accumulate(long[] sums, int[] counts, int target, int b, int g, int r, int a)
     {
         int o = target * 4;
-        sums[o] += b;
-        sums[o + 1] += g;
-        sums[o + 2] += r;
+        sums[o] += b * a;
+        sums[o + 1] += g * a;
+        sums[o + 2] += r * a;
         sums[o + 3] += a;
         counts[target]++;
     }
 
-    private static byte Straight(long premultipliedSum, long alphaSum) =>
-        (byte)Math.Min(255, ((premultipliedSum * 255) + (alphaSum / 2)) / alphaSum);
+    private static byte Straight(long weightedSum, long alphaSum) => (byte)((weightedSum + (alphaSum / 2)) / alphaSum);
 }
