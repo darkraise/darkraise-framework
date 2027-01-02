@@ -62,6 +62,7 @@ public sealed class CheckIsolationTests
     [InlineData("NetChecks", typeof(System.Net.Sockets.Socket), true)]
     [InlineData("NetChecks", typeof(File), true)]
     [InlineData("WebNetworkChecks", typeof(System.Net.IPAddress), false)]
+    [InlineData("WebNetworkChecks", typeof(System.Net.IPEndPoint), false)]
     [InlineData("WebNetworkChecks", typeof(System.Net.Dns), true)]
     [InlineData("WebNetworkChecks", typeof(System.Net.Sockets.Socket), true)]
     [InlineData("WebNetworkChecks", typeof(HttpClient), true)]
@@ -110,9 +111,9 @@ public sealed class CheckIsolationTests
             return true;
         if (!(type.Namespace ?? "").StartsWith("System.Net", StringComparison.Ordinal))
             return false;
-        // An address opens nothing: the check gives the network its connections in memory.
+        // An address opens nothing, with a port or without: the check gives the network its connections in memory.
         if (ownerType == nameof(WebNetworkChecks))
-            return type != typeof(System.Net.IPAddress);
+            return type != typeof(System.Net.IPAddress) && type != typeof(System.Net.IPEndPoint);
         if (ownerType is not (nameof(NetChecks) or nameof(ExtensionsChecks)))
             return true;
         if (type == typeof(HttpClientHandler) || type == typeof(SocketsHttpHandler))
