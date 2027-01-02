@@ -189,10 +189,11 @@ public sealed class SecureAddressTests
             new StrictHost("a/b.example", now.AddDays(1), false),
             new StrictHost("203.0.113.1", now.AddDays(1), false),
             new StrictHost("ended.example", now, false),
+            // Those saved last are at the end.
+            new StrictHost("surplus.example", now.AddDays(1), false),
             .. saved,
             new StrictHost("said.example", now.AddDays(1), false),
             new StrictHost("long.example", DateTimeOffset.MaxValue, false),
-            new StrictHost("surplus.example", now.AddDays(1), false),
         ]);
 
         Assert.Equal(

@@ -64,13 +64,15 @@ internal sealed class StrictHosts(TimeProvider clock, int most = 2000)
 
     /// <summary>
     /// Puts saved hosts back. One that no server could have made so, or that has ended, is left out, because the file they come
-    /// from may be damaged; what a host has said since stays.
+    /// from may be damaged; what a host has said since stays. Of too many the last ones are taken, as those saved last.
     /// </summary>
     public void Import(IEnumerable<StrictHost> hosts)
     {
         DateTimeOffset now = clock.GetUtcNow();
         lock (_gate)
-            foreach (StrictHost host in hosts.Where(host => host is not null && host.Ends > now && IsName(host.Host)).Take(most))
+            foreach (
+                StrictHost host in hosts.Where(host => host is not null && host.Ends > now && IsName(host.Host)).TakeLast(most)
+            )
                 if (!_rules.ContainsKey(host.Host))
                     Add(host.Ends - now > MaxLifetime ? host with { Ends = now + MaxLifetime } : host, now);
     }
