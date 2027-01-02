@@ -81,6 +81,21 @@ internal sealed class GgufMetadata
             { } value => throw Wrong(key, value, "true or false"),
         };
 
+    /// <summary>Whether an item is a list, also one of a single value, and not a value of its own. It is false for one that is not there.</summary>
+    internal bool IsList(string key) => Find(key) is { IsList: true };
+
+    /// <summary>A list of what is true or false.</summary>
+    /// <param name="key">Its key.</param>
+    /// <param name="most">The most entries that it may have.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
+    internal bool[]? Flags(string key, int most, CancellationToken cancellationToken) =>
+        Find(key) switch
+        {
+            null => null,
+            { Type: GgufType.Bool, IsList: true } value => ReadFlags(Limited(key, value, most), cancellationToken),
+            { } value => throw Wrong(key, value, "a list of true and false"),
+        };
+
     /// <summary>A list of texts.</summary>
     /// <param name="key">Its key.</param>
     /// <param name="most">The most texts that it may have.</param>
@@ -207,6 +222,16 @@ internal sealed class GgufMetadata
         return number <= (uint)GgufType.Float64
             ? (GgufType)number
             : throw cursor.Damaged($"{what} has the type {number}, which there is not");
+    }
+
+    private bool[] ReadFlags(Value value, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        bool[] flags = AllocationHook.Allocate<bool>(value.Count);
+        ReadOnlySpan<byte> bytes = _file.Slice(value.Offset, flags.Length);
+        for (int i = 0; i < flags.Length; i++)
+            flags[i] = bytes[i] != 0;
+        return flags;
     }
 
     private string[] ReadTexts(Value value, CancellationToken cancellationToken)

@@ -73,6 +73,21 @@ internal sealed class ModelFolder : IDisposable
     /// <exception cref="InferenceLimitExceededException">The file is larger than <see cref="InferenceLimits.MaxConfigBytes"/>.</exception>
     internal byte[]? ReadFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits.MaxConfigBytes);
 
+    /// <summary>Reads a small file of a folder in the folder, as <see cref="ReadFile(string)"/> does.</summary>
+    /// <param name="inner">The name of the inner folder, which a file of the model gave.</param>
+    /// <param name="name">A plain name that the engine knows.</param>
+    /// <exception cref="MalformedFileException">The name of the inner folder is no plain one.</exception>
+    /// <exception cref="InferenceLimitExceededException">The file is larger than <see cref="InferenceLimits.MaxConfigBytes"/>.</exception>
+    internal byte[]? ReadFile(string inner, string name)
+    {
+        // A dot at the start can lead out of the folder, and a colon starts a stream or follows a drive on Windows.
+        if (inner.Length == 0 || inner[0] == '.' || inner.Any(c => c is '/' or '\\' or ':' || char.IsControl(c)))
+            throw new MalformedFileException(
+                $"The files of the model name the folder {FileCursor.Quote(inner)}, which is no plain name of one."
+            );
+        return _folder is null ? null : ReadFile(Path.Combine(_folder, inner), name, _limits.MaxConfigBytes);
+    }
+
     /// <summary>
     /// Reads a file with the lists of a tokenizer as <see cref="ReadFile(string)"/> does. It can be longer than the others, so
     /// its limit is <see cref="InferenceLimits.MaxHeaderBytes"/>, the one for the same lists in a <c>.gguf</c> file.

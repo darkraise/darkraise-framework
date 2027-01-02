@@ -93,6 +93,9 @@ public sealed class GgufContainerTests
                 List("scores", Fp32, 2, Ct2File.Floats(-1.5f, 2)),
                 List("nested", Arr, 2, List(U8, 1, [9]), List(Str, 0)),
                 List("none", Str, 0),
+                List("flagged", Bool, 3, [1], [0], [1]),
+                List("unflagged", Bool, 0),
+                List("one", U32, 1, BitConverter.GetBytes(7)),
             ])
         );
         GgufMetadata metadata = container.Metadata;
@@ -110,6 +113,16 @@ public sealed class GgufContainerTests
             )
         );
 
+        Assert.Equal([true, false, true], metadata.Flags("flagged", 3, token)!);
+        Assert.Empty(metadata.Flags("unflagged", 0, token)!);
+        Assert.True(metadata.IsList("flagged"));
+        Assert.True(metadata.IsList("one"));
+        Assert.Equal([7.0], metadata.Numbers("one", 1, token)!);
+        Assert.False(metadata.IsList("qwen3.block_count"));
+        Assert.False(metadata.IsList("on"));
+        Assert.False(metadata.IsList("?"));
+
+        Assert.Null(metadata.Flags("?", 1, token));
         Assert.Null(metadata.Text("?"));
         Assert.Null(metadata.Number("?"));
         Assert.Null(metadata.Flag("?"));
@@ -123,6 +136,8 @@ public sealed class GgufContainerTests
         Wrong(() => metadata.Flag("u8"), "'u8' is UInt8, and not true or false");
         Wrong(() => metadata.Flag("flags"), "'flags' is a list of Bool, and not true or false");
         Wrong(() => metadata.Texts("general.architecture", 9, token), "is String, and not a list of texts");
+        Wrong(() => metadata.Flags("on", 9, token), "'on' is Bool, and not a list of true and false");
+        Wrong(() => metadata.Flags("one", 9, token), "'one' is a list of UInt32, and not a list of true and false");
         Wrong(() => metadata.Texts("nested", 9, token), "is a list of Array, and not a list of texts");
         Wrong(() => metadata.Numbers("tokens", 9, token), "is a list of String, and not a list of numbers");
 
@@ -131,6 +146,8 @@ public sealed class GgufContainerTests
             Assert.Throws<InferenceLimitExceededException>(() => metadata.Texts("tokens", 2, token)).Message
         );
         Assert.Throws<InferenceLimitExceededException>(() => metadata.Numbers("scores", 1, token));
+        Assert.Throws<InferenceLimitExceededException>(() => metadata.Flags("flagged", 2, token));
+        Assert.Throws<OperationCanceledException>(() => metadata.Flags("flagged", 3, new CancellationToken(true)));
         Assert.Throws<OperationCanceledException>(() => metadata.Texts("tokens", 3, new CancellationToken(true)));
         Assert.Throws<OperationCanceledException>(() => metadata.Numbers("scores", 2, new CancellationToken(true)));
 

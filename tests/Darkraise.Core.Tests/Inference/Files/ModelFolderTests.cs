@@ -66,6 +66,25 @@ public sealed class ModelFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_file_of_an_inner_folder_is_read()
+    {
+        Put("model.safetensors", Safetensors);
+        Put("secret.json", "{}"u8);
+        Directory.CreateDirectory(Path.Combine(_folder, "1_Pooling"));
+        Put(Path.Combine("1_Pooling", "config.json"), "[]"u8);
+        using ModelFolder folder = Open(_folder);
+
+        Assert.Equal("[]"u8.ToArray(), folder.ReadFile("1_Pooling", "config.json")!);
+        Assert.Null(folder.ReadFile("1_Pooling", "other.json"));
+        Assert.Null(folder.ReadFile("2_Dense", "config.json"));
+        foreach (string inner in new[] { "", ".", "..", ".hidden", "1_Pooling/..", "1_Pooling\\..", "/", "c:", "a\n" })
+            Assert.Contains(
+                "no plain name",
+                Assert.Throws<MalformedFileException>(() => folder.ReadFile(inner, "secret.json")).Message
+            );
+    }
+
+    [Fact]
     public void All_parts_of_a_gguf_model_are_opened()
     {
         string first = Put(
