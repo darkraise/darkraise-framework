@@ -41,13 +41,19 @@ internal sealed class PageNetworkSeams
     // What answers in place of every server, so that no connection is opened. Null outside of tests and replays.
     public Func<HttpMessageHandler>? Transport { get; init; }
 
-    // Windows has the authorities that Microsoft names in a store of their own. Elsewhere there is the user's store alone to ask.
+    // Windows has the authorities that Microsoft names in a store of their own, but for Microsoft's. Elsewhere there is the
+    // user's store alone to ask.
     private static bool IsAdded(X509Certificate2 root) =>
         OperatingSystem.IsWindows()
-            ? !IsIn(StoreName.AuthRoot, StoreLocation.LocalMachine, root)
-            : IsIn(StoreName.Root, StoreLocation.CurrentUser, root);
+            ? IsAddedToWindows(IsIn(StoreName.AuthRoot, StoreLocation.LocalMachine, root), root.Subject)
+            : IsIn(StoreName.Root, StoreLocation.CurrentUser, root) == true;
 
-    private static bool IsIn(StoreName name, StoreLocation location, X509Certificate2 root)
+    // An authority of which nothing is known is not taken for the user's: its certificates are checked.
+    internal static bool IsAddedToWindows(bool? isNamed, string subject) =>
+        isNamed == false && !subject.Contains("O=Microsoft Corporation", StringComparison.Ordinal);
+
+    // Null when the store cannot be read.
+    private static bool? IsIn(StoreName name, StoreLocation location, X509Certificate2 root)
     {
         try
         {
@@ -61,7 +67,7 @@ internal sealed class PageNetworkSeams
         }
         catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException)
         {
-            return false;
+            return null;
         }
     }
 

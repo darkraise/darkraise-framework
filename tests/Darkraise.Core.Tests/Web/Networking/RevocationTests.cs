@@ -34,6 +34,29 @@ public sealed class RevocationTests : IDisposable
     }
 
     [Fact]
+    public async Task A_public_name_that_leads_to_the_local_network_is_checked()
+    {
+        await using PageSites sites = Sites();
+        sites.Serve("lists.example", _ => PageSites.Reply(200, _authority.ListOf(2)));
+        Serve(sites, "near.example", 2, "192.168.0.7");
+
+        using NetworkResponse answer = await sites.GetAsync("https://near.example/");
+
+        Assert.Equal(
+            (NetworkFailure.Certificate, "The certificate of near.example was revoked."),
+            (answer.Failure, answer.Reason)
+        );
+    }
+
+    [Theory]
+    [InlineData(false, "CN=Office Root, O=Example", true)]
+    [InlineData(true, "CN=Office Root, O=Example", false)]
+    [InlineData(null, "CN=Office Root, O=Example", false)]
+    [InlineData(false, "CN=Microsoft RSA Root Certificate Authority 2017, O=Microsoft Corporation, C=US", false)]
+    public void An_authority_is_the_users_only_where_the_system_says_so(bool? isNamed, string subject, bool expected) =>
+        Assert.Equal(expected, PageNetworkSeams.IsAddedToWindows(isNamed, subject));
+
+    [Fact]
     public async Task No_list_is_read_unless_the_host_program_wants_it_and_the_system_trusts_the_server()
     {
         await using PageSites sites = Sites();

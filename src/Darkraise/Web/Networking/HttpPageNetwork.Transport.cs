@@ -271,8 +271,7 @@ public sealed partial class HttpPageNetwork
                     // What goes through the tunnel of a proxy is no answer.
                     if (context.InitialRequestMessage.Method == HttpMethod.Connect)
                         return context.PlaintextStream;
-                    if (side != NetworkSide.LocalNetwork)
-                        await CheckRevocationAsync(context.PlaintextStream, token).ConfigureAwait(false);
+                    await CheckRevocationAsync(context.PlaintextStream, token).ConfigureAwait(false);
                     return context.NegotiatedHttpVersion.Major < 2
                         ? new HeadMender(context.PlaintextStream, _options.MaxHeaderKiB * 1024)
                         : context.PlaintextStream;
