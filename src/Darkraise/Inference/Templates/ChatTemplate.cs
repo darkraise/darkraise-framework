@@ -42,6 +42,9 @@ internal sealed record TemplateInput(IReadOnlyList<TemplateMessage> Messages)
     /// <summary>Whether the model thinks first; null leaves it to the template.</summary>
     internal bool? Thinking { get; init; }
 
+    /// <summary>Whether the prompt ends with what lets the model begin its answer.</summary>
+    internal bool BeginsAnswer { get; init; } = true;
+
     internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }
 
@@ -55,6 +58,24 @@ internal sealed record TemplatePrompt
     /// came in a message.
     /// </summary>
     internal IReadOnlyList<Range> Trusted { get; init; } = [];
+
+    /// <summary>The places in the text where something that came in a message begins, in rising order.</summary>
+    internal IEnumerable<int> MessageStarts
+    {
+        get
+        {
+            int end = 0;
+            foreach (Range trusted in Trusted)
+            {
+                if (trusted.Start.Value > end)
+                    yield return end;
+                end = trusted.End.Value;
+            }
+
+            if (end < Text.Length)
+                yield return end;
+        }
+    }
 
     /// <summary>The template's own words when it refuses the messages, else what went wrong; null when nothing did.</summary>
     internal string? Error { get; init; }
@@ -111,14 +132,14 @@ internal sealed class ChatTemplate
             );
     }
 
-    /// <summary>Writes a conversation up to the place where the model answers.</summary>
+    /// <summary>Writes a conversation, as a rule up to the place where the model answers.</summary>
     internal TemplatePrompt Render(TemplateInput input, CancellationToken cancellationToken)
     {
         TemplateScope variables = new(parent: null);
         foreach ((string name, string token) in input.SpecialTokens)
             variables.Set(name, MarkedText.FromTemplate(token));
         variables.Set("messages", new ListValue([.. input.Messages.Select(ToValue)]));
-        variables.Set("add_generation_prompt", true);
+        variables.Set("add_generation_prompt", input.BeginsAnswer);
         // Templates are written for transformers, which always gives these two.
         variables.Set("tools", input.Tools.Count == 0 ? null : new ListValue([.. input.Tools.Select(ToValue)]));
         variables.Set("documents", null);

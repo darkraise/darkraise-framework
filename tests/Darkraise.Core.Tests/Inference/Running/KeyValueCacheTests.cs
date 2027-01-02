@@ -68,6 +68,107 @@ public sealed class KeyValueCacheTests
         Assert.Single(_copies);
     }
 
+    [Fact]
+    public void A_cell_lets_a_text_go_on_only_from_the_end_and_from_saves()
+    {
+        TextCells cells = new(12);
+        KeyValueCache cache = new(3, (source, target, count) => _copies.Add((source, target, count)), cells);
+        CacheSlot first = cache.Take([.. Enumerable.Range(0, 60)]);
+        Read(cache, first, 30, isSaved: true);
+        Read(cache, first, 60);
+        Assert.Equal((TextCells.None, 2), (first.NextCell, cells.InUse));
+
+        // The slot is busy, so the second text gets its keys and values, and has the same cells.
+        CacheSlot second = cache.Take([.. Enumerable.Range(0, 50), 999, 999]),
+            third = cache.Take([.. Enumerable.Range(0, 70)]);
+
+        Assert.Equal([(0, 1, 30), (0, 2, 60)], _copies);
+        Assert.Equal((30, 50, first.Saves[0].Cell), (second.Tokens.Count, second.Known, second.Cell));
+        Assert.Equal((60, 60, first.Cell), (third.Tokens.Count, third.Known, third.Cell));
+        Assert.Equal(2, cells.InUse);
+
+        // What lies behind a cut is given back once nobody has it.
+        Read(cache, first, 62, isSaved: true);
+        Assert.Equal(3, cells.InUse);
+        cache.Free(first);
+        Assert.Same(first, cache.Take([.. Enumerable.Range(0, 40), 999]));
+        Assert.Equal((30, 2), (Assert.Single(first.Saves).Position, cells.InUse));
+        foreach (CacheSlot slot in new[] { first, second, third })
+            cache.Forget(slot);
+        Assert.Equal(0, cells.InUse);
+    }
+
+    [Fact]
+    public void A_step_that_fails_changes_no_cell()
+    {
+        TextCells cells = new(4);
+        KeyValueCache cache = new(1, (_, _, _) => { }, cells);
+        CacheSlot slot = cache.Take([1, 2, 3]);
+        Read(cache, slot, 1);
+        int before = slot.Cell;
+
+        cache.BeginStep(slot);
+        Assert.NotEqual(before, slot.NextCell);
+        cache.EndStep(slot, hasWorked: false);
+
+        Assert.Equal((before, TextCells.None, 1), (slot.Cell, slot.NextCell, cells.InUse));
+    }
+
+    [Fact]
+    public void Saves_behind_tool_results_go_first_and_then_the_oldest()
+    {
+        TextCells cells = new(8);
+        KeyValueCache cache = new(2, (_, _, _) => { }, cells);
+        CacheSlot slot = cache.Take([.. Enumerable.Range(0, 200)]);
+        List<string> kept = [];
+        foreach (
+            (int position, bool isTool) in new[] { (20, false), (30, true), (40, false), (50, true), (60, false), (70, true) }
+        )
+        {
+            Read(cache, slot, position, isSaved: true, isTool);
+            kept.Add(string.Join(' ', slot.Saves.Select(save => save.Position)));
+        }
+
+        Assert.Equal(["20", "20 30", "20 30 40", "20 30 40 50", "20 40 50 60", "20 40 60 70"], kept);
+
+        // The first one is used again, so the next ones are older.
+        CacheSlot other = cache.Take([.. Enumerable.Range(0, 25), 999]);
+        Assert.Equal(20, other.Tokens.Count);
+        Read(cache, slot, 80, isSaved: true);
+        Read(cache, slot, 90, isSaved: true);
+        Assert.Equal([20, 60, 80, 90], slot.Saves.Select(save => save.Position));
+        // Six are used: four saves, one of which is the end of the slot, and those of a running step come beside them.
+        Assert.InRange(cells.InUse, 4, 6);
+    }
+
+    [Theory]
+    // Nothing is known, and only the place before the answer is saved.
+    [InlineData(0, 0, new[] { 200 })]
+    // The prompts part in a text that began shortly before.
+    [InlineData(0, 130, new[] { 120, 200 })]
+    // They part far behind its beginning.
+    [InlineData(0, 190, new[] { 190, 200 })]
+    // What is saved lies too near.
+    [InlineData(100, 130, new[] { 200 })]
+    [InlineData(126, 190, new[] { 190, 200 })]
+    [InlineData(127, 190, new[] { 200 })]
+    [InlineData(200, 203, new int[0])]
+    public void A_place_is_saved_where_later_prompts_will_part(int used, int known, int[] places)
+    {
+        GenerationPrompt prompt = new(new int[210]) { AnswerStart = 200, TextStarts = [5, 120] };
+
+        Assert.Equal(places, prompt.FindSaves(used, known));
+    }
+
+    private static void Read(KeyValueCache cache, CacheSlot slot, int end, bool isSaved = false, bool isTool = false)
+    {
+        cache.BeginStep(slot);
+        cache.EndStep(slot, hasWorked: true);
+        slot.Tokens.AddRange(Enumerable.Range(slot.Tokens.Count, end - slot.Tokens.Count));
+        if (isSaved)
+            cache.Save(slot, isTool);
+    }
+
     private CacheSlot Use(int first, int length)
     {
         int[] prompt = [.. Enumerable.Range(first, length)];

@@ -8,7 +8,11 @@ namespace Darkraise.Inference.Running;
 /// <param name="vocabulary">Its tokens.</param>
 internal sealed class GenerationScheduler(GenerationModel model, GenerationVocabulary vocabulary)
 {
-    private readonly KeyValueCache _cache = new(model.Sizes.Sequences, model.CopyRows);
+    private readonly KeyValueCache _cache = new(
+        model.Sizes.Sequences,
+        model.CopyRows,
+        model.KeepsTexts ? new TextCells(model.Sizes.Cells) : null
+    );
 
     // In the order in which they came.
     private readonly List<GeneratedText> _texts = [];
@@ -39,7 +43,7 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
             foreach (GeneratedText text in _texts)
             {
                 text.Item.Finish(text.Fail(e));
-                text.Slot.Tokens.Clear();
+                _cache.Forget(text.Slot);
             }
 
             throw;
@@ -59,10 +63,16 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
             return;
         foreach (WorkItem<GenerationRequest, GenerationResult> item in work.Take(_ => free-- > 0))
         {
-            CacheSlot slot = _cache.Take(item.Request.Prompt.Tokens);
+            GenerationPrompt prompt = item.Request.Prompt;
+            CacheSlot slot = _cache.Take(prompt.Tokens);
             try
             {
-                _texts.Add(new GeneratedText(item, slot, vocabulary));
+                _texts.Add(
+                    new GeneratedText(item, slot, vocabulary)
+                    {
+                        Saves = model.KeepsTexts ? prompt.FindSaves(slot.Tokens.Count, slot.Known) : [],
+                    }
+                );
             }
             catch
             {
@@ -75,7 +85,7 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
     private void Step(CancellationToken cancellationToken)
     {
         PlanStep();
-        // The rows of the cache are written again when a part is read again.
+        // When a part is read again, the rows of the cache are written again, and the cells that it reads are as before.
         SharedStep.Run(
             _parts,
             parts => Read(parts, cancellationToken),
@@ -86,10 +96,26 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
     private void Read(List<(GeneratedText Text, int Count)> parts, CancellationToken cancellationToken)
     {
         int rows = parts.Sum(part => part.Count);
-        FillInputs(parts, rows);
-        model.Run(rows, _chosen.Count, cancellationToken);
+        bool hasWorked = false;
+        try
+        {
+            FillInputs(parts, rows);
+            model.Run(rows, _chosen.Count, parts.Count, cancellationToken);
+            hasWorked = true;
+        }
+        finally
+        {
+            foreach ((GeneratedText text, _) in parts)
+                _cache.EndStep(text.Slot, hasWorked);
+        }
+
         foreach ((GeneratedText text, int count) in parts)
+        {
             text.MarkRead(count);
+            if (text.Saves.Contains(text.Slot.Tokens.Count))
+                _cache.Save(text.Slot, text.Item.Request.Prompt.EndsWithToolResult);
+        }
+
         if (_chosen.Count == 0)
             return;
 
@@ -107,7 +133,7 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
     {
         // What made the model fail may lie in the cache.
         if (result is { IsSuccess: false })
-            text.Slot.Tokens.Clear();
+            _cache.Forget(text.Slot);
         Remove(text);
         text.Item.Finish(result);
     }
@@ -128,7 +154,7 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
         foreach (GeneratedText text in _texts)
         {
             if (text.Unread.Length > 1 && left > 0)
-                Add(text, Math.Min(left, text.Unread.Length));
+                Add(text, Math.Min(left, text.Readable));
         }
 
         void Add(GeneratedText text, int count)
@@ -142,9 +168,17 @@ internal sealed class GenerationScheduler(GenerationModel model, GenerationVocab
     {
         _chosen.Clear();
         GenerationInputs inputs = model.InputsFor(rows);
-        int row = 0;
+        int row = 0,
+            run = 0;
         foreach ((GeneratedText text, int count) in parts)
         {
+            if (model.KeepsTexts)
+            {
+                _cache.BeginStep(text.Slot);
+                ReadOnlySpan<int> places = [row, count, text.Slot.Cell, text.Slot.NextCell];
+                places.CopyTo(inputs.Runs[(4 * run++)..]);
+            }
+
             ReadOnlySpan<int> tokens = text.Unread;
             int first = text.Slot.Index * model.Sizes.ContextLength;
             for (int i = 0; i < count; i++, row++)

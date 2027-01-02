@@ -54,6 +54,22 @@ internal sealed class GeneratedText
     /// <summary>The tokens that the model has not read yet.</summary>
     internal ReadOnlySpan<int> Unread => CollectionsMarshal.AsSpan(_tokens)[Slot.Tokens.Count..];
 
+    /// <summary>
+    /// The places, as numbers of tokens, behind which the reading stops, so that what the model knows there can be saved; in rising
+    /// order.
+    /// </summary>
+    internal IReadOnlyList<int> Saves { get; init; } = [];
+
+    /// <summary>The tokens that can be read at once: those up to the next of <see cref="Saves"/>, or all.</summary>
+    internal int Readable
+    {
+        get
+        {
+            int read = Slot.Tokens.Count;
+            return Saves.FirstOrDefault(place => place > read, _tokens.Count) - read;
+        }
+    }
+
     private int AnswerTokens => _tokens.Count - _request.Prompt.Tokens.Length;
 
     /// <summary>Notes that the model has read the next tokens, whose keys and values are in the cache now.</summary>

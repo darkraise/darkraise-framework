@@ -196,15 +196,10 @@ public sealed class LanguageModel : IDisposable
         }
 
         TemplatePrompt prompt = _conversations.Write(messages, tools, options.Thinking, cancellationToken);
-        int[] tokens = prompt.Error is null
-            ?
-            [
-                .. Tokenizer
-                    .Encode(prompt.Text, prompt.Trusted, cancellationToken: cancellationToken)
-                    .Select(token => token.Token),
-            ]
+        List<TextToken> tokens = prompt.Error is null
+            ? Tokenizer.Encode(prompt.Text, prompt.Trusted, cancellationToken: cancellationToken)
             : [];
-        if (tokens.Length == 0)
+        if (tokens.Count == 0)
         {
             yield return Failed(
                 GenerationFailure.Template,
@@ -213,7 +208,21 @@ public sealed class LanguageModel : IDisposable
             yield break;
         }
 
-        GenerationPrompt start = new(tokens) { StartsInReasoning = _marksReasoning && prompt.StartsInReasoning };
+        GenerationPrompt start = new([.. tokens.Select(token => token.Token)])
+        {
+            StartsInReasoning = _marksReasoning && prompt.StartsInReasoning,
+        };
+        if (_runner.KeepsTexts)
+        {
+            int answer = _conversations.FindAnswerStart(prompt, messages, tools, options.Thinking, cancellationToken);
+            start = start with
+            {
+                AnswerStart = CountBefore([answer], tokens)[0],
+                TextStarts = CountBefore(prompt.MessageStarts, tokens),
+                EndsWithToolResult = messages is [.., { Answered: not null }],
+            };
+        }
+
         await foreach (GenerationUpdate update in _runner.StreamAsync(start, options, cancellationToken).ConfigureAwait(false))
             yield return update;
     }
@@ -253,6 +262,23 @@ public sealed class LanguageModel : IDisposable
             cancellationToken
         );
         return new LanguageModel(runner, tokenizer!, conversations, ownTemplate is not null);
+    }
+
+    /// <summary>Counts the tokens that end before each place of a text or at it.</summary>
+    /// <param name="places">The places, in rising order.</param>
+    /// <param name="tokens">The tokens of the text.</param>
+    private static int[] CountBefore(IEnumerable<int> places, List<TextToken> tokens)
+    {
+        int count = 0;
+        return
+        [
+            .. places.Select(place =>
+            {
+                while (count < tokens.Count && tokens[count].End <= place)
+                    count++;
+                return count;
+            }),
+        ];
     }
 
     private static GenerationUpdate Failed(GenerationFailure failure, string error) =>

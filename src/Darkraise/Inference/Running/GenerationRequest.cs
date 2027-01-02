@@ -7,11 +7,50 @@ namespace Darkraise.Inference.Running;
 /// <param name="Tokens">The tokens, at least one.</param>
 internal sealed record GenerationPrompt(int[] Tokens)
 {
+    // How far before the token where two prompts part the text may begin that makes them part.
+    private const int MostBeforeParting = 64;
+
+    // The tokens that have to be spared for a place where two prompts parted.
+    private const int LeastSaved = 64;
+
     /// <summary>Whether the mark that begins the reasoning is its end.</summary>
     internal bool StartsInReasoning { get; init; }
 
     /// <summary>Whether it is a text that goes on, and not a question that the answer is a text of its own to.</summary>
     internal bool IsText { get; init; }
+
+    /// <summary>
+    /// The tokens before those with which the template lets the model begin its answer; 0 when nobody knows. The next prompt of a
+    /// conversation can part behind them, because templates leave out the reasoning of earlier answers.
+    /// </summary>
+    internal int AnswerStart { get; init; }
+
+    /// <summary>The tokens before each text of the caller that a template wrote into the prompt, in rising order.</summary>
+    internal IReadOnlyList<int> TextStarts { get; init; } = [];
+
+    /// <summary>Whether the last message is what a tool gave.</summary>
+    internal bool EndsWithToolResult { get; init; }
+
+    /// <summary>Finds the places behind which a later prompt is likely to part, for a model that can only go on from saved ones.</summary>
+    /// <param name="used">The tokens at the beginning that are not read again.</param>
+    /// <param name="known">Those that an earlier prompt had too, at least as many.</param>
+    /// <returns>The tokens before each place, in rising order.</returns>
+    internal int[] FindSaves(int used, int known)
+    {
+        // Two texts can begin with the same words, which the next one does not have.
+        int parting = TextStarts.LastOrDefault(start => start <= known && known - start <= MostBeforeParting, known);
+        return
+        [
+            .. new[]
+            {
+                parting - used >= LeastSaved ? parting : 0,
+                AnswerStart >= KeyValueCache.LeastShared && AnswerStart < Tokens.Length ? AnswerStart : 0,
+            }
+                .Where(place => place > used)
+                .Distinct()
+                .Order(),
+        ];
+    }
 }
 
 /// <summary>A prompt that was checked, with what is wanted of its answer.</summary>

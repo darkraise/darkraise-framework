@@ -126,6 +126,29 @@ internal sealed class ConversationWriter(
         IReadOnlyList<TemplateTool> tools,
         bool? thinking,
         CancellationToken cancellationToken
+    ) => Write(messages, tools, thinking, beginsAnswer: true, cancellationToken);
+
+    /// <summary>Finds where the template lets the model begin its answer.</summary>
+    /// <param name="prompt">What the other arguments gave up to the place where the model answers.</param>
+    /// <param name="messages">The messages.</param>
+    /// <param name="tools">The tools that the model reads of.</param>
+    /// <param name="thinking">Whether the model thinks first; null leaves it to the template.</param>
+    /// <param name="cancellationToken">Ends the work.</param>
+    /// <returns>The length of what the prompt has in common with the conversation alone.</returns>
+    internal int FindAnswerStart(
+        TemplatePrompt prompt,
+        IReadOnlyList<TemplateMessage> messages,
+        IReadOnlyList<TemplateTool> tools,
+        bool? thinking,
+        CancellationToken cancellationToken
+    ) => prompt.Text.AsSpan().CommonPrefixLength(Write(messages, tools, thinking, beginsAnswer: false, cancellationToken).Text);
+
+    private TemplatePrompt Write(
+        IReadOnlyList<TemplateMessage> messages,
+        IReadOnlyList<TemplateTool> tools,
+        bool? thinking,
+        bool beginsAnswer,
+        CancellationToken cancellationToken
     )
     {
         if (ToolForm == ToolCallForm.Prompted)
@@ -147,6 +170,7 @@ internal sealed class ConversationWriter(
                 Tools = tools,
                 SpecialTokens = specialTokens,
                 Thinking = thinking,
+                BeginsAnswer = beginsAnswer,
                 TimeProvider = clock,
             },
             cancellationToken

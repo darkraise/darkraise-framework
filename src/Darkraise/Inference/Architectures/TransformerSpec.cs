@@ -83,12 +83,47 @@ internal sealed record LanguageSpec(
 
     /// <summary>Whether a token sees what follows it too. Such a model cannot continue a text.</summary>
     internal bool SeesBothSides { get; init; }
+
+    /// <summary>What the recurrent layers are like; null without any.</summary>
+    internal RecurrentSpec? Recurrent { get; init; }
+}
+
+/// <summary>What the recurrent layers of a language model have in common: a convolution and the gated delta rule.</summary>
+/// <param name="KeyHeads">The heads of the queries and keys.</param>
+/// <param name="ValueHeads">The heads of the values, a multiple of the others.</param>
+/// <param name="HeadWidth">The columns of one head.</param>
+/// <param name="Taps">The rows that the convolution looks at, a token's own included.</param>
+/// <param name="Sharing">Which value heads have the same key head.</param>
+internal sealed record RecurrentSpec(int KeyHeads, int ValueHeads, int HeadWidth, int Taps, HeadSharing Sharing)
+{
+    /// <summary>The columns of the keys, and as many of the queries.</summary>
+    internal int KeyColumns => KeyHeads * HeadWidth;
+
+    internal int ValueColumns => ValueHeads * HeadWidth;
+
+    /// <summary>The columns of the convolution: queries, keys and values.</summary>
+    internal int Channels => 2 * KeyColumns + ValueColumns;
+}
+
+/// <summary>What a layer of a language model looks back with.</summary>
+internal enum LayerKind
+{
+    /// <summary>The keys and values of all tokens before.</summary>
+    Attention,
+
+    /// <summary>A state of a fixed size, which the tokens before have changed one after the other.</summary>
+    Recurrent,
 }
 
 /// <summary>What a layer of a language model has for itself.</summary>
-/// <param name="Frequencies">How far each pair of columns of a head is turned from one position to the next.</param>
+/// <param name="Frequencies">
+/// How far each pair of columns of a head is turned from one position to the next; empty for a recurrent layer.
+/// </param>
 /// <param name="Window">The most tokens that one sees, its own included; 0 for the whole text.</param>
-internal sealed record LayerSpec(IReadOnlyList<float> Frequencies, int Window);
+internal sealed record LayerSpec(IReadOnlyList<float> Frequencies, int Window)
+{
+    internal LayerKind Kind { get; init; }
+}
 
 /// <summary>What the rows behind an encoder are turned into.</summary>
 internal enum HeadKind

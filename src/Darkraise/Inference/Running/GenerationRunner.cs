@@ -39,6 +39,7 @@ internal sealed class GenerationRunner : IDisposable
             );
         Info = model.Info;
         ContextLength = model.Sizes.ContextLength;
+        KeepsTexts = model.KeepsTexts;
         _columns = model.Columns;
         _device = model.Device;
         _settings = settings;
@@ -68,6 +69,9 @@ internal sealed class GenerationRunner : IDisposable
 
     /// <summary>The most tokens of a prompt and its answer together.</summary>
     internal int ContextLength { get; }
+
+    /// <inheritdoc cref="GenerationModel.KeepsTexts"/>
+    internal bool KeepsTexts { get; }
 
     /// <summary>Loads a language model.</summary>
     /// <param name="path">A <c>.gguf</c> file or a folder, which is read again when the device was lost.</param>

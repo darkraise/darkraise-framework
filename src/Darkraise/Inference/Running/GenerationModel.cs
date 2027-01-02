@@ -34,6 +34,9 @@ internal sealed record GenerationSizes(int Sequences, int ContextLength, int Ste
     }
 
     internal int CacheRows => Sequences * ContextLength;
+
+    /// <summary>The cells of a model with recurrent layers.</summary>
+    internal int Cells => Sequences * KeyValueCache.CellsOfASlot;
 }
 
 /// <summary>The inputs of a step, with room for the tokens it was asked for.</summary>
@@ -52,11 +55,17 @@ internal readonly ref struct GenerationInputs
 
     /// <summary>The tokens whose logits are wanted, by their places here.</summary>
     internal required Span<int> Chosen { get; init; }
+
+    /// <summary>
+    /// For each text its first token here, the number of its tokens, the cell with what was before them, and the one for what is
+    /// behind them; empty for a model that keeps no cells.
+    /// </summary>
+    internal required Span<int> Runs { get; init; }
 }
 
 /// <summary>
 /// A language model that is loaded on its backend, with the keys and values of the texts that it runs. The rows of a text lie
-/// together in a slot of their own. One thread uses it.
+/// together in a slot of their own; what recurrent layers keep of a text is in cells. One thread uses it.
 /// </summary>
 internal sealed class GenerationModel : IDisposable
 {
@@ -67,10 +76,14 @@ internal sealed class GenerationModel : IDisposable
     private readonly IReadOnlyDictionary<string, WeightRequest> _requests;
     private readonly Dictionary<string, IComputeWeight> _weights = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IComputeState> _states = new(StringComparer.Ordinal);
+
+    // Those with a row for each token.
+    private readonly List<IComputeState> _tokenStates = [];
     private readonly Dictionary<int, (LanguageGraph Graph, IComputePlan Plan)> _plans = [];
     private (LanguageGraph Graph, IComputePlan Plan) _last;
 
-    /// <param name="stored">Its files, which are not needed afterwards.</param>
+    /// <param name="info">What its files say about it.</param>
+    /// <param name="spec">Its network.</param>
     /// <param name="sizes">What it has to do at the same time.</param>
     /// <param name="backend">What it runs on, which is disposed with it.</param>
     /// <param name="weights">What is loaded.</param>
@@ -78,7 +91,8 @@ internal sealed class GenerationModel : IDisposable
     /// <param name="progress">Hears of each weight that is loaded; null for nobody.</param>
     /// <param name="cancellationToken">Ends the loading between two weights.</param>
     internal GenerationModel(
-        StoredModel stored,
+        LocalModelInfo info,
+        TransformerSpec spec,
         GenerationSizes sizes,
         IComputeBackend backend,
         WeightSet weights,
@@ -88,11 +102,11 @@ internal sealed class GenerationModel : IDisposable
     )
     {
         _backend = backend;
-        _graphs = stored.Graphs;
+        _graphs = new TransformerBuilder(spec);
         _requests = weights.Requests;
-        Info = stored.Info;
+        Info = info;
         Sizes = sizes;
-        Columns = stored.Spec.TokenRows;
+        Columns = spec.TokenRows;
         string[] reasons = [.. new[] { backend.Device.FallbackReason, whyFewer }.OfType<string>()];
         Device = backend.Device with { FallbackReason = reasons.Length == 0 ? null : string.Join(' ', reasons) };
         ModelLoadProgress done = new(0, weights.Sources.Sum(weight => weight.Request.Bytes));
@@ -105,7 +119,15 @@ internal sealed class GenerationModel : IDisposable
         }
 
         foreach (StateRequest state in _graphs.LanguageStates(sizes.CacheRows, CacheType))
+        {
+            IComputeState created = backend.CreateState(state);
+            _states.Add(state.Name, created);
+            _tokenStates.Add(created);
+        }
+
+        foreach (StateRequest state in _graphs.TextStates(sizes.Cells))
             _states.Add(state.Name, backend.CreateState(state));
+        KeepsTexts = _states.Count > _tokenStates.Count;
     }
 
     internal LocalModelInfo Info { get; }
@@ -116,6 +138,12 @@ internal sealed class GenerationModel : IDisposable
 
     /// <summary>The logits of a token.</summary>
     internal int Columns { get; }
+
+    /// <summary>
+    /// Whether recurrent layers keep something of each text as a whole, in a cell. A text can then only go on from its end or from
+    /// a place where that was saved.
+    /// </summary>
+    internal bool KeepsTexts { get; }
 
     /// <summary>
     /// Loads a model. When the memory is too small for the cache of all texts, half as many run at the same time, and half of
@@ -153,7 +181,8 @@ internal sealed class GenerationModel : IDisposable
         try
         {
             return new GenerationModel(
-                stored,
+                stored.Info,
+                stored.Spec,
                 fitting with
                 {
                     PromptRows = Math.Min(fitting.StepRows, fitting.PromptRows * choice.Backend.BatchFactor),
@@ -214,29 +243,33 @@ internal sealed class GenerationModel : IDisposable
             CacheRows = plan.Integers(graph.Targets),
             Ranges = plan.Integers(graph.Ranges),
             Chosen = plan.Integers(graph.Choice),
+            Runs = graph.Runs is { } runs ? plan.Integers(runs.Places) : [],
         };
     }
 
     /// <summary>Reads the tokens of <see cref="InputsFor"/>.</summary>
     /// <param name="rows">As there.</param>
     /// <param name="chosen">How many of them are chosen.</param>
+    /// <param name="texts">How many texts they belong to.</param>
     /// <param name="cancellationToken">Ends the step.</param>
-    internal void Run(int rows, int chosen, CancellationToken cancellationToken)
+    internal void Run(int rows, int chosen, int texts, CancellationToken cancellationToken)
     {
         _last = PlanFor(rows);
         (LanguageGraph graph, IComputePlan plan) = _last;
         graph.FillWindows(plan, rows);
-        plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, chosen)], cancellationToken);
+        AxisCount read = new(graph.Rows, rows),
+            wanted = new(graph.Chosen, chosen);
+        plan.Run(graph.Runs is { } runs ? [read, wanted, new AxisCount(runs.Texts, texts)] : [read, wanted], cancellationToken);
     }
 
     /// <summary>The logits of a chosen token of the last step, which the caller may change. Several threads may ask.</summary>
     internal Span<float> LogitsOf(int chosen) => _last.Plan.Read(_last.Graph.Logits).Slice(chosen * Columns, Columns);
 
-    /// <summary>Copies the first tokens of a slot to another one.</summary>
+    /// <summary>Copies the keys and values of the first tokens of a slot to another one.</summary>
     internal void CopyRows(int source, int target, int count)
     {
         ReadOnlySpan<RowCopy> copy = [new RowCopy(source * Sizes.ContextLength, target * Sizes.ContextLength, count)];
-        foreach (IComputeState state in _states.Values)
+        foreach (IComputeState state in _tokenStates)
             _backend.CopyRows(state, copy);
     }
 
@@ -246,7 +279,10 @@ internal sealed class GenerationModel : IDisposable
     public void Dispose() => _backend.Dispose();
 
     private static ModelMemory MemoryOf(TransformerBuilder graphs, GenerationSizes sizes, WeightSet weights) =>
-        new([.. weights.Sources.Select(weight => weight.Request)], graphs.LanguageStates(sizes.CacheRows, CacheType))
+        new(
+            [.. weights.Sources.Select(weight => weight.Request)],
+            [.. graphs.LanguageStates(sizes.CacheRows, CacheType), .. graphs.TextStates(sizes.Cells)]
+        )
         {
             Graphs = [GraphOf(graphs, weights.Requests, sizes, sizes.StepRows).Graph],
         };
@@ -256,7 +292,7 @@ internal sealed class GenerationModel : IDisposable
         IReadOnlyDictionary<string, WeightRequest> requests,
         GenerationSizes sizes,
         int capacity
-    ) => graphs.Language(requests, capacity, Math.Min(capacity, sizes.Sequences), sizes.CacheRows, CacheType);
+    ) => graphs.Language(requests, capacity, Math.Min(capacity, sizes.Sequences), sizes.CacheRows, CacheType, sizes.Cells);
 
     private (LanguageGraph Graph, IComputePlan Plan) PlanFor(int rows)
     {

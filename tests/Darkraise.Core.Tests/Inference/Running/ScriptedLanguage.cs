@@ -10,7 +10,8 @@ namespace Darkraise.Tests.Inference.Running;
 
 /// <summary>
 /// A backend whose language model follows a script. What it gives for a token depends on the whole text that the cache holds up
-/// to it, so a wrong row of the cache changes the answer.
+/// to it, so a wrong row of the cache changes the answer. For a network with recurrent layers a cell holds the whole text before it,
+/// and a step that fails leaves nothing of use in those that it writes.
 /// </summary>
 /// <param name="script">Gets the text and fills in the logits, which are zeros.</param>
 internal sealed class ScriptedBackend(Action<int[], float[]> script) : IComputeBackend
@@ -18,6 +19,7 @@ internal sealed class ScriptedBackend(Action<int[], float[]> script) : IComputeB
     private readonly Action<int[], float[]> _script = script;
     private StateRequest _first;
     private int[] _cache = [];
+    private int[]?[] _cells = [];
 
     public ComputeDevice Device { get; } = new("script", "test", "", null);
 
@@ -35,7 +37,11 @@ internal sealed class ScriptedBackend(Action<int[], float[]> script) : IComputeB
 
     public IComputeState CreateState(StateRequest request)
     {
-        if (_cache.Length == 0)
+        if (request.Type == TensorType.F32)
+        {
+            _cells = new int[request.Rows][];
+        }
+        else if (_cache.Length == 0)
         {
             _first = request;
             _cache = new int[request.Rows];
@@ -81,6 +87,16 @@ internal sealed class ScriptedBackend(Action<int[], float[]> script) : IComputeB
             cancellationToken.ThrowIfCancellationRequested();
             for (int i = 0; i < tokens; i++)
                 backend._cache[Input("targets")[i]] = Input("ids")[i];
+            bool isRecurrent = backend._cells.Length > 0;
+            List<(int First, int Target, int[] Text)> texts = [];
+            for (int i = 0; isRecurrent && i < Count("texts"); i++)
+            {
+                (int first, int count, int source, int target) = (Run(i, 0), Run(i, 1), Run(i, 2), Run(i, 3));
+                int[] before = source < 0 ? [] : backend._cells[source]!;
+                texts.Add((first, target, [.. before, .. Input("ids").Slice(first, count)]));
+                backend._cells[target] = null;
+            }
+
             List<float> logits = [];
             for (int i = 0; i < chosen; i++)
             {
@@ -89,12 +105,19 @@ internal sealed class ScriptedBackend(Action<int[], float[]> script) : IComputeB
                     count = Input("ranges")[2 * row + 1];
                 Assert.Equal(count - 1, Input("positions")[row]);
                 float[] next = new float[graph.Outputs[0].Columns];
-                backend._script(backend._cache[first..(first + count)], next);
+                int[] text = backend._cache[first..(first + count)];
+                if (isRecurrent)
+                    Assert.Equal(text, texts.FindLast(other => other.First <= row).Text);
+                backend._script(text, next);
                 logits.AddRange(next);
             }
 
+            foreach ((_, int target, int[] text) in texts)
+                backend._cells[target] = text;
+
             _logits = [.. logits];
 
+            int Run(int text, int column) => Input("runs")[4 * text + column];
             int Count(string axis) => counts[graph.Axes.Single(a => a.Name == axis).Index];
             Span<int> Input(string name) => _inputs.Integers(graph.Values.Single(value => value.Name == name));
         }
@@ -236,9 +259,12 @@ internal static class TinyLanguage
 
     internal static GenerationModel Model(IComputeBackend backend, GenerationSizes sizes, string id = "llama3")
     {
+        if (id == RecurrentLanguage.Id)
+            return RecurrentLanguage.Model(backend, sizes);
         using StoredModel stored = DecoderCorpus.Open(DecoderCorpus.PathOf(id, isGguf: true));
         return new GenerationModel(
-            stored,
+            stored.Info,
+            stored.Spec,
             sizes,
             backend,
             stored.Weights(WeightForm.Bytes, outputTokens: null),
