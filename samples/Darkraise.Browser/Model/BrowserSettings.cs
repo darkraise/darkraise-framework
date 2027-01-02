@@ -62,6 +62,9 @@ public sealed record SettingsValues
     /// <summary>Gets whether servers are asked not to track.</summary>
     public bool SendsDoNotTrack { get; init; }
 
+    /// <summary>Gets whether the authorities of the sites' certificates are asked which ones they have revoked.</summary>
+    public bool ChecksRevocation { get; init; } = true;
+
     /// <summary>
     /// Gets whether <see cref="BrowserProfile.CloseAsync"/> clears the browsing data. The tabs are not kept then, whatever
     /// <see cref="OpensLastTabs"/> says.
@@ -175,6 +178,7 @@ public sealed class BrowserSettings : ProfileStore
             AsksWhereToSave = Pick(values => values.AsksWhereToSave),
             RunsScripts = Pick(values => values.RunsScripts),
             SendsDoNotTrack = Pick(values => values.SendsDoNotTrack),
+            ChecksRevocation = Pick(values => values.ChecksRevocation),
             ClearsOnExit = Pick(values => values.ClearsOnExit),
             Theme = Pick(values => values.Theme),
         };
@@ -219,6 +223,7 @@ public sealed class BrowserSettings : ProfileStore
             AsksWhereToSave = file.AsksWhereToSave ?? values.AsksWhereToSave,
             RunsScripts = file.RunsScripts ?? values.RunsScripts,
             SendsDoNotTrack = file.SendsDoNotTrack ?? values.SendsDoNotTrack,
+            ChecksRevocation = file.ChecksRevocation ?? values.ChecksRevocation,
             ClearsOnExit = file.ClearsOnExit ?? values.ClearsOnExit,
             Theme = Named(file.Theme, values.Theme),
         };
@@ -241,6 +246,7 @@ public sealed class BrowserSettings : ProfileStore
                 content.Values.AsksWhereToSave,
                 content.Values.RunsScripts,
                 content.Values.SendsDoNotTrack,
+                content.Values.ChecksRevocation,
                 content.Values.ClearsOnExit,
                 content.Values.Theme.ToString(),
                 content.Zooms.IsEmpty ? null : new Dictionary<string, double>(content.Zooms)

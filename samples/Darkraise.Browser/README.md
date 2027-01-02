@@ -43,16 +43,17 @@ on it for the list of pages.
 ## What it keeps
 
 Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
-history, the lists of downloads and recent files, the open tabs, and, encrypted for the user, the cookies that sites want kept and
-what they store with scripts (`localStorage`).
+history, the lists of downloads and recent files, the open tabs, and, encrypted for the user, the cookies that sites want kept,
+what they store with scripts (`localStorage`) and which of them want https alone (`https.bin`). Several browsers may share it: a
+cookie or a site that ends in one of them stays where another has renewed it.
 
 - A page is shown before all its files are there. Until they are, the tab and the progress line show that it loads and Stop ends
   the rest; the page can be used, and reloaded with the keys. Its icon is read at the end.
 - The tabs from last time open again when the setting says so, and each loads once it is shown. After a crash the browser asks
   first, and asks again at the next start until you answer. Ctrl+Shift+T brings them back in any case.
 - A page that goes on to another one by itself has one place in the history, that of the last one.
-- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies and what sites stored, stored page files and
-  the sites allowed on the local network, and says so when the disk did not let it. A setting does that each time the browser
+- "Clear browsing data" removes the history, recent files, zoom, closed tabs, cookies and what sites stored, which of them want https alone,
+  stored page files and the sites allowed on the local network, and says so when the disk did not let it. A setting does that each time the browser
   closes, together with the list of downloads.
 - What a site stores is in a file for each site and origin, `storage-….bin`, 20 MiB for each site and 50 MiB
   together; the site that has the most gives room, by its file written longest ago. It is written about a second after a change, and at most once in a minute when it is large.
@@ -74,6 +75,10 @@ what they store with scripts (`localStorage`).
   An address of the internet that sends the browser on to there stops too, until you choose "Open anyway".
   Files on other computers (`\\server\share`) are not opened at all.
 - A site whose certificate is not trusted is not opened, and there is no way around it.
+- A site whose certificate its authority has revoked is not opened either, when the public list that says so can be read within
+  two seconds. A setting turns that off. The lists are asked for again after each start of the browser.
+- An address typed without `http://` or `https://` is asked over https, and over http only when nothing answers there. A site that
+  has asked for https alone (`Strict-Transport-Security`) is never asked over http, also after a restart.
 
 - A frame of another site cannot read the page around it, shows no message, and leads the tab elsewhere, opens a tab or saves a
   file only after you clicked or pressed a key in it. It gets only those of its cookies that its server marked for that

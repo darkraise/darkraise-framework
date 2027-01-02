@@ -6,6 +6,10 @@ public sealed partial class HttpPageNetwork
     private readonly CookieJar _cookies;
     private readonly AnswerCache _cache;
 
+    // Held while an answer's headers are taken, so that none of them comes in after the network was cleared.
+    private readonly Lock _clearing = new();
+    private int _clears;
+
     /// <inheritdoc/>
     public string GetScriptCookies(string address, NetworkInitiator page)
     {
@@ -43,12 +47,37 @@ public sealed partial class HttpPageNetwork
     }
 
     /// <summary>
-    /// Forgets every cookie, every kept answer and every origin that <see cref="AllowLocalNetwork"/> was given, as when the user
-    /// clears the browsing data. A request that is under way ends as it would; its answer is not kept.
+    /// Gets the hosts that asked for https alone (<c>Strict-Transport-Security</c>), for the host to save: until their word ends
+    /// they are never asked over http. They tell which sites the user has opened, so they are kept as the cookies are.
+    /// </summary>
+    /// <returns>Those whose word has not ended.</returns>
+    public IReadOnlyList<StrictHost> ExportStrictHosts() => _strictHosts.Export();
+
+    /// <summary>
+    /// Puts saved hosts back, the last 2,000 of them. One that no server could have made so, or that has ended, is left out
+    /// without a word, because the file they come from may be damaged.
+    /// </summary>
+    /// <param name="hosts">The hosts.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="hosts"/> is null.</exception>
+    public void ImportStrictHosts(IEnumerable<StrictHost> hosts)
+    {
+        ArgumentNullException.ThrowIfNull(hosts);
+        _strictHosts.Import(hosts);
+    }
+
+    /// <summary>
+    /// Forgets every cookie, every kept answer, every host that asked for https alone and every origin that
+    /// <see cref="AllowLocalNetwork"/> was given, as when the user clears the browsing data. A request that is under way
+    /// ends as it would; nothing of its answer is kept.
     /// </summary>
     public void Clear()
     {
-        _cookies.Clear();
+        lock (_clearing)
+        {
+            _clears++;
+            _cookies.Clear();
+            _strictHosts.Clear();
+        }
         _cache.Clear();
         _agreements.Clear();
         _allowed.Clear();
@@ -106,17 +135,23 @@ public sealed partial class HttpPageNetwork
     )
     {
         StepAnswer answer = await SendAsync(step, headers, exchange).ConfigureAwait(false);
-        if (step.UsesCookies)
-            // One answer sets no more than its site may have, however many it sends.
-            foreach (string cookie in answer.Cookies.Take(_options.MaxCookiesPerSite))
-                _cookies.Take(step.Text, cookie, relation);
-        // The page in the window alone: its parts could name so many hosts that those which matter are forgotten.
-        if (
-            step.Address.Scheme == "https"
-            && step.Request.Destination == NetworkDestination.Document
-            && answer.Values("Strict-Transport-Security").FirstOrDefault() is { } strict
-        )
-            _strictHosts.Take(step.Host, strict);
+        lock (_clearing)
+        {
+            if (exchange.Clears != _clears)
+                return answer;
+            if (step.UsesCookies)
+                // One answer sets no more than its site may have, however many it sends.
+                foreach (string cookie in answer.Cookies.Take(_options.MaxCookiesPerSite))
+                    _cookies.Take(step.Text, cookie, relation);
+            // The page in the window alone, where the standard has every answer: its parts could name so many hosts that those
+            // which matter are forgotten, or write a number that knows the user again into which of them they name.
+            if (
+                step.Address.Scheme == "https"
+                && step.Request.Destination == NetworkDestination.Document
+                && answer.Values("Strict-Transport-Security").FirstOrDefault() is { } strict
+            )
+                _strictHosts.Take(step.Host, strict);
+        }
         return answer;
     }
 }

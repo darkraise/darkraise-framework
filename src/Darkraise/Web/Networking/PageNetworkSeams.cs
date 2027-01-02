@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 namespace Darkraise.Web.Networking;
@@ -28,6 +29,9 @@ internal sealed class PageNetworkSeams
     // The authorities that are trusted in place of the system's. Null outside of tests.
     public X509Certificate2Collection? Authorities { get; init; }
 
+    // Whether the user, or who cares for the computer, has added an authority to those that the system came with.
+    public Func<X509Certificate2, bool> IsAddedAuthority { get; init; } = IsAdded;
+
     // A certificate that is taken though the system does not trust it. Null outside of tests.
     public Func<X509Certificate2, bool>? Trusts { get; init; }
 
@@ -36,6 +40,30 @@ internal sealed class PageNetworkSeams
 
     // What answers in place of every server, so that no connection is opened. Null outside of tests and replays.
     public Func<HttpMessageHandler>? Transport { get; init; }
+
+    // Windows has the authorities that Microsoft names in a store of their own. Elsewhere there is the user's store alone to ask.
+    private static bool IsAdded(X509Certificate2 root) =>
+        OperatingSystem.IsWindows()
+            ? !IsIn(StoreName.AuthRoot, StoreLocation.LocalMachine, root)
+            : IsIn(StoreName.Root, StoreLocation.CurrentUser, root);
+
+    private static bool IsIn(StoreName name, StoreLocation location, X509Certificate2 root)
+    {
+        try
+        {
+            using var store = new X509Store(name, location);
+            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+            X509Certificate2Collection all = store.Certificates;
+            bool isIn = all.Contains(root);
+            foreach (X509Certificate2 one in all)
+                one.Dispose();
+            return isIn;
+        }
+        catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
 
     public static async Task<Stream> ConnectAsync(IPEndPoint server, CancellationToken cancellationToken)
     {

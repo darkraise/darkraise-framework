@@ -437,6 +437,7 @@ public sealed class BrowserStoryTests : IDisposable
         Flip(page.Asks);
         Flip(page.Scripts);
         Flip(page.DoNotTrack);
+        Flip(page.Revocation);
         page.Search.SelectedIndex = (int)SearchEngine.Custom;
         page.SearchAddress.SimulateTypedTextForTest("https://find.example/?q=%s");
         page.Theme.SelectedIndex = (int)BrowserTheme.Dark;
@@ -452,6 +453,7 @@ public sealed class BrowserStoryTests : IDisposable
                 AsksWhereToSave = true,
                 RunsScripts = false,
                 SendsDoNotTrack = true,
+                ChecksRevocation = false,
                 Search = SearchEngine.Custom,
                 SearchAddress = "https://find.example/?q=%s",
                 Theme = BrowserTheme.Dark,

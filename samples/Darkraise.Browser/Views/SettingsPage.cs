@@ -36,6 +36,7 @@ internal sealed class SettingsPage : Panel
         Asks = Switch("Ask where to save each file", on => Change(now => now with { AsksWhereToSave = on }));
         Scripts = Switch("Run scripts", on => Change(now => now with { RunsScripts = on }));
         DoNotTrack = Switch("Ask sites not to track me", on => Change(now => now with { SendsDoNotTrack = on }));
+        Revocation = Switch("Check for revoked certificates", on => Change(now => now with { ChecksRevocation = on }));
         LastTabs = Switch("Reopen tabs from last time", on => Change(now => now with { OpensLastTabs = on }));
         ClearsOnExit = Switch("Clear when the browser closes", on => Change(now => now with { ClearsOnExit = on }));
         Folder = new Button { Text = "Change...", Variant = ButtonVariant.Outline };
@@ -69,7 +70,12 @@ internal sealed class SettingsPage : Panel
             Section(
                 "Pages",
                 Row("Run scripts", "Many pages need them. A change applies from the next load.", Scripts),
-                Row("Ask sites not to track me", "Sends \"Do Not Track\", which a site is free to ignore.", DoNotTrack)
+                Row("Ask sites not to track me", "Sends \"Do Not Track\", which a site is free to ignore.", DoNotTrack),
+                Row(
+                    "Check for revoked certificates",
+                    "Reads the public lists of the authorities that vouch for the sites you open. They do not learn which sites.",
+                    Revocation
+                )
             )
         );
         content.Add(Section("Look", Row("Theme", "Pages with a dark design follow it.", Theme)));
@@ -91,7 +97,8 @@ internal sealed class SettingsPage : Panel
         );
         content.Add(
             View.Label(
-                    $"Darkraise Browser {Version}. It sends nothing anywhere but the requests of the pages you open and your searches."
+                    $"Darkraise Browser {Version}. It sends nothing anywhere but the requests of the pages you open and your searches, "
+                        + "and asks for the lists of revoked certificates."
                 )
                 .Muted()
                 .Wrap()
@@ -117,6 +124,8 @@ internal sealed class SettingsPage : Panel
 
     internal ToggleSwitch DoNotTrack { get; }
 
+    internal ToggleSwitch Revocation { get; }
+
     internal ToggleSwitch LastTabs { get; }
 
     internal ToggleSwitch ClearsOnExit { get; }
@@ -132,7 +141,8 @@ internal sealed class SettingsPage : Panel
         _isSyncing = true;
         Search.SelectedIndex = (int)now.Search;
         Theme.SelectedIndex = (int)now.Theme;
-        (Asks.IsOn, Scripts.IsOn, DoNotTrack.IsOn) = (now.AsksWhereToSave, now.RunsScripts, now.SendsDoNotTrack);
+        (Asks.IsOn, Scripts.IsOn) = (now.AsksWhereToSave, now.RunsScripts);
+        (DoNotTrack.IsOn, Revocation.IsOn) = (now.SendsDoNotTrack, now.ChecksRevocation);
         (LastTabs.IsOn, LastTabs.Enabled, ClearsOnExit.IsOn) = (
             now.OpensLastTabs && !now.ClearsOnExit,
             !now.ClearsOnExit,

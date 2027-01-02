@@ -15,6 +15,13 @@ public sealed class PageNetworkOptions
     public bool SendsDoNotTrack { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the authorities of a server's certificate are asked if it was revoked. Defaults to false, because that
+    /// asks other servers than those of the page. A certificate counts as good when there is no answer within two seconds, when it
+    /// names no list of its authority, and when its authority is one that the user has added.
+    /// </summary>
+    public bool ChecksRevocation { get; set; }
+
+    /// <summary>
     /// Gets or sets whether the system's proxy servers are used. Defaults to true. A proxy looks the names up itself: whether
     /// one is of the local network is then told from the name, and from its addresses where this computer finds them. This
     /// computer itself is never reached through one.

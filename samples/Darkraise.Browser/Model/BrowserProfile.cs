@@ -12,7 +12,10 @@ public enum BrowsingData
     /// <summary>Where the user has been: visits, files opened last, tabs of the last time and the zoom of sites.</summary>
     History = 1,
 
-    /// <summary>The saved cookies, and what sites keep with scripts. The cookies of the network are to be cleared before.</summary>
+    /// <summary>
+    /// The saved cookies, what sites keep with scripts and which sites want https alone. What the network has of them is to be
+    /// cleared before.
+    /// </summary>
     Cookies = 2,
 
     /// <summary>The list of the downloads that have ended; their files stay.</summary>
@@ -33,7 +36,7 @@ public sealed class BrowserProfile
 
     /// <summary>Reads the profile.</summary>
     /// <param name="folder">Where it is.</param>
-    /// <param name="box">What encrypts the cookies and the storage of sites.</param>
+    /// <param name="box">What encrypts the cookies, the sites that want https alone and the storage of sites.</param>
     /// <param name="mark">What marks downloaded files.</param>
     /// <param name="post">Runs something on the window's thread later.</param>
     /// <param name="clock">The time.</param>
@@ -45,7 +48,8 @@ public sealed class BrowserProfile
         History = new VisitHistory(folder, Writer, clock);
         Recent = new RecentFiles(folder, Writer, clock);
         Downloads = new Downloads(folder, Writer, clock, mark, post);
-        Cookies = new CookieFile(folder, Writer, box);
+        Cookies = new CookieFile(folder, Writer, box, clock);
+        StrictHosts = new StrictHostFile(folder, Writer, box, clock);
         _storage = new StorageFiles(folder, Writer, box, clock);
         Storage = new WebStorage(_storage);
         Session = new LastSession(folder, Writer, clock);
@@ -90,6 +94,9 @@ public sealed class BrowserProfile
     /// <summary>Gets the saved cookies.</summary>
     public CookieFile Cookies { get; }
 
+    /// <summary>Gets the saved sites that want https alone.</summary>
+    public StrictHostFile StrictHosts { get; }
+
     /// <summary>Gets what sites keep with <c>localStorage</c>, for the pages of all tabs.</summary>
     public WebStorage Storage { get; }
 
@@ -114,8 +121,8 @@ public sealed class BrowserProfile
         if (data.HasFlag(BrowsingData.Cookies))
         {
             Storage.Clear();
-            tasks.AddRange([Cookies.ClearAsync(), _storage.ClearAsync(isLast)]);
-            files.AddRange([CookieFile.FileName, StorageFiles.AllName]);
+            tasks.AddRange([Cookies.ClearAsync(), StrictHosts.ClearAsync(), _storage.ClearAsync(isLast)]);
+            files.AddRange([CookieFile.FileName, StrictHostFile.FileName, StorageFiles.AllName]);
         }
         if (data.HasFlag(BrowsingData.Downloads))
         {
@@ -136,7 +143,7 @@ public sealed class BrowserProfile
 
     /// <summary>
     /// Ends the browser's work on files: stops the downloads, clears the browsing data when the user wants that, and writes what is
-    /// not written yet. The window saves the cookies and the tabs before.
+    /// not written yet. The window saves the cookies, the sites that want https alone and the tabs before.
     /// </summary>
     /// <returns>A task that ends when the program may end.</returns>
     public async Task CloseAsync()
@@ -152,7 +159,7 @@ public sealed class BrowserProfile
 
     /// <summary>
     /// Writes what is not written yet, and waits for it: Windows is shutting down and ends the program soon, perhaps in the middle of
-    /// <see cref="CloseAsync"/>. The window saves the cookies and the tabs before.
+    /// <see cref="CloseAsync"/>. The window saves the cookies, the sites that want https alone and the tabs before.
     /// </summary>
     /// <param name="limit">The longest to wait.</param>
     /// <returns>Whether all was tried in time.</returns>

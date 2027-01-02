@@ -196,4 +196,7 @@ public sealed class NetworkRequest
 
     /// <summary>Gets how a kept answer is used.</summary>
     public NetworkCacheMode CacheMode { get; init; }
+
+    // Of a list that its authority has signed: a secure connection to fetch it would need a check of its own.
+    internal bool StaysOnHttp { get; init; }
 }

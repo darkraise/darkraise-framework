@@ -1024,9 +1024,11 @@ reaches web servers; a browser makes one and shares it between its pages, becaus
 ```csharp
 using var network = new HttpPageNetwork(new PageNetworkOptions { Languages = ["en-US", "en"] });
 network.ImportCookies(saved);                                          // those of the last run
+network.ImportStrictHosts(savedHosts);                                 // and the sites that want https alone
 var options = new WebPageOptions { TextMeasurer = measurer, Network = network };
 ...
 Save(network.ExportCookies());                                         // records, for a JSON file in the user's profile
+Save(network.ExportStrictHosts());
 ```
 
 `SendAsync` gives an answer once its headers are there; the body arrives while it is read, and a failure is a
@@ -1040,7 +1042,7 @@ bytes that came (`NetworkContent.Bytes`).
 
 - addresses that are not http or https, and the ports of other protocols (the Fetch standard's list);
 - http parts of an https page (`RefusedInsecure`), but its images are asked for over https instead; a link may lead from https to
-  http, unless the server has said `Strict-Transport-Security`, which counts until the network is disposed;
+  http, unless the server has said `Strict-Transport-Security`: see Https alone;
 - this computer and the local network, for a page of the internet (`RefusedLocalNetwork`). The address that the socket
   connects to decides, not the name, and connections there are never shared with such pages. This computer's own addresses of the
   internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
@@ -1050,8 +1052,8 @@ bytes that came (`NetworkContent.Bytes`).
   user's word, until `Clear`;
 - a certificate that the system does not trust (`Certificate`), and TLS before 1.2 (`NoEncryption`, as a server that speaks no
   TLS). Nothing gets past it. Nothing is fetched to
-  check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails, and
-  revocation is not checked;
+  check one, because the certificate says from where: a server that forgets to send its intermediate certificate fails. Whether one
+  was revoked is asked when the host program wants it: see Revoked certificates;
 - an answer of another origin that a script may not read (`RefusedCrossOrigin`), and a redirect that it does not want or that
   leads a request with a question before it astray (`RefusedRedirect`): see Other origins;
 - the methods `CONNECT`, `TRACE` and `TRACK`, and headers that only a browser writes (`Host`, `Cookie`, `Origin`, `Sec-*` ...).
@@ -1064,13 +1066,38 @@ an answer than the script may read, so an `Opaque` one has neither status nor he
 whole answer with its `Type`, for the page to use and never to show a script.
 
 **Cookies** (`CookieJar`) follow RFC 6265bis: `Secure`, `HttpOnly`, `SameSite` (`Lax` when nothing is said; `None` needs
-`Secure`), the `__Host-`, `__Secure-`, `__Http-` and `__Host-Http-` names, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
+`Secure`), the `__Host-` and `__Secure-` names and, as its successor
+(draft-ietf-httpbis-layered-cookies) adds, `__Http-` and `__Host-Http-`, 400 days at most, and no cookie for a public suffix such as `co.uk`. What a
 redirect gets depends on the page that asks and the server it leads to, as in Chrome, not on the servers between. `Set-Cookie`
 is not among an answer's headers. A cookie that says no `SameSite` also goes with another site's form in its first two minutes.
 When there are too many in all, those that pages of other sites have set go first, and then those of the site with the most.
 Cookies are in memory alone; the host saves those with an expiry, which sign the user in and so need the care of passwords.
 `GetScriptCookies` and `SetScriptCookie` take the page of the script with that of the window: in a frame of another site only cookies with
 `SameSite=None` are there.
+
+**Https alone** (`StrictHosts`, RFC 6797). A host that says `Strict-Transport-Security` over https is asked over https in place of
+http until its word ends, two years at most, with its own port and with the hosts under it when it says so; no certificate fault of
+it can be passed over, as of no other. The first such header of an answer counts, and one that breaks the grammar or names a
+directive twice says nothing. Numbers are left out. The standard has every answer say it; here only the page in the window does,
+because the parts of a page could fill the list with names, or write a number that knows the user again into it. 2,000 hosts are
+kept; one more pushes out one of the site that has the most of them. Another part of an https page than an image is refused
+over http whatever its server has said, as the Fetch standard has it, so that no page learns where the user has been. The list is
+in memory; the host program saves it, as private as the cookies, and `Clear` forgets it. Of a saved list the last 2,000 are taken.
+What the answer to a request from before `Clear` says is not taken, neither here nor by the cookies.
+
+**Revoked certificates** (`PageNetworkOptions.ChecksRevocation`, off by default; `RevocationLists`, `RevocationList`). Once the system
+trusts a certificate, an authority has signed the address in it at which the list of revoked ones is. The network reads that list as
+it reads anything else: http alone, redirects too, 16 MiB and a minute at most, no cookies, and never from the local network. The list
+counts when its authority has signed it, its date has not passed, everything in it that has to be understood is (RFC 5280 §5), and it
+is for the certificate: an authority may split its list, and a part names the addresses it is at and whether it has servers or
+authorities alone (§6.3.3). A list serves all certificates of the authority that name it. After 12 hours it is read again, and the old
+one serves until the new one is there or its own date comes; one that could not be had is asked for again
+after 10 minutes. A new connection waits for a list that is not there before its first request, two seconds at most from the moment it was first asked
+for; without it the connection goes on, as in other browsers, and a list that comes later counts for the next connection. The servers of an authority learn that one of its many certificates was met, and not
+which. Not looked at: servers of the local network, certificates without an http list, and authorities that were added to the
+system's, which Windows tells apart (`StoreName.AuthRoot`) and other systems only for those of the user's own store. OCSP is not
+asked: it tells the authority the site, and large authorities have ended it. The system's own check is not used,
+because it goes past the refusals above: on Linux .NET follows redirects to any server.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, apart for each page without an origin (`WebOrigin.OpaqueId`), and apart for requests without cookies. An answer is kept once its body was read

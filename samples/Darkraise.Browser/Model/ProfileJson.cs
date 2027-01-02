@@ -15,6 +15,7 @@ internal sealed record SettingsFile(
     bool? AsksWhereToSave = null,
     bool? RunsScripts = null,
     bool? SendsDoNotTrack = null,
+    bool? ChecksRevocation = null,
     bool? ClearsOnExit = null,
     string? Theme = null,
     Dictionary<string, double>? Zooms = null
@@ -41,6 +42,7 @@ internal sealed record DownloadEntry(
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(List<DownloadEntry>))]
 [JsonSerializable(typeof(List<WebCookie>))]
+[JsonSerializable(typeof(List<StrictHost>))]
 [JsonSerializable(typeof(Session))]
 internal sealed partial class ProfileJson : JsonSerializerContext
 {

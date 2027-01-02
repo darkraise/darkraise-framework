@@ -356,7 +356,7 @@ internal sealed class TabPage : IDisposable
         else
             // A page that goes on by itself has one place in the history, however far it goes.
             _visit = _session.Profile.History.Add(address, view.Title, _isLoadingByItself ? _visit : null);
-        _session.SaveCookies();
+        _session.SaveSites();
         // The report and the zoom came after the tab was told.
         Changed?.Invoke();
     }
@@ -368,7 +368,7 @@ internal sealed class TabPage : IDisposable
         if (IsOfPageBelow)
             return;
         ShowReport(view);
-        _session.SaveCookies();
+        _session.SaveSites();
         _ = ReadIconAsync(view, view.Address ?? view.Source ?? "");
         Changed?.Invoke();
     }

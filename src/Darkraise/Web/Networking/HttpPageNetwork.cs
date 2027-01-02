@@ -10,8 +10,9 @@ namespace Darkraise.Web.Networking;
 /// <remarks>
 /// Every step of a request is checked, redirects included: only http and https are opened, no port of another protocol, no
 /// http part of an https page, and no server of the local network unless the request may go there. A certificate that the
-/// system does not trust ends the request, and nothing gets past it. Cookies and answers are kept in memory alone; a host saves
-/// the cookies with <see cref="ExportCookies"/>. Disposing the network ends its requests as if they were cancelled.
+/// system does not trust ends the request, and nothing gets past it. Cookies, answers and the hosts that want https alone
+/// are kept in memory; a host program saves the first with <see cref="ExportCookies"/> and the last with
+/// <see cref="ExportStrictHosts"/>. Disposing the network ends its requests as if they were cancelled.
 /// </remarks>
 public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
 {
@@ -50,6 +51,8 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
             _options.MaxHeaderKiB * 1024
         );
         _agreements = new AgreementCache(seams.Time);
+        _revoked = new RevocationLists(ReadListAsync, seams.Time);
+        _checksRevocation = _options.ChecksRevocation;
         _internet = Opened(NetworkSide.Internet);
         _localNetwork = Opened(NetworkSide.LocalNetwork);
 
@@ -108,7 +111,10 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
         if (WebAddress.Parse(request.Address, null) is not { } address)
             return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedAddress, "The address is not a valid one.");
         PageStep step = PageStep.First(request, Secured(request, address));
-        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token);
+        var exchange = new PageExchange(_options, _seams.Time, request, cancellationToken, _ended.Token)
+        {
+            Clears = Volatile.Read(ref _clears),
+        };
         try
         {
             while (true)
@@ -180,13 +186,16 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
     }
 
     // Asked for over https in place of http: what a server that wants https alone has, and, as browsers do, the images of a secure
-    // page, of which old pages have many.
+    // page, of which old pages have many. Another part of a secure page is refused whatever its server wants, as in the Fetch
+    // standard: what loads would tell the page which sites the user has been to.
     private WebAddress Secured(NetworkRequest request, WebAddress address) =>
         address is { Scheme: "http", Hostname: { Length: > 0 } host }
+        && !request.StaysOnHttp
         && !LocalNetwork.IsTrustworthy(address)
         && (
-            _strictHosts.Contains(host)
-            || request.Destination == NetworkDestination.Image && IsImageSecured(request.Initiator, host)
+            request.Destination == NetworkDestination.Image && IsImageSecured(request.Initiator, host)
+            || (request.Destination == NetworkDestination.Document || !PageStep.IsSecurePage(request.Initiator))
+                && _strictHosts.Contains(host)
         )
             ? address.With("protocol", "https") ?? address
             : address;

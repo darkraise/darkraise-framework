@@ -82,6 +82,36 @@ public sealed class HttpPageNetworkCookieTests
     }
 
     [Fact]
+    public async Task An_answer_that_comes_after_the_clearing_leaves_nothing()
+    {
+        await using var sites = new PageSites();
+        sites.Serve(
+            "clinic.example",
+            ask =>
+                ask.Target == "/"
+                    ? PageSites.Reply(302, "", "Location: /b", "Set-Cookie: a=1; Max-Age=600")
+                    : PageSites.Reply(200, "", "Set-Cookie: b=1; Max-Age=600", "Strict-Transport-Security: max-age=600"),
+            tls: true
+        );
+        sites.Hold("clinic.example/");
+        Task<NetworkResponse> asked = sites.GetAsync("https://clinic.example/");
+        for (int i = 0; i < 1000 && sites.Asked.IsEmpty; i++)
+            await Task.Delay(10);
+        Assert.Single(sites.Asked);
+
+        sites.Network.Clear();
+        sites.LetGo("clinic.example/");
+        using NetworkResponse late = await asked;
+
+        Assert.Equal((200, "https://clinic.example/b"), (late.Status, late.Address));
+        Assert.Empty(sites.Network.ExportCookies());
+        Assert.Empty(sites.Network.ExportStrictHosts());
+        using NetworkResponse next = await sites.GetAsync("https://clinic.example/b");
+        Assert.Equal("b", Assert.Single(sites.Network.ExportCookies()).Name);
+        Assert.Single(sites.Network.ExportStrictHosts());
+    }
+
+    [Fact]
     public async Task Clearing_forgets_the_cookies_and_the_answers()
     {
         await using var sites = new PageSites();
