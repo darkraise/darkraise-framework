@@ -964,9 +964,11 @@ reaches web servers; a browser makes one and shares it between its pages, becaus
 ```csharp
 using var network = new HttpPageNetwork(new PageNetworkOptions { Languages = ["en-US", "en"] });
 network.ImportCookies(saved);                                          // those of the last run
+network.ImportStrictHosts(savedHosts);                                 // and the sites that want https alone
 var options = new WebPageOptions { TextMeasurer = measurer, Network = network };
 ...
 Save(network.ExportCookies());                                         // records, for a JSON file in the user's profile
+Save(network.ExportStrictHosts());
 ```
 
 `SendAsync` gives an answer once its headers are there; the body arrives while it is read, and a failure is a
@@ -980,7 +982,7 @@ bytes that came (`NetworkContent.Bytes`).
 
 - addresses that are not http or https, and the ports of other protocols (the Fetch standard's list);
 - http parts of an https page (`RefusedInsecure`), but its images are asked for over https instead; a link may lead from https to
-  http, unless the server has said `Strict-Transport-Security`, which counts until the network is disposed;
+  http, unless the server has said `Strict-Transport-Security`: see Https alone;
 - this computer and the local network, for a page of the internet (`RefusedLocalNetwork`). The address that the socket
   connects to decides, not the name, and connections there are never shared with such pages. This computer's own addresses of the
   internet count, and with IPv6 those beside them. Behind a proxy the name decides, and a lookup can only add to the refusals.
@@ -1012,6 +1014,15 @@ When there are too many in all, those that pages of other sites have set go firs
 Cookies are in memory alone; the host saves those with an expiry, which sign the user in and so need the care of passwords.
 `GetScriptCookies` and `SetScriptCookie` take the page of the script with that of the window: in a frame of another site only cookies with
 `SameSite=None` are there.
+
+**Https alone** (`StrictHosts`, RFC 6797). A host that says `Strict-Transport-Security` over https is asked over https in place of
+http until its word ends, two years at most, with its own port and with the hosts under it when it says so; no certificate fault of
+it can be passed over, as of no other. The first such header of an answer counts, and one that breaks the grammar or names a
+directive twice says nothing. Numbers are left out. The standard has every answer say it; here only the page in the window does,
+because the parts of a page could fill the list with names, or write a number that knows the user again into it. 2,000 hosts are
+kept; one more pushes out one of the site that has the most of them. Another part of an https page than an image is refused
+over http whatever its server has said, as the Fetch standard has it, so that no page learns where the user has been. The list is
+in memory; the host program saves it, as private as the cookies, and `Clear` forgets it.
 
 **The cache** (`AnswerCache`) keeps answers to GET in memory (RFC 9111, as a private cache): for the site in the window alone, so
 that no site learns what another has loaded, apart for each page without an origin (`WebOrigin.OpaqueId`), and apart for requests without cookies. An answer is kept once its body was read

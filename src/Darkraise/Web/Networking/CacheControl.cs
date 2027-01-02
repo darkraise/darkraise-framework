@@ -47,7 +47,7 @@ internal readonly record struct CacheControl(bool NoStore, bool NoCache, TimeSpa
         CacheControl control = this;
         while (!text.IsEmpty)
         {
-            int end = EndOfDirective(text);
+            int end = EndOfDirective(text, ',');
             ReadOnlySpan<char> name = text[..end];
             ReadOnlySpan<char> value = default;
             if (name.IndexOf('=') is >= 0 and var split)
@@ -71,8 +71,8 @@ internal readonly record struct CacheControl(bool NoStore, bool NoCache, TimeSpa
         static bool Is(ReadOnlySpan<char> name, string known) => name.Equals(known, StringComparison.OrdinalIgnoreCase);
     }
 
-    // A comma inside of quotes ends no directive.
-    private static int EndOfDirective(ReadOnlySpan<char> text)
+    /// <summary>Gets where the first directive of a text ends: at the mark between two, which counts as none in quotes.</summary>
+    public static int EndOfDirective(ReadOnlySpan<char> text, char mark)
     {
         bool isQuoted = false;
         for (int i = 0; i < text.Length; i++)
@@ -81,7 +81,7 @@ internal readonly record struct CacheControl(bool NoStore, bool NoCache, TimeSpa
                 isQuoted = !isQuoted;
             else if (text[i] == '\\' && isQuoted)
                 i++;
-            else if (text[i] == ',' && !isQuoted)
+            else if (text[i] == mark && !isQuoted)
                 return i;
         }
         return text.Length;
