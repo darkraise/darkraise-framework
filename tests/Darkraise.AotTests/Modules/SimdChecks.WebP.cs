@@ -159,7 +159,7 @@ internal static partial class SimdChecks
                 (path, buffer) =>
                 {
                     if (path == 1)
-                        Vp8Dsp.FilterRowsV128(buffer, 4, WebPStride, size, thresh, ithresh, hevThresh, six);
+                        Vp8Dsp.FilterRowsV128(buffer, default, 4, WebPStride, size, thresh, ithresh, hevThresh, six);
                     else if (path == 0 && six)
                         Vp8Dsp.FilterLoop26Scalar(buffer, 4, 1, WebPStride, size, thresh, ithresh, hevThresh);
                     else if (path == 0)

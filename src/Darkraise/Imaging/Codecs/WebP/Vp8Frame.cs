@@ -335,26 +335,22 @@ internal sealed class Vp8Frame
             if (mbX > 0)
             {
                 Vp8Dsp.HFilter16(_cacheY, yDst, _yStride, limit + 4, ilevel, hev);
-                Vp8Dsp.HFilter8(_cacheU, uvDst, _uvStride, limit + 4, ilevel, hev);
-                Vp8Dsp.HFilter8(_cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
+                Vp8Dsp.HFilter8(_cacheU, _cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
             }
             if (inner)
             {
                 Vp8Dsp.HFilter16i(_cacheY, yDst, _yStride, limit, ilevel, hev);
-                Vp8Dsp.HFilter8i(_cacheU, uvDst, _uvStride, limit, ilevel, hev);
-                Vp8Dsp.HFilter8i(_cacheV, uvDst, _uvStride, limit, ilevel, hev);
+                Vp8Dsp.HFilter8i(_cacheU, _cacheV, uvDst, _uvStride, limit, ilevel, hev);
             }
             if (mbY > 0)
             {
                 Vp8Dsp.VFilter16(_cacheY, yDst, _yStride, limit + 4, ilevel, hev);
-                Vp8Dsp.VFilter8(_cacheU, uvDst, _uvStride, limit + 4, ilevel, hev);
-                Vp8Dsp.VFilter8(_cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
+                Vp8Dsp.VFilter8(_cacheU, _cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
             }
             if (inner)
             {
                 Vp8Dsp.VFilter16i(_cacheY, yDst, _yStride, limit, ilevel, hev);
-                Vp8Dsp.VFilter8i(_cacheU, uvDst, _uvStride, limit, ilevel, hev);
-                Vp8Dsp.VFilter8i(_cacheV, uvDst, _uvStride, limit, ilevel, hev);
+                Vp8Dsp.VFilter8i(_cacheU, _cacheV, uvDst, _uvStride, limit, ilevel, hev);
             }
         }
     }

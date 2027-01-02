@@ -677,7 +677,7 @@ internal static partial class Vp8Dsp
         if (Vectors && vstride == 1)
             FilterLoop26V128(p, at, hstride, size, thresh, ithresh, hevThresh);
         else if (Vectors && hstride == 1)
-            FilterRowsV128(p, at, vstride, size, thresh, ithresh, hevThresh, six: true);
+            FilterRowsV128(p, default, at, vstride, size, thresh, ithresh, hevThresh, six: true);
         else
             FilterLoop26Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
     }
@@ -721,7 +721,7 @@ internal static partial class Vp8Dsp
         if (Vectors && vstride == 1)
             FilterLoop24V128(p, at, hstride, size, thresh, ithresh, hevThresh);
         else if (Vectors && hstride == 1)
-            FilterRowsV128(p, at, vstride, size, thresh, ithresh, hevThresh, six: false);
+            FilterRowsV128(p, default, at, vstride, size, thresh, ithresh, hevThresh, six: false);
         else
             FilterLoop24Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
     }
@@ -775,16 +775,54 @@ internal static partial class Vp8Dsp
         }
     }
 
-    // The 8-pixel chroma variants, one call per plane (libwebp passes U and V together).
-    internal static void VFilter8(Span<byte> p, int at, int stride, int thresh, int ithresh, int hevThresh) =>
-        FilterLoop26(p, at, stride, 1, 8, thresh, ithresh, hevThresh);
+    // The 8-pixel chroma variants, over the same edge of U and V.
+    internal static void VFilter8(Span<byte> u, Span<byte> v, int at, int stride, int thresh, int ithresh, int hevThresh)
+    {
+        if (Vectors)
+        {
+            FilterColumns(u, v, at, stride, 8, thresh, ithresh, hevThresh, six: true);
+            return;
+        }
 
-    internal static void HFilter8(Span<byte> p, int at, int stride, int thresh, int ithresh, int hevThresh) =>
-        FilterLoop26(p, at, 1, stride, 8, thresh, ithresh, hevThresh);
+        FilterLoop26Scalar(u, at, stride, 1, 8, thresh, ithresh, hevThresh);
+        FilterLoop26Scalar(v, at, stride, 1, 8, thresh, ithresh, hevThresh);
+    }
 
-    internal static void VFilter8i(Span<byte> p, int at, int stride, int thresh, int ithresh, int hevThresh) =>
-        FilterLoop24(p, at + 4 * stride, stride, 1, 8, thresh, ithresh, hevThresh);
+    internal static void HFilter8(Span<byte> u, Span<byte> v, int at, int stride, int thresh, int ithresh, int hevThresh)
+    {
+        if (Vectors)
+        {
+            FilterRowsV128(u, v, at, stride, 8, thresh, ithresh, hevThresh, six: true);
+            return;
+        }
 
-    internal static void HFilter8i(Span<byte> p, int at, int stride, int thresh, int ithresh, int hevThresh) =>
-        FilterLoop24(p, at + 4, 1, stride, 8, thresh, ithresh, hevThresh);
+        FilterLoop26Scalar(u, at, 1, stride, 8, thresh, ithresh, hevThresh);
+        FilterLoop26Scalar(v, at, 1, stride, 8, thresh, ithresh, hevThresh);
+    }
+
+    internal static void VFilter8i(Span<byte> u, Span<byte> v, int at, int stride, int thresh, int ithresh, int hevThresh)
+    {
+        at += 4 * stride;
+        if (Vectors)
+        {
+            FilterColumns(u, v, at, stride, 8, thresh, ithresh, hevThresh, six: false);
+            return;
+        }
+
+        FilterLoop24Scalar(u, at, stride, 1, 8, thresh, ithresh, hevThresh);
+        FilterLoop24Scalar(v, at, stride, 1, 8, thresh, ithresh, hevThresh);
+    }
+
+    internal static void HFilter8i(Span<byte> u, Span<byte> v, int at, int stride, int thresh, int ithresh, int hevThresh)
+    {
+        at += 4;
+        if (Vectors)
+        {
+            FilterRowsV128(u, v, at, stride, 8, thresh, ithresh, hevThresh, six: false);
+            return;
+        }
+
+        FilterLoop24Scalar(u, at, 1, stride, 8, thresh, ithresh, hevThresh);
+        FilterLoop24Scalar(v, at, 1, stride, 8, thresh, ithresh, hevThresh);
+    }
 }

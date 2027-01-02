@@ -173,15 +173,17 @@ internal static partial class Vp8Dsp
     // FilterLoop26_C over a vertical edge: `size` (8 or 16) columns starting at `at`, rows at - 4 x stride to
     // at + 3 x stride.
     internal static void FilterLoop26V128(Span<byte> p, int at, int stride, int size, int thresh, int ithresh, int hevThresh) =>
-        FilterColumns(p, at, stride, size, thresh, ithresh, hevThresh, six: true);
+        FilterColumns(p, default, at, stride, size, thresh, ithresh, hevThresh, six: true);
 
     // FilterLoop24_C over a vertical edge, as FilterLoop26V128.
     internal static void FilterLoop24V128(Span<byte> p, int at, int stride, int size, int thresh, int ithresh, int hevThresh) =>
-        FilterColumns(p, at, stride, size, thresh, ithresh, hevThresh, six: false);
+        FilterColumns(p, default, at, stride, size, thresh, ithresh, hevThresh, six: false);
 
+    // Sixteen columns, or eight, or with a second plane the same eight of both.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void FilterColumns(
+    internal static void FilterColumns(
         Span<byte> p,
+        Span<byte> other,
         int at,
         int stride,
         int size,
@@ -192,6 +194,8 @@ internal static partial class Vp8Dsp
     )
     {
         ref byte first = ref MemoryMarshal.GetReference(p.Slice(at - 4 * stride, 7 * stride + size));
+        bool two = !other.IsEmpty;
+        ref byte second = ref two ? ref MemoryMarshal.GetReference(other.Slice(at - 4 * stride, 7 * stride + size)) : ref first;
         EdgeRows rows = default;
         for (int r = 0; r < 8; r++)
         {
@@ -199,7 +203,12 @@ internal static partial class Vp8Dsp
             rows[r] =
                 size == 16
                     ? Vector128.LoadUnsafe(ref row)
-                    : Vector128.CreateScalar(Unsafe.ReadUnaligned<ulong>(ref row)).AsByte();
+                    : SimdOps
+                        .ZipLower(
+                            Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<long>(ref row)),
+                            Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<long>(ref Unsafe.Add(ref second, r * stride)))
+                        )
+                        .AsByte();
         }
 
         if (!FilterEdge(ref rows, thresh, ithresh, hevThresh, six))
@@ -208,16 +217,23 @@ internal static partial class Vp8Dsp
         {
             ref byte row = ref Unsafe.Add(ref first, r * stride);
             if (size == 16)
+            {
                 rows[r].StoreUnsafe(ref row);
-            else
-                Unsafe.WriteUnaligned(ref row, rows[r].AsUInt64().ToScalar());
+                continue;
+            }
+
+            Unsafe.WriteUnaligned(ref row, rows[r].AsUInt64().ToScalar());
+            if (two)
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref second, r * stride), rows[r].AsUInt64().GetElement(1));
         }
     }
 
-    // The same over a horizontal edge: 16 rows, or 8 that come twice, turned so that a vector holds a column of them.
+    // The same over a horizontal edge: 16 rows, or 8 that come twice, or 8 of each of two planes, turned so that a vector
+    // holds a column of them.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterRowsV128(
         Span<byte> p,
+        Span<byte> other,
         int at,
         int stride,
         int size,
@@ -228,24 +244,30 @@ internal static partial class Vp8Dsp
     )
     {
         ref byte first = ref MemoryMarshal.GetReference(p.Slice(at - 4, (size - 1) * stride + 8));
+        ref byte second = ref first;
+        if (!other.IsEmpty)
+            second = ref MemoryMarshal.GetReference(other.Slice(at - 4, (size - 1) * stride + 8));
+        else if (size == 16)
+            second = ref Unsafe.Add(ref first, 8 * stride);
         Vector128<short> low = Vector128.Create((short)0xFF);
         EdgeRows rows = default;
-        int pairs = size / 2;
-        for (int r = 0; r < 8; r++)
+        for (int r = 0; r < 4; r++)
         {
-            ref byte row = ref Unsafe.Add(ref first, (r & (pairs - 1)) * 2 * stride);
+            ref byte row = ref Unsafe.Add(ref first, r * 2 * stride);
             rows[r] = (Widened(ref row) | (Widened(ref Unsafe.Add(ref row, stride)) << 8)).AsByte();
+            row = ref Unsafe.Add(ref second, r * 2 * stride);
+            rows[r + 4] = (Widened(ref row) | (Widened(ref Unsafe.Add(ref row, stride)) << 8)).AsByte();
         }
 
         Turn(ref rows);
         if (!FilterEdge(ref rows, thresh, ithresh, hevThresh, six))
             return;
         Turn(ref rows);
-        for (int r = 0; r < pairs; r++)
+        for (int r = 0; r < 8; r++)
         {
             Vector128<short> both = rows[r].AsInt16();
             Vector128<ulong> bytes = Vector128.Narrow((both & low).AsUInt16(), both.AsUInt16() >>> 8).AsUInt64();
-            ref byte row = ref Unsafe.Add(ref first, r * 2 * stride);
+            ref byte row = ref Unsafe.Add(ref r < 4 ? ref first : ref second, (r & 3) * 2 * stride);
             Unsafe.WriteUnaligned(ref row, bytes.ToScalar());
             Unsafe.WriteUnaligned(ref Unsafe.Add(ref row, stride), bytes.GetElement(1));
         }
