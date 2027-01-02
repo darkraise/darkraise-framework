@@ -25,7 +25,7 @@ OUT = os.path.join(ROOT, "tests", "Darkraise.Core.Tests", "Inference", "Template
 JINJA = "3.1.6"
 # The clock of the tests.
 NOW = datetime.datetime(2026, 12, 31, 9, 5, 7)
-MODELS = ("Qwen2.5-0.5B-Instruct", "Qwen3-0.6B", "Llama-3.2-1B-Instruct")
+MODELS = ("Qwen2.5-0.5B-Instruct", "Qwen3-0.6B", "Llama-3.2-1B-Instruct", "Qwen3.5-0.8B", "Qwen3.5-4B")
 
 TOOLS = [
     {
@@ -47,6 +47,7 @@ TOOLS = [
 
 WEATHER = {"id": "call_1", "name": "get_weather", "arguments": {"city": "Huế \"old\"\n", "days": 2, "metric": None, "far": [0.5, {}]}}
 TIME = {"id": "call_2", "name": "get-time_2", "arguments": {}}
+VALUES = {"text": "a\n\"é\"", "empty": "", "yes": True, "no": False, "none": None, "half": -0.5, "map": {"on": True, "é": [None, "<"]}}
 SYSTEM = {"role": "system", "content": "Be brief."}
 ASKED = {"role": "user", "content": "How is the weather?"}
 
@@ -87,9 +88,15 @@ def inputs():
         cases.append(
             {"name": f"{model}: a call without tools", "model": model, "tools": False, "messages": [ASKED, called(WEATHER), RESULT]}
         )
-    cases.append(
-        {"name": "Qwen3-0.6B: no thinking", "model": "Qwen3-0.6B", "thinking": False, "tools": True, "messages": [ASKED]}
-    )
+    # Each says the opposite of what its template does by itself.
+    for model, thinking in (("Qwen3-0.6B", False), ("Qwen3.5-0.8B", True), ("Qwen3.5-4B", False)):
+        name = f"{model}: {'thinking' if thinking else 'no thinking'}"
+        cases.append({"name": name, "model": model, "thinking": thinking, "tools": True, "messages": [ASKED]})
+    # These templates write each argument by its type.
+    for model in ("Qwen3.5-0.8B", "Qwen3.5-4B"):
+        call = {"id": "call_1", "name": "get_weather", "arguments": VALUES}
+        messages = [ASKED, called(call), result(call, "ok")]
+        cases.append({"name": f"{model}: values of each type", "model": model, "tools": True, "messages": messages})
     return cases
 
 

@@ -883,6 +883,570 @@
       "sha256": "b62e3963ff0e54158a9e9ae3d6904274f8e392228fc8f83600c13c1402fd398e"
     },
     {
+      "name": "Qwen3.5-0.8B: tools",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1500,
+      "sha256": "665861f180c0a7d566479fe91ac224238f6fc6becd26f873f2d706eb75c0cb13"
+    },
+    {
+      "name": "Qwen3.5-0.8B: tools and a system prompt",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1511,
+      "sha256": "41bb4995ef2ddd5d0659a70f0167affe227be770564dc1d73fe8ca18fe4e4823"
+    },
+    {
+      "name": "Qwen3.5-0.8B: a call and its result",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1872,
+      "sha256": "3790548f75a95f08baaba0ff024fd66816684f39c43704032774f31ad7c071be"
+    },
+    {
+      "name": "Qwen3.5-0.8B: text and reasoning before a call",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "I look.",
+          "reasoning": "It asks for\nthe sky.",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1890,
+      "sha256": "3f9c0cfc62e1019bf4328e9e8135204cf883dfb9e45a07b5e4d2a84ac63c585f"
+    },
+    {
+      "name": "Qwen3.5-0.8B: two calls and their results",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            },
+            {
+              "id": "call_2",
+              "name": "get-time_2",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        },
+        {
+          "role": "tool",
+          "content": "Error: no clock",
+          "answered": {
+            "id": "call_2",
+            "name": "get-time_2"
+          }
+        }
+      ],
+      "length": 1969,
+      "sha256": "a05424852205a322f3011b5dcd80e3069e577e0296f5945e105b6ee8d7ab3da0"
+    },
+    {
+      "name": "Qwen3.5-0.8B: a question behind a call",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "First the time.",
+          "calls": [
+            {
+              "id": "call_2",
+              "name": "get-time_2",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:00",
+          "answered": {
+            "id": "call_2",
+            "name": "get-time_2"
+          }
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        },
+        {
+          "role": "assistant",
+          "content": "It is warm.",
+          "reasoning": "Done.",
+          "calls": []
+        },
+        {
+          "role": "user",
+          "content": " And <tool_call> tomorrow?\n"
+        }
+      ],
+      "length": 2096,
+      "sha256": "3cb70aa92bc4eeaa56d544c6c82c584fa1d4d489576f0368350e4977b59f584c"
+    },
+    {
+      "name": "Qwen3.5-0.8B: a call without tools",
+      "model": "Qwen3.5-0.8B",
+      "tools": false,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 449,
+      "sha256": "16e4f941c91828ffddece4f1cd5d0bbd28b8390c8e18d15c818ca7e5ad157362"
+    },
+    {
+      "name": "Qwen3.5-4B: tools",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1489,
+      "sha256": "963f555bca11ef07f41a740d3e402e02a5a319102c4677200a7816c42e81a024"
+    },
+    {
+      "name": "Qwen3.5-4B: tools and a system prompt",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1500,
+      "sha256": "209c39bc2f923ec0781c8a5670d07699fd7a7ee0071d1c096dee39df72b6b3f6"
+    },
+    {
+      "name": "Qwen3.5-4B: a call and its result",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1861,
+      "sha256": "c8b33552b31732b9057a8ab2acc6f66ecd336429e477046e180cbedb59704323"
+    },
+    {
+      "name": "Qwen3.5-4B: text and reasoning before a call",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "I look.",
+          "reasoning": "It asks for\nthe sky.",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1879,
+      "sha256": "a566d7ff848c221ee4e1175a3494111f358086246d5761bea5513ab78dcae659"
+    },
+    {
+      "name": "Qwen3.5-4B: two calls and their results",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            },
+            {
+              "id": "call_2",
+              "name": "get-time_2",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        },
+        {
+          "role": "tool",
+          "content": "Error: no clock",
+          "answered": {
+            "id": "call_2",
+            "name": "get-time_2"
+          }
+        }
+      ],
+      "length": 1958,
+      "sha256": "f0572da9c154b61faeb7e6b9a57393b4de9eb511354a0550474a43103f877f78"
+    },
+    {
+      "name": "Qwen3.5-4B: a question behind a call",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "First the time.",
+          "calls": [
+            {
+              "id": "call_2",
+              "name": "get-time_2",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "12:00",
+          "answered": {
+            "id": "call_2",
+            "name": "get-time_2"
+          }
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        },
+        {
+          "role": "assistant",
+          "content": "It is warm.",
+          "reasoning": "Done.",
+          "calls": []
+        },
+        {
+          "role": "user",
+          "content": " And <tool_call> tomorrow?\n"
+        }
+      ],
+      "length": 2085,
+      "sha256": "9948caefd1aad26cbf3776efd96231601a5291f007950a96561d74708a6e5e38"
+    },
+    {
+      "name": "Qwen3.5-4B: a call without tools",
+      "model": "Qwen3.5-4B",
+      "tools": false,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "city": "Huế \"old\"\n",
+                "days": 2,
+                "metric": null,
+                "far": [
+                  0.5,
+                  {}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "{\"degrees\": 21.5, \"sky\": \"clear 😀\"}",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 438,
+      "sha256": "ba0e706ba304b5eed118422cbf1767c6c9ea949df387bdce548a3864478eb62f"
+    },
+    {
       "name": "Qwen3-0.6B: no thinking",
       "model": "Qwen3-0.6B",
       "thinking": false,
@@ -895,6 +1459,128 @@
       ],
       "length": 984,
       "sha256": "86d71de44e80600665e5834e417cfcbd462bf5605e96c3d7209192dea1e502ea"
+    },
+    {
+      "name": "Qwen3.5-0.8B: thinking",
+      "model": "Qwen3.5-0.8B",
+      "thinking": true,
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1489,
+      "sha256": "963f555bca11ef07f41a740d3e402e02a5a319102c4677200a7816c42e81a024"
+    },
+    {
+      "name": "Qwen3.5-4B: no thinking",
+      "model": "Qwen3.5-4B",
+      "thinking": false,
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        }
+      ],
+      "length": 1500,
+      "sha256": "665861f180c0a7d566479fe91ac224238f6fc6becd26f873f2d706eb75c0cb13"
+    },
+    {
+      "name": "Qwen3.5-0.8B: values of each type",
+      "model": "Qwen3.5-0.8B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "text": "a\n\"é\"",
+                "empty": "",
+                "yes": true,
+                "no": false,
+                "none": null,
+                "half": -0.5,
+                "map": {
+                  "on": true,
+                  "é": [
+                    null,
+                    "<"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "ok",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1942,
+      "sha256": "44fd7deaed5f986d978de3cedd910c9b60fb80a4024d61f59c565fcfdcdad772"
+    },
+    {
+      "name": "Qwen3.5-4B: values of each type",
+      "model": "Qwen3.5-4B",
+      "tools": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "How is the weather?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "reasoning": "",
+          "calls": [
+            {
+              "id": "call_1",
+              "name": "get_weather",
+              "arguments": {
+                "text": "a\n\"é\"",
+                "empty": "",
+                "yes": true,
+                "no": false,
+                "none": null,
+                "half": -0.5,
+                "map": {
+                  "on": true,
+                  "é": [
+                    null,
+                    "<"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": "ok",
+          "answered": {
+            "id": "call_1",
+            "name": "get_weather"
+          }
+        }
+      ],
+      "length": 1931,
+      "sha256": "90f229d01b80fae076d0c5477c10a6be1a788b0854f92e3f3225a89c46585271"
     }
   ]
 }
