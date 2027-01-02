@@ -15,7 +15,7 @@ Run it in the worktree the item names.
 | 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged and pushed; the faster script engine too, 2026-12-30 | `feat/webview-js-speed` | `darkraise-framework-webview` |
 | 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built and merged | `origin/feat/remote-windows-suite` | none on this host |
 | 4 | Imaging and documents | built but for small rests, merged into local `master` 2026-12-31, not pushed; waits for its CI run | `feat/imaging-book-pages` | `darkraise-framework-imaging` |
-| 5 | Data module (Entity Framework) | building: SQL front end, hardening, `UseSqlite` and `MigrateAsync` forward are on the branch (2027-01-01); next migrations 12b, 7, 13, 14, then the SQLite provider's rows, performance, release | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
+| 5 | Data module (Entity Framework) | building: SQL front end, hardening, `UseSqlite` and migrations (all but phases 15, 18, 20 and 21) are on the branch (2027-01-02); running: the SQLite provider's rows (14 to 19), then its interchange, CI and documents with the last migration phases, performance, release | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
 | 7 | Asset viewer | built and merged; acceptance and release open | `master` | `darkraise-framework` |
 | 8 | Framework improvement | M0 to M2 closed, M3 to M16 not started | none yet | to be decided |
