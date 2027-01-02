@@ -23,6 +23,13 @@ public sealed class ToolCallTests
 
     private const string Tools = "{% for t in tools or [] %}{{ t.function | tojson }}{% endfor %}";
     private const string Tagged = "{# <tool_call> arguments #}" + Tools + Messages;
+    private const string Parts =
+        "{# <tool_call> #}"
+        + Tools
+        + "{% for m in messages %}{{ m.role }}:{{ m.content }}"
+        + "{% for c in m.tool_calls or [] %}<tool_call>\n<function={{ c.function.name }}>\n"
+        + "{% for name, value in c.function.arguments | items %}<parameter={{ name }}>\n{{ value | string if value is string else value | tojson }}\n</parameter>\n"
+        + "{% endfor %}</function>\n</tool_call>{% endfor %}|{% endfor %}";
     private const string Bare = "{# ipython \"parameters\": #}" + Tools + Messages;
     private const string Plain = Messages;
 
@@ -63,6 +70,44 @@ public sealed class ToolCallTests
     [InlineData(Tagged, "<tool_call>\n{\"name\": \"stop\", \"arguments\": {}}\n</tool_call>$", "=", "", "Stop")]
     [InlineData(Tagged, "{\"name\": \"stop\", \"arguments\": {}}$", "=", "", "Stop")]
     [InlineData(Tagged, "a \n b \n$", "a \n b \n", "", "Stop")]
+    // The form with a tag for each argument.
+    [InlineData(
+        Parts,
+        "«\n<function=paint>\n<parameter=c>\nred\n</parameter>\n</function>\n»$",
+        "",
+        "paint{\"c\":\"red\"}",
+        "ToolCalls"
+    )]
+    [InlineData(Parts, "I look.\n\n«\n<function=stop>\n</function>\n»$", "I look.", "stop{}", "ToolCalls")]
+    [InlineData(
+        Parts,
+        "«\n<function=stop>\n</function>\n»\n«\n<function=paint>\n<parameter=c>\nblue\n</parameter>\n</function>\n»$",
+        "",
+        "stop{}|paint{\"c\":\"blue\"}",
+        "ToolCalls"
+    )]
+    [InlineData(Parts, "«\n<function=stop>\n</function>\n»\nand so on$", "", "stop{}", "ToolCalls")]
+    [InlineData(Parts, "«\n<function=say>\n</function>\n»$", "", "say{}", "ToolCalls")]
+    [InlineData(
+        Parts,
+        "«\n<function=say>\n<parameter=t>\n\na </parameter>\n\n\n</parameter>\n</function>\n»$",
+        "",
+        "say{\"t\":\"\\na </parameter>\\n\\n\"}",
+        "ToolCalls"
+    )]
+    [InlineData(
+        Parts,
+        "«\n<function=say>\n<parameter=t>\n</function>\n</tool_call>\n</parameter>\n</function>\n»$",
+        "",
+        "say{\"t\":\"</function>\\n</tool_call>\"}",
+        "ToolCalls"
+    )]
+    [InlineData(Parts, "«\n<function=say>\n<parameter=t>\n\n</parameter>\n</function>\n»$", "", "say{\"t\":\"\"}", "ToolCalls")]
+    [InlineData(Parts, "«\n<function=say>\n<parameter=t>\n</parameter>\n</function>\n»$", "", "say{\"t\":\"\"}", "ToolCalls")]
+    [InlineData(Parts, "«\n<function=say>\n<parameter=t>\nsome", "", "", "Length")]
+    [InlineData(Parts, "«\n<function=stop>\n</function>\n", "", "", "Length")]
+    [InlineData(Parts, "<tool_call>\n<function=stop>\n</function>\n</tool_call>$", "=", "", "Stop")]
+    [InlineData(Parts, "<function=stop>\n</function>$", "=", "", "Stop")]
     // The form without marks that Llama has.
     [InlineData(Bare, "{\"name\": \"paint\", \"parameters\": {\"c\": \"red\"}}", "", "paint{\"c\": \"red\"}", "ToolCalls")]
     [InlineData(
@@ -118,6 +163,10 @@ public sealed class ToolCallTests
     [InlineData(Tagged, "«\n{\"name\": \"paint\", \"arguments\": {\"c\": \"green\"}}\n»")]
     [InlineData(Tagged, "«\n{\"name\": \"fly\", \"arguments\": {\"c\": \"blue\"}}\n»")]
     [InlineData(Tagged, "«$")]
+    [InlineData(Parts, "«\n<function=paint>\n<parameter=c>\ngreen\n</parameter>\n</function>\n»")]
+    [InlineData(Parts, "«\n<function=paint>\n</function>\n»")]
+    [InlineData(Parts, "«\n<function=fly>\n</function>\n»")]
+    [InlineData(Parts, "«{\"name\": \"stop\", \"arguments\": {}}»$")]
     [InlineData(Bare, "{\"name\": \"paint\", \"parameters\": {\"c\": \"green\"}}")]
     [InlineData(Bare, "{\"name\": \"fly\", \"parameters\": {}}")]
     [InlineData(Plain, "```json\n{\"name\": $")]
@@ -136,11 +185,12 @@ public sealed class ToolCallTests
 
     [Theory]
     [InlineData(Tagged, "red. «\n{\"name\": \"stop\", \"arguments\": {}}\n»$")]
+    [InlineData(Parts, "red. «\n<function=stop>\n</function>\n»$")]
     [InlineData(Bare, "†red. {\"name\": \"stop\", \"parameters\": {}}$")]
     [InlineData(Plain, "red. {\"name\": \"stop\", \"parameters\": {}}$")]
     public async Task Each_choice_holds_against_a_model_that_wants_the_opposite(string template, string written)
     {
-        bool isTagged = template == Tagged;
+        bool isTagged = template is Tagged or Parts;
         string wanted = written[(written.IndexOf('.', StringComparison.Ordinal) + 2)..];
 
         // It wants to write a text.
@@ -187,14 +237,12 @@ public sealed class ToolCallTests
     }
 
     [Theory]
-    [InlineData(Tagged, "arguments")]
-    [InlineData(Bare, "parameters")]
-    [InlineData(Plain, "parameters")]
-    public async Task A_named_tool_is_the_one_called_and_the_prompt_stays(string template, string arguments)
+    [InlineData(Tagged, "«\n{\"name\": \"stop\", \"arguments\": {}}\n»$")]
+    [InlineData(Parts, "«\n<function=stop>\n</function>\n»$")]
+    [InlineData(Bare, "{\"name\": \"stop\", \"parameters\": {}}")]
+    [InlineData(Plain, "{\"name\": \"stop\", \"parameters\": {}}")]
+    public async Task A_named_tool_is_the_one_called_and_the_prompt_stays(string template, string written)
     {
-        string mark = template == Tagged ? "«\n" : "",
-            end = template == Tagged ? "\n»$" : "";
-        string written = mark + "{\"name\": \"stop\", \"" + arguments + "\": {}}" + end;
         Script free = new(written),
             named = new(written);
 
@@ -218,6 +266,8 @@ public sealed class ToolCallTests
     [Theory]
     [InlineData(Tagged, "‹Why. «\n{\"name\": \"stop\", \"arguments\": {}}\n»$", "Why.", "")]
     [InlineData(Tagged, "‹Why.›I look.«\n{\"name\": \"stop\", \"arguments\": {}}\n»$", "Why.", "I look.")]
+    [InlineData(Parts, "‹Why. «\n<function=stop>\n</function>\n»$", "Why.", "")]
+    [InlineData(Parts, "‹Why.›I look.«\n<function=stop>\n</function>\n»$", "Why.", "I look.")]
     [InlineData(Bare, "‹Why {\"name\": \"stop\"?›{\"name\": \"stop\", \"parameters\": {}}", "Why {\"name\": \"stop\"?", "")]
     public async Task Calls_stand_behind_the_reasoning(string template, string written, string reasoning, string text)
     {
@@ -349,7 +399,11 @@ public sealed class ToolCallTests
     [InlineData("a schema of the answer", LlmErrorKind.Unsupported)]
     [InlineData("an unknown form", LlmErrorKind.Unsupported)]
     [InlineData("a history in an unknown form", LlmErrorKind.Unsupported)]
-    [InlineData("parameters in tags", LlmErrorKind.Unsupported)]
+    [InlineData("a name that no tag can have", LlmErrorKind.Unsupported)]
+    [InlineData("parameters in tags without marks", LlmErrorKind.Unsupported)]
+    [InlineData("a strict schema for tags", LlmErrorKind.Unsupported)]
+    [InlineData("a strict text with a length for tags", LlmErrorKind.Unsupported)]
+    [InlineData("too many tools for tags", LlmErrorKind.Unsupported)]
     [InlineData("no marks", LlmErrorKind.Unsupported)]
     [InlineData("a strict schema", LlmErrorKind.Unsupported)]
     [InlineData("a schema that is too deep", LlmErrorKind.Unsupported)]
@@ -366,19 +420,31 @@ public sealed class ToolCallTests
             "no tools" => new() { ToolChoice = ChatToolChoice.Required },
             "a schema of the answer" => Options() with { OutputFormat = new ChatOutputFormat("a", Schema(Color)) },
             "a history in an unknown form" => new(),
-            "a strict schema" => new() { Tools = [Strict("paint", """{"type":"object","not":{}}""")] },
+            "a name that no tag can have" => new() { Tools = [Tool("odd", """{"type":"object","properties":{"a>b":{}}}""")] },
+            "a strict text with a length for tags" => new()
+            {
+                Tools = [Strict("say", """{"type":"object","properties":{"a":{"type":"string","maxLength":3}}}""")],
+            },
+            "a strict schema" or "a strict schema for tags" => new()
+            {
+                Tools = [Strict("paint", """{"type":"object","not":{}}""")],
+            },
             "a schema that is too deep" => new() { Tools = [new ChatTool("deep", "", Deep(70), Run)] },
             "a schema with half a pair of surrogates" => new()
             {
                 Tools = [Tool("half", """{"type":"object","properties":{},"title":"\ud800"}""")],
             },
-            "too many tools" => new() { Tools = [.. Enumerable.Range(0, 400).Select(i => Tool($"paint_{i}", Color))] },
+            "too many tools" or "too many tools for tags" => new()
+            {
+                Tools = [.. Enumerable.Range(0, 400).Select(i => Tool($"paint_{i}", Color))],
+            },
             _ => Options(),
         };
         string template = what switch
         {
             "an unknown form" or "a history in an unknown form" => Tools + Messages,
-            "parameters in tags" => "{# <tool_call> arguments <function= <parameter= #}" + Tools + Messages,
+            "a name that no tag can have" => Parts,
+            _ when what.Contains(" tags", StringComparison.Ordinal) => Parts,
             "a template that refuses" => Tagged + "{% if messages | length > 1 %}{{ raise_exception('One.') }}{% endif %}",
             _ => Tagged,
         };
@@ -398,7 +464,11 @@ public sealed class ToolCallTests
                 new(ChatRole.Assistant, [call]),
                 new(ChatRole.Tool, [new ToolResultPart(call.Id, call.Name, ToolOutput.FromText("b"))]),
             ];
-        Script script = new("a$") { HasMarks = what != "no marks" };
+        Script script = new("a$")
+        {
+            HasMarks =
+                !what.EndsWith("no marks", StringComparison.Ordinal) && !what.EndsWith("without marks", StringComparison.Ordinal),
+        };
 
         (ChatResponse response, _) = await script.AskAsync(template, options, messages);
 
@@ -460,16 +530,34 @@ public sealed class ToolCallTests
         Assert.Contains("tool:painted", script.Prompt);
     }
 
+    [Fact]
+    public async Task What_a_tag_is_not_held_to_is_named()
+    {
+        const string schema =
+            """{"type":"object","properties":{"code":{"pattern":"^a"},"size":{"type":"number","multipleOf":5}}}""";
+        Script script = new(
+            "«\n<function=odd>\n<parameter=code>\nb\n</parameter>\n<parameter=size>\n7\n</parameter>\n</function>\n»$"
+        );
+
+        (ChatResponse response, _) = await script.AskAsync(Parts, new() { Tools = [Tool("odd", schema), Tool("stop", Nothing)] });
+
+        Assert.Equal("odd{\"code\":\"b\",\"size\":7}", Describe(response.Message!.Parts.OfType<ToolCallPart>()));
+        Assert.Equal(2, response.Warnings.Count);
+        Assert.Contains("#/properties/code/pattern", response.Warnings[0]);
+        Assert.Contains("#/properties/size/multipleOf", response.Warnings[1]);
+    }
+
     [Theory]
     [InlineData(Tagged)]
+    [InlineData(Parts)]
     [InlineData(Bare)]
     [InlineData(Plain)]
     public async Task A_random_model_keeps_the_schema_of_a_strict_tool(string template)
     {
         const string schema = """
             {"type":"object","properties":{"kind":{"enum":["cat","dog"]},"age":{"type":"integer","minimum":0,"maximum":30},
-            "isOld":{"type":"boolean"},"name":{"type":"string","maxLength":5},"tags":{"type":"array","maxItems":2,
-            "items":{"type":["null","boolean"]}}},"required":["kind","age"],"additionalProperties":false}
+            "isOld":{"type":"boolean"},"born":{"type":["string","null"],"format":"date"},"names":{"type":"array","maxItems":2,
+            "items":{"type":["null","string"],"maxLength":5}}},"required":["kind","age"],"additionalProperties":false}
             """;
         ChatOptions options = new()
         {
@@ -506,8 +594,46 @@ public sealed class ToolCallTests
         Assert.Equal("stop", Assert.Single(named.Message!.Parts.OfType<ToolCallPart>()).Name);
     }
 
+    [Fact]
+    public async Task A_random_model_that_finds_no_end_of_a_text_has_an_open_call()
+    {
+        ChatOptions options = new()
+        {
+            Tools = [Strict("say", Any), Strict("stop", Nothing)],
+            ToolChoice = ChatToolChoice.Required,
+            ParallelToolCalls = false,
+            Temperature = 1,
+            MaxOutputTokens = 300,
+        };
+        using LanguageModel model = Model(new CpuBackend(2), Parts, context: 1024);
+        using IChatClient client = model.AsChatClient();
+
+        ChatResponse[] responses = await Task.WhenAll(
+            Enumerable
+                .Range(0, 50)
+                .Select(seed =>
+                    client.CompleteAsync(
+                        new() { Messages = [ChatMessage.User("a")], Options = options with { Seed = seed } },
+                        Token
+                    )
+                )
+        );
+
+        foreach (ChatResponse response in responses)
+        {
+            Assert.Equal(("", null), (response.Text, response.Error));
+            Assert.Equal(response.HasOpenToolCall ? ChatFinishReason.Length : ChatFinishReason.ToolCalls, response.FinishReason);
+            foreach (ToolCallPart call in response.Message?.Parts.OfType<ToolCallPart>() ?? [])
+                AssertFits(options, call);
+        }
+
+        Assert.Contains(responses, response => response.HasOpenToolCall);
+        Assert.Contains(responses, response => !response.HasOpenToolCall);
+    }
+
     [Theory]
     [InlineData(Tagged)]
+    [InlineData(Parts)]
     [InlineData(Bare)]
     [InlineData(Plain)]
     public void No_text_of_a_caller_becomes_a_mark(string template)

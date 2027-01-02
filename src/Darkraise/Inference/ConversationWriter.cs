@@ -159,7 +159,7 @@ internal sealed class ConversationWriter(
             return ToolCallForm.Prompted;
         bool hasMark = Has(ToolGrammar.Start);
         if (hasMark && Has("<function=") && Has("<parameter="))
-            return null;
+            return ToolCallForm.TaggedParameters;
         if (hasMark && Has("arguments") && !Has("<tool_calls>"))
             return ToolCallForm.TaggedJson;
         return Has("ipython") && Has("\"parameters\": ") ? ToolCallForm.BareJson : null;

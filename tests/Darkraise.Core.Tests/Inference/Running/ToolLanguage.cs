@@ -9,7 +9,7 @@ internal static class ToolLanguage
     internal const int CallStart = 92;
 
     private const int FirstCharacter = 3;
-    private const string Characters = "\nabcdefghijklmnopqrstuvwxyz0123456789 \"{}:,_-.<>/|\\`?[]()'ABCDEFGHILMNOPRSTUVWY";
+    private const string Characters = "\nabcdefghijklmnopqrstuvwxyz0123456789 \"{}:,_-.<>/|\\`?[]()='ABCDEFGHILMNOPRSTUVWY";
 
     private static readonly string[] Pieces = ["{\"", "\": ", "\"}", "}}", "}\n", "```"];
 

@@ -133,24 +133,59 @@ internal sealed partial class JsonRules
         );
 
     /// <summary>A text of a form that the keyword <c>format</c> can name, or null for a name that is not known.</summary>
-    internal int? Format(string name) =>
+    internal int? Format(string name)
+    {
+        if (PlainFormat(name) is not { } form)
+            return null;
+        int rule = AddRule();
+        Add(rule, [.. Pattern("\""), .. form, .. Pattern("\"")]);
+        return rule;
+    }
+
+    /// <summary>The same without the quotes.</summary>
+    internal GrammarElement[]? PlainFormat(string name) =>
         name switch
         {
-            "date" => Quoted(Of(Date)),
+            "date" => [Of(Date)],
             // Without an offset, as .NET writes and reads a time of the day.
-            "time" => Quoted(Of(Time)),
-            "date-time" => Quoted(Of(Moment)),
-            "uuid" => Quoted(
-                Pattern(string.Join('-', UuidGroups.Select(count => string.Concat(Enumerable.Repeat(HexDigit, count)))))
-            ),
+            "time" => [Of(Time)],
+            "date-time" => [Of(Moment)],
+            "uuid" => Pattern(string.Join('-', UuidGroups.Select(count => string.Concat(Enumerable.Repeat(HexDigit, count))))),
             _ => null,
         };
 
-    private int Quoted(params ReadOnlySpan<GrammarElement> elements)
+    /// <summary>Any text in UTF-8 up to the first place of an end, and that end.</summary>
+    /// <param name="end">Signs of ASCII.</param>
+    /// <param name="known">How many signs of the end already stand before the text.</param>
+    internal int TextUpTo(string end, int known) =>
+        Shared(string.Create(CultureInfo.InvariantCulture, $"text up to {known} {end}"), rule =>
+            Add(rule, Of(WriteTextUpTo(end, known)))
+        );
+
+    private int WriteTextUpTo(string end, int known)
     {
-        int rule = AddRule();
-        Add(rule, [.. Pattern("\""), .. elements, .. Pattern("\"")]);
-        return rule;
+        // A rule for each beginning of the end that the text can have as its last signs.
+        int[] rules = [.. end.Select(_ => AddRule())];
+        for (int length = 0; length < end.Length; length++)
+        {
+            ByteSet others = ByteSet.Between(0, 127);
+            foreach (char sign in end.Distinct())
+            {
+                string last = end[..length] + sign;
+                int next = last.Length;
+                while (!last.EndsWith(end[..next], StringComparison.Ordinal))
+                    next--;
+                if (next == 0)
+                    continue;
+                others = others.Without((byte)sign);
+                Add(rules[length], [.. Literal(sign.ToString()), .. next == end.Length ? [] : new[] { Of(rules[next]) }]);
+            }
+
+            Add(rules[length], GrammarElement.OneOf(others), Of(rules[0]));
+            Add(rules[length], Of(BeyondAscii), Of(rules[0]));
+        }
+
+        return rules[known];
     }
 
     /// <summary>

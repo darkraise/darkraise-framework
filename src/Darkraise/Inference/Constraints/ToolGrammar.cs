@@ -14,6 +14,9 @@ internal enum ToolCallForm
 
     /// <summary>The same, as the engine itself asks for it.</summary>
     Prompted,
+
+    /// <summary>The name and each argument in tags of their own, between the same tokens as <see cref="TaggedJson"/>.</summary>
+    TaggedParameters,
 }
 
 /// <summary>A tool whose calls are held to a schema.</summary>
@@ -35,6 +38,9 @@ internal sealed class ToolGrammar
 
     /// <summary>The token behind a call in a form with marks.</summary>
     internal const string End = "</tool_call>";
+
+    // Of the form that reads each argument by its schema; empty for the others.
+    private readonly Dictionary<string, TaggedTool> _tagged = new(StringComparer.Ordinal);
 
     private ToolGrammar(ToolCallForm form, Grammar call, IReadOnlyList<string> loose)
     {
@@ -61,20 +67,25 @@ internal sealed class ToolGrammar
             _ => null,
         };
 
-    /// <summary>For each tool whose arguments are held to no more than any object, the reason with its name.</summary>
+    /// <summary>What the calls of tools that are not strict cannot be held to, each with the tool and the place in its schema.</summary>
     internal IReadOnlyList<string> Loose { get; }
 
     private static OutputConstraint BareOpening { get; } = new(CreateOpening(ToolCallForm.BareJson));
 
     private static OutputConstraint PromptedOpening { get; } = new(CreateOpening(ToolCallForm.Prompted));
 
-    internal static bool HasMarksIn(ToolCallForm form) => form == ToolCallForm.TaggedJson;
+    internal static bool HasMarksIn(ToolCallForm form) => form is ToolCallForm.TaggedJson or ToolCallForm.TaggedParameters;
 
     /// <param name="form">How the model writes calls.</param>
     /// <param name="tools">The tools that can be called, at least one.</param>
-    /// <exception cref="ArgumentException">A strict tool has a schema that is not supported, or the grammar becomes too large.</exception>
+    /// <exception cref="ArgumentException">
+    /// A strict tool has a schema that is not supported, a name of a parameter cannot be written in the form, or the grammar becomes
+    /// too large.
+    /// </exception>
     internal static ToolGrammar Create(ToolCallForm form, IReadOnlyList<ToolSchema> tools)
     {
+        if (form == ToolCallForm.TaggedParameters)
+            return CreateTagged(tools);
         JsonRules rules = new();
         List<string> loose = [];
         GrammarElement space = SpaceOf(form, rules);
@@ -120,8 +131,25 @@ internal sealed class ToolGrammar
     /// <param name="call">All that the model wrote of it, without the marks.</param>
     internal ToolCall Read(ReadOnlySpan<byte> call)
     {
+        if (Form == ToolCallForm.TaggedParameters)
+        {
+            string name = TaggedTool.ReadName(ref call);
+            return new ToolCall(name, _tagged[name].Read(call));
+        }
+
         JsonElement json = JsonElement.Parse(call[call.IndexOf((byte)'{')..]);
         return new ToolCall(json.GetProperty("name").GetString()!, json.GetProperty(ArgumentsIn(Form)).GetRawText());
+    }
+
+    private static ToolGrammar CreateTagged(IReadOnlyList<ToolSchema> tools)
+    {
+        JsonRules rules = new();
+        List<string> loose = [];
+        TaggedTool[] tagged = [.. tools.Select(tool => new TaggedTool(tool, loose))];
+        ToolGrammar grammar = new(ToolCallForm.TaggedParameters, rules.Build(TaggedTool.Write(tagged, rules)), loose);
+        for (int i = 0; i < tagged.Length; i++)
+            grammar._tagged.Add(tools[i].Name, tagged[i]);
+        return grammar;
     }
 
     private static string ArgumentsIn(ToolCallForm form) => HasMarksIn(form) ? "arguments" : "parameters";

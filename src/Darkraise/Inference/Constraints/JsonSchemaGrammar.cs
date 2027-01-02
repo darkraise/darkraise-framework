@@ -4,6 +4,12 @@ using System.Text.Json.Nodes;
 
 namespace Darkraise.Inference.Constraints;
 
+/// <summary>A schema within another one.</summary>
+/// <param name="Root">The whole, in which references are looked up.</param>
+/// <param name="Schema">The part.</param>
+/// <param name="Place">The path of the part, which begins with <c>#</c>.</param>
+internal readonly record struct SchemaPart(JsonElement Root, JsonElement Schema, string Place);
+
 /// <summary>Writes a JSON Schema as a grammar. A keyword that it does not know is an error, because an ignored rule would look kept.</summary>
 internal sealed class JsonSchemaGrammar
 {
@@ -11,6 +17,8 @@ internal sealed class JsonSchemaGrammar
     private static readonly string[] Deciding = ["$ref", "anyOf", "oneOf", "const", "enum"];
 
     private static readonly string[] Notes = ["$defs", "description", "title"];
+
+    private static readonly string[] AllTypes = ["object", "array", "string", "integer", "number", "boolean", "null"];
 
     private static readonly Dictionary<string, string> TypesOfKeywords = new(StringComparer.Ordinal)
     {
@@ -54,16 +62,21 @@ internal sealed class JsonSchemaGrammar
     /// <param name="schema">The schema, in which no object has two members of one name.</param>
     /// <param name="levels">The levels that a text that fits may open.</param>
     /// <exception cref="ArgumentException">The schema is not supported, too large, or nothing fits it.</exception>
-    internal static Grammar Create(JsonElement schema, int levels)
+    internal static Grammar Create(JsonElement schema, int levels) => Create(new SchemaPart(schema, schema, "#"), levels);
+
+    /// <param name="part">A schema, in which no object has two members of one name.</param>
+    /// <param name="levels">The levels that a text that fits may open.</param>
+    /// <exception cref="ArgumentException">The schema is not supported, too large, or nothing fits it.</exception>
+    internal static Grammar Create(SchemaPart part, int levels)
     {
         JsonRules rules = new();
-        Grammar grammar = Finish(rules, Write(schema, rules));
+        Grammar grammar = Finish(rules, Write(part, rules));
         return grammar.Levels <= levels
             ? grammar
             : throw new ArgumentException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"No JSON of at most {levels} levels fits the schema: it needs itself again and again."
+                    $"No JSON of at most {levels} levels fits the schema at {part.Place}: it needs itself again and again."
                 )
             );
     }
@@ -71,7 +84,34 @@ internal sealed class JsonSchemaGrammar
     /// <summary>Adds the rules of a schema to others.</summary>
     /// <returns>The rule of what fits the schema.</returns>
     /// <exception cref="ArgumentException">The schema is not supported, or the grammar becomes too large.</exception>
-    internal static int Write(JsonElement schema, JsonRules rules) => new JsonSchemaGrammar(schema, rules).Write();
+    internal static int Write(JsonElement schema, JsonRules rules) => Write(new SchemaPart(schema, schema, "#"), rules);
+
+    /// <summary>Adds the rules of a part of a schema to others.</summary>
+    /// <returns>The rule of what fits the part.</returns>
+    /// <exception cref="ArgumentException">The schema is not supported, or the grammar becomes too large.</exception>
+    internal static int Write(SchemaPart part, JsonRules rules) =>
+        new JsonSchemaGrammar(part.Root, rules).Write(part.Schema, part.Place);
+
+    /// <summary>The keyword that says all about a value; null when there is none.</summary>
+    internal static string? DecidingIn(JsonElement schema) =>
+        Array.Find(Deciding, keyword => schema.TryGetProperty(keyword, out _));
+
+    /// <summary>The types that a schema names or, without them, has keywords for. None when it allows any.</summary>
+    internal static string[] TypesIn(JsonElement schema)
+    {
+        if (!schema.TryGetProperty("type", out JsonElement type))
+            return
+            [
+                .. schema.EnumerateObject().Select(m => TypesOfKeywords.GetValueOrDefault(m.Name)).OfType<string>().Distinct(),
+            ];
+        JsonElement[] names = type.ValueKind == JsonValueKind.Array ? [.. type.EnumerateArray()] : [type];
+        return
+        [
+            .. AllTypes.Where(known =>
+                Array.Exists(names, name => name.ValueKind == JsonValueKind.String && name.ValueEquals(known))
+            ),
+        ];
+    }
 
     /// <summary>The grammar of any object or list.</summary>
     internal static Grammar CreateForAnything()
@@ -80,9 +120,9 @@ internal sealed class JsonSchemaGrammar
         return Finish(rules, rules.Container);
     }
 
-    private int Write()
+    private int Write(JsonElement schema, string place)
     {
-        int root = RuleOf(_root, "#");
+        int root = RuleOf(schema, place);
         // A reference can lead back to a schema that is being written, so each waits for its turn.
         while (_open.TryDequeue(out (int Rule, JsonElement Schema, string Place) next))
         {
@@ -116,7 +156,7 @@ internal sealed class JsonSchemaGrammar
 
     private void Write(int rule, JsonElement schema, string place)
     {
-        string? deciding = Array.Find(Deciding, keyword => schema.TryGetProperty(keyword, out _));
+        string? deciding = DecidingIn(schema);
         foreach (JsonProperty member in schema.EnumerateObject())
         {
             string name = member.Name;
@@ -162,16 +202,7 @@ internal sealed class JsonSchemaGrammar
     private void WriteTypes(int rule, JsonElement schema, string place)
     {
         // A keyword for one type says nothing about the others. Without a type, the answer is held to those with a keyword.
-        string[] types = schema.TryGetProperty("type", out _)
-            ? TypesOf(schema, place)
-            :
-            [
-                .. schema
-                    .EnumerateObject()
-                    .Select(member => TypesOfKeywords.GetValueOrDefault(member.Name))
-                    .OfType<string>()
-                    .Distinct(),
-            ];
+        string[] types = schema.TryGetProperty("type", out _) ? TypesOf(schema, place) : TypesIn(schema);
         if (types.Length == 0)
             Add(rule, _rules.Anything);
         foreach (string type in types)
@@ -280,7 +311,7 @@ internal sealed class JsonSchemaGrammar
     /// JSON, and a rounded one could be on the other side of a limit. One of more than 18 digits gives the next one behind
     /// <see cref="JsonRules.LargestWhole"/>.
     /// </summary>
-    private static (long Floor, bool IsWhole) Round(JsonElement number)
+    internal static (long Floor, bool IsWhole) Round(JsonElement number)
     {
         string text = number.GetRawText();
         bool isNegative = text[0] == '-';
@@ -328,33 +359,46 @@ internal sealed class JsonSchemaGrammar
         }
     }
 
-    /// <summary>The rule of the schema that a reference names.</summary>
-    private int Referred(JsonElement schema, string place)
+    /// <summary>Finds the schema that a reference names.</summary>
+    /// <param name="root">The whole schema.</param>
+    /// <param name="reference">The value of <c>$ref</c>.</param>
+    /// <param name="target">What it names.</param>
+    /// <param name="reason">Why there is none.</param>
+    internal static bool TryRefer(JsonElement root, JsonElement reference, out SchemaPart target, out string reason)
     {
-        string below = Below(place, "$ref");
-        JsonElement reference = schema.GetProperty("$ref");
+        target = new SchemaPart(root, root, "#");
         string? path = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
         if (path is null || !(path == "#" || path.StartsWith("#/", StringComparison.Ordinal)))
-            throw Refuse(below, $"is {reference.GetRawText()}; only a path within the schema such as #/$defs/name is supported");
-        JsonElement target = _root;
-        string targetPlace = "#";
+        {
+            reason = $"is {reference.GetRawText()}; only a path within the schema such as #/$defs/name is supported";
+            return false;
+        }
+
+        reason = $"is {reference.GetRawText()}, which is not in the schema";
         foreach (string step in Uri.UnescapeDataString(path).Split('/').Skip(1))
         {
             string name = step.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+            JsonElement next = target.Schema;
             bool isThere =
-                target.ValueKind == JsonValueKind.Object
-                    ? target.TryGetProperty(name, out target)
-                    : target.ValueKind == JsonValueKind.Array
+                next.ValueKind == JsonValueKind.Object
+                    ? next.TryGetProperty(name, out next)
+                    : next.ValueKind == JsonValueKind.Array
                         && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
-                        && index < target.GetArrayLength()
-                        && (target = target[index]).ValueKind != JsonValueKind.Undefined;
+                        && index < next.GetArrayLength()
+                        && (next = next[index]).ValueKind != JsonValueKind.Undefined;
             if (!isThere)
-                throw Refuse(below, $"is {reference.GetRawText()}, which is not in the schema");
-            targetPlace = Below(targetPlace, name);
+                return false;
+            target = new SchemaPart(root, next, Below(target.Place, name));
         }
 
-        return RuleOf(target, targetPlace);
+        return true;
     }
+
+    /// <summary>The rule of the schema that a reference names.</summary>
+    private int Referred(JsonElement schema, string place) =>
+        TryRefer(_root, schema.GetProperty("$ref"), out SchemaPart target, out string reason)
+            ? RuleOf(target.Schema, target.Place)
+            : throw Refuse(Below(place, "$ref"), reason);
 
     /// <summary>The rule of one value, with any white space between its signs.</summary>
     private int ValueRule(JsonElement value)
@@ -389,10 +433,7 @@ internal sealed class JsonSchemaGrammar
                 : ListOf(schema, "type", place);
         foreach (JsonElement name in names)
         {
-            if (
-                name.ValueKind != JsonValueKind.String
-                || name.GetString() is not ("object" or "array" or "string" or "integer" or "number" or "boolean" or "null")
-            )
+            if (name.ValueKind != JsonValueKind.String || !AllTypes.Contains(name.GetString()))
                 throw Refuse(Below(place, "type"), $"holds {name.GetRawText()}, which is no type");
         }
 
@@ -404,7 +445,7 @@ internal sealed class JsonSchemaGrammar
             ? [.. list.EnumerateArray()]
             : throw Refuse(Below(place, keyword), "is no list with entries");
 
-    private static bool IsOf(JsonElement value, string type) =>
+    internal static bool IsOf(JsonElement value, string type) =>
         type switch
         {
             "integer" => value.ValueKind == JsonValueKind.Number && Round(value).IsWhole,
@@ -414,9 +455,10 @@ internal sealed class JsonSchemaGrammar
 
     private void Add(int rule, int other) => _rules.Add(rule, JsonRules.Of(other));
 
-    private static string Below(string place, string step) =>
+    /// <summary>The path of a member of what has the path.</summary>
+    internal static string Below(string place, string step) =>
         $"{place}/{step.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)}";
 
-    private static ArgumentException Refuse(string place, string reason) =>
+    internal static ArgumentException Refuse(string place, string reason) =>
         new($"The JSON Schema cannot be kept: {place} {reason}.");
 }
