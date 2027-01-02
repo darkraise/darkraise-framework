@@ -287,6 +287,21 @@ public sealed class WebPageContentPolicyTests
         Assert.Equal(runs ? ["a"] : [], page.Log);
     }
 
+    [Theory]
+    [InlineData("script-src 'unsafe-hashes' 'sha256-HASH'")]
+    [InlineData("")]
+    public void The_code_of_an_address_is_that_of_what_is_hashed(string policy)
+    {
+        using NetworkPage page = Open(
+            policy.Replace("HASH", Hash("javascript://a/b%0aconsole.log(2)"), StringComparison.Ordinal),
+            "<a href='javascript://a/%0aconsole.log(1)//../../b%0aconsole.log(2)'>a</a>"
+        );
+        page.Run("document.querySelector('a').click()");
+        page.Rest();
+
+        Assert.Equal(["2"], page.Log);
+    }
+
     [Fact]
     public void A_trusted_script_may_bring_others_of_its_own()
     {

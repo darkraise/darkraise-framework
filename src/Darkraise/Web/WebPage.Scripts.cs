@@ -672,9 +672,11 @@ public sealed partial class WebPage
 
         public void RunLink(string address, HtmlElement? link)
         {
-            if (_load.Identity.Guard?.AllowsAddress(address, link) == false)
+            // The URL standard takes steps as `/../` out of some: what runs is what the hash of a policy is of.
+            string? written = WebAddress.Parse(address, null)?.ToString();
+            if (_load.Identity.Guard?.AllowsAddress(written, link) == false)
                 return;
-            string code = WebReference.CodeOf(address);
+            string code = WebReference.CodeOf(written ?? address);
             ScriptOrigin origin = link is null
                 ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true)
                 : (ScriptOrigin)OriginOf(link);

@@ -149,10 +149,12 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     }
 
     /// <summary>Whether the code of a <c>javascript:</c> address runs.</summary>
-    public bool AllowsAddress(string address, HtmlElement? link) =>
+    /// <param name="address">The address as the URL standard writes it; null for one that it does not know, which does not run.</param>
+    /// <param name="link">The link that names it, or null.</param>
+    public bool AllowsAddress(string? address, HtmlElement? link) =>
         Now is not { } rules
-        // CSP 3 §4.2.4: its hash is that of the whole address, as the URL standard writes it.
-        || rules.AllowsInline(InlineKind.Address, WebAddress.Parse(address, null)?.ToString() ?? address, "", isByParser: false)
+        // CSP 3 §4.2.4: its hash is that of the whole address.
+        || address is not null && rules.AllowsInline(InlineKind.Address, address, "", isByParser: false)
         || Refuse(InlineKind.Address, link);
 
     /// <summary>Whether a base element moves the base.</summary>
