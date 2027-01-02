@@ -384,7 +384,7 @@ def tag_entries(profile):
 
 
 def malformed_profiles(profiles):
-    """The hand-written list: (name, bytes, the exception ColorProfile.Parse raises), each one named edit of a
+    """The hand-written list: (name, bytes, the exception ColorProfile.Read raises), each one named edit of a
     generated profile (profiles maps a stem to its bytes)."""
     srgb = profiles["srgb-lcms"]
     table = profiles["rgb-lut8"]
@@ -404,7 +404,7 @@ def malformed_profiles(profiles):
         # lut8Type: the input channel count is at byte 8 of the tag and the grid points at byte 10.
         ("oversized-grid", patched(table, grid_offset + 10, b"\xff"), "MalformedFileException"),
         ("wrong-channel-count", patched(table, grid_offset + 8, b"\x04"), "MalformedFileException"),
-        ("too-many-tags", patched(srgb, 128, struct.pack(">I", 101)), "ImageLimitExceededException"),
+        ("too-many-tags", patched(srgb, 128, struct.pack(">I", 101)), "LimitExceededException"),
         ("version-5", patched(srgb, 8, b"\x05"), "UnsupportedFormatException"),
         ("device-link-class", patched(srgb, 12, b"link"), "UnsupportedFormatException"),
         ("unknown-colour-space", patched(srgb, 16, b"HSV "), "UnsupportedFormatException"),

@@ -79,6 +79,7 @@ internal sealed class DocumentLayout
         (double Ex, double Ch) ratios = (metrics.XHeight / 16, metrics.ZeroAdvance / 16);
         if (styles.FontRatios != ratios)
             styles.FontRatios = ratios;
+        styles.AllowsVertical = measurer.ShapesVertically;
         budget ??= new LayoutBudget(styles.Meter);
         for (int pass = 1; ; pass++)
         {
@@ -133,6 +134,8 @@ internal sealed class DocumentLayout
         bool scripting
     )
     {
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
+        LayoutBox? root = builder.Build(document);
         var context = new LayoutContext(measurer, breaker, viewportWidth, viewportHeight)
         {
             Budget = budget,
@@ -140,9 +143,8 @@ internal sealed class DocumentLayout
             MaxBoxLayouts = maxBoxLayouts,
             Fields = fields,
             BackgroundSizes = backgroundSizes,
+            IsVertical = builder.IsVertical,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
-        LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {
             Issues = builder.Issues,
@@ -154,12 +156,16 @@ internal sealed class DocumentLayout
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
         {
-            StyledHeights.Assign(root, viewportHeight, context);
+            // The lines of a vertical page are as long as the viewport is high.
+            (float line, float height) = root.Flow.IsVertical ? (viewportHeight, viewportWidth) : (viewportWidth, viewportHeight);
+            StyledHeights.Assign(root, height, context);
             foreach (LayoutBox box in layout.TopLayer)
                 StyledHeights.Assign(box, viewportHeight, context);
-            BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
+            BlockLayout.Layout(root, line, height, context, formattingRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
+            if (context.IsVertical)
+                VerticalFlow.TurnPage(root, context);
             Positioning.Run(root, context);
             foreach (LayoutBox box in layout.TopLayer)
                 Positioning.RunTop(box, context);
@@ -203,15 +209,27 @@ internal sealed class DocumentLayout
         return true;
     }
 
-    // How high all pages are together, which the canvas covers; null when there are none.
+    private PageAxis _pageAxis;
+
+    // How high all pages are together, or how wide where their lines are vertical; null when there are none.
     internal float? PagedHeight { get; private set; }
 
-    // Parts the document into pages, each as high as told: its boxes move, and its strips are the pages from then on.
+    // What all pages cover together, and the canvas with them.
+    internal DisplayRect? PagedArea =>
+        PagedHeight is { } height ? _pageAxis.RectOf(0, height, 0, _pageAxis.IsVertical ? ViewportHeight : ViewportWidth) : null;
+
+    // Parts the document into pages, each as high as told, or as wide where its lines are vertical: its boxes move, and its
+    // strips are the pages from then on.
     internal PageStack Paginate(PageStack pages)
     {
         if (Root is null || Context is null)
             return pages;
+        pages.Axis = _pageAxis = new PageAxis(Root.Flow.Mode, ViewportWidth);
+        if (_pageAxis.IsVertical)
+            VerticalFlow.ToFrame(Root, Context);
         Paginator.Run(Root, pages, Context);
+        if (_pageAxis.IsVertical)
+            VerticalFlow.FromFrame(Root, Context);
         PagedHeight = pages.TopOf(pages.Count);
         MeasureOverflow(Root);
         return pages;
@@ -348,6 +366,7 @@ internal sealed class DocumentLayout
         BoxOf(element) switch
         {
             { Kind: BoxKind.Inline } inline => (inline.Fragments ?? []).Select(rect => rect.Offset(inline.PaintX, inline.PaintY)),
+            { IsAnnotation: true, Fragments: not null } annotation => annotation.AnnotationParts,
             { } => UntransformedBox(element) is { } rect ? [rect] : [],
             null => [],
         };
@@ -528,13 +547,15 @@ internal sealed class DocumentLayout
         var rect = new LayoutRect(originX + box.X - shiftX, originY + box.Y - shiftY, box.Width, box.Height);
         if (box.Position == "sticky")
         {
-            (box.StickyX, box.StickyY) = Sticky(box.Style, rect, box.Margin, port.View, cb);
+            (box.StickyX, box.StickyY) = Sticky(box, rect, StickyMargin(box, cb), port.View, cb);
             rect = rect.Offset(box.StickyX, box.StickyY);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
         Add(box.Element, rect);
         (box.PaintX, box.PaintY) = (rect.X, rect.Y);
+        foreach (LayoutRect part in box.AnnotationParts)
+            Add(box.Element, part);
         if (box.Marker is { } marker)
             Collect(marker, originX + box.X, originY + box.Y, shiftX, shiftY, cb, in port);
         if (box.Element is { } element && (box.IsScrollContainer || box.Replaced == ReplacedKind.TextArea))
@@ -651,7 +672,9 @@ internal sealed class DocumentLayout
                             _lineTops[parent] = tops = [];
                         foreach (LayoutRect fragment in fragments)
                             if (fragment.Width > 0 && fragment.Height > 0)
-                                tops.Add((int)Math.Round((fragment.Y + y - shiftY) * 4));
+                                tops.Add(
+                                    (int)Math.Round((box.Flow.IsVertical ? fragment.X + x - shiftX : fragment.Y + y - shiftY) * 4)
+                                );
                     }
                     break;
                 default:
@@ -669,7 +692,7 @@ internal sealed class DocumentLayout
             LayoutRect union = fragments[0];
             foreach (LayoutRect fragment in fragments)
                 union = union.Union(fragment);
-            (box.StickyX, box.StickyY) = Sticky(box.Style, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
+            (box.StickyX, box.StickyY) = Sticky(box, union.Offset(x - shiftX, y - shiftY), default, port.View, cb);
             shiftX -= box.StickyX;
             shiftY -= box.StickyY;
         }
@@ -681,15 +704,34 @@ internal sealed class DocumentLayout
         CollectInline(box.Children, x, y, shiftX, shiftY, cb, in port);
     }
 
+    // What a margin takes of the container's width without being asked to holds a box in one from right to left back in no way.
+    private static BoxEdges StickyMargin(LayoutBox box, LayoutRect cb) =>
+        box.OuterFlow.IsVertical ? StickyMarginDown(box, cb.Height) : StickyMargin(box, cb.Width);
+
+    // In vertical text it is the top and the bottom margin that fill a line.
+    private static BoxEdges StickyMarginDown(LayoutBox box, float height) =>
+        !box.IsAnonymous && box.Part is (TablePart.None or TablePart.Table)
+            ? box.Margin with
+            {
+                Top = box.Style.Margin(0, height) ?? 0,
+                Bottom = box.Style.Margin(2, height) ?? 0,
+            }
+            : box.Margin;
+
+    private static BoxEdges StickyMargin(LayoutBox box, float width) =>
+        box.OuterFlow.IsRightToLeft && !box.IsAnonymous && box.Part is (TablePart.None or TablePart.Table)
+            ? box.Margin with
+            {
+                Left = box.Style.Margin(3, width) ?? 0,
+                Right = box.Style.Margin(1, width) ?? 0,
+            }
+            : box.Margin;
+
     // A sticky box's offset (CSS Position 3 §3.4, in Chrome's order: right, left, bottom, top): each inset keeps the
-    // border box inside the view rectangle, and the margin box stays inside its containing block's content box.
-    private static (float Dx, float Dy) Sticky(
-        ComputedStyle style,
-        LayoutRect box,
-        BoxEdges margin,
-        LayoutRect view,
-        LayoutRect cb
-    )
+    // border box inside the view rectangle, and the margin box stays inside its containing block's content box. In one whose
+    // lines or blocks begin at the right the right inset comes after the left one, and has its way; so does the bottom one over
+    // the top one where they begin at the bottom.
+    private static (float Dx, float Dy) Sticky(LayoutBox stuck, LayoutRect box, BoxEdges margin, LayoutRect view, LayoutRect cb)
     {
         var limit = new LayoutRect(
             cb.X + margin.Left,
@@ -697,17 +739,38 @@ internal sealed class DocumentLayout
             cb.Width - margin.Horizontal,
             cb.Height - margin.Vertical
         );
+        ComputedStyle style = stuck.Style;
         float dx = 0;
         float dy = 0;
-        if (style.Inset(1, view.Width) is { } right)
-            dx += Math.Max(Math.Min(0, view.Right - right - box.Right), Math.Min(0, limit.X - box.X));
+        if (!stuck.OuterFlow.StartsAtRight)
+            KeepRight(box);
+        // Blocks beside each other are moved by both insets in turn.
+        bool isVertical = stuck.OuterFlow.IsVertical;
+        LayoutRect moved = isVertical ? box.Offset(dx, 0) : box;
         if (style.Inset(3, view.Width) is { } left)
-            dx += Math.Min(Math.Max(0, view.X + left - box.X), Math.Max(0, limit.Right - box.Right));
-        if (style.Inset(2, view.Height) is { } bottom)
-            dy += Math.Max(Math.Min(0, view.Bottom - bottom - box.Bottom), Math.Min(0, limit.Y - box.Y));
+            dx += Math.Min(Math.Max(0, view.X + left - moved.X), Math.Max(0, limit.Right - moved.Right));
+        if (stuck.OuterFlow.StartsAtRight)
+            KeepRight(box.Offset(dx, 0));
+        if (!stuck.OuterFlow.StartsAtBottom)
+            KeepBottom(box);
+        moved = isVertical ? box.Offset(0, dy) : box;
         if (style.Inset(0, view.Height) is { } top)
-            dy += Math.Min(Math.Max(0, view.Y + top - box.Y), Math.Max(0, limit.Bottom - box.Bottom));
+            dy += Math.Min(Math.Max(0, view.Y + top - moved.Y), Math.Max(0, limit.Bottom - moved.Bottom));
+        if (stuck.OuterFlow.StartsAtBottom)
+            KeepBottom(box.Offset(0, dy));
         return (dx, dy);
+
+        void KeepRight(LayoutRect at)
+        {
+            if (style.Inset(1, view.Width) is { } right)
+                dx += Math.Max(Math.Min(0, view.Right - right - at.Right), Math.Min(0, limit.X - at.X));
+        }
+
+        void KeepBottom(LayoutRect at)
+        {
+            if (style.Inset(2, view.Height) is { } bottom)
+                dy += Math.Max(Math.Min(0, view.Bottom - bottom - at.Bottom), Math.Min(0, limit.Y - at.Y));
+        }
     }
 }
 

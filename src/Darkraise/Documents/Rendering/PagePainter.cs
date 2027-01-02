@@ -4,6 +4,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
+using Darkraise.Layout.Paging;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Text.Fonts;
@@ -50,6 +51,10 @@ internal sealed partial class PagePainter
     private readonly DisplayRect _part;
     private readonly bool _isPaper;
 
+    // Where the page begins and ends on the way from page to page.
+    private readonly PageAxis _axis;
+    private readonly (float From, float To) _ends;
+
     // From where the items are now to the list.
     private Matrix3x2 _matrix = Matrix3x2.Identity;
     private int _layerCount;
@@ -60,6 +65,7 @@ internal sealed partial class PagePainter
 
     private PagePainter(
         PageItems items,
+        int page,
         DisplayRect part,
         bool isPaper,
         PageSurface surface,
@@ -72,6 +78,9 @@ internal sealed partial class PagePainter
         _items = items;
         _part = part;
         _isPaper = isPaper;
+        _axis = items.Axis;
+        // Far from the first page a rectangle is a rounder one than its ends.
+        _ends = _axis.IsVertical ? items.EndsOf(page) : (part.Y, part.Bottom);
         _surface = surface;
         _measurer = measurer;
         _images = images;
@@ -105,7 +114,7 @@ internal sealed partial class PagePainter
         CancellationToken cancellationToken
     )
     {
-        var painter = new PagePainter(items, part, isPaper, surface, measurer, images, scale, cancellationToken);
+        var painter = new PagePainter(items, page, part, isPaper, surface, measurer, images, scale, cancellationToken);
         surface.Save();
         surface.Transform(Matrix3x2D.Translation(-part.X, -part.Y));
         if (isPaper)
@@ -310,7 +319,8 @@ internal sealed partial class PagePainter
         if (!Shows(bounds))
             return;
         DisplayRect placed = Placed(bounds, _matrix);
-        if (_isPaper || (placed.Y >= _part.Y - Hair && placed.Bottom <= _part.Bottom + Hair))
+        (float from, float to) = _axis.SpanOf(placed);
+        if (_isPaper || (from >= _ends.From - Hair && to <= _ends.To + Hair))
         {
             paint();
             return;
@@ -369,8 +379,12 @@ internal sealed partial class PagePainter
     private bool Shows(DisplayRect rect)
     {
         rect = Placed(rect, _matrix);
-        float hair = _isPaper ? 0 : Math.Min(Hair, rect.Height / 2);
-        return rect.X < _part.Right && rect.Right > _part.X && rect.Y + hair < _part.Bottom && rect.Bottom - hair > _part.Y;
+        float hair = _isPaper ? 0 : Math.Min(Hair, (_axis.IsVertical ? rect.Width : rect.Height) / 2);
+        (float across, float down) = _axis.IsVertical ? (hair, 0f) : (0f, hair);
+        return rect.X + across < _part.Right
+            && rect.Right - across > _part.X
+            && rect.Y + down < _part.Bottom
+            && rect.Bottom - down > _part.Y;
     }
 
     // The end of a page belongs to the next one.
@@ -378,8 +392,8 @@ internal sealed partial class PagePainter
     {
         if (_isPaper)
             return true;
-        float y = Vector2.Transform(middle, _matrix).Y;
-        return y >= _part.Y && y < _part.Bottom;
+        float place = _axis.PlaceOf(Vector2.Transform(middle, _matrix));
+        return place >= _ends.From && place < _ends.To;
     }
 
     private static DisplayRect Grown(DisplayRect rect, float by) =>
@@ -412,12 +426,13 @@ internal sealed partial class PagePainter
     {
         if (run.Text.Length == 0 || run.Advances.Count < run.Text.Length)
             return;
-        DrawText(run.Text, run.Font, run.X, run.Baseline, run.Advances, run.Color, run.Shadows);
+        DrawText(run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, run.Color, run.Shadows);
     }
 
     private void DrawText(
         string text,
         FontHandle font,
+        TextRunContext? context,
         float x,
         float baseline,
         IReadOnlyList<float> advances,
@@ -432,13 +447,13 @@ internal sealed partial class PagePainter
             text = string.Concat(text.Split(NoSpace));
         }
 
-        IReadOnlyList<ShapedTextMeasurer.PlacedRun> runs = _measurer.Place(font, text, advances);
+        IReadOnlyList<ShapedTextMeasurer.PlacedRun> runs = _measurer.Place(font, text, context, advances);
         if (runs.Count == 0 || runs[0].Size > LargestFont)
             return;
         if (shadows.Any(shadow => !shadow.Color.IsTransparent))
         {
             var letters = new PathSink(new PathBuilder(), x, baseline);
-            _measurer.TryWriteOutline(font, text, advances, letters);
+            _measurer.TryWriteOutline(font, text, context, advances, letters);
             GraphicsPath path = letters.Path.ToPath();
             CastShadows(shadows, paint => _surface.Fill(path, paint), path.Verbs.Length);
         }
@@ -446,7 +461,7 @@ internal sealed partial class PagePainter
         // Text that is not seen can still be found, as that over a scanned page.
         SolidPaint? own = color.IsTransparent ? null : PaintOf(color);
         foreach (ShapedTextMeasurer.PlacedRun placed in runs)
-            _surface.DrawText(text, placed, new PointD(x, baseline), own);
+            _surface.DrawRun(text, placed, new PointD(x, baseline), own);
     }
 
     // The last shadow lies lowest.
@@ -554,7 +569,7 @@ internal sealed partial class PagePainter
         if (decoration.SkippedInk is { Text.Length: > 0 } run && run.Advances.Count >= run.Text.Length)
         {
             var outline = new TextOutline();
-            _measurer.TryWriteOutline(run.Font, run.Text, run.Advances, outline);
+            _measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, outline);
             (float above, float below) = decoration.Style switch
             {
                 DecorationLineStyle.Double => (0, 2 * line.Height),
@@ -581,12 +596,21 @@ internal sealed partial class PagePainter
     private GraphicsPath ShapeOf(IReadOnlyList<DisplayItem> shapes)
     {
         var path = new PathBuilder();
+        PathBuilder? page = null;
+        Matrix3x2 turn = default;
         foreach (DisplayItem shape in shapes)
-            if (shape is DecorationItem decoration)
+            if (shape is PushTransformItem turned)
+                (page, path, turn) = (path, new PathBuilder(), turned.Transform);
+            else if (shape is PopItem && page is not null)
+            {
+                path = page.AddPath(path.ToPath(), MatrixOf(turn));
+                page = null;
+            }
+            else if (shape is DecorationItem decoration)
                 foreach ((float from, float to) in PartsOf(decoration))
                     path.AddRectangle(new RectD(from, decoration.Bounds.Y, to - from, decoration.Bounds.Height));
             else if (shape is TextRunItem run && run.Advances.Count >= run.Text.Length)
-                _measurer.TryWriteOutline(run.Font, run.Text, run.Advances, new PathSink(path, run.X, run.Baseline));
+                _measurer.TryWriteOutline(run.Font, run.Text, run.Context, run.Advances, new PathSink(path, run.X, run.Baseline));
         return path.ToPath();
     }
 
@@ -629,15 +653,11 @@ internal sealed partial class PagePainter
             case WebImageState.Shown when _images.FrameOf(image) is { Width: > 0, Height: > 0 } frame:
                 InClip(image, () => PaintFrame(image, frame, sampling));
                 break;
-            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 } alt:
-                float[] carets = new float[alt.Length + 1];
-                _measurer.MeasureRun(image.AltFont, alt, carets, out _);
-                float[] advances = new float[alt.Length];
-                for (int i = 0; i < alt.Length; i++)
-                    advances[i] = carets[i + 1] - carets[i];
+            case WebImageState.Broken when !image.IsBackground && image.AltText is { Length: > 0 }:
                 _surface.Save();
                 _surface.Clip(BoxOf(image.Clip, default));
-                DrawText(alt, image.AltFont, image.Clip.X, image.AltBaseline, advances, image.AltColor, []);
+                foreach (TextRunItem run in image.GetAltRuns(_measurer, image.Clip.X, image.Clip.Right))
+                    DrawText(run.Text, run.Font, run.Context, run.X, run.Baseline, run.Advances, run.Color, []);
                 _surface.Restore();
                 break;
         }

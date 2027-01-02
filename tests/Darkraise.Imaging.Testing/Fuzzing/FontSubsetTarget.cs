@@ -45,7 +45,7 @@ public static class FontSubsetTarget
         if (input.Length is < 2 or > FontRun.MaxFileBytes)
             return;
         CancellationToken token = context.CancellationToken;
-        FontFile file = FontFile.Load(input, new FontLoadOptions { Limits = FontRun.Limits }, token);
+        FontFile file = FontFile.Read(input, new FontReadOptions { Limits = FontRun.Limits }, token);
         context.MarkIdentifyDone();
         FontFace face = file.Faces[0];
         int first = BinaryPrimitives.ReadUInt16BigEndian(input.Span[^2..]);
@@ -75,7 +75,7 @@ public static class FontSubsetTarget
         try
         {
             read = FontFile
-                .Load(subset.Data, new FontLoadOptions { Format = format }, cancellationToken)
+                .Read(subset.Data, new FontReadOptions { Format = format }, cancellationToken)
                 .Faces[0]
                 .DefaultInstance;
         }

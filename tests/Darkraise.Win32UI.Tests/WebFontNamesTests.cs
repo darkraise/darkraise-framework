@@ -99,12 +99,63 @@ public sealed class WebFontNamesTests
     [InlineData("WebBox", "Verdana", "WebBox")]
     public void Names_that_have_no_font_on_Windows_are_passed_over(string first, string second, string family)
     {
-        FontFace box = FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0];
+        FontFace box = FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0];
         IWebTextMeasurer measurer = WebTextMeasurers.Wrap(new FontFileTextMeasurer(box));
 
         WebTextFont font = measurer.FontOf(measurer.ResolveFont(new FontQuery([first, second], 16)));
 
         Assert.Equal(family, font.Family);
+    }
+
+    // The methods with a context have default bodies, so that nothing else says when one is not passed on.
+    [Fact]
+    public void A_context_reaches_the_measurer_within()
+    {
+        var inner = new ContextMeasurer();
+        ITextMeasurer measurer = WebTextMeasurers.Wrap(inner);
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Verdana"], 16));
+        var context = new TextRunContext { IsRightToLeft = true };
+
+        measurer.MeasureRun(font, "a", context, new float[2], out _);
+        Assert.True(measurer.TryWriteOutline(font, "a", context, [1], null!));
+
+        Assert.Equal([context, context], inner.Contexts);
+    }
+
+    private sealed class ContextMeasurer : ITextMeasurer
+    {
+        internal List<TextRunContext?> Contexts { get; } = [];
+
+        public FontHandle ResolveFont(FontQuery query) => default;
+
+        public FontLineMetrics GetMetrics(FontHandle font) => default;
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics) =>
+            metrics = default;
+
+        public void MeasureRun(
+            FontHandle font,
+            ReadOnlySpan<char> text,
+            TextRunContext? context,
+            Span<float> caretOffsets,
+            out FontLineMetrics metrics
+        )
+        {
+            Contexts.Add(context);
+            metrics = default;
+        }
+
+        public bool TryWriteOutline(
+            FontHandle font,
+            string text,
+            TextRunContext? context,
+            IReadOnlyList<float> advances,
+            IGlyphOutlineSink sink
+        )
+        {
+            Contexts.Add(context);
+            return true;
+        }
     }
 
     // The weight stays in the bits every drawing context reads it from.

@@ -4,11 +4,11 @@ using Darkraise.Imaging.Scheduling;
 
 namespace Darkraise.Imaging.Kernels;
 
-public delegate void TileKernelAction(TileIndex tile, CancellationToken ct);
+internal delegate void TileKernelAction(TileIndex tile, CancellationToken ct);
 
-public readonly record struct TileJobOptions(JobLane Lane = JobLane.Background, int? WorkerOverride = null);
+internal readonly record struct TileJobOptions(JobLane Lane = JobLane.Background, int? WorkerOverride = null);
 
-public static class TileJobs
+internal static class TileJobs
 {
     private static WorkerPool? s_pool;
 

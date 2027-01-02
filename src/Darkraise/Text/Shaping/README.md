@@ -5,7 +5,7 @@ ported from it (THIRD-PARTY-NOTICES.md, "HarfBuzz shaping engine"). It reference
 `Darkraise.Text.Unicode`, `Darkraise.Text.Fonts` and the file-format failures (`ShapingLayeringTests`).
 
 ```csharp
-FontFace face = FontFile.Load(File.ReadAllBytes(path)).Faces[0];
+FontFace face = FontFile.Read(File.ReadAllBytes(path)).Faces[0];
 ShapingFont font = ShapingFont.Create(face.DefaultInstance);
 GlyphRun run = TextShaper.Shape(font, "office", 0, 6, new ShapingOptions { Features = [FontFeature.Parse("liga=0")] });
 var glyphs = new List<string>();
@@ -19,7 +19,7 @@ foreach (ShapedGlyph glyph in run.Glyphs.Span)
 - `TextShaper.Shape` shapes `text[start..start+length]` with the rest of the text as context. Clusters are UTF-16
   indices into the text; positions are font units, y up. Script, direction and language default to what the text
   gives (`ShapingOptions`).
-- `ShapingLimits` holds HarfBuzz's caps; a call past one fails with `ImageLimitExceededException` and returns no
+- `ShapingLimits` holds HarfBuzz's caps; a call past one fails with `LimitExceededException` and returns no
   partial run.
 
 What the module does so far: the buffer, Unicode properties and clusters, the cmap HarfBuzz picks (symbol, Mac and

@@ -418,8 +418,8 @@ public sealed class IconDirectoryTests
         AllocationHook.Requested = requests.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Identify(Ico, crowded, limits));
-            Assert.Throws<ImageLimitExceededException>(() => Read(crowded, limits));
+            Assert.Throws<LimitExceededException>(() => Identify(Ico, crowded, limits));
+            Assert.Throws<LimitExceededException>(() => Read(crowded, limits));
         }
         finally
         {
@@ -438,10 +438,10 @@ public sealed class IconDirectoryTests
             AllocationHook.Requested = null;
         }
         Assert.Contains(16L, requests);
-        Assert.Throws<ImageLimitExceededException>(() => Identify(Ico, huge));
-        Assert.Throws<ImageLimitExceededException>(() => Read(huge));
+        Assert.Throws<LimitExceededException>(() => Identify(Ico, huge));
+        Assert.Throws<LimitExceededException>(() => Read(huge));
         Assert.Equal(16, Identify(Ico, IcoFiles.Icon([.. Enumerable.Repeat(IcoFiles.Bitmap(2, 2, 32), 16)]), limits).FrameCount);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Identify(Ico, IcoFiles.Icon([.. Enumerable.Repeat(IcoFiles.Bitmap(2, 2, 32), 17)]), limits)
         );
     }

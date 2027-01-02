@@ -311,8 +311,8 @@ public sealed class PdfFileTests
         using PdfDocument first = PdfDocument.Open(deep);
         Assert.Same(PdfNull.Instance, first.File.Load(4));
         using PdfDocument second = PdfDocument.Open(many, options);
-        Assert.Throws<ImageLimitExceededException>(() => second.Pages);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() => second.Pages);
+        Assert.Throws<LimitExceededException>(() =>
         {
             // Each node holds the next one twice, so there are 2^60 ways through them.
             string[] nodes = [.. Enumerable.Range(3, 60).Select(i => $"<</Kids[{i} 0 R {i} 0 R]>>")];

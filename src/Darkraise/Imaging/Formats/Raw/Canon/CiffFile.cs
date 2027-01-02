@@ -105,7 +105,7 @@ internal sealed class CiffFile
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (++_count > MaxRecords)
-                throw new ImageLimitExceededException($"The CRW has more than {MaxRecords} records.");
+                throw new LimitExceededException($"The CRW has more than {MaxRecords} records.");
 
             long at = table + sizeof(ushort) + i * RecordBytes;
             _source.ReadAt(at, record);

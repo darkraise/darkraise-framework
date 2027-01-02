@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Unicode;
 using Darkraise.Imaging.Metadata.Iptc;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata;
 
@@ -63,7 +64,7 @@ public sealed class IptcData
     /// datasets of a Latin-1 block re-encoded.
     /// </summary>
     /// <returns>The IIM bytes.</returns>
-    /// <exception cref="ImageLimitExceededException">The block would not fit in one array.</exception>
+    /// <exception cref="LimitExceededException">The block would not fit in one array.</exception>
     public byte[] ToBytes() => IimCodec.Write(InUtf8().DataSets);
 
     // A new block where every (record, number) dataset is replaced by the values, placed where the first one was or

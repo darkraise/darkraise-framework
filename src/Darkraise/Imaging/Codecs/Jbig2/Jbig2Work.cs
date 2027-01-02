@@ -1,3 +1,5 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.Jbig2;
 
 // What a decode may cost, and its cancellation. A few bytes can declare work without end (arithmetic data reads as ones
@@ -92,7 +94,7 @@ internal sealed class Jbig2Work
         ChargeRepeated(units);
         if (units > CallLeft)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pages of the JBIG2 file cost more than {UnitsPerByte} times {Limits.MaxDecompressedBytes} bytes of "
                     + "decoding together."
             );
@@ -106,7 +108,7 @@ internal sealed class Jbig2Work
     {
         if (units > _left)
         {
-            throw new ImageLimitExceededException($"{_whole} more than {Limits.MaxDecompressedBytes} bytes of decoding.");
+            throw new LimitExceededException($"{_whole} more than {Limits.MaxDecompressedBytes} bytes of decoding.");
         }
 
         _left -= units;

@@ -1,4 +1,3 @@
-using Darkraise.Imaging;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.IO;
@@ -28,7 +27,7 @@ public static class ByteSource
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="maxBufferedBytes">The most bytes a non-seekable stream may buffer.</param>
-    /// <exception cref="ImageLimitExceededException">A non-seekable stream holds more than the cap.</exception>
+    /// <exception cref="LimitExceededException">A non-seekable stream holds more than the cap.</exception>
     public static IByteSource FromStream(Stream stream, long maxBufferedBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -49,7 +48,7 @@ public static class ByteSource
                 {
                     if (stream.ReadByte() >= 0)
                     {
-                        throw new ImageLimitExceededException($"The stream holds more than {limit} bytes.");
+                        throw new LimitExceededException($"The stream holds more than {limit} bytes.");
                     }
 
                     break;

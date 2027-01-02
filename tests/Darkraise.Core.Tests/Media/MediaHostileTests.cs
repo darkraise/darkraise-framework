@@ -95,7 +95,7 @@ public sealed class MediaHostileTests
             file.AddRange(page);
         }
 
-        Assert.Throws<ImageLimitExceededException>(() => MediaReader.Open(ByteSource.FromMemory(file.ToArray())));
+        Assert.Throws<LimitExceededException>(() => MediaReader.Open(ByteSource.FromMemory(file.ToArray())));
     }
 
     [Fact]
@@ -111,9 +111,9 @@ public sealed class MediaHostileTests
     {
         IByteSource file = ByteSource.FromMemory(SampleFiles.Create()[name]);
 
-        Assert.Throws<ImageLimitExceededException>(() => ReadWith(new MediaLimits { MaxPacketBytes = 20 }));
+        Assert.Throws<LimitExceededException>(() => ReadWith(new MediaLimits { MaxPacketBytes = 20 }));
         if (name is not ("ivf" or "adts"))
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 ReadWith(new MediaLimits { MaxTracks = name.StartsWith("ts", StringComparison.Ordinal) ? 1 : 0 })
             );
 
@@ -192,7 +192,7 @@ public sealed class MediaHostileTests
             new MediaReadOptions { Limits = new MediaLimits { MaxPacketBytes = 4 * FrameBytes } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => reader.TryRead(out _));
+        Assert.Throws<LimitExceededException>(() => reader.TryRead(out _));
     }
 
     [Fact]

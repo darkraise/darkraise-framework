@@ -69,7 +69,7 @@ TOOL_NAMES = {0: "blocks", 1: "palette-luma", 2: "palette-chroma", 3: "intrabc",
 TX_TYPES = ("DCT_DCT", "ADST_DCT", "DCT_ADST", "ADST_ADST", "FLIPADST_DCT", "DCT_FLIPADST", "FLIPADST_FLIPADST",
             "ADST_FLIPADST", "FLIPADST_ADST", "IDTX", "V_DCT", "H_DCT", "V_ADST", "H_ADST", "V_FLIPADST", "H_FLIPADST")
 ALPHA_URNS = ("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha", "urn:mpeg:hevc:2015:auxid:1")
-MALFORMED, UNSUPPORTED, LIMIT = "MalformedFileException", "UnsupportedFormatException", "ImageLimitExceededException"
+MALFORMED, UNSUPPORTED, LIMIT = "MalformedFileException", "UnsupportedFormatException", "LimitExceededException"
 FRAME_HEADER_CAP = 8
 # Property types the decoder understands (C13): an essential property outside this set is UnsupportedFormatException.
 UNDERSTOOD = {"av1C", "ispe", "pixi", "colr", "clap", "irot", "imir", "auxC", "a1op", "lsel", "pasp", "clli", "mdcv",

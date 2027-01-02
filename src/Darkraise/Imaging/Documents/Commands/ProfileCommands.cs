@@ -282,14 +282,14 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         }
 
         // Stop POSITIONS are geometry along the ramp and must survive untouched; only the colours move.
-        private GradientSpec ConvertGradient(GradientSpec spec)
+        private FillGradientSpec ConvertGradient(FillGradientSpec spec)
         {
             var stops = ImmutableArray.CreateBuilder<GradientStop>(spec.Stops.Length);
             foreach (var stop in spec.Stops)
             {
                 stops.Add(stop with { Color = Convert(stop.Color) });
             }
-            return new GradientSpec(stops.ToImmutable(), spec.Kind);
+            return new FillGradientSpec(stops.ToImmutable(), spec.Kind);
         }
 
         private TextContent ConvertText(TextContent content)
@@ -329,7 +329,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
 
 internal static class ProfileCommandRules
 {
-    // Doc 03:49 — LoadProfile accepts RGB and Gray working/display profiles and CMYK for IMPORT
+    // Doc 03:49 — ColorProfile.Read accepts RGB and Gray working/display profiles and CMYK for IMPORT
     // conversion only; a CMYK, device-link, abstract or named-colour profile is never a document's
     // own profile. Gray is refused too until FR-COLR-05 gives the engine a grayscale document mode:
     // tagging an RGB document with a Gray profile would make every later transform meaningless. An RGB

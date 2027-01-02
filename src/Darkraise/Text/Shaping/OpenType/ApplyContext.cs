@@ -4,7 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Shaping.OpenType;
 
@@ -312,7 +312,7 @@ internal sealed class ApplyContext
     {
         if (NestingLevelLeft == 0)
         {
-            throw new ImageLimitExceededException("A contextual lookup nested deeper than ShapingLimits.MaxNestingLevel allows.");
+            throw new LimitExceededException("A contextual lookup nested deeper than ShapingLimits.MaxNestingLevel allows.");
         }
 
         Buffer.ConsumeOperations(1);

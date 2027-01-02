@@ -71,7 +71,7 @@ internal sealed class RafFile
 
     /// <exception cref="MalformedFileException">The file is damaged.</exception>
     /// <exception cref="UnsupportedFormatException">It is a form this decoder does not read.</exception>
-    /// <exception cref="ImageLimitExceededException">The stored size passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The stored size passes a limit.</exception>
     public static RafFile Open(IByteSource source, RawDecodeContext context) => new(source, RafHeader.Read(source), context);
 
     public RawFrameFacts ReadFacts()

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes of another writing mode</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  section div { background: #ccd; }
+  p { margin: 0 4px; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section><div class="v">aa bb</div><div class="v" style="margin: 0 auto">aa bb</div><div class="v" style="margin-left: auto; width: 30px">aa</div><div class="v" style="margin: 2px 3px 4px 5px; height: 40px">aa bb cc</div></section>
+  <section style="height: 100px"><div class="v">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</div></section>
+  <section style="max-height: 100px"><div class="v" style="padding: 3px; margin: 4px; border: 1px solid">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</div></section>
+  <section style="height: 90px; width: 400px"><div class="v" style="height: 50%; margin: 2%; padding: 1%; width: 50%">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</div></section>
+  <section dir="rtl"><div class="v">aa</div><div class="v" style="width: 50px; margin-right: 5px">aa</div></section>
+  <section class="v" style="height: 200px; width: 300px"><div class="h">aa bb</div><div class="h">aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</div><div class="h" style="width: 100px; margin: auto 3px">aa</div></section>
+  <section class="v" style="height: 120px"><div class="h" style="width: 100px">aa bb <div class="v" style="height: 60px">aa bb cc <div class="h" style="width: 40px; margin: 3px">aa bb</div></div></div></section>
+  <section class="v" style="height: 120px; width: 300px"><div class="lr" style="margin: 1px 2px 3px 4px; padding: 5px 6px 7px 8px">aa<p>bb</p></div><div class="lr" style="height: 50px; margin-top: auto">aa bb cc</div></section>
+  <section class="lr" style="height: 120px; width: 300px"><div class="v" style="margin: 1px 2px 3px 4px">aa<p>bb</p></div><div class="h" style="width: 60px">aa bb</div></section>
+  <section>aa <b class="v" style="display: inline-block; margin: 1px 2px 3px 4px">aa bb</b> bb <i class="v">cc</i></section>
+  <section><div style="float: left"><div class="v" style="height: 60px">aa bb cc dd</div></div><div style="float: right" class="v">aa</div><div class="v" style="height: 30px">aa bb</div></section>
+  <section style="height: 80px"><div style="float: left; height: 100%"><div class="v">aa bb cc dd ee</div></div></section>
+  <section style="position: relative; height: 90px"><div class="v" style="position: absolute; right: 10px; top: 5px">aa bb<p>c</p></div></section>
+</body>
+</html>

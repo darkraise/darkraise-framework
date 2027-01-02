@@ -1,6 +1,9 @@
 using System.Reflection;
-using Darkraise.Imaging;
+using Darkraise.Documents.Rendering;
+using Darkraise.IO;
+using Darkraise.Layout.Text;
 using Darkraise.Tests.Fonts;
+using Darkraise.Text.FontCollections;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping;
 using Darkraise.Text.Unicode;
@@ -15,7 +18,7 @@ namespace Darkraise.Tests.Shaping;
 
 /// <summary>
 /// Shaping's caps (shaping plan D11): each limit's range, and the floods each cap stops with
-/// <see cref="ImageLimitExceededException"/>, no partial run, while the input just inside it shapes. Glyphs: a, b and c
+/// <see cref="LimitExceededException"/>, no partial run, while the input just inside it shapes. Glyphs: a, b and c
 /// are 1 to 3, α is 4.
 /// </summary>
 public sealed class ShapingLimitsTests
@@ -79,7 +82,7 @@ public sealed class ShapingLimitsTests
     {
         ShapingFont font = Font(Gsub([0], new Lookup(5, 0, Context(1, 1, (0, 0)))));
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(font, "a"));
+        Assert.Throws<LimitExceededException>(() => Shape(font, "a"));
     }
 
     // HarfBuzz skips a rule longer than its context length and goes on (owner choice 5 in the shaping plan's Log): a cap
@@ -100,7 +103,7 @@ public sealed class ShapingLimitsTests
         ShapingFont flood = Font(Gsub([0], new Lookup(2, 0, Multiple((1, [.. Enumerable.Repeat(2, 1_000)])))));
         ShapingFont within = Font(Gsub([0], new Lookup(2, 0, Multiple((1, [.. Enumerable.Repeat(2, 100)])))));
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(flood, new string('a', 1_000)));
+        Assert.Throws<LimitExceededException>(() => Shape(flood, new string('a', 1_000)));
         Assert.Equal(100_000, Shape(within, new string('a', 1_000)).Glyphs.Length);
     }
 
@@ -110,7 +113,7 @@ public sealed class ShapingLimitsTests
     {
         string text = new('a', 100);
 
-        Assert.Throws<ImageLimitExceededException>(() => Shape(Records(8_000), text));
+        Assert.Throws<LimitExceededException>(() => Shape(Records(8_000), text));
         Assert.Equal(1, Shape(Records(3_000), text).Glyphs.Span[0].GlyphId);
 
         static ShapingFont Records(int count) =>
@@ -132,7 +135,7 @@ public sealed class ShapingLimitsTests
         ShapingFont font = Font(Table(features, new Lookup(1, 0, Single((2, 3)))));
         string text = new('a', 100);
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Shape(font, text, new ShapingOptions { Features = [.. features.Select(feature => new FontFeature(feature.Item1))] })
         );
         Assert.Equal(100, Shape(font, text, new ShapingOptions { Features = [new FontFeature("ss01")] }).Glyphs.Length);
@@ -149,12 +152,12 @@ public sealed class ShapingLimitsTests
             .Set("gvar", Gvar(1, [], [], variations))
             .Build();
         FontInstance heavy = FontFile
-            .Load(font, cancellationToken: Token)
+            .Read(font, cancellationToken: Token)
             .Faces[0]
             .CreateInstance(new FontVariation("wght", 900));
 
         Assert.Equal(550, Shape(ShapingFont.Create(heavy, cancellationToken: Token), "a").Glyphs.Span[0].XAdvance);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Shape(ShapingFont.Create(heavy, new ShapingLimits { MaxMetricWork = 1 }, Token), "a")
         );
     }
@@ -178,7 +181,7 @@ public sealed class ShapingLimitsTests
         {
             var cff = new CffBuilder { Glyphs = [Code("endchar"), Code(outline)] };
             byte[] font = cff.Wrap().Set("cmap", Cmap((3, 10, Groups(12, (0x61, 0x61, 1))))).Build();
-            return FontFile.Load(font, cancellationToken: Token).Faces[0].DefaultInstance;
+            return FontFile.Read(font, cancellationToken: Token).Faces[0].DefaultInstance;
         }
 
         bool Shapes(FontInstance face, int work)
@@ -188,7 +191,7 @@ public sealed class ShapingLimitsTests
                 Shape(ShapingFont.Create(face, new ShapingLimits { MaxMetricWork = work }, Token), "a", vertical);
                 return true;
             }
-            catch (ImageLimitExceededException)
+            catch (LimitExceededException)
             {
                 return false;
             }
@@ -205,7 +208,7 @@ public sealed class ShapingLimitsTests
         string text = string.Concat(Enumerable.Repeat("a\u03B1", 5_000));
 
         Assert.Equal(1_000, Shape(font, "a").Glyphs.Length);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             TextBlock.Create(
                 text,
                 [new TextStyleRun(0, text.Length, new FontFallback([font]), 10, [], null)],
@@ -248,7 +251,7 @@ public sealed class ShapingLimitsTests
         GlyphRun run = OnSmallStack(() => Shape(Font(gsub, new ShapingLimits { MaxNestingLevel = 256 }), "a"));
 
         Assert.Equal(2, run.Glyphs.Span[0].GlyphId);
-        Assert.Throws<ImageLimitExceededException>(() => Shape(Font(gsub), "a"));
+        Assert.Throws<LimitExceededException>(() => Shape(Font(gsub), "a"));
     }
 
     [Fact]
@@ -277,6 +280,31 @@ public sealed class ShapingLimitsTests
         );
         Assert.Equal("GDEF", warning.Table);
         Assert.StartsWith("The variation store of the GDEF table was left out", warning.Reason, StringComparison.Ordinal);
+    }
+
+    // A letter makes 300 glyphs: each run of one letter is far below the floor of 65,536, and all 1,000 pass 256 a character.
+    [Fact]
+    public void Upright_letters_of_many_scripts_have_the_limits_of_one_text()
+    {
+        byte[] gsub = Gsub(
+            [0],
+            new Lookup(2, 0, Multiple((1, [.. Enumerable.Repeat(3, 300)]), (2, [.. Enumerable.Repeat(3, 300)])))
+        );
+        byte[] file = LineFonts.Build([('a', 'a', 500), ('\u0431', '\u0431', 500), ('z', 'z', 500)], ("GSUB", gsub));
+        FontCollection fonts = new FontCollectionBuilder().Add(file).Build(Token);
+        var measurer = new ShapedTextMeasurer(fonts);
+        FontHandle handle = measurer.ResolveFont(new FontQuery([fonts.Fonts[0].Family], 16, 400, FontSlant.Normal));
+
+        Assert.True(Measure(10) > 0);
+        Assert.Throws<LimitExceededException>(() => Measure(500));
+
+        float Measure(int pairs)
+        {
+            string text = string.Concat(Enumerable.Repeat("a\u0431", pairs));
+            var carets = new float[text.Length + 1];
+            measurer.MeasureRun(handle, text, TextRunContext.Upright, carets, out _);
+            return carets[^1];
+        }
     }
 
     internal static GlyphRun Shape(ShapingFont font, string text, ShapingOptions? options = null) =>
@@ -317,7 +345,7 @@ public sealed class ShapingLimitsTests
             builder.Set(tag, data);
         }
 
-        FontFace face = FontFile.Load(builder.Build(), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(builder.Build(), cancellationToken: Token).Faces[0];
         return face.CreateInstance(new FontVariation("wght", 900));
     }
 

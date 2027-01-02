@@ -5,7 +5,7 @@ using System.Globalization;
 // disabled is one cached bool branch, so the shipping binary is what gets tested.
 namespace Darkraise.Imaging.Diagnostics;
 
-public static class VerificationHooks
+internal static class VerificationHooks
 {
     private static string s_prefix = ApplicationPaths.EnvironmentPrefix(ImagingProcess.DefaultApplicationName);
     private static string? s_marksPath;

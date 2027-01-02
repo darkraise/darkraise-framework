@@ -187,7 +187,7 @@ public class SonyReaderTests
         AllocationHook.Requested = size => requested += size;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => new SonyReader().ReadFrame(source, context));
+            Assert.Throws<LimitExceededException>(() => new SonyReader().ReadFrame(source, context));
         }
         finally
         {
@@ -245,8 +245,8 @@ public class SonyReaderTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => new SonyReader().ReadFrame(source, Context()));
-            Assert.Throws<ImageLimitExceededException>(() => new SonyReader().ReadSize(source, Context()));
+            Assert.Throws<LimitExceededException>(() => new SonyReader().ReadFrame(source, Context()));
+            Assert.Throws<LimitExceededException>(() => new SonyReader().ReadSize(source, Context()));
         }
         finally
         {

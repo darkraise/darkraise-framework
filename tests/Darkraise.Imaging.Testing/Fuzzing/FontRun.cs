@@ -54,7 +54,7 @@ internal static class FontRun
         };
 
     internal static bool IsExpected(Exception error) =>
-        error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+        error is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 
     // Every file of the module, and not its folder, whose README would count as code.
     internal static IReadOnlyList<string> Sources(string target) =>
@@ -81,7 +81,7 @@ internal static class FontRun
             "src/Darkraise/Text/Fonts/FontInfo.cs",
             "src/Darkraise/Text/Fonts/FontInstance.cs",
             "src/Darkraise/Text/Fonts/FontLimits.cs",
-            "src/Darkraise/Text/Fonts/FontLoadOptions.cs",
+            "src/Darkraise/Text/Fonts/FontReadOptions.cs",
             "src/Darkraise/Text/Fonts/FontMatrix.cs",
             "src/Darkraise/Text/Fonts/FontMetrics.cs",
             "src/Darkraise/Text/Fonts/FontNamedInstance.cs",
@@ -103,6 +103,7 @@ internal static class FontRun
             "src/Darkraise/IO/ByteSource.cs",
             "src/Darkraise/IO/IByteSource.cs",
             "src/Darkraise/Imaging/FileFormatException.cs",
+            "src/Darkraise/IO/LimitExceededException.cs",
             "src/Darkraise/Imaging/ImagingException.cs",
             $"tests/Darkraise.Imaging.Testing/Fuzzing/{target}",
             "tests/Darkraise.Imaging.Testing/Fuzzing/FontRun.cs",
@@ -114,7 +115,7 @@ internal static class FontRun
     internal static void Run(ReadOnlyMemory<byte> font, FontFormat? format, FuzzContext context)
     {
         CancellationToken token = context.CancellationToken;
-        var options = new FontLoadOptions { Format = format, Limits = Limits };
+        var options = new FontReadOptions { Format = format, Limits = Limits };
         IReadOnlyList<FontInfo>? described = null;
         FileFormatException? refusal = null;
         using (IByteSource source = ByteSource.FromMemory(font))
@@ -129,7 +130,7 @@ internal static class FontRun
             }
         }
 
-        var loaded = FontFile.Load(font, options, token);
+        var loaded = FontFile.Read(font, options, token);
         context.MarkIdentifyDone();
         CheckDescription(loaded, described, refusal);
 
@@ -165,7 +166,7 @@ internal static class FontRun
     {
         if (described is null)
         {
-            Promise(refusal is ImageLimitExceededException, $"The font loads and its description fails: {refusal?.Message}");
+            Promise(refusal is LimitExceededException, $"The font loads and its description fails: {refusal?.Message}");
             return;
         }
 

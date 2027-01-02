@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using Darkraise.Documents.Djvu.Mask;
 using Darkraise.Documents.Djvu.Wavelets;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Djvu.Rendering;
 
@@ -27,7 +27,7 @@ internal static class PagePainter
         long pixels = Math.Max((long)size.Width * size.Height, (long)info.Width * info.Height);
         if (pixels > page.Options.MaxPixels)
         {
-            throw new ImageLimitExceededException($"A page would have {pixels} pixels; the limit is {page.Options.MaxPixels}.");
+            throw new LimitExceededException($"A page would have {pixels} pixels; the limit is {page.Options.MaxPixels}.");
         }
 
         var layers = PageLayers.Read(page, document, cancellationToken);

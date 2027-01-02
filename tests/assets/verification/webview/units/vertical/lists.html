@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lists in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  ul, ol { margin: 4px 0; background: #dde; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 200px"><ul><li>aa bb</li><li>cc<p>dd</p></li></ul><ol><li>aa</li><li>bb</li></ol></section>
+  <section class="lr" style="height: 200px"><ul><li>aa bb</li><li>cc<p>dd</p></li></ul><ol><li>aa</li><li>bb</li></ol></section>
+  <section class="v" style="height: 120px"><ul style="list-style-position: inside"><li>aa</li><li style="list-style-type: square">bb cc</li></ul><ol style="padding: 3px; list-style-position: inside"><li>aa bb cc dd ee ff gg</li></ol></section>
+  <section class="lr" style="height: 120px"><ul style="list-style-position: inside"><li>aa</li><li style="list-style-type: square">bb cc</li></ul><ol style="padding: 3px; list-style-position: inside"><li>aa bb cc dd ee ff gg</li></ol></section>
+  <section class="v" style="height: 120px"><ul><li></li><li><p>cc</p></li></ul><ol dir="rtl"><li>aa</li><li>bb cc</li></ol><dl><dt>aa</dt><dd>bb</dd></dl></section>
+  <section class="lr" style="height: 120px"><ul><li></li><li><p>cc</p></li></ul><ol dir="rtl"><li>aa</li><li>bb cc</li></ol><dl><dt>aa</dt><dd>bb</dd></dl></section>
+  <section><ul class="v"><li>aa</li><li class="h">bb</li><li class="lr">cc</li></ul></section>
+  <section><ul><li>aa</li><li class="v" style="height: 60px">bb cc</li></ul></section>
+</body>
+</html>

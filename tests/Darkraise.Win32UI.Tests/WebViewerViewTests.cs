@@ -27,7 +27,7 @@ public sealed class WebViewerViewTests : IDisposable
         _view = new WebViewerView();
         _view.Page.Host = _host;
         _view.Page.TextMeasurer = new FontFileTextMeasurer(
-            FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
+            FontFile.Read(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
         );
         _view.Page.Loaded += (_, _) => _loaded++;
         _view.Page.LoadFailed += (_, _) => _failed++;

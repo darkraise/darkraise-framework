@@ -302,7 +302,7 @@ public sealed class BmpNestedTests
         ).Sink;
 
         Assert.Equal(16, sink.RowsWritten);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Decode(
                 ByteSource.FromMemory(file),
                 new DecodeRequest { Limits = DecodeLimits.Default with { MaxDecompressedBytes = 1023 } },
@@ -318,10 +318,10 @@ public sealed class BmpNestedTests
     {
         var limits = DecodeLimits.Default with { MaxWidth = 15 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Codec.Identify(ByteSource.FromMemory(Wrap(16, 16, BiJpeg, JpegPayload)), limits, default)
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(Wrap(16, 16, BiJpeg, JpegPayload), new DecodeRequest { Limits = limits })
         );
     }

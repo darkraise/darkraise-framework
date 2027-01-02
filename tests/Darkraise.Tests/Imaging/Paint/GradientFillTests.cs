@@ -7,13 +7,6 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Xunit;
-// Aliased deliberately. There are TWO types called GradientSpec and two called GradientPlacement — the
-// Ops.Paint pair the renderer consumes, and the Documents pair belonging to fill layers, which carries
-// no alpha track and no dither flag. With both namespaces imported the compiler calls it ambiguous; with
-// only one imported it would silently pick whichever was in scope. Naming them here makes the choice
-// visible rather than accidental.
-using GradientPlacement = Darkraise.Imaging.Ops.Paint.GradientPlacement;
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Tests.Paint;
 

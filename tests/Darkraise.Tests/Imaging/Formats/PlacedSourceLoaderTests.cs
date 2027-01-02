@@ -13,6 +13,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
+using Darkraise.IO;
 using Xunit;
 using EngineRectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -362,7 +363,7 @@ public sealed class PlacedSourceLoaderTests
     // ── Hostile and unsupported input ─────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task LoadAsync_OversizedDeclaredPng_ThrowsImageLimitExceededException_AndLeaksNothing()
+    public async Task LoadAsync_OversizedDeclaredPng_ThrowsLimitExceededException_AndLeaksNothing()
     {
         await using var engine = NewEngine();
         // The NFR-10 decompression-bomb guard lives in the shared decode step: the header lies about a
@@ -371,7 +372,7 @@ public sealed class PlacedSourceLoaderTests
         string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<ImageLimitExceededException>(async () =>
+            await Assert.ThrowsAsync<LimitExceededException>(async () =>
                 await engine.Documents.PlacedSources.LoadAsync(path, null, Ct)
             );
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);

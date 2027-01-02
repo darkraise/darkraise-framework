@@ -39,7 +39,7 @@ internal static class BuildCommand
 
         // The round keeps the file it read, also when the file is written to meanwhile.
         byte[] parts = InputFile.ReadAll(path, BuildLimits.Default.MaxFileBytes);
-        string beside = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
+        Func<string, IO.IByteSource> beside = ReferenceSet.Beside(path);
         IReadOnlyList<Variant> works = variants.Count == 0 ? [new Variant("", set)] : variants;
         // All are read before the first is built, so that one that is wrong costs no work; what they hold is let go again.
         FigureFile? alone = null;
@@ -104,13 +104,7 @@ internal static class BuildCommand
                 variant,
                 () =>
                 {
-                    FigureFile file = FigureFile.Read(
-                        parts,
-                        name => IO.ByteSource.FromFile(Path.Combine(beside, name)),
-                        variant.Set,
-                        null,
-                        cancellationToken
-                    );
+                    FigureFile file = FigureFile.Read(parts, beside, variant.Set, null, cancellationToken);
                     Check(file, only, over, zooms);
                     return file;
                 }

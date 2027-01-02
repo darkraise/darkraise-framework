@@ -11,6 +11,7 @@ using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tests.Develop;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -1764,7 +1765,7 @@ public sealed class DfpDevelopRoundTripTests
     private sealed class LimitedDecoder : IRawDecoder
     {
         public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file) =>
-            throw new ImageLimitExceededException("The file is larger than this decoder takes.");
+            throw new LimitExceededException("The file is larger than this decoder takes.");
 
         public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct) =>
             ReadCameraColor(file);

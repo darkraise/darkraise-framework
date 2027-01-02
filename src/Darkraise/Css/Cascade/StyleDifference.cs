@@ -63,6 +63,7 @@ internal static class StyleDifference
             before.Lengths != after.Lengths
             || before.OriginallyInline != after.OriginallyInline
             || before.BlockifiesChildren != after.BlockifiesChildren
+            || before.KeptHorizontal != after.KeptHorizontal
         )
             return StyleImpact.Layout;
         StyleImpact impact =

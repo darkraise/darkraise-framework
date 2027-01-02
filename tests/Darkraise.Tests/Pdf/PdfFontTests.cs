@@ -106,7 +106,7 @@ public sealed class PdfFontTests
         byte[]? repaired = FontRepair.Repair(font);
 
         Assert.NotNull(repaired);
-        FontInstance read = FontFile.Load(repaired).Faces[0].DefaultInstance;
+        FontInstance read = FontFile.Read(repaired).Faces[0].DefaultInstance;
         Assert.Equal(3, read.Face.GlyphCount);
         Assert.True(
             FontProgram.Load(repaired, new PdfWork(1 << 20, "fonts"), CancellationToken.None)?.GetBox(1, default) is not null

@@ -102,7 +102,7 @@ public class RawSegmentsTests
                 );
                 return string.Join(' ', Integers(frame));
             }
-            catch (ImageLimitExceededException e)
+            catch (LimitExceededException e)
             {
                 return e.Message;
             }
@@ -132,7 +132,7 @@ public class RawSegmentsTests
 
         foreach (int workers in new[] { 1, 8 })
         {
-            Assert.Throws<ImageLimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: limits));
+            Assert.Throws<LimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: limits));
             DecodeLimits enough = limits with { MaxDecompressedBytes = 2 * file.Length };
             Decode(file, layout, 160, 32, workers: workers, limits: enough).Dispose();
         }
@@ -176,7 +176,7 @@ public class RawSegmentsTests
         int width = channels == 3 ? side / 4 : side;
         RawSegmentLayout tile = Uncompressed(width, side, 8, stream.Length) with { Compression = compression };
 
-        Assert.Throws<ImageLimitExceededException>(() => Decode(stream, tile, width, side, channels));
+        Assert.Throws<LimitExceededException>(() => Decode(stream, tile, width, side, channels));
     }
 
     // A row of one sample more than the whole tile of 16x16 has, which the buffers of its decoder do not hold.
@@ -373,7 +373,7 @@ public class RawSegmentsTests
 
         foreach (int workers in new[] { 1, 8 })
         {
-            Assert.Throws<ImageLimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: once));
+            Assert.Throws<LimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: once));
             Decode(file, layout, 160, 32, workers: workers, limits: twice).Dispose();
         }
     }
@@ -395,7 +395,7 @@ public class RawSegmentsTests
         long before = GC.GetAllocatedBytesForCurrentThread();
 
         long requested = Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: limits))
+            Assert.Throws<LimitExceededException>(() => Decode(file, layout, 160, 32, workers: workers, limits: limits))
         );
 
         Assert.InRange(requested, 1, Limit);
@@ -416,7 +416,7 @@ public class RawSegmentsTests
         DecodeLimits limits = DecodeLimits.Default with { MaxInputBytes = 8 * (tile.ByteCounts[0] + tables.Length) };
 
         Decode(file, layout, 160, 32, limits: limits).Dispose();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, layout, 160, 32, limits: limits with { MaxInputBytes = limits.MaxInputBytes - 1 })
         );
     }
@@ -647,7 +647,7 @@ public class RawSegmentsTests
             Assert.Throws<MalformedFileException>(() => Check(good with { BlockColumns = 3 }));
             Assert.Throws<MalformedFileException>(() => Check(good with { SegmentHeight = Side / 2 }));
             Assert.Throws<MalformedFileException>(() => Check(good with { Offsets = [1] }));
-            Assert.Throws<ImageLimitExceededException>(() => Check(good, inputBytes: 63));
+            Assert.Throws<LimitExceededException>(() => Check(good, inputBytes: 63));
         });
 
         Assert.Equal(0, requested);
@@ -675,7 +675,7 @@ public class RawSegmentsTests
         using RawFrame frame = Decode([1, 2, 3, 4], layout, 4, 3, limits: limits);
 
         Assert.Equal([1, 2, 3, 4], frame.Row(2).ToArray());
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode([1, 2, 3, 4], layout, 4, 3, limits: limits with { MaxInputBytes = 11 })
         );
     }
@@ -687,7 +687,7 @@ public class RawSegmentsTests
         byte[] file = new byte[1 << 20];
 
         Decode(file, Same(17), 4, 17).Dispose();
-        Assert.Throws<ImageLimitExceededException>(() => Decode(file, Same(18), 4, 18));
+        Assert.Throws<LimitExceededException>(() => Decode(file, Same(18), 4, 18));
 
         RawSegmentLayout Same(int segments) =>
             Uncompressed(4, 1, 8, 0) with
@@ -712,7 +712,7 @@ public class RawSegmentsTests
         RawSegmentLayout jpeg = Uncompressed(16, 16, 16, frameHeader.Length) with { Compression = 7 };
         RawSegmentLayout deflate = Uncompressed(16, 16, 16, (int)deflated.Length) with { Compression = 8 };
 
-        long jpegBytes = Requested(() => Assert.Throws<ImageLimitExceededException>(() => Decode(frameHeader, jpeg, 16, 16)));
+        long jpegBytes = Requested(() => Assert.Throws<LimitExceededException>(() => Decode(frameHeader, jpeg, 16, 16)));
         long deflateBytes = Requested(() => Decode(deflated.ToArray(), deflate, 16, 16).Dispose());
 
         Assert.InRange(jpegBytes, 1, 70_000);
@@ -737,7 +737,7 @@ public class RawSegmentsTests
         });
 
         Assert.Equal(picture + 2 * held, requested);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Decode(file, layout, 90, 70, limits: limits with { MaxDecompressedBytes = picture + held - 1 })
         );
     }

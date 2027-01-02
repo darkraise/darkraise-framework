@@ -61,7 +61,7 @@ internal sealed class SfntDirectory
 
         if (count > limits.MaxFaces)
         {
-            throw new ImageLimitExceededException($"The font collection holds {count} faces; the limit is {limits.MaxFaces}.");
+            throw new LimitExceededException($"The font collection holds {count} faces; the limit is {limits.MaxFaces}.");
         }
 
         var offsets = new FontReader(bytes.Read(HeaderBytes, 4L * count, "collection offsets").Span, "collection offsets");
@@ -143,7 +143,7 @@ internal sealed class SfntDirectory
         int count = header.ReadUInt16();
         if (count > limits.MaxTables)
         {
-            throw new ImageLimitExceededException($"The font has {count} tables; the limit is {limits.MaxTables}.");
+            throw new LimitExceededException($"The font has {count} tables; the limit is {limits.MaxTables}.");
         }
 
         ReadOnlyMemory<byte> entries = bytes.Read(offset + HeaderBytes, (long)count * RecordBytes, "table directory");

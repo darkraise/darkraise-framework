@@ -40,7 +40,7 @@ public sealed class JpegDecodeTests
         try
         {
             var tooLong = new DecodeRequest { Limits = new DecodeLimits { MaxInputBytes = 100 } };
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 codec.Decode(ByteSource.FromMemory(new byte[101]), tooLong, new MemoryPixelSink(), CancellationToken.None)
             );
             Assert.True(largest < 101, $"{largest} bytes were allocated before the input check");
@@ -49,7 +49,7 @@ public sealed class JpegDecodeTests
             byte[] file = Baseline(64, 64, 3);
             var tooBig = new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 12_287 } };
             var sink = new MemoryPixelSink();
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 codec.Decode(ByteSource.FromMemory(file), tooBig, sink, CancellationToken.None)
             );
             Assert.Null(sink.Header);

@@ -160,7 +160,7 @@ internal static class GraphicsChecks
 
     private static void Glyphs(CheckContext context)
     {
-        FontInstance font = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance;
+        FontInstance font = FontFile.Read(FontSamples.TrueType).Faces[0].DefaultInstance;
         RectD plain = new GlyphPainter(font).GetOutline(6).GetControlBounds(),
             bold = new GlyphPainter(font, new GlyphStyle { Embolden = 0.1 }).GetOutline(6).GetControlBounds();
         context.Require(Math.Abs(bold.Width - plain.Width - 0.1) < 1e-3, $"{plain} became {bold}");
@@ -185,7 +185,7 @@ internal static class GraphicsChecks
         ];
         byte[] palette = [0, 0, 0, 2, 0, 1, 0, 2, 0, 0, 0, 14, 0, 0, 0, 0, 255, 255, 255, 0, 0, 255];
         byte[] file = WithTables(FontSamples.TrueType, ("COLR", colors), ("CPAL", palette));
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         // The row goes through the bar of the letter.
         byte[] row = Draw(canvas =>
@@ -216,7 +216,7 @@ internal static class GraphicsChecks
         byte[] pixels = [.. Enumerable.Range(0, 6).SelectMany(i => (byte[])[(byte)(i * 40), 10, 250, 255])];
         byte[] data = [0, 3, 0, 0, 1, 6, 1, 1, 8, .. pixels];
         byte[] file = WithTables(FontSamples.TrueType, ("CBLC", places), ("CBDT", data));
-        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+        var painter = new GlyphPainter(FontFile.Read(file).Faces[0].DefaultInstance);
 
         byte[] row = Draw(canvas => painter.Draw(canvas, [new(6, new PointD(0, 1))], 8, Red));
 

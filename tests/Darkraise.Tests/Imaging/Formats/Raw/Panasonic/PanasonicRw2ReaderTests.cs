@@ -233,7 +233,7 @@ public class PanasonicRw2ReaderTests
         RawDecodeContext context = Context(limits: DecodeLimits.Default with { MaxInputBytes = 50_000 });
 
         long requested = Requested(() =>
-            Assert.Throws<ImageLimitExceededException>(() => ReaderOf(source).ReadFrame(source, context))
+            Assert.Throws<LimitExceededException>(() => ReaderOf(source).ReadFrame(source, context))
         );
 
         Assert.InRange(requested, 0, 100_000);

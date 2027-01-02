@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs;
 
@@ -16,7 +17,7 @@ public sealed class BufferSink : IPixelSink, IDisposable
     private bool _taken;
 
     /// <inheritdoc />
-    /// <exception cref="ImageLimitExceededException">A plane of the extent would exceed <see cref="Array.MaxLength"/> bytes.</exception>
+    /// <exception cref="LimitExceededException">A plane of the extent would exceed <see cref="Array.MaxLength"/> bytes.</exception>
     /// <exception cref="InvalidOperationException">The sink has already begun an image.</exception>
     public void Begin(ImageHeader header)
     {
@@ -32,7 +33,8 @@ public sealed class BufferSink : IPixelSink, IDisposable
     /// <inheritdoc />
     public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
     {
-        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException("Begin has not been called, or the buffer was taken.");
+        PixelBuffer buffer =
+            _buffer ?? throw new InvalidOperationException("Begin has not been called, or the buffer was taken.");
         SizeI size = buffer.Format.PlaneSize(plane, buffer.Width, buffer.Height);
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
@@ -46,9 +48,9 @@ public sealed class BufferSink : IPixelSink, IDisposable
     /// <exception cref="InvalidOperationException">No image has begun, or the buffer was already taken.</exception>
     public PixelBuffer TakeBuffer()
     {
-        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException(
-            _taken ? "The buffer has already been taken." : "Begin has not been called."
-        );
+        PixelBuffer buffer =
+            _buffer
+            ?? throw new InvalidOperationException(_taken ? "The buffer has already been taken." : "Begin has not been called.");
         _buffer = null;
         _taken = true;
         return buffer;

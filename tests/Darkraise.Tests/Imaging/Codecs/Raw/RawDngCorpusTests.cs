@@ -98,7 +98,7 @@ public class RawDngCorpusTests
         byte[] file = File.ReadAllBytes(RawCorpusCase.Get("refuse-huge").FilePath);
         using var sink = new BufferSink();
 
-        Assert.Throws<ImageLimitExceededException>(() => new RawDecoder().DecodeCameraSpace(file, sink, CancellationToken.None));
+        Assert.Throws<LimitExceededException>(() => new RawDecoder().DecodeCameraSpace(file, sink, CancellationToken.None));
     }
 
     private static RawFrame Frame(RawCorpusCase sample) =>

@@ -131,14 +131,12 @@ public sealed class IptcTests
         byte[] iim = [.. Enumerable.Range(0, 11).SelectMany(i => DataSet(2, 25, [(byte)('a' + i)]))];
         var limits = new MetadataLimits { MaxIptcDataSets = 10 };
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Read(iim, new MetadataReadOptions { Limits = limits, Strict = true }, [])
-        );
+        Assert.Throws<LimitExceededException>(() => Read(iim, new MetadataReadOptions { Limits = limits, Strict = true }, []));
         var warnings = new List<MetadataWarning>();
         Assert.Null(Read(iim, new MetadataReadOptions { Limits = limits }, warnings));
         var warning = Assert.Single(warnings);
         Assert.Equal(MetadataWarningKind.Iptc, warning.Kind);
-        Assert.Equal(nameof(ImageLimitExceededException), warning.ExceptionType);
+        Assert.Equal(nameof(LimitExceededException), warning.ExceptionType);
         Assert.NotNull(Read(iim[..^6], new MetadataReadOptions { Limits = limits }, []));
     }
 

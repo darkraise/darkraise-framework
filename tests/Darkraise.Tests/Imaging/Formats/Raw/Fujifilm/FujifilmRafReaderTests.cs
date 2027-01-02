@@ -243,7 +243,7 @@ public class FujifilmRafReaderTests
 
         foreach (byte[] file in (byte[][])[words, packed])
         {
-            Assert.InRange(Requested<ImageLimitExceededException>(file, DecodeLimits.Default), 0, 100_000);
+            Assert.InRange(Requested<LimitExceededException>(file, DecodeLimits.Default), 0, 100_000);
             Assert.InRange(Requested<MalformedFileException>(file, limits), 0, 100_000);
         }
     }
@@ -333,7 +333,7 @@ public class FujifilmRafReaderTests
 
         string Refusal(long limit) =>
             Assert
-                .Throws<ImageLimitExceededException>(() =>
+                .Throws<LimitExceededException>(() =>
                     RawPipeline.Run(
                         s_reader,
                         source,
@@ -446,8 +446,8 @@ public class FujifilmRafReaderTests
         s_reader.ReadFrame(source, CameraStream.Context(limits: limits)).Dispose();
         limits = height > stored.Height ? limits with { MaxHeight = height - 1 } : limits with { MaxWidth = width - 1 };
 
-        Assert.Throws<ImageLimitExceededException>(() => s_reader.ReadFrame(source, CameraStream.Context(limits: limits)));
-        Assert.Throws<ImageLimitExceededException>(() => s_reader.ReadSize(source, CameraStream.Context(limits: limits)));
+        Assert.Throws<LimitExceededException>(() => s_reader.ReadFrame(source, CameraStream.Context(limits: limits)));
+        Assert.Throws<LimitExceededException>(() => s_reader.ReadSize(source, CameraStream.Context(limits: limits)));
     }
 
     [Fact]

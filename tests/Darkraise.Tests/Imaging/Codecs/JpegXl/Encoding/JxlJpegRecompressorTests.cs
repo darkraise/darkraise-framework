@@ -340,7 +340,7 @@ public sealed class JxlJpegRecompressorTests
                     rebuilt++;
                 }
             }
-            catch (Exception exception) when (exception is MalformedFileException or ImageLimitExceededException) { }
+            catch (Exception exception) when (exception is MalformedFileException or LimitExceededException) { }
         }
 
         Assert.InRange(rebuilt, 1, 499);
@@ -485,7 +485,7 @@ public sealed class JxlJpegRecompressorTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Try(file, out _, new DecodeLimits { MaxDecompressedBytes = Bytes, MaxPixels = data.Width * data.Height })
             );
         }
@@ -513,7 +513,7 @@ public sealed class JxlJpegRecompressorTests
             long limit = (low + least) / 2;
             bool passes =
                 Record.Exception(() => Try(file, out _, new DecodeLimits { MaxDecompressedBytes = limit }))
-                is not ImageLimitExceededException;
+                is not LimitExceededException;
             (low, least) = passes ? (low, limit) : (limit, least);
         }
 
@@ -528,7 +528,7 @@ public sealed class JxlJpegRecompressorTests
         int scans = Read(file).Scans.Length;
 
         Assert.NotNull(Try(file, out _, new DecodeLimits { MaxScans = scans }));
-        Assert.Throws<ImageLimitExceededException>(() => Try(file, out _, new DecodeLimits { MaxScans = scans - 1 }));
+        Assert.Throws<LimitExceededException>(() => Try(file, out _, new DecodeLimits { MaxScans = scans - 1 }));
     }
 
     // Every coefficient in a scan of its own is 64 visits to the block, and one sent in two halves makes it 65.
@@ -556,8 +556,8 @@ public sealed class JxlJpegRecompressorTests
         );
         Exception? ours = Record.Exception(() => Try(file, out _));
 
-        Assert.Equal(halves ? typeof(ImageLimitExceededException) : null, decoder?.GetType());
-        Assert.Equal(halves ? typeof(ImageLimitExceededException) : null, ours?.GetType());
+        Assert.Equal(halves ? typeof(LimitExceededException) : null, decoder?.GetType());
+        Assert.Equal(halves ? typeof(LimitExceededException) : null, ours?.GetType());
     }
 
     // Two APP1 of 1 + 2 + 6 + 26 = 35, a COM of 1 + 2 + 5, three bytes before a marker and a tail of ten.
@@ -569,7 +569,7 @@ public sealed class JxlJpegRecompressorTests
         Assert.NotNull(Try(file, out _, new DecodeLimits { MaxMetadataBytes = 91 }));
         foreach (int limit in new[] { 34, 69, 77, 80, 90 })
         {
-            Assert.Throws<ImageLimitExceededException>(() => Try(file, out _, new DecodeLimits { MaxMetadataBytes = limit }));
+            Assert.Throws<LimitExceededException>(() => Try(file, out _, new DecodeLimits { MaxMetadataBytes = limit }));
         }
     }
 
@@ -583,7 +583,7 @@ public sealed class JxlJpegRecompressorTests
     {
         bytes += 4096 + (2 * 1024 * 1024);
         Assert.NotNull(Try(HandMade[name], out _, new DecodeLimits { MaxDecompressedBytes = bytes }));
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             Try(HandMade[name], out _, new DecodeLimits { MaxDecompressedBytes = bytes - 1 })
         );
     }
@@ -765,7 +765,7 @@ public sealed class JxlJpegRecompressorTests
         AllocationHook.Requested = bytes => requested += bytes;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => Try(file, out _, limits));
+            Assert.Throws<LimitExceededException>(() => Try(file, out _, limits));
         }
         finally
         {
@@ -1225,7 +1225,7 @@ public sealed class JxlJpegMemoryTests
         TestContext.Current.SendDiagnosticMessage($"{(double)peak / Pixels:F1} bytes per pixel of {bytesPerPixel}");
         Assert.InRange(peak, groups, limits.MaxDecompressedBytes);
         limits = new DecodeLimits { MaxDecompressedBytes = Pixels * (bytesPerPixel - 1) };
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             JxlEncodeFiles.Codec.TryRecompressJpeg(source, output, null, limits, CancellationToken.None)
         );
     }

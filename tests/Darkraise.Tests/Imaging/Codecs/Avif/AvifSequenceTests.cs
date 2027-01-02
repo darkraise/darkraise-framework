@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -242,7 +243,7 @@ public sealed class AvifSequenceTests
         new AvifCodec().Encode(frames, output, options, CancellationToken.None);
 
         using var source = Darkraise.IO.ByteSource.FromMemory(output.ToArray());
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new AvifCodec().Identify(source, new DecodeLimits { MaxMetadataBytes = 99 }, CancellationToken.None)
         );
     }

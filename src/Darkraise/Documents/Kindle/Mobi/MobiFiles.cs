@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Documents.Kindle.Mobi;
 
@@ -142,5 +143,5 @@ internal sealed class MobiFiles
         }
     }
 
-    private ImageLimitExceededException TooLong() => new($"A file of the book has more than {_maxBytes} bytes.");
+    private LimitExceededException TooLong() => new($"A file of the book has more than {_maxBytes} bytes.");
 }

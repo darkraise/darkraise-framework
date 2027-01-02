@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inline boxes with edges, in one fragment and in several</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .a { border: 2px solid; border-left-width: 6px; padding: 0 3px 0 10px; margin: 0 5px 0 12px; }
+  .b { border-right: 4px solid; padding-left: 7px; }
+  .narrow { width: 200px; }
+</style>
+</head>
+<body>
+  <div dir="ltr">ab <span class="a">cd אב ef</span> gh</div>
+  <div dir="rtl">ab <span class="a">cd אב ef</span> gh</div>
+  <div dir="ltr">אב <span class="a">ab גד 12</span> הו</div>
+  <div dir="rtl">אב <span class="a">ab גד 12</span> הו</div>
+  <div dir="ltr">ab <span class="a">אב cd</span> גד ef</div>
+  <div dir="rtl">ab <span class="a">אב cd</span> גד ef</div>
+  <div dir="ltr">אב <span class="a">גד ab</span> cd הו</div>
+  <div dir="rtl">אב <span class="a">גד ab</span> cd הו</div>
+  <div dir="ltr"><span class="a">אב ab</span></div>
+  <div dir="rtl"><span class="a">אב ab</span></div>
+  <div dir="ltr">ab <span class="a"></span> אב</div>
+  <div dir="rtl">ab <span class="a"></span> אב</div>
+  <div dir="ltr">אב<span class="a"></span>גד<span class="a"></span> ab</div>
+  <div dir="rtl">אב<span class="a"></span>גד<span class="a"></span> ab</div>
+  <div dir="ltr">ab<span class="a"></span>cd <span class="a"></span>אב</div>
+  <div dir="rtl">ab<span class="a"></span>cd <span class="a"></span>אב</div>
+  <div dir="ltr">ab <span class="a">cd <b class="b">אב ef</b> גד</span> gh</div>
+  <div dir="rtl">ab <span class="a">cd <b class="b">אב ef</b> גד</span> gh</div>
+  <div dir="ltr">אב <span class="a">גד <b class="b">ab הו</b> cd</span> זח</div>
+  <div dir="rtl">אב <span class="a">גד <b class="b">ab הו</b> cd</span> זח</div>
+  <div dir="ltr">אב <span class="a" dir="ltr">גד ab</span> cd</div>
+  <div dir="rtl">אב <span class="a" dir="ltr">גד ab</span> cd</div>
+  <div dir="ltr">ab <span class="a" dir="rtl">cd אב</span> ef</div>
+  <div dir="rtl">ab <span class="a" dir="rtl">cd אב</span> ef</div>
+  <div dir="ltr">ab <span class="a" style="direction: rtl">cd ef</span> gh</div>
+  <div dir="rtl">ab <span class="a" style="direction: rtl">cd ef</span> gh</div>
+  <div class="narrow">
+    <div dir="ltr">ab <span class="a">cd ef אב גד הו gh ij</span> kl</div>
+    <div dir="rtl">ab <span class="a">cd ef אב גד הו gh ij</span> kl</div>
+    <div dir="ltr">אב <span class="a">גד הו ab cd ef זח טי</span> כל</div>
+    <div dir="rtl">אב <span class="a">גד הו ab cd ef זח טי</span> כל</div>
+    <div dir="ltr">אב <span class="a" style="direction: ltr">גד הו ab cd ef זח טי</span> כל</div>
+    <div dir="rtl">אב <span class="a" style="direction: ltr">גד הו ab cd ef זח טי</span> כל</div>
+    <div dir="ltr">ab <span class="a" style="direction: rtl">cd ef gh ij kl mn op</span> qr</div>
+    <div dir="rtl">ab <span class="a" style="direction: rtl">cd ef gh ij kl mn op</span> qr</div>
+    <div dir="ltr">אב <span class="a">גד <b class="b">הו ab cd</b> ef זח</span> טי</div>
+    <div dir="rtl">אב <span class="a">גד <b class="b">הו ab cd</b> ef זח</span> טי</div>
+  </div>
+</body>
+</html>

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents.Kindle.Ion;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.FictionBook.FictionBookNames;
 using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
@@ -230,13 +230,17 @@ internal sealed class KfxMarkup(KfxPages book, int section, long maxLength)
             chain.Add(new XElement(Html + "b"));
         if (style?.IsItalic == true)
             chain.Add(new XElement(Html + "i"));
-        if (chain.Count == 0 && style is { Css.Length: > 0 } or { Language: not null })
+        bool isRightToLeft = style?.IsRightToLeft ?? parent.IsRightToLeft,
+            isTurned = isRightToLeft != parent.IsRightToLeft;
+        if (chain.Count == 0 && (isTurned || style is { Css.Length: > 0 } or { Language: not null }))
             chain.Add(new XElement(Html + "span"));
         if (chain.Count == 0)
             return new KfxLook(null, IsLater: link is not null);
         Spend(ElementCost * chain.Count + (reading?.Length ?? 0));
         XElement styled = chain[Math.Min(looks, chain.Count - 1)];
         SetLook(styled, style, parent.Language);
+        if (isTurned)
+            SetDirection(styled, isRightToLeft);
         if (style?.DropLines > 0)
             AddStyle(styled, "float: left;");
         for (int i = 1; i < chain.Count; i++)
@@ -247,6 +251,7 @@ internal sealed class KfxMarkup(KfxPages book, int section, long maxLength)
             {
                 Element = chain[^1],
                 Language = style?.Language ?? parent.Language,
+                IsRightToLeft = isRightToLeft,
                 Depth = parent.Depth + chain.Count,
                 IsInLink = parent.IsInLink || link is not null,
                 IsInRuby = parent.IsInRuby || ruby is not null,
@@ -425,10 +430,17 @@ internal sealed class KfxMarkup(KfxPages book, int section, long maxLength)
             target.Element.Add(new XAttribute("id", KfxPages.FragmentOf(id, 0)));
         KfxStyle? style = book.StyleOf(element[Style].Symbol);
         SetLook(target.Element, style, target.Language, className);
-        if (KfxStyle.Read("", element) is { Css: { Length: > 0 } css })
-            AddStyle(target.Element, css);
-        return target with { Language = style?.Language ?? target.Language };
+        KfxStyle own = KfxStyle.Read("", element);
+        if (own.Css.Length > 0)
+            AddStyle(target.Element, own.Css);
+        bool isRightToLeft = own.IsRightToLeft ?? style?.IsRightToLeft ?? target.IsRightToLeft;
+        if (isRightToLeft != target.IsRightToLeft)
+            SetDirection(target.Element, isRightToLeft);
+        return target with { Language = style?.Language ?? target.Language, IsRightToLeft = isRightToLeft };
     }
+
+    private static void SetDirection(XElement target, bool isRightToLeft) =>
+        target.SetAttributeValue("dir", isRightToLeft ? "rtl" : "ltr");
 
     private void SetLook(XElement target, KfxStyle? style, string? around, string? className = null)
     {
@@ -484,6 +496,6 @@ internal sealed class KfxMarkup(KfxPages book, int section, long maxLength)
     {
         _left -= length;
         if (_left < 0)
-            throw new ImageLimitExceededException("A document of the book is longer than the limit.");
+            throw new LimitExceededException("A document of the book is longer than the limit.");
     }
 }

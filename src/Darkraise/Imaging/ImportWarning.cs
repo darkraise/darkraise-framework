@@ -34,6 +34,13 @@ public enum ImportWarningKind
     /// IPTC entry of a <c>.dfp</c> is left out of the document, and the message is a sentence that names the block.
     /// </summary>
     MetadataUnreadable,
+
+    /// <summary>
+    /// The document names a network path, or one of a device, for the camera raw file it was developed from, and
+    /// <see cref="EngineOptions.CheckNetworkDevelopSources"/> is off, so nothing looked for the file: whether it is missing
+    /// or changed is not known. The message names the path.
+    /// </summary>
+    DevelopSourceNotChecked,
 }
 
 public sealed record ImportWarning(ImportWarningKind Kind, string Message, string? LayerName = null);

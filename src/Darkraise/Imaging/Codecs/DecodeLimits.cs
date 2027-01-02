@@ -1,6 +1,8 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs;
 
-/// <summary>The sizes a decode refuses with <see cref="ImageLimitExceededException"/> before allocating for them.</summary>
+/// <summary>The sizes a decode refuses with <see cref="LimitExceededException"/> before allocating for them.</summary>
 public sealed record DecodeLimits
 {
     /// <summary>Creates limits with every default value.</summary>
@@ -38,7 +40,7 @@ public sealed record DecodeLimits
     /// <summary>
     /// The most metadata bytes (ICC, EXIF, XMP and IPTC together) a decode holds from one file. Only the blocks the codec
     /// keeps are charged, so a skipped block costs nothing; an ICC profile is charged at its assembled size and IPTC at the
-    /// concatenated size of its segments. Going over refuses the file with <see cref="ImageLimitExceededException"/>.
+    /// concatenated size of its segments. Going over refuses the file with <see cref="LimitExceededException"/>.
     /// </summary>
     public long MaxMetadataBytes { get; init; } = 16_777_216;
 
@@ -64,22 +66,22 @@ public sealed record DecodeLimits
     /// <summary>Refuses an image whose declared size passes <see cref="MaxWidth"/>, <see cref="MaxHeight"/> or <see cref="MaxPixels"/>.</summary>
     /// <param name="width">The declared width.</param>
     /// <param name="height">The declared height.</param>
-    /// <exception cref="ImageLimitExceededException">A limit is passed.</exception>
+    /// <exception cref="LimitExceededException">A limit is passed.</exception>
     public void CheckImage(int width, int height)
     {
         if (width > MaxWidth)
         {
-            throw new ImageLimitExceededException($"The image is {width} pixels wide; the limit is {MaxWidth}.");
+            throw new LimitExceededException($"The image is {width} pixels wide; the limit is {MaxWidth}.");
         }
 
         if (height > MaxHeight)
         {
-            throw new ImageLimitExceededException($"The image is {height} pixels tall; the limit is {MaxHeight}.");
+            throw new LimitExceededException($"The image is {height} pixels tall; the limit is {MaxHeight}.");
         }
 
         if ((long)width * height > MaxPixels)
         {
-            throw new ImageLimitExceededException($"The image has {(long)width * height} pixels; the limit is {MaxPixels}.");
+            throw new LimitExceededException($"The image has {(long)width * height} pixels; the limit is {MaxPixels}.");
         }
     }
 }

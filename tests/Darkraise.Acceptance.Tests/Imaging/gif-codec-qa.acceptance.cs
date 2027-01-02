@@ -1686,12 +1686,12 @@ public sealed partial class GifCodecQaAcceptanceTests
     private static void AssertLimit(byte[] file, DecodeLimits limits, long smallerThan, bool identifyToo = true)
     {
         (Exception? thrown, long largest) = Probe(() => GifQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(largest < smallerThan, $"decode requested {largest} bytes before refusing");
         if (!identifyToo)
             return;
         (thrown, largest) = Probe(() => GifQa.Identify(file, limits));
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(largest < smallerThan, $"identify requested {largest} bytes before refusing");
     }
 
@@ -1804,7 +1804,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         // 400 + 575 = 975 is the canvas and the frame areas alone; the restore copy is on top, and 999 is below even a
         // copy of 25 bytes (1,000), so both limits refuse.
         byte[] file = RestoringAnimation();
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             GifQa.DecodeAll(file, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = limit } })
         );
     }
@@ -1841,7 +1841,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         );
         var limits = new DecodeLimits { MaxPixels = long.MaxValue, MaxDecompressedBytes = long.MaxValue };
         (Exception? thrown, long largest) = Probe(() => GifQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.IsType<ImageLimitExceededException>(thrown);
+        Assert.IsType<LimitExceededException>(thrown);
         Assert.True(largest < 1 << 20, $"requested {largest} bytes before refusing");
     }
 
@@ -1913,8 +1913,8 @@ public sealed partial class GifCodecQaAcceptanceTests
         Assert.Equal(500, GifQa.Identify(file, limits).FrameCount);
         Got first = GifQa.DecodeOne(file, 0, limits: limits);
         GifQa.AssertFrame(Fr.Make(10, 10, (_, _) => Col.Red), first);
-        Assert.Throws<ImageLimitExceededException>(() => GifQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
-        Assert.Throws<ImageLimitExceededException>(() => GifQa.DecodeOne(file, 499, limits: limits));
+        Assert.Throws<LimitExceededException>(() => GifQa.DecodeAll(file, new DecodeRequest { Limits = limits }));
+        Assert.Throws<LimitExceededException>(() => GifQa.DecodeOne(file, 499, limits: limits));
     }
 
     // ===== A9: cancellation ===========================================================================================
@@ -2118,7 +2118,7 @@ public sealed partial class GifCodecQaAcceptanceTests
         };
 
     private static bool IsTyped(Exception ex) =>
-        ex is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+        ex is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 
     private static void RunAll(string name, byte[] file, List<string> failures, bool registry)
     {

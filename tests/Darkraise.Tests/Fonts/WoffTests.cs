@@ -30,10 +30,10 @@ public sealed class WoffTests
             Metadata = [1, 2, 3],
             PrivateData = [4, 5],
         }.Build();
-        FontFace original = FontFile.Load(font, cancellationToken: Token).Faces[0];
+        FontFace original = FontFile.Read(font, cancellationToken: Token).Faces[0];
 
         Assert.Equal(compresses, packed.Length < font.Length);
-        FontFile loaded = FontFile.Load(packed, cancellationToken: Token);
+        FontFile loaded = FontFile.Read(packed, cancellationToken: Token);
         FontFile read = await FontFile.ReadAsync(new MemoryStream(packed), cancellationToken: Token);
         foreach (FontFace face in (FontFace[])[Assert.Single(loaded.Faces), Assert.Single(read.Faces)])
         {
@@ -66,7 +66,7 @@ public sealed class WoffTests
         try
         {
             using IByteSource source = ByteSource.FromMemory(packed);
-            Assert.Equal("Family", Assert.Single(FontFile.ReadInfo(source, new FontLoadOptions(), Token)).Names.Family);
+            Assert.Equal("Family", Assert.Single(FontFile.ReadInfo(source, new FontReadOptions(), Token)).Names.Family);
         }
         finally
         {
@@ -74,7 +74,7 @@ public sealed class WoffTests
         }
 
         Assert.InRange(requested, 1, 5_000);
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(packed, cancellationToken: Token));
     }
 
     // Every field the header, the directory and the blocks must agree on, one step off.
@@ -108,14 +108,14 @@ public sealed class WoffTests
             Metadata = [1, 2, 3, 4, 5, 6, 7],
             PrivateData = [1, 2, 3, 4, 5],
         }.Build();
-        Assert.Single(FontFile.Load(packed, cancellationToken: Token).Faces);
+        Assert.Single(FontFile.Read(packed, cancellationToken: Token).Faces);
 
         Span<byte> value = packed.AsSpan(field);
         BinaryPrimitives.WriteInt32BigEndian(value, BinaryPrimitives.ReadInt32BigEndian(value) + change);
 
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(packed, cancellationToken: Token));
         using IByteSource source = ByteSource.FromMemory(packed);
-        Assert.Throws<MalformedFileException>(() => FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.ReadInfo(source, new FontReadOptions(), Token));
     }
 
     // The unpacked total and the blocks stay right, so only the two lengths of the table disagree: stored bytes that are
@@ -129,17 +129,17 @@ public sealed class WoffTests
     {
         byte[] table = [.. Filler, 0];
         byte[] packed = new WoffBuilder { Font = Sound().Set("GSUB", table[..length]).Build(), Compresses = compresses }.Build();
-        Assert.Single(FontFile.Load(packed, cancellationToken: Token).Faces);
+        Assert.Single(FontFile.Read(packed, cancellationToken: Token).Faces);
 
         BinaryPrimitives.WriteInt32BigEndian(packed.AsSpan(WoffBuilder.Entry(Sound().Count) + 12), declared);
 
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(packed, cancellationToken: Token));
     }
 
     [Fact]
     public void A_font_without_tables_is_malformed()
     {
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(new WoffBuilder { Font = [0, 1, .. new byte[10]] }.Build()));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(new WoffBuilder { Font = [0, 1, .. new byte[10]] }.Build()));
     }
 
     [Theory]
@@ -150,7 +150,7 @@ public sealed class WoffTests
         byte[] packed = new WoffBuilder { Font = Sound().Build() }.Build();
         packed[field + 3] = 4;
 
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(packed, cancellationToken: Token));
     }
 
     // An empty table starts where another one does, whichever the directory names first.
@@ -161,7 +161,7 @@ public sealed class WoffTests
         int entry = WoffBuilder.Entry(Sound().Count);
         packed.AsSpan(entry + 4, 4).CopyTo(packed.AsSpan(entry + 24));
 
-        FontFace face = FontFile.Load(packed, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(packed, cancellationToken: Token).Faces[0];
 
         Assert.True(face.TryGetTable("GSUB", out ReadOnlyMemory<byte> table));
         Assert.Equal(Filler, table.ToArray());
@@ -183,7 +183,7 @@ public sealed class WoffTests
         ];
         BinaryPrimitives.WriteInt32BigEndian(packed.AsSpan(8), packed.Length);
 
-        Exception? raised = Record.Exception(() => FontFile.Load(packed));
+        Exception? raised = Record.Exception(() => FontFile.Read(packed));
 
         Assert.True(isSound ? raised is null : raised is MalformedFileException, $"{raised}");
     }
@@ -196,13 +196,13 @@ public sealed class WoffTests
         byte[] packed = new WoffBuilder { Font = font }.Build();
 
         Assert.Empty(Assert.Single(Describe(HeadBytes + PostHeaderBytes)).Warnings);
-        Assert.Throws<ImageLimitExceededException>(() => Describe(HeadBytes + PostHeaderBytes - 1));
+        Assert.Throws<LimitExceededException>(() => Describe(HeadBytes + PostHeaderBytes - 1));
 
         IReadOnlyList<FontInfo> Describe(int bytes)
         {
             using IByteSource source = ByteSource.FromMemory(packed);
             var limits = new FontLimits { MaxDecompressedBytes = bytes };
-            return FontFile.ReadInfo(source, new FontLoadOptions { Limits = limits }, Token);
+            return FontFile.ReadInfo(source, new FontReadOptions { Limits = limits }, Token);
         }
     }
 
@@ -212,7 +212,7 @@ public sealed class WoffTests
         byte[] packed = new WoffBuilder { Font = Sound().Build() }.Build();
 
         for (int length = 4; length < packed.Length; length++)
-            Assert.Throws<MalformedFileException>(() => FontFile.Load(packed.AsMemory(0, length)));
+            Assert.Throws<MalformedFileException>(() => FontFile.Read(packed.AsMemory(0, length)));
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class WoffTests
     {
         byte[] font = Sound().Add("name", [1, 2, 3, 4]).Build();
 
-        Assert.Throws<MalformedFileException>(() => FontFile.Load(new WoffBuilder { Font = font }.Build()));
+        Assert.Throws<MalformedFileException>(() => FontFile.Read(new WoffBuilder { Font = font }.Build()));
     }
 
     // A collection, a WOFF font and a signature no one knows.
@@ -233,7 +233,7 @@ public sealed class WoffTests
         byte[] packed = new WoffBuilder { Font = Sound().Build() }.Build();
         System.Text.Encoding.ASCII.GetBytes(flavor).CopyTo(packed, 4);
 
-        Assert.Throws<UnsupportedFormatException>(() => FontFile.Load(packed));
+        Assert.Throws<UnsupportedFormatException>(() => FontFile.Read(packed));
     }
 
     // Damage to the compressed bytes: their header, their data and the checksum at their end.
@@ -251,7 +251,7 @@ public sealed class WoffTests
         {
             byte[] copy = [.. packed];
             copy[damaged] ^= 0xFF;
-            Assert.Throws<MalformedFileException>(() => FontFile.Load(copy));
+            Assert.Throws<MalformedFileException>(() => FontFile.Read(copy));
         }
     }
 
@@ -261,15 +261,15 @@ public sealed class WoffTests
     {
         byte[] font = new SfntBuilder().Set("GSUB", Filler).Build();
         byte[] packed = new WoffBuilder { Font = font }.Build();
-        FontFace face = FontFile.Load(packed, cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Read(packed, cancellationToken: Token).Faces[0];
         int total = (int)face.Sfnt.Tables.ToArray().Sum(table => table.Length);
 
-        Assert.Single(FontFile.Load(packed, Limits(total), Token).Faces);
+        Assert.Single(FontFile.Read(packed, Limits(total), Token).Faces);
         var requested = new List<long>();
         AllocationHook.Requested = requested.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(packed, Limits(total - 1), Token));
+            Assert.Throws<LimitExceededException>(() => FontFile.Read(packed, Limits(total - 1), Token));
         }
         finally
         {
@@ -278,12 +278,12 @@ public sealed class WoffTests
 
         Assert.All(requested, bytes => Assert.True(bytes < total, $"{bytes} bytes were requested"));
         int count = face.Sfnt.Tables.Length;
-        Assert.Single(FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count } }, Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            FontFile.Load(packed, new() { Limits = new FontLimits { MaxTables = count - 1 } }, Token)
+        Assert.Single(FontFile.Read(packed, new() { Limits = new FontLimits { MaxTables = count } }, Token).Faces);
+        Assert.Throws<LimitExceededException>(() =>
+            FontFile.Read(packed, new() { Limits = new FontLimits { MaxTables = count - 1 } }, Token)
         );
 
-        static FontLoadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
+        static FontReadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
     }
 
     // A few bytes that declare 200 MB, which no zlib data that short can hold.
@@ -300,7 +300,7 @@ public sealed class WoffTests
         AllocationHook.Requested = bytes => largest = Math.Max(largest, bytes);
         try
         {
-            Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+            Assert.Throws<MalformedFileException>(() => FontFile.Read(packed, cancellationToken: Token));
         }
         finally
         {
@@ -323,7 +323,7 @@ public sealed class WoffTests
         };
         try
         {
-            Assert.Throws<OperationCanceledException>(() => FontFile.Load(packed, cancellationToken: source.Token));
+            Assert.Throws<OperationCanceledException>(() => FontFile.Read(packed, cancellationToken: source.Token));
         }
         finally
         {
@@ -348,7 +348,7 @@ public sealed class WoffTests
             for (int i = random.Next(3); i >= 0; i--)
                 damaged[random.Next(4, reach)] = (byte)(random.Next(3) == 0 ? 0xFF : random.Next(256));
             using IByteSource source = ByteSource.FromMemory(damaged);
-            foreach (Action read in (Action[])[() => FontFile.Load(damaged), () => FontFile.ReadInfo(source, new(), Token)])
+            foreach (Action read in (Action[])[() => FontFile.Read(damaged), () => FontFile.ReadInfo(source, new(), Token)])
             {
                 try
                 {
@@ -356,7 +356,7 @@ public sealed class WoffTests
                     loaded++;
                 }
                 catch (FileFormatException e)
-                    when (e is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException)
+                    when (e is MalformedFileException or UnsupportedFormatException or LimitExceededException)
                 {
                     refused++;
                 }

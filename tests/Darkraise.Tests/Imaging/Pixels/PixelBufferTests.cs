@@ -1,6 +1,7 @@
 using System.Buffers;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Pixels;
@@ -59,7 +60,7 @@ public sealed class PixelBufferTests
         CodecBuffers.AcquiredForTests = acquired.Add;
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() => PixelBuffer.Allocate(65_535, 65_535, PixelFormat.RgbaFloat));
+            Assert.Throws<LimitExceededException>(() => PixelBuffer.Allocate(65_535, 65_535, PixelFormat.RgbaFloat));
         }
         finally
         {

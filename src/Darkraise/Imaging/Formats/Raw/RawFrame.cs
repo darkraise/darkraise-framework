@@ -45,7 +45,7 @@ internal sealed class RawFrame : IDisposable
     /// before: the reader writes or clears every row.
     /// </summary>
     /// <exception cref="MalformedFileException">A side is shorter than 1.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public static RawFrame Create(int width, int height, int channels, bool isFloat, RawFrameFacts facts, DecodeLimits limits)
     {
         if (width < 1 || height < 1)
@@ -56,7 +56,7 @@ internal sealed class RawFrame : IDisposable
         long most = Math.Min(limits.MaxDecompressedBytes, Array.MaxLength);
         if (bytes > most)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw picture {width}x{height} with {channels} channels needs {bytes} bytes; the most a decode may hold is {most}."
             );
         }

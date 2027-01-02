@@ -22,7 +22,7 @@ internal static class NikonSmall
 
     /// <summary>Fills the frame, its rows on the context's workers.</summary>
     /// <exception cref="MalformedFileException">The rows are not whole pairs, or the stream is too short.</exception>
-    /// <exception cref="ImageLimitExceededException">The samples take more than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The samples take more than MaxInputBytes.</exception>
     public static void Decode(IByteSource source, RawStream stream, RawFrame frame, RawDecodeContext context)
     {
         if (frame.Channels != Channels || frame.Width % 2 != 0)
@@ -39,7 +39,7 @@ internal static class NikonSmall
 
         if (stored > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The raw samples take {stored} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

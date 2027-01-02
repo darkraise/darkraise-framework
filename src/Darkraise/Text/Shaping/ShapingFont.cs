@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Fonts;
 using Darkraise.Text.Shaping.OpenType;
 using Darkraise.Text.Unicode;
@@ -243,7 +244,7 @@ public sealed class ShapingFont
             );
             return new VariationDeltas(coords, store, store.GetScales(rounded, cancellationToken));
         }
-        catch (Exception exception) when (exception is MalformedFileException or ImageLimitExceededException)
+        catch (Exception exception) when (exception is MalformedFileException or LimitExceededException)
         {
             warnings.Add(new ShapingWarning("GDEF", $"The variation store of the GDEF table was left out: {exception.Message}"));
             return new VariationDeltas(coords, null, []);

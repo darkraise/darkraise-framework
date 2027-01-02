@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Horizontal boxes in vertical text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  body { text-orientation: sideways; }
+  td { padding: 1px; background: #cdc; }
+  .f { display: flex; writing-mode: horizontal-tb; background: #dde; }
+  .d { display: grid; writing-mode: horizontal-tb; background: #dde; }
+  table { writing-mode: horizontal-tb; border-spacing: 2px; background: #dde; }
+  fieldset { writing-mode: horizontal-tb; margin: 1px 2px 3px 4px; padding: 2px 4px 6px 8px; border: 2px solid; }
+  legend { padding: 0; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 200px; width: 500px">aa<div class="f"><div>aa bb</div><div>cc</div></div><div class="f" style="width: 100px; height: 50px; margin: auto"><div style="flex: 1">aa bb cc</div></div>bb</section>
+  <section class="lr" style="height: 200px; width: 500px">aa<div class="f"><div>aa bb</div><div>cc</div></div><div class="f" style="width: 100px; height: 50px; margin: auto"><div style="flex: 1">aa bb cc</div></div>bb</section>
+  <section class="v" style="height: 200px; width: 500px">aa<table><tr><td>aa bb</td><td>cc</td></tr><tr><td>aa</td><td>bb<br>cc</td></tr></table><table style="width: 50%"><caption>aa</caption><tr><td>aa</td></tr></table></section>
+  <section class="lr" style="height: 200px; width: 500px">aa<table><tr><td>aa bb</td><td>cc</td></tr><tr><td>aa</td><td>bb<br>cc</td></tr></table><table style="width: 50%"><caption>aa</caption><tr><td>aa</td></tr></table></section>
+  <section class="v" style="height: 200px; width: 500px">aa<div class="d" style="grid-template-columns: 30px 1fr"><div>aa</div><div>aa bb</div><div class="v">aa bb</div></div><div class="d" style="width: 200px; grid-template-columns: 1fr 1fr; height: 50%"><div>aa</div><div>bb</div></div><fieldset><legend>aa</legend><p>bb cc</p></fieldset></section>
+  <section class="lr" style="height: 200px; width: 500px">aa<div class="d" style="grid-template-columns: 30px 1fr"><div>aa</div><div>aa bb</div><div class="lr">aa bb</div></div><div class="d" style="width: 200px; grid-template-columns: 1fr 1fr; height: 50%"><div>aa</div><div>bb</div></div><fieldset><legend>aa</legend><p>bb cc</p></fieldset></section>
+  <section class="v" style="height: 200px">aa<p class="h" style="margin: 1em 2em">aa bb</p>bb <span class="h" style="display: inline-block">aa<br>bb cc</span> dd <span class="h" style="display: inline-block; width: 30px; height: 20px; margin: 1px 2px 3px 4px"></span></section>
+  <section class="lr" style="height: 200px">aa<p class="h" style="margin: 1em 2em">aa bb</p>bb <span class="h" style="display: inline-block">aa<br>bb cc</span> dd <span class="h" style="display: inline-block; width: 30px; height: 20px; margin: 1px 2px 3px 4px"></span></section>
+  <section class="v" style="height: 200px"><table style="border-collapse: collapse"><tr><td>aa</td><td style="border: 4px solid; border-left: 2px solid">bb</td></tr></table><div style="max-width: 24px"><p class="h">aa bb cc</p></div><div style="max-width: 24px"><span><p class="h">aa bb cc</p></span></div></section>
+  <section class="lr" style="height: 200px"><table style="border-collapse: collapse"><tr><td>aa</td><td style="border: 4px solid; border-left: 2px solid">bb</td></tr></table><div style="max-width: 24px"><p class="h">aa bb cc</p></div><div style="max-width: 24px"><span><p class="h">aa bb cc</p></span></div></section>
+</body>
+</html>

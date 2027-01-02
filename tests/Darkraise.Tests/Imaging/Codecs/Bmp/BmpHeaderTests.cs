@@ -328,10 +328,10 @@ public sealed class BmpHeaderTests
         try
         {
             if (identifyRefuses)
-                Assert.Throws<ImageLimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
+                Assert.Throws<LimitExceededException>(() => Codec.Identify(ByteSource.FromMemory(file), limits, default));
             else
                 Assert.Equal(width, Codec.Identify(ByteSource.FromMemory(file), limits, default).Width);
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, sink, default)
             );
         }
@@ -371,7 +371,7 @@ public sealed class BmpHeaderTests
         CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
         try
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
+            Assert.Throws<LimitExceededException>(() =>
                 Codec.Decode(source, new DecodeRequest { Limits = lifted }, sink, default)
             );
         }

@@ -51,9 +51,38 @@ internal enum StaticEdge : byte
     End,
 }
 
+internal static class StaticEdges
+{
+    internal static StaticEdge Opposite(this StaticEdge edge) => (StaticEdge)(StaticEdge.End - edge);
+
+    // An alignment along the lines of a container, its left and right given as the start and the end they are there.
+    internal static string ToLogical(string alignment, StyleFlow container)
+    {
+        if (!container.IsRightToLeft)
+            return alignment;
+        if (alignment.EndsWith("left", StringComparison.Ordinal))
+            return alignment[..^4] + "end";
+        return alignment.EndsWith("right", StringComparison.Ordinal) ? alignment[..^5] + "start" : alignment;
+    }
+}
+
 // justify-self of a block in a block container: the edge it is put at, whether it then stays inside the container, and whether
 // an auto width is its content's or, whatever a ratio makes of the height, the container's.
-internal readonly record struct Justification(StaticEdge Edge, bool IsSafe, bool FitsContent, bool Stretches = false);
+internal readonly record struct Justification(
+    StaticEdge Edge,
+    bool IsSafe,
+    bool FitsContent,
+    bool Stretches = false,
+    EdgeBasis Basis = EdgeBasis.Container
+);
+
+/// <summary>What the start and the end of an alignment go by: the container's direction, the box's own, or neither (left and right).</summary>
+internal enum EdgeBasis : byte
+{
+    Container,
+    Own,
+    Physical,
+}
 
 /// <summary>
 /// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
@@ -96,6 +125,25 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // A restyle that moves nothing gives a box its new one (StyleRebinding).
     internal ComputedStyle Style { get; set; } = style;
+
+    // Which way the box's own lines and children run: its style's flow, and for the root the body's (BoxFlows).
+    internal StyleFlow Flow { get; set; }
+
+    // The flow of the block, flex, grid or table container the box is in. It decides which margin gives way, where the static
+    // position is and which side inline-start is of. An out-of-flow box's insets go by its ContainingBlock instead.
+    internal StyleFlow OuterFlow { get; set; }
+
+    // The border of flows the box is, for one whose lines lie another way than those of its container; null for any other box.
+    internal FlowCrossing? Crossing { get; set; }
+
+    // Whether an atomic inline stands on its line at a level (UAX #9) from right to left; null for a box that is on no line.
+    internal bool? RunsToLeft { get; set; }
+
+    // The side the box floats to; None for one in flow. Whether it is one that can float is the box tree's to say.
+    internal FloatSides FloatSide => Style.FloatSide(OuterFlow);
+
+    // The floats the box goes below.
+    internal FloatSides ClearedSides => Style.ClearedSides(OuterFlow);
 
     // The element the box is for; null for an anonymous box, a text box and generated content.
     internal HtmlElement? Element { get; } = element;
@@ -157,11 +205,19 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     internal StaticEdge StaticEdgeY { get; private set; }
 
-    // The static position of a child aligned in a rectangle of its container.
-    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
+    // The static position at the inline start of a rectangle of the container that begins and ends at these places.
+    internal void SetStaticStart(float left, float right, float y, bool isRightToLeft)
     {
-        (StaticX, StaticY) = (area.X + At(x, area.Width), area.Y + At(y, area.Height));
-        (StaticEdgeX, StaticEdgeY) = (x, y);
+        (StaticX, StaticY) = (isRightToLeft ? right : left, y);
+        StaticEdgeX = isRightToLeft ? StaticEdge.End : StaticEdge.Start;
+    }
+
+    // The static position of a child aligned in a rectangle of its container, whose start and end these are.
+    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y, bool isRightToLeft)
+    {
+        float across = At(x, area.Width);
+        (StaticX, StaticY) = (area.X + (isRightToLeft ? area.Width - across : across), area.Y + At(y, area.Height));
+        (StaticEdgeX, StaticEdgeY) = (isRightToLeft ? x.Opposite() : x, y);
 
         float At(StaticEdge edge, float size) =>
             edge switch
@@ -170,6 +226,20 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
                 StaticEdge.End => size,
                 _ => 0,
             };
+    }
+
+    // The static position as the page has it, or as the frame it was noted in: that of a vertical container so wide (VerticalFlow).
+    internal void TurnStaticPosition(WritingMode mode, float across, bool isBack)
+    {
+        bool isFromRight = mode == WritingMode.VerticalRl;
+        if (isBack)
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (StaticY, across - StaticX, StaticEdgeY, StaticEdgeX.Opposite())
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
+        else
+            (StaticX, StaticY, StaticEdgeX, StaticEdgeY) = isFromRight
+                ? (across - StaticY, StaticX, StaticEdgeY.Opposite(), StaticEdgeX)
+                : (StaticY, StaticX, StaticEdgeY, StaticEdgeX);
     }
 
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
@@ -238,6 +308,21 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A list item's outside marker, placed beside its first line and outside the flow; null for none or inside.
     internal LayoutBox? Marker { get; set; }
 
+    // A box that takes annotations.
+    internal bool IsRuby =>
+        Style.Keyword(BoxStyles.Display) is var display
+        && (Kind == BoxKind.Inline && display == "ruby" || Kind == BoxKind.Block && display == "block ruby");
+
+    // The annotation of a ruby element, which stands beside the line that holds its base.
+    internal bool IsAnnotation { get; init; }
+
+    // Where the parts of an annotation are on the page whose base is on several lines: its box is the first one.
+    internal IEnumerable<LayoutRect> AnnotationParts =>
+        IsAnnotation && Fragments is { } parts ? parts.Select(part => part.Offset(PaintX - X, PaintY - Y)) : [];
+
+    // How far below the top of an annotation its base's line is.
+    internal float AnnotationAnchor { get; set; }
+
     // A marker box: a list item's outside marker, or its inside marker among the item's inline content.
     internal bool IsMarker { get; init; }
 
@@ -292,6 +377,17 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
 
     // Inline, text and line-break boxes: one rectangle per line they appear on (border boxes; content areas for text).
     internal List<LayoutRect>? Fragments { get; set; }
+
+    // Which of an inline box's left and right edges each of its Fragments has. Null while they lie from left to right in their
+    // order: the first one then has the left edge and the last one the right.
+    internal List<BoxSides>? FragmentSides { get; set; }
+
+    // The edges of one of the box's fragments.
+    internal BoxSides SidesOf(int fragment) =>
+        FragmentSides is { } sides
+            ? sides[fragment]
+            : (fragment == 0 ? BoxSides.Left : BoxSides.None)
+                | (fragment == Fragments!.Count - 1 ? BoxSides.Right : BoxSides.None);
 
     internal List<LineBox>? Lines { get; set; }
 
@@ -366,12 +462,39 @@ internal enum LineFragmentKind : byte
     Hyphen,
 }
 
-/// <summary>A piece of a line: a text box's characters, an atomic inline, or the hyphen a soft hyphen shows.</summary>
-internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect);
+// The edges of an inline box that a fragment of it shows with their margin, border and padding. On a vertical line Left is its
+// edge at the top, and Right the one at the bottom.
+[Flags]
+internal enum BoxSides : byte
+{
+    None = 0,
+    Left = 1,
+    Right = 2,
+    Both = Left | Right,
+}
+
+/// <summary>
+/// A piece of a line: a text box's characters of one bidi level and one orientation, an atomic inline, or the hyphen a soft
+/// hyphen shows. The fragments of a line stand in the order of the text; only their rectangles say where each one lies.
+/// </summary>
+internal readonly record struct LineFragment(LineFragmentKind Kind, LayoutBox Box, int Start, int End, LayoutRect Rect)
+{
+    // The embedding level (UAX #9) of the characters.
+    internal byte Level { get; init; }
+
+    internal bool IsRightToLeft => (Level & 1) != 0;
+
+    // Whether the characters stand upright on a vertical line, each below the one before; the others lie on it, turned to the right.
+    internal bool IsUpright { get; init; }
+}
 
 /// <summary>One line of a block container, relative to the container's border box.</summary>
 internal sealed class LineBox
 {
+    // Whether the line runs down the page. Top, Height and Baseline are then x, and Left and ContentWidth, like EllipsisX, y:
+    // the line lies between Top and Top + Height from left to right, with the tops of its letters at the right.
+    internal bool IsVertical { get; set; }
+
     internal float Top { get; set; }
 
     internal float Height { get; set; }
@@ -386,8 +509,14 @@ internal sealed class LineBox
 
     internal float ContentWidth { get; set; }
 
+    // Whether the line begins at its right, as the paragraph it is of does.
+    internal bool IsRightToLeft { get; init; }
+
     // The extra advance each justification opportunity takes.
     internal float Expansion { get; set; }
+
+    // How far annotations lie over the line before it and the one behind it, which have the room for them.
+    internal (float Before, float Behind) Beyond { get; set; }
 
     // The ranges of the container's inline content the line holds.
     internal int StartEvent { get; set; }
@@ -400,4 +529,17 @@ internal sealed class LineBox
     internal int EllipsisAt { get; set; } = -1;
 
     internal float EllipsisX { get; set; }
+
+    // The characters an ellipsis leaves of each of the Fragments, an empty range for one it hides: set only for a line that is
+    // not in the order of its text, where it hides what is seen last. EllipsisAt is then the end of what it stands beside.
+    internal List<(int Start, int End)>? Shown { get; set; }
+
+    // The characters of one of the line's fragments that are painted.
+    internal (int Start, int End) ShownOf(int fragment)
+    {
+        if (Shown is not null)
+            return Shown[fragment];
+        LineFragment whole = Fragments[fragment];
+        return (whole.Start, EllipsisAt >= 0 ? Math.Min(whole.End, EllipsisAt) : whole.End);
+    }
 }

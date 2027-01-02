@@ -101,7 +101,7 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(sorted(files), pinned)
         self.assertEqual({name[0] for name in pinned}, set("gqbx"))
         excluded = {entry["id"]: entry for entry in source["excluded"]}
-        malformed, unsupported, limit = "MalformedFileException", "UnsupportedFormatException", "ImageLimitExceededException"
+        malformed, unsupported, limit = "MalformedFileException", "UnsupportedFormatException", "LimitExceededException"
         for name in pinned:
             entry, case_id = files[name], name[:-len(".bmp")].replace("/", "-")
             self.assertIn(entry["outcome"], ("decode", "refuse", "excluded"), name)

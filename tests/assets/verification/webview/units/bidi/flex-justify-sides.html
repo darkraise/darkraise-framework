@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>justify-content of flex rows from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  .f { display: flex; height: 12px; padding: 0 5px 0 11px; }
+  .f > * { width: 50px; height: 10px; background: #ccd; }
+  i { display: block; width: 20px; height: 5px; }
+  section.f { margin-bottom: 3px; }
+  .f > .big { width: 200px; flex: none; }
+</style>
+</head>
+<body>
+  <section class="f r" style="justify-content: start"><div></div><div></div></section>
+  <section class="f r" style="justify-content: end"><div></div><div></div></section>
+  <section class="f r" style="justify-content: left"><div></div><div></div></section>
+  <section class="f r" style="justify-content: right"><div></div><div></div></section>
+  <section class="f r" style="justify-content: flex-start"><div></div><div></div></section>
+  <section class="f r" style="justify-content: flex-end"><div></div><div></div></section>
+  <section class="f r" style="justify-content: center"><div></div><div></div></section>
+  <section class="f r" style="justify-content: space-between"><div></div><div></div></section>
+  <section class="f r" style="justify-content: space-around"><div></div><div></div></section>
+  <section class="f r" style="justify-content: space-evenly"><div></div><div></div></section>
+  <section class="f r" style="flex-direction: row-reverse; justify-content: left"><div></div><div></div></section>
+  <section class="f r" style="flex-direction: row-reverse; justify-content: right"><div></div><div></div></section>
+  <section class="f r" style="flex-direction: row-reverse; justify-content: flex-end"><div></div><div></div></section>
+  <section class="f r" style="flex-direction: row-reverse; justify-content: start"><div></div><div></div></section>
+  <section class="f r" style="justify-content: left"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: right"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: center"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: safe center"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: safe left"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: unsafe right"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: space-between"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="justify-content: end"><div class="big"></div><div class="big"></div></section>
+  <section class="f r" style="flex-direction: column; justify-content: left"><div></div></section>
+  <section class="f r" style="flex-direction: column; justify-content: right"><div></div></section>
+  <section class="f r" style="flex-direction: column; justify-content: end"><div></div></section>
+</body>
+</html>

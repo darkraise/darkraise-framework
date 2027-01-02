@@ -71,7 +71,7 @@ public sealed class VorbisDecoder : IAudioDecoder
         {
             return OggReader.Open(source, MediaSound.LimitsOf(limits), cancellationToken, isUniform: true);
         }
-        catch (ImageLimitExceededException exceeded)
+        catch (LimitExceededException exceeded)
         {
             throw new AudioLimitExceededException(exceeded.Message);
         }

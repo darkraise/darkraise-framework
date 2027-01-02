@@ -206,7 +206,7 @@ internal sealed class TiffAppendWriter
 
             if (!Big && fields.Count > ushort.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The {kind} directory would hold {fields.Count} entries, more than a classic TIFF IFD can."
                 );
             }
@@ -225,7 +225,7 @@ internal sealed class TiffAppendWriter
 
         if (!Big && cursor > 1L << 32)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The rewritten classic TIFF would take {cursor} bytes, past the 4 GiB its 32-bit offsets reach; rewrite it as BigTIFF first."
             );
         }
@@ -336,7 +336,7 @@ internal sealed class TiffAppendWriter
     {
         if (pointer.Count > (ulong)_limits.MaxIfds)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pointer tag 0x{pointer.Tag:X4} at {pointer.EntryOffset} names {pointer.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
             );
         }
@@ -425,7 +425,7 @@ internal sealed class TiffAppendWriter
 
             if (!Big && entry.Count > uint.MaxValue)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"EXIF tag 0x{entry.Tag:X4} holds {entry.Count} values, more than a classic TIFF entry counts."
                 );
             }
@@ -564,7 +564,7 @@ internal sealed class TiffAppendWriter
 
         if (width < 8 && (ulong)value > uint.MaxValue)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The pointer at {offset} holds 32 bits, too few for the new directory's offset {value}."
             );
         }
@@ -709,7 +709,7 @@ internal sealed class TiffAppendWriter
 
         if (size > _limits.MaxBlockBytes || size > _limits.MaxTotalBytes - _packetBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The XMP packet of tag 0x{entry.Tag:X4} at {entry.EntryOffset} takes {size} bytes, over the MaxBlockBytes or MaxTotalBytes limit, so it is not searched for a position."
             );
         }
@@ -733,14 +733,14 @@ internal sealed class TiffAppendWriter
             _cancellationToken.ThrowIfCancellationRequested();
             if (_followed.Count > _limits.MaxIfds)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF names more than {_limits.MaxIfds} IFDs, over the MaxIfds cap, at {offset}."
                 );
             }
 
             if (depth > _limits.MaxNestingDepth)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The IFD at {offset} nests deeper than the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
                 );
             }

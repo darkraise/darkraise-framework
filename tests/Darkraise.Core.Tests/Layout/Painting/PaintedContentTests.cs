@@ -341,6 +341,13 @@ public sealed class PaintedContentTests
     [InlineData("<input id=f value=abcd>", "letter-spacing:10px;text-align:right", "abcd", 180, 30)]
     [InlineData("<input id=f value=abcd>", "text-indent:-30px;text-align:center", "abcd", 95, 20)]
     [InlineData("<input id=f value='ab  '>", "text-align:right", "ab  ", 220, 20)]
+    [InlineData(
+        "<input id=f value=\u0633\u0644\u0627\u0645>",
+        "letter-spacing:10px;text-align:right",
+        "\u0633\u0644\u0627\u0645",
+        220,
+        20
+    )]
     [InlineData("<input id=f placeholder=abcd>", "letter-spacing:10px;text-align:center", "abcd", 90, 30)]
     [InlineData("<input id=f type=password value=ab>", "letter-spacing:10px;text-transform:uppercase", "\u2022\u2022", 0, 30)]
     [InlineData("<select id=f><option>abcd</select>", "letter-spacing:10px;text-align:right", "abcd", 164, 30)]

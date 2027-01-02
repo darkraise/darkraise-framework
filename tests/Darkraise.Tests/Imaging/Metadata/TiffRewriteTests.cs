@@ -326,7 +326,7 @@ public sealed class TiffRewriteTests
             description
         );
 
-        var e = Assert.Throws<ImageLimitExceededException>(() =>
+        var e = Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(source, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 
@@ -371,7 +371,7 @@ public sealed class TiffRewriteTests
 
         using IByteSource bytes = ByteSource.FromMemory(source);
         using var output = new MemoryStream();
-        var e = Assert.Throws<ImageLimitExceededException>(() =>
+        var e = Assert.Throws<LimitExceededException>(() =>
             MetadataWriter.Rewrite(bytes, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
 

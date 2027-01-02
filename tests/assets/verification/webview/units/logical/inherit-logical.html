@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>inherit on logical properties</title>
+<style>
+  body { margin: 0; font-size: 16px; }
+  section { position: relative; width: 400px; margin-bottom: 2px; }
+  /* The child shows the edges of the content box. */
+  .c { margin: 0; background: #ccd; }
+  .c > i { display: block; height: 4px; background: #99a; }
+</style>
+</head>
+<body>
+<section>Text</section>
+<section><div class="c" dir="ltr" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="ltr" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="ltr" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section><div class="c" dir="ltr" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="ltr" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="ltr" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section style="height: 10px"><div class="c" dir="ltr" style="position: absolute; inset: 1px 8px 2px 7px"><div class="c" dir="rtl" style="position: absolute; inset-block: inherit; inset-inline: inherit"></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="ltr" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="ltr" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="ltr" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="ltr" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="ltr" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="ltr" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section style="height: 10px"><div class="c" dir="rtl" style="position: absolute; inset: 1px 8px 2px 7px"><div class="c" dir="ltr" style="position: absolute; inset-block: inherit; inset-inline: inherit"></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin: 0 20px 0 10px; padding: 0 4px 0 3px; border: solid; border-width: 0 6px 0 5px"><div class="c" dir="rtl" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline-start: inherit; padding-inline-start: inherit; border-style: solid; border-width: 0; border-inline-start-width: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline: inherit; padding-inline: inherit"><i></i></div></div></section>
+<section><div class="c" dir="rtl" style="margin-inline: 10px 20px; padding-inline: 3px 4px; border: solid; border-width: 0; border-inline-width: 5px 6px"><div class="c" dir="rtl" style="margin-inline: inherit; margin-left: 1px"><i></i></div></div></section>
+<section style="height: 10px"><div class="c" dir="rtl" style="position: absolute; inset: 1px 8px 2px 7px"><div class="c" dir="rtl" style="position: absolute; inset-block: inherit; inset-inline: inherit"></div></div></section>
+</body>
+</html>

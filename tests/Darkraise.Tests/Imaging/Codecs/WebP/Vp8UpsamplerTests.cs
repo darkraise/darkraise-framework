@@ -174,7 +174,7 @@ public sealed class Vp8UpsamplerTests
             },
             ref charged
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             over.DecodeRgba(new byte[4 * width * height], 4 * width, CancellationToken.None)
         );
         Assert.Equal(0, over.RowsParsed);

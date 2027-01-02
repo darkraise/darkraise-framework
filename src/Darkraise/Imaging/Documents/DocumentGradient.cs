@@ -7,12 +7,7 @@ namespace Darkraise.Imaging.Documents;
 // own constructor.
 public sealed partial class Document
 {
-    /// <param name="spec">
-    /// <b><c>Darkraise.Imaging.Ops.Paint.GradientSpec</c>, fully qualified on purpose.</b> Inside this
-    /// namespace the bare name <c>GradientSpec</c> resolves to the fill-layer type in
-    /// <c>Darkraise.Imaging.Documents</c>, which carries no alpha track and no dither flag — and it would
-    /// compile.
-    /// </param>
+    /// <param name="spec">The colour and alpha stops.</param>
     /// <param name="target">The raster layer the gradient fills.</param>
     /// <param name="shape">The gradient geometry.</param>
     /// <param name="reverse">Whether the stops run from end to start.</param>

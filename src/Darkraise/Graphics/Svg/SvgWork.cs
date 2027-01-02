@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Svg;
 
@@ -43,7 +43,7 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
     internal static void CheckStack()
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw new ImageLimitExceededException("The SVG document nests its parts too deep for the thread's stack.");
+            throw new LimitExceededException("The SVG document nests its parts too deep for the thread's stack.");
     }
 
     /// <summary>Counts characters of the document's text, which are kept until the drawing is done.</summary>
@@ -112,9 +112,9 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
         _nextCheck = _done + StepsPerTokenCheck;
     }
 
-    private ImageLimitExceededException Spent(string message)
+    private LimitExceededException Spent(string message)
     {
         IsSpent = true;
-        return new ImageLimitExceededException(message);
+        return new LimitExceededException(message);
     }
 }

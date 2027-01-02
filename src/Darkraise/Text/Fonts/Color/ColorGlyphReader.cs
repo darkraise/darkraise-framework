@@ -6,6 +6,7 @@
 
 using System.Numerics;
 using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.Color;
 
@@ -406,7 +407,7 @@ internal sealed class ColorGlyphReader
             _left -= nodes;
             if (_left < 0)
             {
-                throw new ImageLimitExceededException($"A colour glyph has more than {MaxNodes} paints.");
+                throw new LimitExceededException($"A colour glyph has more than {MaxNodes} paints.");
             }
         }
     }

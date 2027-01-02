@@ -72,4 +72,136 @@ public sealed partial class ElementStyleTests
         using Scripted.Page page = ElementPages.Open();
         Assert.Equal(expected, ElementPages.Answer(page, source));
     }
+
+    [Theory]
+    [InlineData("margin-inline-start: 1px; margin-inline-end: 2px", "margin-inline: 1px 2px;")]
+    [InlineData("margin-left: 3px; margin-inline: 1px", "margin-left: 3px; margin-inline: 1px;")]
+    [InlineData("margin: 1px; margin-inline-start: 2px", "margin: 1px; margin-inline-start: 2px;")]
+    [InlineData("inset-block: 1px; inset-inline: 2px 3px", "inset-block: 1px; inset-inline: 2px 3px;")]
+    [InlineData("-webkit-border-start: 4px solid", "border-inline-start: 4px solid;")]
+    [InlineData("border-inline-start: 1px solid red; border-inline-end: 1px solid red", "border-inline: 1px solid red;")]
+    [InlineData(
+        "border-inline-start-color: red; border-inline-start-style: solid; border-inline-start-width: 1px",
+        "border-inline-start: 1px solid red;"
+    )]
+    [InlineData("border-inline-width: 1px 2px", "border-inline-width: 1px 2px;")]
+    [InlineData(
+        "border-start-start-radius: 1px; border-top-left-radius: 2px",
+        "border-start-start-radius: 1px; border-top-left-radius: 2px;"
+    )]
+    [InlineData("inline-size: 1px; width: 2px", "inline-size: 1px; width: 2px;")]
+    [InlineData("margin-inline: var(--x)", "margin-inline: var(--x);")]
+    public void Logical_declarations_are_written_as_chrome_writes_them(string css, string expected)
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(expected, ElementPages.Answer(page, $"(st.style.cssText = '{css}', st.style.cssText)"));
+    }
+
+    // Chrome writes "margin: 1px; margin-inline-start: 2px" here, which says something else in a page from left to right.
+    [Fact]
+    public void Longhands_with_another_form_of_a_side_between_them_are_written_apart()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "margin-top: 1px; margin-right: 1px; margin-inline-start: 2px; margin-bottom: 1px; margin-left: 1px; 1px",
+            ElementPages.Answer(
+                page,
+                "(st.style = 'margin-top: 1px; margin-right: 1px; margin-inline-start: 2px; margin-bottom: 1px; margin-left: 1px', "
+                    + "st.style.color = 'red', st.style.color = '', st.style.cssText + ' ' + getComputedStyle(st).marginLeft)"
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData(
+        "margin-inline-start: 1px; margin-left: 2px",
+        "margin-inline-start",
+        "margin-left: 2px; margin-inline-start: 5px;"
+    )]
+    [InlineData("margin-inline-start: 1px; margin-left: 2px", "margin-left", "margin-inline-start: 1px; margin-left: 5px;")]
+    [InlineData("margin-inline-start: 1px; color: red", "margin-inline-start", "margin-inline-start: 5px; color: red;")]
+    [InlineData("margin-inline-start: 1px; margin-top: 2px", "margin-inline-start", "margin-top: 2px; margin-inline-start: 5px;")]
+    [InlineData("margin-inline-start: 1px; margin-inline-end: 2px", "margin-inline-start", "margin-inline: 5px 2px;")]
+    [InlineData("margin-left: 1px; margin-inline: 2px", "margin", "margin-inline: 2px; margin: 5px;")]
+    [InlineData("margin-left: 5px; margin-inline: 2px", "margin-left", "margin-inline: 2px; margin-left: 5px;")]
+    [InlineData("inline-size: 1px; min-width: 2px", "inline-size", "inline-size: 5px; min-width: 2px;")]
+    [InlineData("inline-size: 1px; height: 2px", "inline-size", "height: 2px; inline-size: 5px;")]
+    [InlineData(
+        "border-inline-start-width: 1px; border-left-color: red",
+        "border-inline-start-width",
+        "border-inline-start-width: 5px; border-left-color: red;"
+    )]
+    public void A_set_side_wins_over_its_other_form(string css, string name, string expected)
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            expected,
+            ElementPages.Answer(page, $"(st.style.cssText = '{css}', st.style.setProperty('{name}', '5px'), st.style.cssText)")
+        );
+    }
+
+    // "all" stands for the logical sides too, and is not written in front of one that it stands behind in part.
+    [Theory]
+    [InlineData("margin-inline-start: 7px", "st.style.all = 'initial'", "all: initial; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "st.style.all = 'initial'", "all: initial; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "st.style.marginLeft = 'initial'", "0px")]
+    [InlineData("all: initial; margin-inline-start: 7px; --a: 1", "st.style.removeProperty('all')", "--a: 1; 0px")]
+    [InlineData("all: initial; margin-inline-start: 7px", "0", "all: initial; margin-inline-start: 7px; 7px")]
+    public void All_takes_the_place_of_the_logical_sides(string css, string change, string expected)
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.EndsWith(
+            expected,
+            ElementPages.Answer(
+                page,
+                $"(st.style.cssText = '{css}', {change}, st.style.cssText = st.style.cssText, "
+                    + "st.style.cssText + ' ' + getComputedStyle(st).marginLeft)"
+            )
+        );
+    }
+
+    // What stood before a shorthand with var() still does when another declaration takes a side of it.
+    [Fact]
+    public void A_parted_shorthand_keeps_its_place()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "--m: 7px; margin-inline-end: 3px; margin: var(--m); margin-left: 9px; 7px",
+            ElementPages.Answer(
+                page,
+                "(st.style.cssText = '--m: 7px; margin-inline-end: 3px; margin: var(--m)', st.style.setProperty('margin-left', '9px'), "
+                    + "st.style.cssText + ' ' + getComputedStyle(st).marginRight)"
+            )
+        );
+    }
+
+    [Fact]
+    public void Two_parted_shorthands_with_one_place_are_both_written()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "border: var(--b); border-top: var(--b); border-top-width: 5px;",
+            ElementPages.Answer(
+                page,
+                "(st.style.cssText = 'border: var(--b)', st.style.borderTopWidth = '5px', st.style.borderTop = 'var(--b)', "
+                    + "st.style.borderTopWidth = '5px', st.style.cssText)"
+            )
+        );
+    }
+
+    [Fact]
+    public void Computed_logical_properties_are_those_of_the_elements_direction()
+    {
+        using Scripted.Page page = ElementPages.Open();
+        Assert.Equal(
+            "0px|3px|3px|3px 0px|1px solid rgb(255, 0, 0)|3px 9px|3px",
+            ElementPages.Answer(
+                page,
+                "(() => { st.dir = 'rtl'; st.style.cssText = 'margin-inline-start: 3px; border-inline: 1px solid red; "
+                    + "position: absolute; inset-inline: 3px 9px; border-start-start-radius: 3px'; const c = getComputedStyle(st); "
+                    + "return [c.marginLeft, c.marginRight, c.marginInlineStart, c.marginInline, c.borderInlineStart, c.insetInline, "
+                    + "c.borderTopRightRadius].join('|') })()"
+            )
+        );
+    }
 }

@@ -259,7 +259,7 @@ internal static class GridLayout
             Axis columns = _axes[Columns];
             ColumnContributions();
             SizeTracks(columns, Columns, width, Mode.Definite);
-            AlignTracks(columns, width!.Value, _style.Keyword(BoxStyles.JustifyContent));
+            AlignTracks(columns, width!.Value, StaticEdges.ToLogical(_style.Keyword(BoxStyles.JustifyContent), box.Flow));
         }
 
         // Sizes the rows in the height given or in an indefinite one, whose height they then give the grid.
@@ -921,6 +921,8 @@ internal static class GridLayout
             {
                 LayoutBox child = item.Box;
                 GiveHeight(item, 0, item.RowsHeight);
+                if (child.Crossing is { IsOrthogonal: true } crossing)
+                    crossing.AreaHeight = item.RowsHeight ?? FixedHeight(item);
                 (item.MinContent[Columns], item.MaxContent[Columns]) = BlockLayout.Intrinsic(child, context);
                 if (child.IsAnonymous)
                     continue;
@@ -928,6 +930,24 @@ internal static class GridLayout
                 item.Edges[Columns] = bp + (child.Style.Margin(1, null) ?? 0) + (child.Style.Margin(3, null) ?? 0);
                 item.OwnMinimum[Columns] = OwnMinimum(child, BoxStyles.MinWidth, bp);
             }
+        }
+
+        // How high the rows of an item are where all have a fixed size, before any is sized.
+        private float? FixedHeight(Item item)
+        {
+            Axis rows = _axes[Rows];
+            context.Step(item.Span[Rows]);
+            float height = GapsIn(rows, item.Start[Rows]!.Value, item.End(Rows));
+            for (int t = item.Start[Rows]!.Value; t < item.End(Rows); t++)
+            {
+                TrackSize size = rows.Tracks[t].Size;
+                (Sizing kind, float least) = Function(size.Min, definiteHeight);
+                (Sizing limit, float most) = Function(size.Max, definiteHeight);
+                if (kind != Sizing.Fixed || limit != Sizing.Fixed)
+                    return null;
+                height += Math.Max(least, most);
+            }
+            return height;
         }
 
         // The height an item has in an area `areaHeight` high, for the widths that are asked of it.
@@ -1673,7 +1693,7 @@ internal static class GridLayout
             float? stretched = StretchedHeight(item, areaWidth, areaHeight);
             bool same =
                 item.LaidOut
-                && !child.IsStale
+                && !ItemLayout.IsStale(child, context)
                 && item.LaidOutWidth == contentWidth
                 && (
                     child.LessLegend(stretched) is not { } content
@@ -1689,12 +1709,13 @@ internal static class GridLayout
             float? right = anonymous ? 0 : style.Margin(1, areaWidth);
             float? top = anonymous ? 0 : style.Margin(0, areaWidth);
             float? bottom = anonymous ? 0 : style.Margin(2, areaWidth);
-            (float x, float marginLeft, float marginRight) = Align(
+            bool isRightToLeft = box.Flow.IsRightToLeft;
+            (float x, float marginStart, float marginEnd) = Align(
                 areaWidth,
                 child.Width,
-                left,
-                right,
-                SelfAlignment(child, inline: true)
+                isRightToLeft ? right : left,
+                isRightToLeft ? left : right,
+                Across(child)
             );
             (float y, float marginTop, float marginBottom) = Align(
                 areaHeight,
@@ -1706,8 +1727,17 @@ internal static class GridLayout
             if (item.BaselineShift is { } shift && top is not null && bottom is not null)
                 y = shift + marginTop;
             child.ItemArea = (areaWidth, areaHeight);
-            child.Margin = new BoxEdges(marginTop, marginRight, marginBottom, marginLeft);
-            child.X = box.ContentLeft + columns.Tracks[item.Start[Columns]!.Value].Position + x;
+            float column = columns.Tracks[item.Start[Columns]!.Value].Position;
+            if (isRightToLeft)
+            {
+                child.Margin = new BoxEdges(marginTop, marginStart, marginBottom, marginEnd);
+                child.X = box.ContentLeft + (width!.Value - (column + x) - child.Width);
+            }
+            else
+            {
+                child.Margin = new BoxEdges(marginTop, marginEnd, marginBottom, marginStart);
+                child.X = box.ContentLeft + column + x;
+            }
             child.Y = box.ContentTop + rows.Tracks[item.Start[Rows]!.Value].Position + y;
         }
 
@@ -1768,6 +1798,18 @@ internal static class GridLayout
             return (offset + start.Value, start.Value, end.Value);
         }
 
+        // An item's alignment along the lines, with every edge given as one of the grid's: left and right as they lie in it, and
+        // the item's own start and end.
+        private string Across(LayoutBox child)
+        {
+            string alignment = StaticEdges.ToLogical(SelfAlignment(child, inline: true), box.Flow);
+            if (child.Flow == box.Flow)
+                return alignment;
+            if (alignment.EndsWith("self-start", StringComparison.Ordinal))
+                return alignment[..^10] + "end";
+            return alignment.EndsWith("self-end", StringComparison.Ordinal) ? alignment[..^8] + "start" : alignment;
+        }
+
         private static StaticEdge Edge(string alignment) =>
             alignment switch
             {
@@ -1791,13 +1833,14 @@ internal static class GridLayout
                 if (child.IsOutOfFlow)
                     child.SetStaticPosition(
                         Positioning.Contains(box, child) ? whole : content,
-                        OutOfFlowEdge(child, inline: true),
-                        OutOfFlowEdge(child, inline: false)
+                        OutOfFlowEdge(Across(child)),
+                        OutOfFlowEdge(SelfAlignment(child, inline: false)),
+                        box.Flow.IsRightToLeft
                     );
         }
 
-        private StaticEdge OutOfFlowEdge(LayoutBox child, bool inline) =>
-            Split(SelfAlignment(child, inline)).Value is var value && value == "last baseline" ? StaticEdge.End : Edge(value);
+        private static StaticEdge OutOfFlowEdge(string alignment) =>
+            Split(alignment).Value is var value && value == "last baseline" ? StaticEdge.End : Edge(value);
 
         // Whether a definite area height changes the item's layout: its own height, min-height or max-height, or one of
         // its content's, is a percentage.

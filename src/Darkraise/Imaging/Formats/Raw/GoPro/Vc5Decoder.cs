@@ -34,7 +34,7 @@ internal static class Vc5Decoder
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">The stream is damaged or of another size.</exception>
     /// <exception cref="UnsupportedFormatException">The stream has a form GoPro's cameras do not write.</exception>
-    /// <exception cref="ImageLimitExceededException">The decode needs more memory than the limits leave beside the frame.</exception>
+    /// <exception cref="LimitExceededException">The decode needs more memory than the limits leave beside the frame.</exception>
     public static void Decode(
         IByteSource source,
         long offset,

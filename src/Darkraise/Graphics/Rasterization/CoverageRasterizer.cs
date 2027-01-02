@@ -6,8 +6,8 @@
 
 using System.Buffers;
 using System.Numerics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Graphics.Rasterization;
 
@@ -328,7 +328,7 @@ internal static class CoverageRasterizer
         {
             _steps += steps;
             if (_steps > _maxSteps)
-                throw new ImageLimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
+                throw new LimitExceededException($"The path's edges cross more than {_maxSteps} pixels.");
         }
 
         private readonly void Touch(int row, int column, int height, int width)

@@ -113,7 +113,7 @@ public sealed class TiffReaderTests
         TiffIfd eleven = reader.ReadIfd(ifd);
         Assert.Equal(11, eleven.Entries.Count);
 
-        var capped = Assert.Throws<ImageLimitExceededException>(() =>
+        var capped = Assert.Throws<LimitExceededException>(() =>
             TiffReader.Open(source, 0, Limits with { MaxEntries = 10 }, TiffHeaderRules.Tiff).ReadIfd(ifd)
         );
         Assert.Contains("IFD at 8", capped.Message, StringComparison.Ordinal);
@@ -289,15 +289,15 @@ public sealed class TiffReaderTests
         AllocationHook.Requested = requested.Add;
         try
         {
-            var capped = Assert.Throws<ImageLimitExceededException>(() => widening.ReadUInt64s(values));
+            var capped = Assert.Throws<LimitExceededException>(() => widening.ReadUInt64s(values));
             Assert.Contains("tag 0x0111", capped.Message, StringComparison.Ordinal);
             Assert.Contains("over the MaxValueBytes cap of 1000", capped.Message, StringComparison.Ordinal);
-            Assert.Throws<ImageLimitExceededException>(() => widening.ReadDoubles(values));
+            Assert.Throws<LimitExceededException>(() => widening.ReadDoubles(values));
             Assert.Empty(requested);
 
             for (int i = 0; i < 4; i++)
                 Assert.Equal(200, widening.ReadBytes(values).Length);
-            var total = Assert.Throws<ImageLimitExceededException>(() => widening.ReadBytes(values));
+            var total = Assert.Throws<LimitExceededException>(() => widening.ReadBytes(values));
             Assert.Contains("MaxTotalBytes", total.Message, StringComparison.Ordinal);
             Assert.Equal(new[] { 200L, 200L, 200L, 200L }, requested);
         }
@@ -374,7 +374,7 @@ public sealed class TiffReaderTests
         Assert.True(looping.LoopDetected);
 
         Assert.Equal(Limits.MaxChainLength, Chain(Limits.MaxChainLength).ReadChain().Count);
-        var longChain = Assert.Throws<ImageLimitExceededException>(() => Chain(Limits.MaxChainLength + 1).ReadChain());
+        var longChain = Assert.Throws<LimitExceededException>(() => Chain(Limits.MaxChainLength + 1).ReadChain());
         Assert.Contains($"over the MaxChainLength cap of {Limits.MaxChainLength}", longChain.Message, StringComparison.Ordinal);
 
         var nested = new Builder(little: true);
@@ -390,7 +390,7 @@ public sealed class TiffReaderTests
             Assert.Equal(8 + (18 * level), current.Offset);
         }
         TiffEntry tooDeep = current.Find(34665)!.Value;
-        var nesting = Assert.Throws<ImageLimitExceededException>(() => deep.ReadSubIfds(tooDeep));
+        var nesting = Assert.Throws<LimitExceededException>(() => deep.ReadSubIfds(tooDeep));
         Assert.Contains($"over the MaxNestingDepth cap of {Limits.MaxNestingDepth}", nesting.Message, StringComparison.Ordinal);
 
         static long[] Offsets(IReadOnlyList<TiffIfd> ifds) => [.. ifds.Select(i => i.Offset)];
@@ -429,7 +429,7 @@ public sealed class TiffReaderTests
         AllocationHook.Requested = requested.Add;
         try
         {
-            var thrown = Assert.Throws<ImageLimitExceededException>(reader.ReadChain);
+            var thrown = Assert.Throws<LimitExceededException>(reader.ReadChain);
             Assert.Contains("MaxTotalBytes", thrown.Message, StringComparison.Ordinal);
             Assert.NotEmpty(requested);
             Assert.True(requested.Sum() <= cap, $"{requested.Sum()} bytes requested");

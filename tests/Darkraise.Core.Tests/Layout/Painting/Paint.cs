@@ -62,7 +62,15 @@ internal static class Paint
         int depth = 0;
         foreach (DisplayItem item in list.Items)
         {
-            if (item is PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem or PushLayerItem)
+            if (
+                item
+                is PushClipItem
+                    or PushTextClipItem
+                    or PushScrollItem
+                    or PushOpacityItem
+                    or PushTransformItem
+                    or PushLayerItem
+            )
                 depth++;
             else if (item is PopItem)
             {

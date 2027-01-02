@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Video.Vp9;
 
@@ -24,7 +25,7 @@ internal sealed class Vp9FrameDecoder(VideoLimits limits, int threads)
     /// <param name="shown">The picture to show, if any.</param>
     /// <returns>How many bytes the frame takes.</returns>
     /// <exception cref="MalformedFileException">The frame is damaged, or needs others that are missing.</exception>
-    /// <exception cref="ImageLimitExceededException">Its picture is over the limit.</exception>
+    /// <exception cref="LimitExceededException">Its picture is over the limit.</exception>
     internal int Decode(ReadOnlySpan<byte> data, out Vp9Reference? shown)
     {
         shown = null;

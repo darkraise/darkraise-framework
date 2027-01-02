@@ -1,8 +1,8 @@
 namespace Darkraise.Imaging.Kernels;
 
-public readonly record struct NoArgs;
+internal readonly record struct NoArgs;
 
-public interface IPixelRowKernel<TArgs>
+internal interface IPixelRowKernel<TArgs>
     where TArgs : struct
 {
     static abstract void ProcessRow(ReadOnlySpan<byte> src, Span<byte> dst, in TArgs args);

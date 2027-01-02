@@ -247,10 +247,12 @@ internal static class RemoteRows
         }
 
         // One pass more, untimed and on a connection of its own, whose log tells of each exchange: else a row whose keys stay the
-        // same would time plain data and nobody would see it. The end of the command comes behind the last turn's exchange.
+        // same would time plain data and nobody would see it. The end of the command comes behind the last turn's exchange. The line
+        // of a turn can leave before the offer of new keys: the old ones then carry a part of its answer, and the next exchange
+        // comes a turn later.
         var exchanges = new KeyExchangeCounter();
         await OnSourceAsync(exchanges, source => TakeTurnsAsync(source, turns, arrived)).ConfigureAwait(false);
-        if (exchanges.Later < turns)
+        if (exchanges.Later * 2 < turns)
         {
             throw new InvalidOperationException(
                 string.Create(CultureInfo.InvariantCulture, $"{exchanges.Later} key exchanges in a pass of {turns} turns")

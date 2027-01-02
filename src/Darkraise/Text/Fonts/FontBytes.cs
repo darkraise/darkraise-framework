@@ -49,7 +49,7 @@ internal sealed class SourceFontBytes(IByteSource source, int maxBytes, Cancella
         cancellationToken.ThrowIfCancellationRequested();
         if (length > maxBytes - _total)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The {structure} needs {length} bytes with {_total} already read; the limit is {maxBytes}."
             );
         }

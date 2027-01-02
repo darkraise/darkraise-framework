@@ -461,7 +461,7 @@ public sealed class IcoDecodeTests
         byte[] png = PngWithProfile(5000);
         DecodeLimits limits = DecodeLimits.Default with { MaxMetadataBytes = 1000 };
         using IByteSource alone = ByteSource.FromMemory(png);
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             new PngCodec().Decode(alone, new DecodeRequest { Limits = limits }, new MemoryPixelSink(), default)
         );
 
@@ -501,7 +501,7 @@ public sealed class IcoDecodeTests
         Assert.Equal(16, Decode(Set, frame: 3, limits: limits).Sink.RowsWritten);
 
         var frames = new Frames();
-        Assert.Throws<ImageLimitExceededException>(() => DecodeFrames(Set, frames, limits: limits));
+        Assert.Throws<LimitExceededException>(() => DecodeFrames(Set, frames, limits: limits));
         Assert.Equal([0], frames.Indices);
         Assert.Equal(256, frames.Sinks[0].RowsWritten);
     }
@@ -514,9 +514,7 @@ public sealed class IcoDecodeTests
         using IByteSource source = ByteSource.FromMemory(file);
         var sink = new MemoryPixelSink();
 
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Ico.Decode(source, new DecodeRequest { Limits = limits }, sink, default)
-        );
+        Assert.Throws<LimitExceededException>(() => Ico.Decode(source, new DecodeRequest { Limits = limits }, sink, default));
 
         Assert.Null(sink.Header);
     }

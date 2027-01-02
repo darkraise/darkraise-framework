@@ -1194,7 +1194,7 @@ jobs:
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.inference | tr -d '\r')"
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference | tr -d '\r')"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 

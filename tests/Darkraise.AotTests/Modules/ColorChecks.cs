@@ -140,12 +140,12 @@ internal static class ColorChecks
     private static void Profiles(CheckContext context)
     {
         byte[] matrixBytes = MatrixProfile();
-        ColorProfile matrix = ColorProfile.Parse(matrixBytes);
+        ColorProfile matrix = ColorProfile.Read(matrixBytes);
         context.Require(matrix.IsMatrixShaper && matrix.ColorSpace == ColorSpaceClass.Rgb, "the matrix profile parses");
         context.Require(matrix.ProfileClass == ProfileClass.Display, $"the matrix profile's class is {matrix.ProfileClass}");
         context.Require(matrix.Description == "aot matrix", $"the matrix profile's description is {matrix.Description}");
 
-        ColorProfile cmyk = ColorProfile.Parse(CmykProfile());
+        ColorProfile cmyk = ColorProfile.Read(CmykProfile());
         context.Require(!cmyk.IsMatrixShaper && cmyk.ColorSpace == ColorSpaceClass.Cmyk, "the CMYK profile parses");
         context.Require(cmyk.ProfileClass == ProfileClass.Output, $"the CMYK profile's class is {cmyk.ProfileClass}");
         foreach (RenderingIntent intent in Intents)
@@ -186,7 +186,7 @@ internal static class ColorChecks
                 [ColorProfile.SRgb, ColorProfile.AdobeRgbCompatible, ColorProfile.DisplayP3, ColorProfile.LabD50]
         )
         {
-            ColorProfile parsed = ColorProfile.Parse(builtIn.ToIcc());
+            ColorProfile parsed = ColorProfile.Read(builtIn.ToIcc());
             context.Require(ReferenceEquals(parsed, builtIn), $"{builtIn.Id} does not parse back to itself");
         }
 
@@ -194,7 +194,7 @@ internal static class ColorChecks
         bool refused = false;
         try
         {
-            ColorProfile.Parse(matrixBytes.AsMemory(0, 140));
+            ColorProfile.Read(matrixBytes.AsMemory(0, 140));
         }
         catch (MalformedFileException)
         {
@@ -205,7 +205,7 @@ internal static class ColorChecks
 
     private static void Tables(CheckContext context)
     {
-        ColorProfile cmyk = ColorProfile.Parse(CmykProfile());
+        ColorProfile cmyk = ColorProfile.Read(CmykProfile());
         List<string> failures = [];
 
         List<double> blackPoints = [];

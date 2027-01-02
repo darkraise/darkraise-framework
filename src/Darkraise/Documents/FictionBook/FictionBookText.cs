@@ -49,6 +49,6 @@ internal static class FictionBookText
         }
     }
 
-    private static ImageLimitExceededException TooLarge(FictionBookOptions options) =>
+    private static LimitExceededException TooLarge(FictionBookOptions options) =>
         new($"The book has more than {options.MaxBytes} bytes.");
 }

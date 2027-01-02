@@ -404,6 +404,8 @@ internal sealed class WordReader
                     {
                         if (xml.Name == "tblStyle")
                             table.Style = _context.Styles.NameOf(xml.Get("val"));
+                        else if (xml.Name == "bidiVisual")
+                            table.IsRightToLeft = xml.GetSwitch("val", true);
                     }
 
                     break;

@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Reading;
 
@@ -36,7 +36,7 @@ internal abstract class ArchiveReader : IDisposable
                 return;
             left -= read;
             if (left < 0)
-                throw new ImageLimitExceededException("Too many bytes would have to be decoded to reach the entry.");
+                throw new LimitExceededException("Too many bytes would have to be decoded to reach the entry.");
         }
     }
 }

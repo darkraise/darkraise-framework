@@ -46,9 +46,9 @@ public class Jpeg2000LimitsTests
         };
 
         Assert.Equal((40, 40), (Identify("grid-3x2", limits).Width, Decode("grid-3x2", limits).Rows));
-        Assert.Throws<ImageLimitExceededException>(() => Identify("grid-3x2", limits with { MaxWidth = 39 }));
-        Assert.Throws<ImageLimitExceededException>(() => Identify("grid-3x2", limits with { MaxHeight = 39 }));
-        Assert.Throws<ImageLimitExceededException>(() => Identify("grid-3x2", limits with { MaxPixels = 1599 }));
+        Assert.Throws<LimitExceededException>(() => Identify("grid-3x2", limits with { MaxWidth = 39 }));
+        Assert.Throws<LimitExceededException>(() => Identify("grid-3x2", limits with { MaxHeight = 39 }));
+        Assert.Throws<LimitExceededException>(() => Identify("grid-3x2", limits with { MaxPixels = 1599 }));
     }
 
     // The signature, the file type, the header and the codestream.
@@ -79,7 +79,7 @@ public class Jpeg2000LimitsTests
         if (passes)
             Assert.Equal(47, Decode("rgb-8", limits).Rows);
         else
-            Assert.Throws<ImageLimitExceededException>(() => Decode("rgb-8", limits));
+            Assert.Throws<LimitExceededException>(() => Decode("rgb-8", limits));
     }
 
     // 65,535 layers in a file whose bytes end after a few packets.
@@ -146,9 +146,7 @@ public class Jpeg2000LimitsTests
         const long Needed = (2 * 62 * 47 * 4) + (6 * 384) + (16 * (96 + 64)) + 8;
 
         Assert.Equal(47, Decode("gray-8", new DecodeLimits { MaxDecompressedBytes = Needed }).Rows);
-        Assert.Throws<ImageLimitExceededException>(() =>
-            Decode("gray-8", new DecodeLimits { MaxDecompressedBytes = Needed - 1 })
-        );
+        Assert.Throws<LimitExceededException>(() => Decode("gray-8", new DecodeLimits { MaxDecompressedBytes = Needed - 1 }));
     }
 
     // An untiled picture is decoded whole before its first row is delivered, in bands of 256 rows.
@@ -196,7 +194,7 @@ public class Jpeg2000LimitsTests
             Assert.Equal((61, 47), (Identify(id, limits).Width, Decode(id, limits).Rows));
             return;
         }
-        Assert.Throws<ImageLimitExceededException>(() => Identify(id, limits));
-        Assert.Throws<ImageLimitExceededException>(() => Decode(id, limits));
+        Assert.Throws<LimitExceededException>(() => Identify(id, limits));
+        Assert.Throws<LimitExceededException>(() => Decode(id, limits));
     }
 }

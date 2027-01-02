@@ -64,7 +64,7 @@ internal sealed class TiffChain
             {
                 directory = reader.ReadIfd(offset);
             }
-            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException && pages.Count > 0)
+            catch (Exception e) when (e is MalformedFileException or LimitExceededException && pages.Count > 0)
             {
                 damage = $"directory {pages.Count} at {offset}: {e.Message}";
                 break;
@@ -72,7 +72,7 @@ internal sealed class TiffChain
 
             if (seen.Count > limits.MaxFrames)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF chain reaches {seen.Count} directories at {offset}; the MaxFrames limit is {limits.MaxFrames}."
                 );
             }
@@ -80,7 +80,7 @@ internal sealed class TiffChain
             parsed += (long)directory.Entries.Count * entrySize;
             if (parsed > limits.MaxMetadataBytes)
             {
-                throw new ImageLimitExceededException(
+                throw new LimitExceededException(
                     $"The TIFF directories read up to {offset} hold {parsed} bytes of entries; the MaxMetadataBytes limit is {limits.MaxMetadataBytes}."
                 );
             }

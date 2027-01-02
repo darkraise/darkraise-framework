@@ -141,7 +141,7 @@ internal sealed class MatroskaReader : MediaReader
             if (id != MatroskaIds.TrackEntry)
                 continue;
             if (list.Count == limits.MaxTracks)
-                throw new ImageLimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
+                throw new LimitExceededException($"The media file has more than {limits.MaxTracks} tracks.");
             list.Add(MatroskaTrack.Read(entry, list.Count, unit, limits));
         }
 
@@ -227,7 +227,7 @@ internal sealed class MatroskaReader : MediaReader
             if (walk.ClusterTime - _tracks[lead].Delay > time && clusters.Count > 0)
                 break;
             if ((long)clusters.Count * EntryBytes >= _source.Limits.MaxIndexBytes)
-                throw new ImageLimitExceededException("The media file has more clusters than the limits allow.");
+                throw new LimitExceededException("The media file has more clusters than the limits allow.");
             clusters.Add(walk.Cluster);
         }
 

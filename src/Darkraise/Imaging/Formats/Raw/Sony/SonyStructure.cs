@@ -98,7 +98,7 @@ internal sealed class SonyStructure
 
     /// <exception cref="UnsupportedFormatException">The picture is stored in a form that is not read; the message names it.</exception>
     /// <exception cref="MalformedFileException">The file contradicts itself.</exception>
-    /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
+    /// <exception cref="LimitExceededException">The picture passes a limit.</exception>
     public static SonyStructure Read(IByteSource source, VendorTiff tiff, RawDecodeContext context) => new(source, tiff, context);
 
     /// <summary>The name Sony gives the camera. Hasselblad sold five of them under other names, with files that differ in them alone.</summary>
@@ -114,13 +114,13 @@ internal sealed class SonyStructure
         };
 
     /// <summary>Refuses samples that a decode may not read; before the frame is rented.</summary>
-    /// <exception cref="ImageLimitExceededException">They take more than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">They take more than MaxInputBytes.</exception>
     public void CheckBytes(DecodeLimits limits)
     {
         long bytes = Form == SonyForm.Tiles ? _tileBytes : Stream.Length;
         if (bytes > limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The Sony raw samples take {bytes} bytes; a decode may read {limits.MaxInputBytes}."
             );
         }

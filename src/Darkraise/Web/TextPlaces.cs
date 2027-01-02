@@ -1,6 +1,8 @@
 using System.Numerics;
+using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 
@@ -35,7 +37,8 @@ internal readonly record struct TextPlace(TextAnchor At, bool IsText = true, boo
 /// <summary>
 /// Finds the place in the text for a point as Chrome does: in what the hit test gave, so that neither text under another
 /// box nor the text of a column beside counts, and there on the nearest line, whose text the point's x then chooses. Above
-/// the first line is its start and below the last one its end, whatever the x.
+/// the first line is its start and below the last one its end, whatever the x. Of vertical lines the nearest is the one beside
+/// the point, and the point's y chooses.
 /// </summary>
 internal static class TextPlaces
 {
@@ -107,10 +110,27 @@ internal static class TextPlaces
                             .Of(fragment.Rect.Offset(fragment.Box.PaintX, fragment.Box.PaintY))
                             .Contains(point.X, point.Y)
                     )
-                        found = InText(container, i, fragment, node, point.X);
+                        found = InText(container, i, fragment, node, Along(container, point));
         }
         return found;
     }
+
+    // Where a point is along the lines of a container.
+    private static float Along(LayoutBox container, Vector2 point) => container.Flow.IsVertical ? point.Y : point.X;
+
+    // How far into the page, in the direction in which a container's lines and blocks follow each other, a part of it begins that
+    // lies there from one place to another; the last one is the one most to the left in vertical-rl.
+    private static float Across(LayoutBox container, float from, float to) =>
+        container.Flow.Mode == WritingMode.VerticalRl ? -to : from;
+
+    // A box ends just before its right edge, so a point there is in front of it in vertical-rl.
+    private static float Across(LayoutBox container, Vector2 point) =>
+        container.Flow.Mode switch
+        {
+            WritingMode.VerticalRl => MathF.BitDecrement(-point.X),
+            WritingMode.VerticalLr => point.X,
+            _ => point.Y,
+        };
 
     // Goes down the box tree, a box at a step: the nearest line of a box with lines, the child at the point's height in a
     // block, and the nearest child of a table, a flex and a grid container.
@@ -120,30 +140,36 @@ internal static class TextPlaces
         while (true)
         {
             if (box.Replaced != ReplacedKind.None)
-                return Beside(box, point.X);
+                return Beside(box, box.OuterFlow.IsVertical ? point.Y : point.X);
             LayoutBox? inner;
-            if (box.ChildrenInline && LineNear(box, point.Y) is var (line, side))
+            if (box.ChildrenInline && LineNear(box, point) is var (line, side))
             {
                 LineBox found = box.Lines![line];
                 isText &= side != LineSide.Empty;
                 inner = BlockIn(box, found);
                 if (inner is null)
                 {
+                    // The first line's first text or the last one's last, wherever it stands on the line.
+                    LineFragment fragment = side switch
+                    {
+                        LineSide.Above => found.Fragments.Where(IsPlace).MinBy(f => f.Start),
+                        LineSide.Below => found.Fragments.Where(IsPlace).MaxBy(f => f.Start),
+                        _ => FragmentNear(found, Along(box, point))!.Value,
+                    };
                     float x =
-                        side == LineSide.Above ? -Far
-                        : side == LineSide.Below ? Far
-                        : point.X;
-                    LineFragment fragment = FragmentNear(found, x)!.Value;
+                        side is not (LineSide.Above or LineSide.Below) ? Along(box, point)
+                        : side == LineSide.Above == RunsToLeft(fragment) ? Far
+                        : -Far;
                     if (fragment.Box.Node is HtmlTextNode node)
                         return InText(box, line, fragment, node, x) with { IsText = isText };
                     inner = fragment.Box;
-                    point.X = x;
+                    point = box.Flow.IsVertical ? point with { Y = x } : point with { X = x };
                 }
             }
             else if (box.Part is TablePart.Table or TablePart.RowGroup or TablePart.Row || box.HasItems)
                 inner = Closest(box, point, Takes);
             else
-                inner = box.ChildrenInline ? null : AtHeight(box, point.Y);
+                inner = box.ChildrenInline ? null : AtHeight(box, point);
             inner ??= Closest(box, point, child => IsPlacedIn(child, box));
             if (inner is null)
                 return In(box);
@@ -160,13 +186,25 @@ internal static class TextPlaces
     private static bool IsPlacedIn(LayoutBox child, LayoutBox box) =>
         child.IsOutOfFlow && ReferenceEquals(child.ContainingBlock, box) && IsSeen(child);
 
-    private static bool IsSeen(LayoutBox box) => box.Height > 0 && box.Style.IsVisible();
+    private static bool IsSeen(LayoutBox box) => HasExtent(box) && box.Style.IsVisible();
 
-    private static LayoutBox? AtHeight(LayoutBox box, float y)
+    // Whether a box takes room between those before and behind it.
+    private static bool HasExtent(LayoutBox box) => (box.OuterFlow.IsVertical ? box.Width : box.Height) > 0;
+
+    private static LayoutBox? AtHeight(LayoutBox box, Vector2 point)
     {
+        float at = Across(box, point);
         foreach (LayoutBox child in box.Children)
-            if (y < child.PaintY + child.Height && Takes(child))
+        {
+            float end = box.Flow.Mode switch
+            {
+                WritingMode.VerticalRl => -child.PaintX,
+                WritingMode.VerticalLr => child.PaintX + child.Width,
+                _ => child.PaintY + child.Height,
+            };
+            if (at < end && Takes(child))
                 return child;
+        }
         return box.Children.FindLast(Takes);
     }
 
@@ -204,15 +242,17 @@ internal static class TextPlaces
     }
 
     // The line at a height, or the nearest one with something on it; null when none has.
-    private static (int Line, LineSide Side)? LineNear(LayoutBox box, float y)
+    private static (int Line, LineSide Side)? LineNear(LayoutBox box, Vector2 point)
     {
         List<LineBox> lines = box.Lines ?? [];
-        y -= box.PaintY - (box.IsScrollContainer ? box.ScrollY : 0);
+        point.X -= box.PaintX - (box.IsScrollContainer ? box.ScrollX : 0);
+        point.Y -= box.PaintY - (box.IsScrollContainer ? box.ScrollY : 0);
+        float y = Across(box, point);
         // The last line that starts at the height or above it.
         int at = lines.Count - 1;
-        while (at >= 0 && y < lines[at].Top)
+        while (at >= 0 && y < TopOf(lines[at]))
             at--;
-        bool isOn = at >= 0 && y < lines[at].Top + lines[at].Height;
+        bool isOn = at >= 0 && y < TopOf(lines[at]) + lines[at].Height;
         if (isOn && HasPlace(box, lines[at]))
             return (at, LineSide.On);
         for (int i = at; i >= 0; i--)
@@ -222,10 +262,12 @@ internal static class TextPlaces
             if (HasPlace(box, lines[i]))
                 return (i, isOn ? LineSide.Empty : LineSide.Above);
         return null;
+
+        float TopOf(LineBox line) => Across(box, line.Top, line.Top + line.Height);
     }
 
     private static bool HasPlace(LayoutBox box, LineBox line) =>
-        line.Fragments.Exists(IsPlace) || BlockIn(box, line) is { Height: > 0 };
+        line.Fragments.Exists(IsPlace) || BlockIn(box, line) is { } inner && HasExtent(inner);
 
     // The block inside an inline box that a line is made of.
     private static LayoutBox? BlockIn(LayoutBox box, LineBox line)
@@ -247,8 +289,20 @@ internal static class TextPlaces
             _ => false,
         };
 
-    private static float LeftOf(LineFragment fragment) =>
-        fragment.Kind == LineFragmentKind.Atomic ? fragment.Box.PaintX : fragment.Box.PaintX + fragment.Rect.X;
+    private static bool RunsToLeft(LineFragment fragment) =>
+        fragment.Kind == LineFragmentKind.Atomic ? RunsToLeft(fragment.Box) : fragment.IsRightToLeft;
+
+    private static bool RunsToLeft(LayoutBox atomic) => atomic.RunsToLeft ?? atomic.OuterFlow.IsRightToLeft;
+
+    // Where a fragment begins along its line.
+    private static float LeftOf(LineFragment fragment, bool isVertical) =>
+        (isVertical, fragment.Kind) switch
+        {
+            (false, LineFragmentKind.Atomic) => fragment.Box.PaintX,
+            (false, _) => fragment.Box.PaintX + fragment.Rect.X,
+            (true, LineFragmentKind.Atomic) => fragment.Box.PaintY,
+            _ => fragment.Box.PaintY + fragment.Rect.Y,
+        };
 
     // What a line has at an x, else the next thing after it, else the last one.
     private static LineFragment? FragmentNear(LineBox line, float x)
@@ -261,8 +315,8 @@ internal static class TextPlaces
         {
             if (!IsPlace(fragment))
                 continue;
-            float left = LeftOf(fragment);
-            float right = left + fragment.Rect.Width;
+            float left = LeftOf(fragment, line.IsVertical);
+            float right = left + (line.IsVertical ? fragment.Rect.Height : fragment.Rect.Width);
             if (x >= left && x < right)
                 return fragment;
             if (left > x)
@@ -283,12 +337,14 @@ internal static class TextPlaces
         int length = fragment.End - fragment.Start;
         if (content.Flags[fragment.End - 1] == CharFlags.ForcedBreak)
             length--;
+        float[] advances = container.PlacedAdvances ?? content.Advance;
+        float left = LeftOf(fragment, container.Flow.IsVertical);
         int unit = TextSelection.UnitAt(
             content.Text.AsMemory(fragment.Start, length),
-            container.PlacedAdvances ?? content.Advance,
+            advances,
             fragment.Start,
-            LeftOf(fragment),
-            x
+            left,
+            RunPlaces.Of(fragment, left, advances).Across(x)
         );
         if (unit < length || length == 0)
             return new TextPlace(new TextAnchor(node, content.Source[fragment.Start + unit]));
@@ -298,18 +354,21 @@ internal static class TextPlaces
         int end = last < text.Length ? last + Characters.LengthAt(text, last) : text.Length;
         List<LineBox> lines = container.Lines!;
         bool endsLine =
-            line + 1 < lines.Count && !lines[line].Fragments.Exists(other => IsPlace(other) && LeftOf(other) > LeftOf(fragment));
+            line + 1 < lines.Count && !lines[line].Fragments.Exists(other => IsPlace(other) && other.Start > fragment.Start);
         return new TextPlace(new TextAnchor(node, end), EndsLine: endsLine);
     }
 
-    // Before or behind an image or a field, by its nearer half.
-    private static TextPlace? Beside(LayoutBox box, float x) =>
-        box.Element is not { ParentNode: not null } element
-            ? null
-            : new TextPlace(
-                x < box.PaintX + box.Width / 2 ? TextAnchor.Before(element) : TextAnchor.Behind(element),
-                IsText: false
-            );
+    // Before or behind an image or a field, by its nearer half and the way the text runs where it stands.
+    private static TextPlace? Beside(LayoutBox box, float x)
+    {
+        if (box.Element is not { ParentNode: not null } element)
+            return null;
+        float middle = box.OuterFlow.IsVertical ? box.PaintY + box.Height / 2 : box.PaintX + box.Width / 2;
+        return new TextPlace(
+            x < middle != RunsToLeft(box) ? TextAnchor.Before(element) : TextAnchor.Behind(element),
+            IsText: false
+        );
+    }
 
     // In a box that has no text.
     private static TextPlace? In(LayoutBox box)

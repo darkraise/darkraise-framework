@@ -12,6 +12,7 @@ using Darkraise.Games.SpaceRanger.ServiceModels;
 using Darkraise.Games.SpaceRanger.Services;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -488,7 +489,7 @@ public sealed class GameFormatProjectDefectsSpaceRangerAcceptanceTests : IDispos
         foreach (var (name, call) in refusals)
         {
             var allocated = Measure(call, out var thrown);
-            Assert.True(thrown is ImageLimitExceededException, $"{name}: got {thrown?.GetType().Name ?? "no exception"}");
+            Assert.True(thrown is LimitExceededException, $"{name}: got {thrown?.GetType().Name ?? "no exception"}");
             Assert.True(allocated < 32 * 1024, $"{name}: allocated {allocated}");
         }
 

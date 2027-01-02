@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using Darkraise.Graphics;
-using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Rendering;
@@ -146,7 +146,7 @@ public class PdfRenderTests
 
         // The page has 480,000 pixels.
         Render(120_000_000).Dispose();
-        Assert.Throws<ImageLimitExceededException>(() => Render(90_000_000));
+        Assert.Throws<LimitExceededException>(() => Render(90_000_000));
 
         PixelBuffer Render(long work)
         {
@@ -440,7 +440,7 @@ public class PdfRenderTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
     }
 
     [Fact]
@@ -452,7 +452,7 @@ public class PdfRenderTests
         using (PdfDocument plain = PdfDocument.Open(PdfFiles.Show(lines), options))
             plain.Pages[0].Render().Dispose();
         using PdfDocument dashed = PdfDocument.Open(PdfFiles.Show("[0.2] 0 d " + lines), options);
-        Assert.Throws<ImageLimitExceededException>(() => dashed.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => dashed.Pages[0].Render());
     }
 
     [Fact]
@@ -468,8 +468,8 @@ public class PdfRenderTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 10_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => set.Pages[0].Render());
-        Assert.Throws<ImageLimitExceededException>(() => drawn.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => set.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => drawn.Pages[0].Render());
     }
 
     [Fact]
@@ -483,7 +483,7 @@ public class PdfRenderTests
             new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 20_000_000 } }
         );
 
-        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+        Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
     }
 
     [Theory]
@@ -572,12 +572,10 @@ public class PdfRenderTests
                 new PdfOpenOptions { Limits = new PdfLimits { MaxDrawingWork = 10_000_000 } }
             )
         )
-            Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].Render());
+            Assert.Throws<LimitExceededException>(() => document.Pages[0].Render());
         using (PdfDocument document = PdfDocument.Open(file))
         {
-            Assert.Throws<ImageLimitExceededException>(() =>
-                document.Pages[0].Render(new PdfRenderOptions { MaxPixels = 479_999 })
-            );
+            Assert.Throws<LimitExceededException>(() => document.Pages[0].Render(new PdfRenderOptions { MaxPixels = 479_999 }));
             Assert.Throws<OperationCanceledException>(() => document.Pages[0].Render(null, new CancellationToken(true)));
         }
 

@@ -90,6 +90,7 @@ public static class TiffDecodeTarget
         "src/Darkraise/IO/Containers/TiffReader.cs",
         "src/Darkraise/IO/Containers/TiffReader.Values.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
+        "src/Darkraise/IO/LimitExceededException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
     ];
 
@@ -113,7 +114,7 @@ public static class TiffDecodeTarget
             "tiff-decode.dict",
             false,
             Run,
-            static error => error is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException
+            static error => error is MalformedFileException or UnsupportedFormatException or LimitExceededException
         );
 
     /// <summary>Called before each step with its name: identify, pages and region.</summary>

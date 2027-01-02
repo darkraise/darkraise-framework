@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Media.Streaming;
 
@@ -41,14 +41,14 @@ internal sealed partial class SubtitleFile(string id, int source, MediaTrack tra
             : start < most ? start + unknown
             : start;
         if (packet.Data.Length > MostBytes)
-            throw new ImageLimitExceededException($"A subtitle has {packet.Data.Length} bytes, and the limit is {MostBytes}.");
+            throw new LimitExceededException($"A subtitle has {packet.Data.Length} bytes, and the limit is {MostBytes}.");
         string text = Encoding.UTF8.GetString(packet.Data.Span);
         text = Clean(track.Codec == MediaCodecs.SubRip ? FromSubRip(text) : text);
         if (end <= TimeSpan.Zero || end > most || text.Length == 0)
             return;
         int before = _cues.Length;
         if (text.Length > budget.Left)
-            throw new ImageLimitExceededException("The subtitles have more letters than are gathered.");
+            throw new LimitExceededException("The subtitles have more letters than are gathered.");
         Count++;
         End = end > End ? end : End;
         _cues.Append(CultureInfo.InvariantCulture, $"\n{Tell(start)} --> {Tell(end)}\n{text}\n");

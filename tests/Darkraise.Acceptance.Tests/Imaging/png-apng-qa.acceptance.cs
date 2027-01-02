@@ -819,7 +819,7 @@ public sealed partial class PngApngQaAcceptanceTests
         {
             long largest = PngQa.LargestRequest(calls[i], out Exception? thrown);
             Assert.True(
-                thrown is ImageLimitExceededException,
+                thrown is LimitExceededException,
                 $"{what}/{names[i]}: threw {thrown?.GetType().Name ?? "nothing"} {thrown?.Message}"
             );
             Assert.True(
@@ -876,9 +876,9 @@ public sealed partial class PngApngQaAcceptanceTests
         PngQa.DecodeOne(Codec, file, 1, limits);
         foreach (int frame in new[] { 2, 3 })
         {
-            Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeOne(Codec, file, frame, limits));
+            Assert.Throws<LimitExceededException>(() => PngQa.DecodeOne(Codec, file, frame, limits));
         }
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeAll(Codec, file, new DecodeRequest { Limits = limits }));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeAll(Codec, file, new DecodeRequest { Limits = limits }));
     }
 
     [Fact]
@@ -896,8 +896,8 @@ public sealed partial class PngApngQaAcceptanceTests
         var limits = new DecodeLimits { MaxDecompressedBytes = 2500 };
 
         PngQa.DecodeAll(Codec, Make(0), new DecodeRequest { Limits = limits });
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeAll(Codec, Make(2), new DecodeRequest { Limits = limits }));
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeOne(Codec, Make(2), 1, limits));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeAll(Codec, Make(2), new DecodeRequest { Limits = limits }));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeOne(Codec, Make(2), 1, limits));
 
         byte[] adam7 = PngQa.Apng(20, 20, 8, 6, [PngQa.Full(20, 20, 0, 0, Adam7Raw(20, 20, 4, Px))], interlaced: true);
         PngQa.DecodeAll(Codec, adam7, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 3500 } });
@@ -907,7 +907,7 @@ public sealed partial class PngApngQaAcceptanceTests
             PngQa.Apng(20, 20, 8, 6, [PngQa.Full(20, 20, 0, 0, PngQa.Raw(20, 20, 4, Px))]),
             new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 1700 } }
         );
-        Assert.Throws<ImageLimitExceededException>(() =>
+        Assert.Throws<LimitExceededException>(() =>
             PngQa.DecodeAll(Codec, adam7, new DecodeRequest { Limits = new DecodeLimits { MaxDecompressedBytes = 1700 } })
         );
     }
@@ -1003,9 +1003,9 @@ public sealed partial class PngApngQaAcceptanceTests
         Assert.Equal(500, Codec.Identify(ByteSource.FromMemory(file), limits, Ct).FrameCount);
         PngQa.DecodeOne(Codec, file, 0, limits);
         PngQa.DecodeOne(Codec, file, 95, limits);
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeOne(Codec, file, 96, limits));
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeOne(Codec, file, 499, limits));
-        Assert.Throws<ImageLimitExceededException>(() => PngQa.DecodeAll(Codec, file, new DecodeRequest { Limits = limits }));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeOne(Codec, file, 96, limits));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeOne(Codec, file, 499, limits));
+        Assert.Throws<LimitExceededException>(() => PngQa.DecodeAll(Codec, file, new DecodeRequest { Limits = limits }));
     }
 
     // ===== A9 =====================================================================================================
@@ -1221,7 +1221,7 @@ public sealed partial class PngApngQaAcceptanceTests
     };
 
     private static bool IsTyped(Exception ex) =>
-        ex is MalformedFileException or UnsupportedFormatException or ImageLimitExceededException;
+        ex is MalformedFileException or UnsupportedFormatException or LimitExceededException;
 
     private static void AssertOnlyTypedFailures(byte[] file, DecodeLimits limits, string name)
     {

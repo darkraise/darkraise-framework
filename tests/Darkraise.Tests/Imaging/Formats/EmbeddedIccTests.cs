@@ -44,7 +44,7 @@ public sealed class EmbeddedIccTests
     [Fact]
     public async Task OpenAsync_OfATaggedImage_AdoptsTheEmbeddedProfile()
     {
-        // The discriminator does not need a wide-gamut profile. LoadProfile derives the id from the
+        // The discriminator does not need a wide-gamut profile. ColorProfile.Read derives the id from the
         // profile's own description, so an embedded sRGB profile yields an id distinct from the
         // built-in ColorProfileId.SRgb ("sRGB"). If extraction silently failed the document would
         // carry the built-in id, so the two are never confusable.

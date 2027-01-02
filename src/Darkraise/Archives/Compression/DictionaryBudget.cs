@@ -1,4 +1,4 @@
-using Darkraise.Imaging;
+using Darkraise.IO;
 
 namespace Darkraise.Archives.Compression;
 
@@ -11,7 +11,7 @@ internal sealed class DictionaryBudget(long max)
     {
         if (size > max - _taken || size > Array.MaxLength - 64)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The decoders need more than the {max} bytes of memory for dictionaries that are allowed."
             );
         }

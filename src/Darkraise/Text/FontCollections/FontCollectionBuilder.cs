@@ -42,7 +42,7 @@ public sealed class FontCollectionBuilder
     /// <summary>Adds the font files of a folder and the folders in it, by their names; one that does not exist adds nothing.</summary>
     /// <param name="path">The folder.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="ImageLimitExceededException">The folder holds more than 50,000 files of fonts.</exception>
+    /// <exception cref="LimitExceededException">The folder holds more than 50,000 files of fonts.</exception>
     public FontCollectionBuilder AddFolder(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -67,7 +67,7 @@ public sealed class FontCollectionBuilder
         ];
         if (files.Length > MaxFiles)
         {
-            throw new ImageLimitExceededException($"The folder holds more than {MaxFiles} font files.");
+            throw new LimitExceededException($"The folder holds more than {MaxFiles} font files.");
         }
 
         Array.Sort(files, StringComparer.Ordinal);
@@ -104,7 +104,7 @@ public sealed class FontCollectionBuilder
             try
             {
                 using IByteSource source = path is null ? ByteSource.FromMemory(bytes) : ByteSource.FromFile(path);
-                IReadOnlyList<FontInfo> faces = FontFile.ReadInfo(source, new FontLoadOptions(), cancellationToken);
+                IReadOnlyList<FontInfo> faces = FontFile.ReadInfo(source, new FontReadOptions(), cancellationToken);
                 for (int i = 0; i < faces.Count; i++)
                 {
                     fonts.Add(new CollectionFont(path, bytes, i, faces[i]));

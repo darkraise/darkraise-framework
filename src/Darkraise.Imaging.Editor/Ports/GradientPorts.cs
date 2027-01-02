@@ -1,12 +1,6 @@
 ﻿using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
-// Aliased, not merely imported. There are TWO types named GradientSpec: this one, which the renderer
-// consumes and which carries independent colour and alpha tracks, and Darkraise.Imaging.Documents'
-// fill-layer type, which carries neither an alpha track nor a dither flag. Both namespaces are in scope
-// here, so the compiler calls the bare name ambiguous — which is the lucky case. A file importing only
-// one of them compiles silently against whichever is in scope.
-using GradientSpec = Darkraise.Imaging.Ops.Paint.GradientSpec;
 
 namespace Darkraise.Imaging.Editor.Ports;
 

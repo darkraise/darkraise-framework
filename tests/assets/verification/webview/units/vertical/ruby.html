@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Vertical ruby beside its base</title>
+<style>
+  body { writing-mode: vertical-rl; margin: 8px; font-size: 20px; line-height: 40px; }
+  p { margin: 0 0 0 6px; height: 233px; background: #eee; text-spacing-trim: space-all; }
+  i { font-style: normal; }
+</style>
+</head>
+<body>
+  <p><i>漢</i><ruby><i>漢字</i><rt><i>か</i><i>ん</i></rt></ruby><i>漢</i><ruby><i>漢</i><rt><i>か</i>んじ<i>か</i></rt></ruby><i>漢</i></p>
+  <p><i>漢</i><ruby><i>漢</i><i>字</i><rt><i>か</i>んじかんじか<i>ん</i></rt></ruby><i>漢</i> <ruby><i>漢</i><rt><i>か</i>んじか</rt></ruby> <i>漢</i></p>
+  <p><ruby><i>漢</i><rt><i>か</i>んじ</rt><i>字</i><rt><i>じ</i></rt></ruby><ruby><i>漢</i><rp>(</rp><rt><i>か</i>んじ</rt><rp>)</rp></ruby><i>漢</i></p>
+  <p style="line-height: 20px">漢字漢<ruby><i>漢</i><rt><i>か</i></rt></ruby>漢字漢字漢字漢字漢字<ruby><i>字</i><rt><i>じ</i></rt></ruby>漢字漢字漢字漢字漢<i>字</i></p>
+  <p style="line-height: 26px; ruby-position: under">漢字漢<ruby><i>漢</i><rt><i>か</i></rt></ruby>漢字漢字漢字漢字漢字<ruby><i>字</i><rt><i>じ</i></rt></ruby></p>
+  <p>漢字漢字漢字漢<ruby><i>漢</i><i>字</i><i>漢</i><i>字</i><i>漢</i><i>字</i><i>漢</i><i>字</i><rt><i>かんじ</i><i>かんじ</i></rt></ruby><i>漢</i></p>
+  <p>漢字漢字漢字漢字漢字<ruby><i>漢字</i><rt><i>か</i>んじ</rt></ruby><i>漢</i></p>
+  <p style="text-align: justify">漢字<ruby><i>漢</i><i>字</i><rt><i>か</i><i>ん</i></rt></ruby>漢字ab<ruby><i>漢</i><rt><i>か</i>んじ</rt></ruby><i>漢</i>漢字漢字漢字</p>
+  <p><ruby style="ruby-align: start"><i>漢字</i><rt><i>か</i><i>ん</i></rt></ruby><ruby style="ruby-align: center"><i>漢字</i><rt><i>か</i><i>ん</i></rt></ruby><ruby style="ruby-align: space-between"><i>漢字</i><rt><i>か</i><i>ん</i></rt></ruby></p>
+  <p><b style="font-size: 30px"><i>漢</i></b><ruby><i>漢</i><rt><i>か</i>んじか</rt></ruby><i style="padding: 0 3px">漢</i><ruby><i>漢</i><rt><i>か</i>んじか</rt></ruby></p>
+  <p dir="rtl"><i>漢</i><ruby><i>漢字</i><rt><i>か</i><i>ん</i></rt></ruby><i>漢</i></p>
+  <p style="text-align: center"><ruby><i>漢字漢</i><rt><i>か</i></rt></ruby></p>
+</body>
+</html>

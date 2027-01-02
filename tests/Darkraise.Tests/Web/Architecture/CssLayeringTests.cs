@@ -4,15 +4,15 @@ using Xunit;
 
 namespace Darkraise.Tests.Web.Architecture;
 
-// D1: Darkraise.Css references only the BCL and Darkraise.Text.Html.
+// D1: Darkraise.Css references only the BCL, Darkraise.Text.Html and Darkraise.Text.Unicode.
 public sealed class CssLayeringTests
 {
     private const string Css = "Darkraise.Css";
 
-    private static readonly string[] Allowed = [Css, "Darkraise.Text.Html", "System", "Microsoft", "<"];
+    private static readonly string[] Allowed = [Css, "Darkraise.Text.Html", "Darkraise.Text.Unicode", "System", "Microsoft", "<"];
 
     [Fact]
-    public void Css_references_only_the_bcl_and_html()
+    public void Css_references_only_the_bcl_html_and_unicode()
     {
         Type[] module = [.. typeof(StyleSheet).Assembly.GetTypes().Where(type => In(type.Namespace, Css))];
         Assert.NotEmpty(module);

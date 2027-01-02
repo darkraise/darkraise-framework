@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boxes on vertical lines beside text</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { margin-bottom: 6px; background: #eee; }
+  img, .f, .b { background: #cdc; }
+  .f { display: inline-flex; writing-mode: horizontal-tb; }
+  table { display: inline-table; writing-mode: horizontal-tb; border-spacing: 2px; background: #dde; }
+  td { padding: 1px; }
+  .b { display: inline-block; }
+  .v { writing-mode: vertical-rl; }
+  .lr { writing-mode: vertical-lr; }
+  .h { writing-mode: horizontal-tb; }
+</style>
+</head>
+<body>
+  <section class="v" style="height: 160px">aa <img src="../../assets/icons/potion-a.png" alt="" > bb <img src="../../assets/icons/potion-a.png" alt="" style="margin: 1px 2px 3px 4px; padding: 2px; border: 1px solid"> cc <img src="../../assets/icons/potion-a.png" alt="" style="vertical-align: top; width: 20px"><img src="../../assets/icons/potion-a.png" alt="" style="vertical-align: bottom; height: 10px"></section>
+  <section class="lr" style="height: 160px">aa <img src="../../assets/icons/potion-a.png" alt="" > bb <img src="../../assets/icons/potion-a.png" alt="" style="margin: 1px 2px 3px 4px; padding: 2px; border: 1px solid"> cc <img src="../../assets/icons/potion-a.png" alt="" style="vertical-align: top; width: 20px"><img src="../../assets/icons/potion-a.png" alt="" style="vertical-align: bottom; height: 10px"></section>
+  <section class="v" style="height: 200px">aa <span class="f"><i>aa</i><i>bb</i></span> cc <table style="margin: 2px"><tr><td>aa</td></tr></table> dd <span class="b h">aa<br>bb</span> <span class="b">aa<br>bb</span></section>
+  <section class="lr" style="height: 200px">aa <span class="f"><i>aa</i><i>bb</i></span> cc <table style="margin: 2px"><tr><td>aa</td></tr></table> dd <span class="b h">aa<br>bb</span> <span class="b">aa<br>bb</span></section>
+  <section class="v" style="height: 120px"><ul><li>aa <img src="../../assets/icons/potion-a.png" alt="" style="width: 40px"></li></ul>aa <svg width="40" height="30"></svg><span class="b" style="aspect-ratio: 2; width: 40px">a</span></section>
+  <section class="lr" style="height: 120px"><ul><li>aa <img src="../../assets/icons/potion-a.png" alt="" style="width: 40px"></li></ul>aa <svg width="40" height="30"></svg><span class="b" style="aspect-ratio: 2; width: 40px">a</span></section>
+</body>
+</html>

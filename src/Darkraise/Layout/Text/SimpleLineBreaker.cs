@@ -72,10 +72,13 @@ public sealed class SimpleLineBreaker : ILineBreaker
         {
             // Not in "-5", nor in "(-5)".
             '-' when char.IsAsciiDigit(next) => char.IsAsciiLetterOrDigit(before),
-            '-' => next is not ('$' or '/') && !IsAsciiClosing(next),
+            '-' => BreaksBehindHyphen(next),
             '?' => next is not ('"' or '\'' or '/') && !IsAsciiClosing(next),
             _ => next is '(' or '<' or '[' or '{' && BeforeBracket.Contains(c),
         };
+
+    // Behind a hyphen and before an ASCII character that is no digit.
+    internal static bool BreaksBehindHyphen(char next) => next is not ('$' or '/') && !IsAsciiClosing(next);
 
     // Between two characters that are not both ASCII.
     private static bool BreaksOther(ReadOnlySpan<char> text, int i, char before)

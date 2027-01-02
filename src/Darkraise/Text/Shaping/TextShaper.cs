@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Text.Unicode;
 
 namespace Darkraise.Text.Shaping;
@@ -23,7 +24,7 @@ public static class TextShaper
     /// An argument is out of range: the run passes the text, the language has more than 64 characters, or a feature is
     /// the default value.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">The run passes one of <see cref="ShapingFont.Limits"/>.</exception>
+    /// <exception cref="LimitExceededException">The run passes one of <see cref="ShapingFont.Limits"/>.</exception>
     /// <exception cref="MalformedFileException">A glyph's metrics cannot be read from the font.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static GlyphRun Shape(

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Places in grids from right to left</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 301px; margin-bottom: 6px; background: #eee; }
+  .r { direction: rtl; }
+  .l { direction: ltr; }
+  .g { display: grid; grid-template-columns: 50px 80px 40px; padding: 0 5px 0 11px; }
+  .g > * { height: 10px; background: #ccd; }
+  i { display: block; width: 20px; height: 5px; }
+</style>
+</head>
+<body>
+  <section class="g r"><div style="grid-column: 1 / 3"></div><div style="grid-column: 3"></div><div style="grid-column: 2 / -1"></div><div style="grid-column: -2"></div></section>
+  <section class="g r" style="grid-template-areas: 'a a b' 'c d d'; gap: 3px 6px"><div style="grid-area: d"></div><div style="grid-area: a"></div><div style="grid-area: b"></div><div style="grid-area: c"></div></section>
+  <section class="g r" style="grid-template-columns: [x] 50px [y] 80px [z] 40px; grid-auto-columns: 20px"><div style="grid-column: y"></div><div style="grid-column: 5"></div><div style="grid-column: -6"></div><div style="grid-column: x / z"></div></section>
+  <section class="g r" style="grid-auto-flow: dense"><div style="grid-column: 2 / 4"></div><div style="grid-column: span 2"></div><div></div><div></div></section>
+  <section class="g r" style="gap: 5px"><div style="grid-column: 1 / 4; margin: 0 8px 0 3px"></div><div style="grid-column: 2; width: 100px"></div></section>
+</body>
+</html>

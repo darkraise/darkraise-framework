@@ -22,13 +22,13 @@ internal static class KodakDc120Decoder
 
     /// <summary>Fills every row of <paramref name="frame"/>, which is <see cref="Width"/> columns wide.</summary>
     /// <exception cref="MalformedFileException">The file ends before the last row does.</exception>
-    /// <exception cref="ImageLimitExceededException">The samples take more than MaxInputBytes.</exception>
+    /// <exception cref="LimitExceededException">The samples take more than MaxInputBytes.</exception>
     public static void Decode(IByteSource source, long offset, RawFrame frame, RawDecodeContext context)
     {
         long bytes = (long)Width * frame.Height;
         if (bytes > context.Limits.MaxInputBytes)
         {
-            throw new ImageLimitExceededException(
+            throw new LimitExceededException(
                 $"The DC120's samples take {bytes} bytes; a decode may read {context.Limits.MaxInputBytes}."
             );
         }

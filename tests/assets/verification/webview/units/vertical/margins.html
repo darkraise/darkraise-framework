@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margins that collapse in vertical boxes</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { writing-mode: vertical-rl; width: 200px; height: 60px; margin-bottom: 6px; overflow: hidden; background: #eee; }
+  section div { width: 10px; background: #ccd; }
+  section div.n { width: auto; }
+</style>
+</head>
+<body>
+  <section><div style="margin: 10px"></div><div style="margin: 20px"></div><div style="margin: 0 -5px"></div><div style="margin: 0 15px 0 3px"></div></section>
+  <section><div class="n"><div style="margin: 10px 15px"></div></div><div class="n" style="margin: 0 20px"></div><div class="n" style="margin: 0 7px 0 9px"></div><div></div></section>
+  <section><div class="n" style="border: solid; border-width: 0 2px 0 0"><div style="margin: 10px"></div></div><div class="n" style="padding-left: 3px; margin: 4px"><div style="margin: 10px"></div></div></section>
+  <section style="writing-mode: vertical-lr"><div style="margin: 10px"></div><div style="margin: 20px"></div><div style="margin: 0 -5px"></div><div style="margin: 0 15px 0 3px"></div></section>
+  <section style="writing-mode: vertical-lr"><div class="n"><div style="margin: 10px 15px"></div></div><div class="n" style="margin: 0 20px"></div><div class="n" style="margin: 0 7px 0 9px"></div><div></div></section>
+  <section style="overflow: visible; width: auto"><div style="margin-right: 12px"></div><div style="margin-left: 13px"></div></section>
+</body>
+</html>

@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.IO;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Filters;
@@ -20,7 +21,7 @@ internal static class Predictor
             throw new MalformedFileException("A stream of the PDF file has impossible parameters of its predictor.");
         long rowBits = (long)colors * bits * columns;
         if (rowBits / 8 >= Array.MaxLength)
-            throw new ImageLimitExceededException("The rows of a stream of the PDF file are too long.");
+            throw new LimitExceededException("The rows of a stream of the PDF file are too long.");
         int row = (int)((rowBits + 7) / 8),
             pixel = ((colors * bits) + 7) / 8;
         work.Charge(data.Length);

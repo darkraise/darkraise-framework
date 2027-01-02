@@ -29,7 +29,7 @@ internal static class JxlJpegRecompressor
     // Reads a baseline or progressive Huffman JPEG whole. False with a reason when it is a valid JPEG that JPEG XL cannot
     // carry back byte for byte: arithmetic or lossless coding, 12 bits, 2 or 4 components, or a sampling factor above 2
     // or one that leaves a component between others. A malformed file throws MalformedFileException. A frame, a scan
-    // count (MaxScans) or kept marker and tail data (MaxMetadataBytes) over limits throws ImageLimitExceededException
+    // count (MaxScans) or kept marker and tail data (MaxMetadataBytes) over limits throws LimitExceededException
     // before its memory is allocated; the caller has checked the file's own length. MaxDecompressedBytes bounds what the
     // whole recompression holds, and what the way back is charged, so nothing after this call needs a budget.
     public static bool TryRead(

@@ -8,6 +8,9 @@ public sealed class WordTable : WordBlock
 
     /// <summary>The name of its style; null for the usual one.</summary>
     public string? Style { get; set; }
+
+    /// <summary>Whether its first column is the one at the right.</summary>
+    public bool IsRightToLeft { get; set; }
 }
 
 /// <summary>A row of a table.</summary>

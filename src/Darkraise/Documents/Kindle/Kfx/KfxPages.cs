@@ -3,7 +3,7 @@ using System.Text;
 using Darkraise.Documents.Epub.Validation;
 using Darkraise.Documents.Kindle.Ion;
 using Darkraise.Documents.Kindle.Mobi;
-using Darkraise.Imaging;
+using Darkraise.IO;
 using static Darkraise.Documents.Kindle.Kfx.KfxSymbols;
 
 namespace Darkraise.Documents.Kindle.Kfx;
@@ -196,7 +196,7 @@ internal sealed class KfxPages : IKindlePages
         void CountElement()
         {
             if (++_elements > MaxElements)
-                throw new ImageLimitExceededException("The book has too many elements.");
+                throw new LimitExceededException("The book has too many elements.");
         }
 
         long Count(IonValue part)
@@ -206,7 +206,7 @@ internal sealed class KfxPages : IKindlePages
             CountElement();
             _textLeft -= told.Length;
             if (_textLeft < 0)
-                throw new ImageLimitExceededException("The text of the book is longer than the limit.");
+                throw new LimitExceededException("The text of the book is longer than the limit.");
             return KfxText.LengthOf(told);
         }
     }
