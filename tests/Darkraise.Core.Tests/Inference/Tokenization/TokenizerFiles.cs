@@ -175,6 +175,9 @@ internal static class TokenizerFiles
             .. GemmaMerges.Select(merge => merge.Replace(" ", "")),
         ];
 
+    /// <summary>The tokens of <see cref="GemmaPairs"/>.</summary>
+    public static int GemmaCount => GemmaTokens.Length;
+
     /// <summary>Like Gemma's, whose splitter looks for spaces that are no longer there.</summary>
     public static JsonObject GemmaPairs()
     {

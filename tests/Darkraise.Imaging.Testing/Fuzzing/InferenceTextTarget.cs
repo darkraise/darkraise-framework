@@ -5,11 +5,13 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Darkraise.Documents.Epub;
 using Darkraise.Games.SpaceRanger.Translation;
+using Darkraise.Inference;
 using Darkraise.Inference.Constraints;
 using Darkraise.Inference.Running;
 using Darkraise.Inference.Templates;
 using Darkraise.Inference.Tokenization;
 using Darkraise.Inference.Translation;
+using Darkraise.Llm;
 using Darkraise.Tests.Inference.Constraints;
 using Darkraise.Tests.Inference.NGrams;
 using Darkraise.Tests.Inference.Tokenization;
@@ -20,13 +22,15 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// The <c>inference-text</c> target: a selector byte, then what a reader of texts gets. Where two texts belong together, a zero
 /// byte stands between them, and the shorter one is first: the text for a tokenizer, a message for a template, the choices of a
-/// model for a schema, a sentence for a file of n-grams, a game text for what a model makes of it.
+/// model for a schema, a sentence for a file of n-grams, a game text for what a model makes of it, a message and the schema of a
+/// tool for a template, the choices of a model that calls such a tool.
 /// </summary>
 /// <remarks>
 /// A reader refuses a file with a <c>FileFormatException</c> or, for XHTML, an <c>EpubParseException</c>; every other exception
 /// is a finding. So is a token outside of its text, a sign that steers the model out of a caller's text, a message that a
 /// template is said to have written itself, an answer under a schema that is no JSON or cannot go on, an untouched document
-/// with other bytes, an edit that changes anything else, and a translation that lost or changed a tag or value of its text.
+/// with other bytes, an edit that changes anything else, a translation that lost or changed a tag or value of its text, and a call
+/// that is read as another tool or as arguments that a strict tool does not allow.
 /// </remarks>
 public static class InferenceTextTarget
 {
@@ -34,6 +38,9 @@ public static class InferenceTextTarget
     public const int MaxInputBytes = 1_048_576;
 
     private const long HeapCeiling = 1L << 30;
+
+    // The forms of which a selector byte was first the remainder.
+    private const int FirstForms = 9;
 
     // Longer ones only repeat what shorter ones do, and some of the work grows faster than its text.
     private const int LongestText = 4096;
@@ -45,10 +52,21 @@ public static class InferenceTextTarget
 
     private const string Inserted = "1 < 2 & \"3\" ";
 
+    private const string Tool = "look-up";
+
+    private static readonly Dictionary<string, string> SpecialTokens = new() { ["bos_token"] = "<s>", ["eos_token"] = "</s>" };
+
     // Instrumented code must not run before the fuzzer is there, so nothing of the engine is made with the class.
     private static readonly Lazy<MarianTokenizer> Letters = new(CreateLetters);
+    private static readonly Lazy<ToolSchema> OtherTool = new(() =>
+        new("b", JsonElement.Parse("""{"type":"object","properties":{"a":{"type":"string"}}}"""), IsStrict: true)
+    );
 
-    private enum Form
+    /// <summary>
+    /// What an input is. A new form goes to the end, and its number is its only selector: every other byte means what it did
+    /// before, so that stored inputs keep their reader.
+    /// </summary>
+    internal enum Form
     {
         SentencePiece,
         TokenizerJson,
@@ -59,6 +77,11 @@ public static class InferenceTextTarget
         Arpa,
         Xhtml,
         Markers,
+        ToolRequest,
+        TaggedJsonCall,
+        BareJsonCall,
+        PromptedCall,
+        TaggedParametersCall,
     }
 
     /// <summary>The target.</summary>
@@ -73,6 +96,7 @@ public static class InferenceTextTarget
                 "src/Darkraise/Inference/Tokenization",
                 "src/Darkraise/Inference/Translation",
                 "src/Darkraise/Inference/Files/ProtobufReader.cs",
+                "src/Darkraise/Inference/ConversationWriter.cs",
                 "src/Darkraise/Inference/InferenceLimits.cs",
                 "src/Darkraise/Documents/Epub/EpubPassage.cs",
                 "src/Darkraise/Documents/Epub/EpubTextEdit.cs",
@@ -82,6 +106,7 @@ public static class InferenceTextTarget
                 "src/Darkraise/Documents/Epub/EpubTextWriter.cs",
                 "src/Darkraise/Documents/Epub/Validation/XmlFile.cs",
                 "src/Darkraise/Games/SpaceRanger/Translation/SpaceRangerText.cs",
+                "src/Darkraise/Llm/JsonText.cs",
                 "src/Darkraise/Text/Unicode",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/InferenceTextTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/InferenceInput.cs",
@@ -96,11 +121,20 @@ public static class InferenceTextTarget
             exception => exception is (FileFormatException and not CodecFaultException) or EpubParseException
         );
 
+    /// <summary>The form that the first byte of an input picks.</summary>
+    internal static Form FormOf(byte selector) =>
+        (Form)(selector < Enum.GetValues<Form>().Length ? selector : selector % FirstForms);
+
     /// <summary>The seeds, by their names.</summary>
     internal static Dictionary<string, byte[]> Seeds()
     {
         const string text = "Hello  world<|im_start|> и й\n<think>12 \uE001a";
         Dictionary<string, byte[]> files = TokenizerFiles.VocabularyFiles();
+        byte[] arguments = Utf8(
+            """
+            {"type":"object","properties":{"city":{"type":"string","description":"\uE000"},"note":{"type":["string","null"]},"days":{"type":"integer","minimum":1,"maximum":9},"kind":{"enum":["x","a b"]},"on":{"type":"string","format":"date"},"any":{},"list":{"type":"array","items":{"$ref":"#/$defs/n"}}},"required":["city","kind"],"$defs":{"n":{"type":"boolean"}}}
+            """
+        );
         return new()
         {
             ["sentencepiece"] = Seed(
@@ -110,6 +144,11 @@ public static class InferenceTextTarget
             ),
             ["tokenizer-byte-level"] = Seed(Form.TokenizerJson, text, TokenizerFiles.Write(TokenizerFiles.ByteLevel())),
             ["tokenizer-spaces"] = Seed(Form.TokenizerJson, "ab <s>b й", TokenizerFiles.Write(TokenizerFiles.SpaceBytePairs())),
+            ["tokenizer-gemma"] = Seed(
+                Form.TokenizerJson,
+                "a b\n\n<table>  a\t<start_of_turn>",
+                TokenizerFiles.Write(TokenizerFiles.GemmaPairs())
+            ),
             ["tokenizer-unigram"] = Seed(Form.TokenizerJson, "ab  aba <mask>", TokenizerFiles.Write(TokenizerFiles.Unigram())),
             ["tokenizer-words"] = Seed(
                 Form.TokenizerJson,
@@ -162,6 +201,70 @@ public static class InferenceTextTarget
                 "<clr>Hello</clr> [p1], take {[p1] + 2} or <Player><br>so. Yes 5!",
                 Utf8("abc* *d* *e*\n*f\ngh*~\n!*")
             ),
+            ["tool-request"] = Seed(
+                Form.ToolRequest,
+                "Hello \"you\"",
+                InferenceInput.Join(
+                    arguments,
+                    Utf8(
+                        """
+                        {%- if tools %}<tools>{% for tool in tools %}{{ tool | tojson }}{% endfor %}</tools>{% endif %}
+                        {%- for m in messages %}<|{{ m.role }}|>{% if m.reasoning_content %}<think>{{ m.reasoning_content }}</think>{% endif %}{{ m.content }}
+                        {%- for call in m.tool_calls or [] %}<tool_call>{{ call.function.name }}{% for name, value in call.function.arguments | items %}<parameter={{ name }}>{{ value if value is string else value | tojson }}{% endfor %}{% endfor %}
+                        {%- endfor %}{% if add_generation_prompt %}<|assistant|>{% endif %}
+                        """
+                    )
+                )
+            ),
+            ["tool-request-prompted"] = Seed(
+                Form.ToolRequest,
+                "Hello",
+                InferenceInput.Join(
+                    arguments,
+                    Utf8("{{ bos_token }}{% for m in messages %}<|{{ m.role }}|>{{ m.content | trim }}{% endfor %}")
+                )
+            ),
+            ["call-tagged-json"] = Seed(
+                Form.TaggedJsonCall,
+                "\n{\"name\": \"look-up\", \"arguments\": {\"city\": \"a\", \"note\": null, \"kind\": \"a b\", \"list\": [true]}}\n",
+                arguments
+            ),
+            ["call-bare-json"] = Seed(
+                Form.BareJsonCall,
+                """{"type": "function", "name": "b", "parameters": {"a": "c"}}""",
+                arguments
+            ),
+            ["call-prompted"] = Seed(
+                Form.PromptedCall,
+                """
+                ```json
+                {"type": "function", "function": {"name": "b", "parameters": {"a": "c"}}}
+                """,
+                arguments
+            ),
+            ["call-tagged-parameters"] = Seed(
+                Form.TaggedParametersCall,
+                """
+
+                <function=look-up>
+                <parameter=city>
+                a
+                b
+                </parameter>
+                <parameter=note>
+                None
+                </parameter>
+                <parameter=kind>
+                a b
+                </parameter>
+                <parameter=any>
+                {"a": [1, True]}
+                </parameter>
+                </function>
+
+                """,
+                arguments
+            ),
         };
     }
 
@@ -175,7 +278,7 @@ public static class InferenceTextTarget
         if (input.Length < 2 || input.Length > MaxInputBytes)
             return;
         context.MarkIdentifyDone();
-        var form = (Form)(input.Span[0] % Enum.GetValues<Form>().Length);
+        Form form = FormOf(input.Span[0]);
         ReadOnlyMemory<byte> rest = input[1..];
         CancellationToken cancellation = context.CancellationToken;
         if (form == Form.Xhtml)
@@ -215,6 +318,21 @@ public static class InferenceTextTarget
             case Form.Schema:
                 Answer(first.Span, rest.Span);
                 break;
+            case Form.ToolRequest:
+                Request(text, InferenceInput.Take(ref rest).Span, Encoding.UTF8.GetString(rest.Span), cancellation);
+                break;
+            case Form.TaggedJsonCall:
+                Call(ToolCallForm.TaggedJson, first.Span, rest.Span, cancellation);
+                break;
+            case Form.BareJsonCall:
+                Call(ToolCallForm.BareJson, first.Span, rest.Span, cancellation);
+                break;
+            case Form.PromptedCall:
+                Call(ToolCallForm.Prompted, first.Span, rest.Span, cancellation);
+                break;
+            case Form.TaggedParametersCall:
+                Call(ToolCallForm.TaggedParameters, first.Span, rest.Span, cancellation);
+                break;
             case Form.Arpa:
                 InferenceInput.Score(rest, text, cancellation);
                 break;
@@ -252,13 +370,62 @@ public static class InferenceTextTarget
         ChatTemplate parsed = ChatTemplate.Parse(template, InferenceInput.Limits, cancellation);
         TemplateMessage[] messages = [new("system", content), new("user", $"{Mark}{content}{Mark}"), new("assistant", $"{Mark}")];
         TemplatePrompt prompt = parsed.Render(
-            new TemplateInput(messages)
-            {
-                SpecialTokens = new Dictionary<string, string> { ["bos_token"] = "<s>", ["eos_token"] = "</s>" },
-                Thinking = content.Length % 2 == 0,
-            },
+            new TemplateInput(messages) { SpecialTokens = SpecialTokens, Thinking = content.Length % 2 == 0 },
             cancellation
         );
+        CheckTrusted(prompt, template);
+    }
+
+    // The schema of a tool stands for the arguments of a call too, where a member may be there twice.
+    private static void Request(string content, ReadOnlySpan<byte> json, string template, CancellationToken cancellation)
+    {
+        ConversationWriter writer = new(
+            ChatTemplate.Parse(template, InferenceInput.Limits, cancellation),
+            SpecialTokens,
+            TimeProvider.System
+        );
+        if (ReadObject(json, allowDuplicates: true) is not { } arguments)
+            return;
+        TemplateTool[] tools = ReadObject(json, allowDuplicates: false) is { } schema
+            ? [new(Tool, $"{Mark}{content}", schema)]
+            : [];
+        TemplateCall first = new($"{Mark}1", Tool, arguments),
+            second = new("2", $"{Mark}", arguments);
+        TemplateMessage[] messages =
+        [
+            new("system", content),
+            new("user", $"{Mark}{content}{Mark}"),
+            new("assistant", "") { Reasoning = $"{Mark}{content}", Calls = [first, second] },
+            new("tool", $"{Mark}{content}") { Answered = first },
+            new("tool", content) { Answered = second },
+            new("assistant", $"{Mark}"),
+        ];
+        bool? isThinking = (content.Length % 3) switch
+        {
+            0 => null,
+            1 => true,
+            _ => false,
+        };
+        TemplatePrompt prompt = writer.Write(messages, tools, isThinking, cancellation);
+        CheckTrusted(prompt, template);
+        writer.FindAnswerStart(prompt, messages, tools, isThinking, cancellation);
+    }
+
+    private static JsonElement? ReadObject(ReadOnlySpan<byte> json, bool allowDuplicates)
+    {
+        try
+        {
+            JsonElement value = JsonText.Parse(json, allowDuplicates);
+            return value.ValueKind == JsonValueKind.Object ? value : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void CheckTrusted(TemplatePrompt prompt, string template)
+    {
         int end = 0;
         // An escape writes the mark without having it.
         bool canWriteMark = template.Contains(Mark) || template.Contains("e000", StringComparison.OrdinalIgnoreCase);
@@ -273,7 +440,7 @@ public static class InferenceTextTarget
         }
     }
 
-    // The choices of the model are bytes. One that is not allowed stands for one of those that are.
+    // The choices of the model are bytes.
     private static void Answer(ReadOnlySpan<byte> choices, ReadOnlySpan<byte> schema)
     {
         OutputConstraint constraint;
@@ -288,14 +455,74 @@ public static class InferenceTextTarget
             return;
         }
 
+        Follow(constraint, choices, answer =>
+        {
+            Utf8JsonReader reader = new(answer);
+            using JsonDocument document = JsonDocument.ParseValue(ref reader);
+        });
+    }
+
+    // The choices are those of a model that calls one of two tools. Their number tells whether the first one is strict.
+    private static void Call(
+        ToolCallForm form,
+        ReadOnlySpan<byte> choices,
+        ReadOnlySpan<byte> json,
+        CancellationToken cancellation
+    )
+    {
+        if (ReadObject(json, allowDuplicates: false) is not { } schema)
+            return;
+        bool isStrict = choices.Length % 2 == 0;
+        ToolGrammar grammar;
+        OutputConstraint? alone = null;
+        try
+        {
+            grammar = ToolGrammar.Create(form, [new(Tool, schema, isStrict), OtherTool.Value], cancellation);
+            if (isStrict && form != ToolCallForm.TaggedParameters)
+                alone = new OutputConstraint(JsonSchemaGrammar.Create(schema, Grammar.MaxLevels));
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        string[] properties =
+            schema.TryGetProperty("properties", out JsonElement members) && members.ValueKind == JsonValueKind.Object
+                ? [.. members.EnumerateObject().Select(member => member.Name)]
+                : [];
+        Follow(grammar.Call, choices, written =>
+        {
+            if (grammar.Opening is { } opening && Vocabulary.Write(opening, written) != (true, true))
+                throw new InvalidOperationException($"'{Encoding.UTF8.GetString(written)}' is a call and does not begin as one.");
+            (string name, string arguments) = grammar.Read(written);
+            if (name != Tool && name != OtherTool.Value.Name)
+                throw new InvalidOperationException($"The call names '{name}', which is no tool.");
+            JsonElement value = JsonText.Parse(arguments, allowDuplicates: true);
+            if (value.ValueKind != JsonValueKind.Object)
+                throw new InvalidOperationException($"The arguments '{arguments}' are no object.");
+            if (name != Tool)
+                return;
+            if (alone is not null && !Vocabulary.Fits(alone, arguments))
+                throw new InvalidOperationException($"The arguments '{arguments}' do not fit the schema.");
+            if (form != ToolCallForm.TaggedParameters)
+                return;
+            string[] names = [.. value.EnumerateObject().Select(member => member.Name)];
+            if (!names.SequenceEqual(properties.Where(names.Contains)))
+                throw new InvalidOperationException($"The arguments '{arguments}' are not in the order of the schema.");
+        });
+    }
+
+    private delegate void AnswerCheck(ReadOnlySpan<byte> answer);
+
+    // One that is not allowed stands for one of those that are. Each complete answer is checked.
+    private static void Follow(OutputConstraint constraint, ReadOnlySpan<byte> choices, AnswerCheck check)
+    {
         GrammarMatcher matcher = constraint.Match(Vocabulary.Bytes);
         float[] logits = new float[Vocabulary.EndOfBytes + 1];
         List<int> allowed = [];
         ArrayBufferWriter<byte> answer = new();
         foreach (byte choice in choices[..Math.Min(choices.Length, LongestAnswer)])
         {
-            if (matcher.IsComplete)
-                Check(answer.WrittenSpan);
             Array.Clear(logits);
             bool canGoOn = matcher.Apply(logits);
             allowed.Clear();
@@ -316,12 +543,8 @@ public static class InferenceTextTarget
             if (!matcher.TryAccept(next))
                 throw new InvalidOperationException($"The byte {next} is allowed and was refused.");
             answer.Write([next]);
-        }
-
-        static void Check(ReadOnlySpan<byte> answer)
-        {
-            Utf8JsonReader reader = new(answer);
-            using JsonDocument document = JsonDocument.ParseValue(ref reader);
+            if (matcher.IsComplete)
+                check(answer.WrittenSpan);
         }
     }
 

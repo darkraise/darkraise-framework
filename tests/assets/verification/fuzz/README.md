@@ -546,30 +546,35 @@ and does the same with the dearest inputs, which it builds itself. Until the fir
 
 ## The inference targets
 
-Two targets read what `src/Darkraise/Inference` gets from outside. The first byte picks the reader, modulo the number of
-them, and zero bytes stand between the parts of an input, so that a changed length moves none of them.
+Two targets read what `src/Darkraise/Inference` gets from outside. The first byte picks the reader, and zero bytes stand
+between the parts of an input, so that a changed length moves none of them. A reader that came later has one byte, its own number; every
+other byte is taken modulo the number of the first readers, 12 and 9, so that the stored inputs keep their meaning.
 
-`inference-files` (12 readers) takes a file with the weights of a model: 0 CTranslate2, 1 PyTorch, 2 GGUF, 3 safetensors, 4
+`inference-files` (13 readers) takes a file with the weights of a model: 0 CTranslate2, 1 PyTorch, 2 GGUF, 3 safetensors, 4
 safetensors behind an index, 5 ONNX, 6 a binary file of n-grams, with which a sentence is scored. 7 to 11 are a whole folder
 with a file of each of the first forms: its six small files (`config.json`, `generation_config.json`,
 `tokenizer_config.json`, `gector-meta.json`, `language-rules.json` and `verb-form-vocab.txt`, an empty one is not there),
-then the weights. Every weight is read to its last byte, and of a folder also what the engine makes of it: the settings, the
+then the weights. 12 is the folder of a model that makes vectors: `config.json`, `modules.json`,
+`1_Pooling/config.json`, `2_Dense/config.json`, `config_sentence_transformers.json` and `sentence_bert_config.json`, then the weights in
+safetensors, which the dense layer gets too. Every weight is read to its last byte, and of a folder also what the engine makes of it: the settings, the
 first and last row of everything that the network needs, the chat template and the rules of a grammar model. No network runs.
 
-`inference-text` (9 readers) takes a text and the file that reads it: 0 SentencePiece, 1 `tokenizer.json`, 2 `vocab.json`
+`inference-text` (14 readers) takes a text and the file that reads it: 0 SentencePiece, 1 `tokenizer.json`, 2 `vocab.json`
 with `merges.txt` and `tokenizer_config.json`, 3 `vocab.txt`, 4 a chat template with a message, 5 a JSON schema with the
 choices of a model that is held to it, 6 an ARPA file with a sentence; then 7, an XHTML document, and 8, a game text with
-what a model writes for it, through the whole path of a translation but the network. In a text U+E001 and U+E002 stand for
+what a model writes for it, through the whole path of a translation but the network; 9, a conversation with tools, as JSON, and the
+template that writes it; 10 to 13, the schema of a tool with the choices of a model that is held to its calls, in each of the four forms of
+calls. In a text U+E001 and U+E002 stand for
 the halves of a surrogate pair.
 
 Beside a wrong exception these are findings: a token outside of its text or vocabulary; a token that steers the model, out of
 a caller's text that spells it; text of a message in a range that the template is said to have written; an answer under a
-schema that cannot go on, is no JSON, or has a byte that the mask bans; an XHTML document that changes without an edit, or by
+schema that cannot go on, is no JSON, or has a byte that the mask bans; a call that names
+no tool of the request, whose arguments are no object, or, for a strict tool in JSON, do not fit its schema; an XHTML document that changes without an edit, or by
 an edit in another passage; a translation without a tag or value of its text.
 
 The test helpers write `seeds/` (`InferenceFilesTarget.Seeds`, `InferenceTextTarget.Seeds`), and no published model or text
-is in them. `InferenceFuzzTargetTests` compares the two and passes each seed through the oracle, whole and damaged. Until the
-first campaign `corpus/` is a copy of `seeds/`.
+is in them. `InferenceFuzzTargetTests` compares the two and passes each seed through the oracle, whole and damaged.
 
 ## The figure target
 

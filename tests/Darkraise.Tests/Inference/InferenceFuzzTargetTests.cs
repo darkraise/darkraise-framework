@@ -60,6 +60,16 @@ public sealed class InferenceFuzzTargetTests
         }
     }
 
+    [Fact]
+    public void Each_later_form_takes_one_selector_and_the_others_keep_theirs()
+    {
+        for (int selector = 0; selector <= byte.MaxValue; selector++)
+        {
+            Assert.Equal(selector == 12 ? 12 : selector % 12, (int)InferenceFilesTarget.FormOf((byte)selector));
+            Assert.Equal(selector is > 8 and < 14 ? selector : selector % 9, (int)InferenceTextTarget.FormOf((byte)selector));
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Every_seed_is_read_and_passes_damaged(string id, string name)

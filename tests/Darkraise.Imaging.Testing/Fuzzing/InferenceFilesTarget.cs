@@ -29,6 +29,9 @@ public static class InferenceFilesTarget
 
     private const long HeapCeiling = 1L << 30;
 
+    // The forms of which a selector byte was first the remainder.
+    private const int FirstForms = 12;
+
     private const string Sentence = "старый ship lands here soon again";
 
     /// <summary>The small files of a folder, in the order in which an input has them. An empty one is not there.</summary>
@@ -56,7 +59,11 @@ public static class InferenceFilesTarget
     // Instrumented code must not run before the fuzzer is there, so nothing of the engine is made with the class.
     private static readonly Lazy<TextTokenizer> Words = new(() => TokenizerFiles.Open(TokenizerFiles.WordPieces()));
 
-    private enum Form
+    /// <summary>
+    /// What an input is. A new form goes to the end, and its number is its only selector: every other byte means what it did
+    /// before, so that stored inputs keep their reader.
+    /// </summary>
+    internal enum Form
     {
         CTranslate2,
         PyTorch,
@@ -102,6 +109,10 @@ public static class InferenceFilesTarget
             exception => exception is FileFormatException and not CodecFaultException
         );
 
+    /// <summary>The form that the first byte of an input picks.</summary>
+    internal static Form FormOf(byte selector) =>
+        (Form)(selector < Enum.GetValues<Form>().Length ? selector : selector % FirstForms);
+
     /// <summary>The seeds, by their names: a file of each form, and a folder with each.</summary>
     internal static Dictionary<string, byte[]> Seeds()
     {
@@ -114,6 +125,15 @@ public static class InferenceFilesTarget
         );
         byte[] modules = Json(
             """[{"path":"","type":"sentence_transformers.models.Transformer"},{"path":"1_Pooling","type":"sentence_transformers.models.Pooling"},{"path":"2_Normalize","type":"sentence_transformers.models.Normalize"}]"""
+        );
+        byte[] qwen3 = Json(
+            """{"model_type":"qwen3","architectures":["Qwen3Model"],"vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":1,"num_attention_heads":2,"num_key_value_heads":1,"head_dim":2,"hidden_act":"silu","rms_norm_eps":1e-6,"max_position_embeddings":32,"tie_word_embeddings":true}"""
+        );
+        byte[] gemma = Json(
+            """{"model_type":"gemma3","architectures":["Gemma3ForConditionalGeneration"],"text_config":{"model_type":"gemma3_text","vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":2,"num_attention_heads":2,"num_key_value_heads":1,"head_dim":2,"hidden_activation":"gelu_pytorch_tanh","rms_norm_eps":1e-6,"query_pre_attn_scalar":2,"sliding_window":4,"max_position_embeddings":32,"layer_types":["sliding_attention","full_attention"],"rope_parameters":{"sliding_attention":{"rope_type":"default","rope_theta":10000},"full_attention":{"rope_type":"linear","factor":8,"rope_theta":1000000}}}}"""
+        );
+        byte[] qwen35 = Json(
+            """{"model_type":"qwen3_5","architectures":["Qwen3_5ForConditionalGeneration"],"text_config":{"model_type":"qwen3_5_text","vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":2,"num_attention_heads":1,"num_key_value_heads":1,"head_dim":8,"layer_types":["linear_attention","full_attention"],"linear_num_key_heads":1,"linear_num_value_heads":2,"linear_key_head_dim":4,"linear_value_head_dim":4,"linear_conv_kernel_dim":4,"rope_parameters":{"rope_type":"default","rope_theta":10000,"partial_rotary_factor":0.25},"hidden_act":"silu","rms_norm_eps":1e-6,"max_position_embeddings":32,"tie_word_embeddings":true}}"""
         );
         byte[] gector = Json(
             """{"keep_label":"$KEEP","incorrect_label":"$INCORRECT","id2label":{"0":"$KEEP","1":"$DELETE","2":"$APPEND_a"},"d_id2label":{"0":"$CORRECT","1":"$INCORRECT"}}"""
@@ -138,6 +158,10 @@ public static class InferenceFilesTarget
                 Form.Gguf,
                 GgufFile.Write([.. TokenizerFiles.SpaceNotes().Values], ("a.weight", GgufFile.F32, [2, 2], numbers))
             ),
+            ["gguf-gemma"] = Seed(
+                Form.Gguf,
+                GgufFile.Write(TokenizerFiles.GemmaNotes(), ("a.weight", GgufFile.F32, [2, 2], numbers))
+            ),
             ["safetensors"] = Seed(Form.Safetensors, SafetensorsFile.Write(("a.weight", "F32", [2, 2], numbers))),
             ["safetensors-index"] = Seed(
                 Form.SafetensorsWithIndex,
@@ -151,6 +175,8 @@ public static class InferenceFilesTarget
             ["folder-ct2"] = Folder(Form.CTranslate2Folder, new TinyCt2Model().Write(), Json("""{"layer_norm_epsilon":1e-5}""")),
             ["folder-pytorch"] = Folder(Form.PyTorchFolder, Torch(Network(bert)), bert),
             ["folder-gguf"] = Folder(Form.GgufFolder, Gguf()),
+            ["folder-gguf-qwen35"] = Folder(Form.GgufFolder, Qwen35Gguf()),
+            ["folder-gguf-embedder"] = Folder(Form.GgufFolder, EmbedderGguf()),
             ["folder-safetensors"] = Folder(
                 Form.SafetensorsFolder,
                 Safetensors(Network(llama)),
@@ -160,6 +186,13 @@ public static class InferenceFilesTarget
                     """{"eos_token":{"content":"</s>"},"bos_token":"<s>","chat_template":"{% for m in messages %}{{ m.content }}{% endfor %}"}"""
                 )
             ),
+            ["folder-gemma"] = Folder(
+                Form.SafetensorsFolder,
+                Safetensors(Network(gemma)),
+                gemma,
+                Json("""{"do_sample":true,"top_k":64,"top_p":0.95,"eos_token_id":[1,5]}""")
+            ),
+            ["folder-qwen35"] = Folder(Form.SafetensorsFolder, Safetensors(Network(qwen35)), qwen35),
             ["folder-onnx"] = Folder(
                 Form.OnnxFolder,
                 Gector(Network(bert)),
@@ -181,6 +214,19 @@ public static class InferenceFilesTarget
                 ),
                 Json("""{"prompts":{"query":"query: ","passage":"passage: "},"similarity_fn_name":"cosine"}"""),
                 Json("""{"max_seq_length":8,"do_lower_case":false}""")
+            ),
+            ["folder-embedder-dense"] = Folder(
+                Form.EmbedderFolder,
+                // The dense layer reads the same file as the network.
+                Safetensors([.. Network(qwen3, modules), new("linear.weight", [2, 4]), new("linear.bias", [2])]),
+                qwen3,
+                Json(
+                    """[{"path":"","type":"sentence_transformers.models.Transformer"},{"path":"1_Pooling","type":"sentence_transformers.models.Pooling"},{"path":"2_Dense","type":"sentence_transformers.models.Dense"},{"path":"3_Normalize","type":"sentence_transformers.models.Normalize"}]"""
+                ),
+                Json("""{"word_embedding_dimension":4,"pooling_mode":"lasttoken","include_prompt":true}"""),
+                Json(
+                    """{"in_features":4,"out_features":2,"bias":true,"activation_function":"torch.nn.modules.linear.Identity"}"""
+                )
             ),
         };
     }
@@ -234,23 +280,27 @@ public static class InferenceFilesTarget
         SafetensorsFile.Write([.. weights.Select(weight => (weight.Name, "F32", weight.Shape, weight.Data))]);
 
     // What the engine itself asks for when a model has this configuration, all of it ones.
-    private static List<Weight> Network(byte[] config, byte[]? modules = null)
+    private static List<Weight> Network(byte[] config, byte[]? modules = null) =>
+        Network(folder =>
+        {
+            File.WriteAllBytes(Path.Combine(folder.FullName, SmallFiles[0]), config);
+            File.WriteAllBytes(Path.Combine(folder.FullName, "model.safetensors"), SafetensorsFile.Write());
+            if (modules is null)
+                return;
+            File.WriteAllBytes(Path.Combine(folder.FullName, EmbedderFiles[1]), modules);
+            folder.CreateSubdirectory("1_Pooling");
+            File.WriteAllText(Path.Combine(folder.FullName, EmbedderFiles[2]), "{}");
+        });
+
+    private static List<Weight> Network(Action<DirectoryInfo> write)
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-fuzz-");
         try
         {
-            File.WriteAllBytes(Path.Combine(folder.FullName, SmallFiles[0]), config);
-            File.WriteAllBytes(Path.Combine(folder.FullName, "model.safetensors"), SafetensorsFile.Write());
-            if (modules is not null)
-            {
-                File.WriteAllBytes(Path.Combine(folder.FullName, EmbedderFiles[1]), modules);
-                folder.CreateSubdirectory("1_Pooling");
-                File.WriteAllText(Path.Combine(folder.FullName, EmbedderFiles[2]), "{}");
-            }
-
+            write(folder);
             using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, default);
-            NameMap names = model.Spec.Head is { } head
-                ? EncoderFamily.Names(model.Config, head.Kind, model.Folder.Weights.Weights)
+            NameMap names = model.Spec.Language is null
+                ? EncoderFamily.Names(model.Config, model.Spec.Head!.Kind, model.Folder.Weights.Weights)
                 : DecoderFamily.Names(model.Config, model.Spec, model.Folder.Weights.Weights);
             return
             [
@@ -259,10 +309,9 @@ public static class InferenceFilesTarget
                     .SelectMany(need =>
                     {
                         string[] stored = names.Find(need.Name);
+                        int rows = names.RowsOf(need.Name)?.Stored ?? need.Rows;
                         int[] shape =
-                            need.Use == WeightUse.Vector
-                                ? [need.Columns / stored.Length]
-                                : [need.Rows / stored.Length, need.Columns];
+                            need.Use == WeightUse.Vector ? [need.Columns / stored.Length] : [rows / stored.Length, need.Columns];
                         return stored.Select(name => new Weight(name, shape));
                     })
                     .DistinctBy(weight => weight.Name),
@@ -319,6 +368,79 @@ public static class InferenceFilesTarget
             (name + ".weight", GgufFile.F32, [(ulong)columns], new Weight("", [columns]).Data);
     }
 
+    // One recurrent layer with two pairs of matrices in one each, one with attention, and a block that is no layer.
+    private static byte[] Qwen35Gguf() =>
+        Gguf(
+            [
+                GgufFile.Item("general.architecture", "qwen35"),
+                GgufFile.Item("qwen35.embedding_length", 4),
+                GgufFile.Item("qwen35.feed_forward_length", 6),
+                GgufFile.Item("qwen35.block_count", 3),
+                GgufFile.Item("qwen35.nextn_predict_layers", 1),
+                GgufFile.List("qwen35.attention.recurrent_layers", GgufFile.Bool, 3, [1, 0, 0]),
+                GgufFile.Item("qwen35.attention.head_count", 1),
+                GgufFile.Item("qwen35.attention.key_length", 8),
+                GgufFile.Item("qwen35.attention.value_length", 8),
+                GgufFile.Item("qwen35.attention.layer_norm_rms_epsilon", GgufFile.Fp32, Ct2File.Floats(1e-6f)),
+                GgufFile.Item("qwen35.context_length", 32),
+                GgufFile.Item("qwen35.rope.dimension_count", 2),
+                GgufFile.Item("qwen35.ssm.conv_kernel", 4),
+                GgufFile.Item("qwen35.ssm.state_size", 4),
+                GgufFile.Item("qwen35.ssm.group_count", 1),
+                GgufFile.Item("qwen35.ssm.time_step_rank", 2),
+                GgufFile.Item("qwen35.ssm.inner_size", 8),
+                .. TokenizerFiles.SpaceNotes().Values,
+            ],
+            new("token_embd.weight", [TokenizerFiles.SpaceTokens.Count, 4]),
+            new("blk.0.attn_qkv_gate.weight", [24, 4]),
+            new("blk.0.ssm_beta_alpha.weight", [4, 4])
+        );
+
+    private static byte[] EmbedderGguf() =>
+        Gguf(
+            [
+                GgufFile.Item("general.architecture", "gemma-embedding"),
+                GgufFile.Item("gemma-embedding.embedding_length", 4),
+                GgufFile.Item("gemma-embedding.feed_forward_length", 6),
+                GgufFile.Item("gemma-embedding.block_count", 2),
+                GgufFile.Item("gemma-embedding.attention.head_count", 2),
+                GgufFile.Item("gemma-embedding.attention.head_count_kv", 1),
+                GgufFile.Item("gemma-embedding.attention.key_length", 2),
+                GgufFile.Item("gemma-embedding.attention.value_length", 2),
+                GgufFile.Item("gemma-embedding.attention.sliding_window", 4),
+                GgufFile.List("gemma-embedding.attention.sliding_window_pattern", GgufFile.Bool, 2, [1, 0]),
+                GgufFile.Item("gemma-embedding.attention.layer_norm_rms_epsilon", GgufFile.Fp32, Ct2File.Floats(1e-6f)),
+                GgufFile.Item("gemma-embedding.context_length", 32),
+                GgufFile.Item("gemma-embedding.rope.freq_base", GgufFile.Fp32, Ct2File.Floats(1e6f)),
+                GgufFile.Item("gemma-embedding.rope.freq_base_swa", GgufFile.Fp32, Ct2File.Floats(1e4f)),
+                GgufFile.Item("gemma-embedding.pooling_type", 1),
+                // The first one names another network.
+                .. TokenizerFiles.GemmaNotes().Skip(1),
+            ],
+            new("token_embd.weight", [TokenizerFiles.GemmaCount, 4]),
+            new("dense_2.weight", [6, 4]),
+            new("dense_3.weight", [4, 6])
+        );
+
+    // With the weights by which the engine tells what the file is, and all others that it then asks for.
+    private static byte[] Gguf(byte[][] notes, params Weight[] telling)
+    {
+        IEnumerable<Weight> needed = Network(folder =>
+            File.WriteAllBytes(Path.Combine(folder.FullName, "model.gguf"), Write(telling))
+        );
+        return Write([.. telling.Concat(needed).DistinctBy(weight => weight.Name)]);
+
+        byte[] Write(IEnumerable<Weight> weights) =>
+            GgufFile.Write(
+                notes,
+                [
+                    .. weights.Select(weight =>
+                        (weight.Name, GgufFile.F32, weight.Shape.Reverse().Select(size => (ulong)size).ToArray(), weight.Data)
+                    ),
+                ]
+            );
+    }
+
     // The network of a BERT classifier as the exporter of the GECToR models writes it, with the two heads of these.
     private static byte[] Gector(List<Weight> weights)
     {
@@ -351,7 +473,7 @@ public static class InferenceFilesTarget
         if (input.Length < 2 || input.Length > MaxInputBytes)
             return;
         context.MarkIdentifyDone();
-        var form = (Form)(input.Span[0] % Enum.GetValues<Form>().Length);
+        Form form = FormOf(input.Span[0]);
         ReadOnlyMemory<byte> rest = input[1..];
         CancellationToken cancellation = context.CancellationToken;
         switch (form)
@@ -438,6 +560,9 @@ public static class InferenceFilesTarget
                 _ => "model.onnx",
             };
             File.WriteAllBytes(Path.Combine(folder.FullName, weights), rest.Span);
+            string dense = Path.Combine(folder.FullName, "2_Dense");
+            if (Directory.Exists(dense))
+                File.WriteAllBytes(Path.Combine(dense, weights), rest.Span);
             using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, cancellation);
             ReadModel(model, cancellation);
         }
