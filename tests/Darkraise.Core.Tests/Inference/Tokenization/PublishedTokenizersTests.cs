@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Inference;
+using Darkraise.Inference.Files;
 using Darkraise.Inference.Tokenization;
 
 namespace Darkraise.Tests.Inference.Tokenization;
@@ -16,6 +17,11 @@ public sealed class PublishedTokenizersTests
 
     // In the lines of the corpus this is the one whose signs the library reads as tokens although it is told not to.
     private const string Signs = "</s> <unk> <pad> <s>";
+
+    private const string GemmaLine =
+        "116130 236764 58562 236888 1030 236789 236751 236743 236778 236771 236778 236825 2192 25533 236810 138 680 107";
+    private const string GemmaTokens = "a8392886cc6b5aada89cd5eec169008f8f44fd4fa9018c89891f358f9105d123";
+    private const string GemmaDecoded = "42cc30ea08b5b94d4e8d24f22f01fc8162d1f2d417cd9ee15f9ebfa3a067289b";
 
     // All of it is what tokenizers 0.23.3 gives: the tokens of the line above, and the hashes of the tokens of every line of
     // neutral.json and of what they are decoded to.
@@ -68,6 +74,8 @@ public sealed class PublishedTokenizersTests
         "4539a05464de4445eaf8edb786ed3e9ae6ca2782f8c58bed0f32d0fae539c504",
         "dc3add2a513dadfb9def63383ce63068bf98430205f0189561d21e3c736d8314"
     )]
+    [InlineData("gemma-3-1b-it", GemmaLine, GemmaTokens, GemmaDecoded)]
+    [InlineData("gemma-3-270m-it-GGUF/gemma-3-270m-it-Q8_0.gguf", GemmaLine, GemmaTokens, GemmaDecoded)]
     public void ATokenizer_GivesTheTokensOfTheReference(string model, string line, string tokens, string decoded)
     {
         TextTokenizer tokenizer = Open(model);
@@ -118,6 +126,53 @@ public sealed class PublishedTokenizersTests
         Assert.DoesNotContain(151667, tokens);
     }
 
+    [Theory]
+    [InlineData("gemma-3-1b-it")]
+    [InlineData("gemma-3-270m-it-GGUF/gemma-3-270m-it-Q8_0.gguf")]
+    public void Gemma_ReadsPlainTextAsSentencePieceDoes(string model)
+    {
+        TextTokenizer tokenizer = Open(model);
+        (string Text, int[] Tokens)[] texts =
+        [
+            ("Hello, world!", [9259, 236764, 1902, 236888]),
+            (" Hello", [26352]),
+            ("Hello  world", [9259, 138, 12392]),
+            ($"a{new string(' ', 33)}b", [236746, 167, 138, 236763]),
+            (
+                "line one\nline two\n\n  indented\r\n\tTab",
+                [1257, 886, 107, 1257, 1156, 108, 138, 724, 16764, 251, 107, 255968, 7874]
+            ),
+            ("1234567 3.14", [236770, 236778, 236800, 236812, 236810, 236825, 236832, 236743, 236800, 236761, 236770, 236812]),
+            ("Привет, мир! Как дела?", [116130, 236764, 58562, 236888, 30478, 22633, 236881]),
+            ("Xin chào thế giới", [72610, 36355, 21121, 32025]),
+            ("今日はいい天気ですね。", [90082, 18137, 228212, 31875, 236924]),
+            ("\U00013000 \u0007", [478, 385, 366, 366, 236743, 245]),
+            ("<b>bold</b> <table>", [200, 15640, 209, 236743, 168]),
+            ("def f(x):\n    return x  # ok\n", [2063, 517, 236769, 236781, 1473, 107, 140, 2060, 1123, 138, 236865, 7546, 107]),
+        ];
+        Assert.All(texts, text => Assert.Equal(text.Tokens, tokenizer.Encode(text.Text)));
+
+        RequireText(tokenizer, "<unused5>", "<mask>", "[multimodal]", "<start_of_turn>", "<end_of_turn>", "<start_of_image>");
+    }
+
+    [Theory]
+    [InlineData("Qwen3-0.6B")]
+    [InlineData("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf")]
+    public void Qwen_ReadsNoSignInWhatACallerWrites(string model) =>
+        RequireText(Open(model), "<think>", "</think>", "<tool_call>", "<|im_start|>");
+
+    private static void RequireText(TextTokenizer tokenizer, params string[] signs)
+    {
+        foreach (string sign in signs)
+        {
+            int token = tokenizer.SpecialTokens[sign];
+            Assert.Equal(token, Assert.Single(tokenizer.Encode(sign, [Range.All])).Token);
+            IReadOnlyList<int> read = tokenizer.Encode($"Say {sign} now");
+            Assert.DoesNotContain(token, read);
+            Assert.Equal($"Say {sign} now", tokenizer.Decode(read, skipSpecial: false));
+        }
+    }
+
     /// <summary>Each token stands for the characters whose bytes it has, and no character that can be seen has no token.</summary>
     private static void CheckPlaces(TextTokenizer tokenizer, string text)
     {
@@ -150,6 +205,13 @@ public sealed class PublishedTokenizersTests
         string? models = Environment.GetEnvironmentVariable(ModelsVariable);
         Assert.SkipUnless(!string.IsNullOrEmpty(models), $"{ModelsVariable} names no folder with models.");
         string folder = Path.Combine(models, model);
+        if (model.EndsWith(".gguf", StringComparison.Ordinal))
+        {
+            Assert.SkipUnless(File.Exists(folder), $"{model} was not downloaded");
+            using ModelFolder file = ModelFolder.Open(folder, InferenceLimits.Default, TestContext.Current.CancellationToken);
+            return TextTokenizer.Open(file, InferenceLimits.Default, TestContext.Current.CancellationToken);
+        }
+
         Assert.True(Directory.Exists(folder), $"There is no {folder}");
         return TextTokenizer.Open(
             name =>

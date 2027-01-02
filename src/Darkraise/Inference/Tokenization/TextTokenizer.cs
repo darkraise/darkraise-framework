@@ -48,6 +48,7 @@ public sealed class TextTokenizer
 {
     private readonly TokenizerParts _parts;
     private readonly SpecialTokenFinder _finder;
+    private readonly SpecialTokenFinder? _content;
     private readonly SpecialTokenFinder? _words;
     private readonly SpecialTokenFinder? _normalizedWords;
     private readonly HashSet<int> _control;
@@ -57,6 +58,7 @@ public sealed class TextTokenizer
     {
         _parts = parts;
         _finder = new SpecialTokenFinder([.. parts.Special], cancellationToken);
+        _content = CreateFinder(parts.Special.Where(token => token.IsContent));
         SpecialToken[] words = [.. parts.Special.Where(token => token.IsWord)];
         _words = CreateFinder(words.Where(word => !word.IsNormalized));
         _normalizedWords = CreateFinder(
@@ -179,10 +181,24 @@ public sealed class TextTokenizer
         List<TextToken> tokens = [];
         if (isFramed)
             AddFrame(Before, 0);
-        int range = 0;
+        // The sign for a space stands for one, as in the tokens that are found.
+        string plain = _content is null ? text : text.Replace(SentencePieceModel.Space, ' ');
+        int range = 0,
+            contentRange = 0;
+        // Of each kind the next one is kept until the text is read up to it, so nothing is searched twice.
+        int signStart = -1,
+            contentStart = _content is null ? text.Length : -1;
+        SpecialToken? sign = null,
+            content = null;
         for (int from = 0; from < text.Length; )
         {
-            SpecialToken? token = _finder.Next(text, from, trusted, ref range, out int start);
+            if (signStart < from)
+                sign = _finder.Next(text, from, trusted, ref range, out signStart);
+            if (contentStart < from)
+                content = _content!.Next(plain, from, [Range.All], ref contentRange, out contentStart);
+            bool isContent =
+                contentStart < signStart || contentStart == signStart && content?.Text.Length > (sign?.Text.Length ?? 0);
+            (SpecialToken? token, int start) = isContent ? (content, contentStart) : (sign, signStart);
             int end = start;
             int next = token is null ? start : start + token.Text.Length;
             while (token is { TakesSpaceBefore: true } && end > from && CharacterKind.IsSpace(text[end - 1]))

@@ -24,6 +24,7 @@ internal sealed class TokenizerJson
     private readonly List<int> _after = [];
     private readonly Dictionary<string, double> _scores = new(StringComparer.Ordinal);
     private bool _writesBytes;
+    private bool _isGemma;
 
     private TokenizerJson(InferenceLimits limits, CancellationToken cancellationToken)
     {
@@ -84,7 +85,7 @@ internal sealed class TokenizerJson
 
         return new TokenizerParts
         {
-            Special = _vocabulary.Special,
+            Special = _isGemma ? ContentTokens.Mark(_vocabulary.Special) : _vocabulary.Special,
             Normalizers = _normalizers,
             Splitters = _splitters,
             Model = cutter,
@@ -271,9 +272,22 @@ internal sealed class TokenizerJson
                 break;
             case "Split":
                 string behavior = Text(splitter, "behavior");
+                JsonElement pattern = splitter.GetProperty("pattern");
+                if (
+                    behavior == "MergedWithPrevious"
+                    && !Flag(splitter, "invert", false)
+                    && pattern.TryGetProperty("String", out JsonElement space)
+                    && space.GetString() == " "
+                    && _normalizers is [.., ReplacingNormalizer { RemovesSpaces: true }]
+                )
+                {
+                    // The files of Gemma alone have it, and it finds no space to cut at.
+                    _isGemma = true;
+                    break;
+                }
+
                 if (behavior != "Isolated" || Flag(splitter, "invert", false))
                     throw Unsupported("behavior of Split", behavior);
-                JsonElement pattern = splitter.GetProperty("pattern");
                 _splitters.Add(
                     pattern.TryGetProperty("Regex", out JsonElement regex)
                     && regex.GetString() is { } text

@@ -128,6 +128,10 @@ internal sealed class PrefixNormalizer(string prefix) : TextNormalizer
 internal sealed class ReplacingNormalizer(string pattern, string content, bool replacesRuns = false) : TextNormalizer
 {
     private readonly int[] _pattern = [.. pattern.EnumerateRunes().Select(rune => rune.Value)];
+
+    /// <summary>Whether no space is left behind it.</summary>
+    internal bool RemovesSpaces { get; } = pattern == " " && !replacesRuns && !content.Contains(' ', StringComparison.Ordinal);
+
     private readonly int[] _content = [.. content.EnumerateRunes().Select(rune => rune.Value)];
 
     internal override List<PlacedCharacter> Apply(List<PlacedCharacter> text, CancellationToken cancellationToken)

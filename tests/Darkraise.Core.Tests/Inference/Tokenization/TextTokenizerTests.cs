@@ -106,6 +106,56 @@ public sealed class TextTokenizerTests
         }
     }
 
+    // Two and three spaces are signs of their own, which SentencePiece finds before it merges anything.
+    [Theory]
+    [InlineData("a\n\n\n\nb", "272:0-1 10:1-4 8:4-5 273:5-6")]
+    [InlineData(" ab", "276:0-3")]
+    [InlineData("  ab", "11:0-2 275:2-4")]
+    [InlineData("    ab", "12:0-3 276:3-6")]
+    [InlineData("a<table>\t\tb", "272:0-1 14:1-8 13:8-9 13:9-10 273:10-11")]
+    [InlineData("a▁▁b", "272:0-1 11:1-3 273:3-4")]
+    [InlineData("a \n a", "272:0-1 271:1-2 8:2-3 274:3-5")]
+    [InlineData("<tabl>", "75:0-1 131:1-2 275:2-4 123:4-5 77:5-6")]
+    public void Encode_PiecesOfPlainTextAreTokensEverywhere(string text, string tokens)
+    {
+        foreach (TextTokenizer tokenizer in GemmaTokenizers())
+        {
+            Assert.Equal(tokens, Write(tokenizer.Encode(text, [])));
+            Assert.Equal(tokens, Write(tokenizer.Encode(text, Everywhere)));
+            Assert.Equal(text.Replace('▁', ' '), tokenizer.Decode(tokenizer.Encode(text)));
+        }
+    }
+
+    [Fact]
+    public void Open_ARunOfSpacesCanBeListedTwice()
+    {
+        JsonObject json = GemmaPairs();
+        Append(json["added_tokens"]!, Added(277, "  ", isSpecial: false));
+
+        Assert.Equal("277:0-2 275:2-4", Write(Open(json).Encode("  ab", [])));
+    }
+
+    [Fact]
+    public void Encode_TheOtherSignsOfGemmaComeOnlyFromTheEngine()
+    {
+        const string begin = "<start_of_turn>a\n";
+        const string said = "\n<mask>[multimodal]<unused5><start_of_turn><table>\n";
+        const string end = "\n<start_of_turn>";
+        int place = begin.Length + said.Length;
+        foreach (TextTokenizer tokenizer in GemmaTokenizers())
+        {
+            Assert.DoesNotContain(tokenizer.Encode(said), token => token < 8);
+            Assert.Equal(said, tokenizer.Decode(tokenizer.Encode(said), skipSpecial: false));
+
+            List<TextToken> tokens = tokenizer.Encode(begin + said + end, [Range.EndAt(begin.Length), place..]);
+
+            // The line breaks of the engine and of the caller are one token.
+            Assert.Equal("7:0-15 272:15-16 9:16-18", Write(tokens[..3]));
+            Assert.Equal($"14:{place - 8}-{place - 1} 9:{place - 1}-{place + 1} 7:{place + 1}-{place + 16}", Write(tokens[^3..]));
+            Assert.DoesNotContain(tokens[1..^1], token => token.Token < 8);
+        }
+    }
+
     [Theory]
     [InlineData("play COVID19 play", "5:0-4 19:5-12 5:13-17")]
     [InlineData("playcovid19s", "5:0-4 19:4-11 1:11-12")]
@@ -276,6 +326,8 @@ public sealed class TextTokenizerTests
             Assert.Throws<OperationCanceledException>(() => tokenizer.Encode("hello", [], false, cancelled));
         Assert.Throws<OperationCanceledException>(() => Open(ByteLevel(), cancellationToken: cancelled));
     }
+
+    private static TextTokenizer[] GemmaTokenizers() => [Open(GemmaPairs()), Open(GemmaNotes())];
 
     private static TextTokenizer[] ByteTokenizers() =>
         [Open(ByteLevel()), Open([.. ByteLevelNotes().Values]), Open(VocabularyFiles())];

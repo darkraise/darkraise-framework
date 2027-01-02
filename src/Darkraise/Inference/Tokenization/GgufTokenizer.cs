@@ -136,9 +136,10 @@ internal static class GgufTokenizer
         (int[] before, int[] after) = ReadFrame(metadata, vocabulary, beginsByDefault: true);
         string space = SentencePieceModel.Space.ToString();
         ReplacingNormalizer writesSigns = new(" ", space);
+        bool isGemma = metadata.Text("general.architecture") is "gemma3" or "gemma-embedding";
         return new TokenizerParts
         {
-            Special = vocabulary.Special,
+            Special = isGemma ? ContentTokens.Mark(vocabulary.Special) : vocabulary.Special,
             Normalizers = addsSpace ? [new PrefixNormalizer(space), writesSigns] : [writesSigns],
             Model = new BytePairModel(
                 new BytePairVocabulary

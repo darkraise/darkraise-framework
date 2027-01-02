@@ -31,6 +31,17 @@ public sealed class TokenizerReaderTests
                 }
             },
             {
+                // It is a splitter that does nothing only where no space is left.
+                "behavior of Split",
+                json =>
+                    json["pre_tokenizer"] = Part(
+                        "Split",
+                        ("pattern", Plainly(" ")),
+                        ("behavior", "MergedWithPrevious"),
+                        ("invert", false)
+                    )
+            },
+            {
                 "behind ByteLevel",
                 json => json["pre_tokenizer"] = Sequence("pretokenizers", ByteLevelPart(), Split(Qwen2Pattern))
             },

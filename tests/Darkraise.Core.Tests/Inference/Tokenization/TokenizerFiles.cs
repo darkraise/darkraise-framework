@@ -145,6 +145,98 @@ internal static class TokenizerFiles
         };
     }
 
+    /// <summary>The tokens that Gemma's vocabulary has beside its ordinary ones. The last seven are pieces of plain text.</summary>
+    private static readonly string[] GemmaSigns =
+    [
+        "<pad>",
+        "<eos>",
+        "<bos>",
+        "<unk>",
+        "<mask>",
+        "[multimodal]",
+        "<unused5>",
+        "<start_of_turn>",
+        "\n",
+        "\n\n",
+        "\n\n\n",
+        "▁▁",
+        "▁▁▁",
+        "\t",
+        "<table>",
+    ];
+
+    private static readonly string[] GemmaMerges = ["▁ a", "a b", "▁a b"];
+
+    private static string[] GemmaTokens =>
+        [
+            .. GemmaSigns,
+            .. Enumerable.Range(0, 256).Select(value => $"<0x{value:X2}>"),
+            .. new[] { "▁", "a", "b" },
+            .. GemmaMerges.Select(merge => merge.Replace(" ", "")),
+        ];
+
+    /// <summary>Like Gemma's, whose splitter looks for spaces that are no longer there.</summary>
+    public static JsonObject GemmaPairs()
+    {
+        JsonObject model = BytePairs(
+            GemmaTokens.Select((token, number) => (token, number)).ToDictionary(item => item.token, item => item.number),
+            GemmaMerges
+        );
+        model["unk_token"] = "<unk>";
+        model["fuse_unk"] = true;
+        model["byte_fallback"] = true;
+        return new()
+        {
+            ["added_tokens"] = new JsonArray([
+                .. GemmaSigns.Select((text, number) => Added(number, text, isSpecial: number < 4 || text == "<start_of_turn>")),
+            ]),
+            ["normalizer"] = Part("Replace", ("pattern", Plainly(" ")), ("content", "▁")),
+            ["pre_tokenizer"] = Part("Split", ("pattern", Plainly(" ")), ("behavior", "MergedWithPrevious"), ("invert", false)),
+            ["post_processor"] = Template("<bos>", 2),
+            ["decoder"] = Sequence(
+                "decoders",
+                Part("Replace", ("pattern", Plainly("▁")), ("content", " ")),
+                Part("ByteFallback"),
+                Part("Fuse")
+            ),
+            ["model"] = model,
+        };
+    }
+
+    /// <summary>The notes of a GGUF file for <see cref="GemmaPairs"/>, which write spaces as they are in such signs.</summary>
+    public static byte[][] GemmaNotes()
+    {
+        string[] tokens = GemmaTokens;
+        int firstMerge = tokens.Length - GemmaMerges.Length;
+        return
+        [
+            GgufFile.Item("general.architecture", "gemma3"),
+            Note("model", "llama"),
+            Note("add_space_prefix", false),
+            Notes("tokens", [.. tokens.Select((token, number) => number < 15 ? token.Replace('▁', ' ') : token)]),
+            GgufFile.List(
+                "tokenizer.ggml.scores",
+                GgufFile.Fp32,
+                (ulong)tokens.Length,
+                [.. tokens.Select((_, number) => BitConverter.GetBytes(number < firstMerge ? 0f : firstMerge - 1 - number))]
+            ),
+            Notes(
+                "token_type",
+                [
+                    .. tokens.Select(
+                        (token, number) =>
+                            number >= 8 && number < 15 || token == "[multimodal]" ? 4
+                            : number < 8 ? 3
+                            : number < 271 ? 6
+                            : 1
+                    ),
+                ]
+            ),
+            GgufFile.Item("tokenizer.ggml.bos_token_id", 2),
+            GgufFile.Item("tokenizer.ggml.unknown_token_id", 3),
+        ];
+    }
+
     /// <summary>Like that of XLM-R.</summary>
     public static JsonObject Unigram() =>
         new()

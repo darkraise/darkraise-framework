@@ -19,6 +19,9 @@ internal sealed record SpecialToken(string Text, int Token, bool IsControl)
     /// <summary>Whether it is a word that was added to the vocabulary, and no sign for the model.</summary>
     internal bool IsWord { get; init; }
 
+    /// <summary>Whether it is a piece of plain text, such as a few line breaks, that is found wherever a text has it.</summary>
+    internal bool IsContent { get; init; }
+
     /// <summary>Whether a word is looked for after the normalizers changed the text, and its own text as well.</summary>
     internal bool IsNormalized { get; init; }
 }
