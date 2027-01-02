@@ -257,6 +257,8 @@ public sealed class CpuBackendTests
         new[] { 0, 1, 2, 3, 4, 5 }.CopyTo(plan.Integers(ids));
         new[] { 0, 1, 0, 2, 1, 2, 0, 4, 3, 2, 5, 1 }.CopyTo(plan.Integers(ranges));
         plan.Run([new AxisCount(rows, 6)], CancellationToken.None);
+        // In a native program the runtime makes an object of its own at the first read.
+        _ = plan.Read(logits)[0];
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int count = 1; count <= 6; count++)
