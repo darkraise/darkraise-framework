@@ -76,6 +76,9 @@ public sealed class PageNetworkOptions
     /// <summary>Gets or sets how many cookies are kept in all. Defaults to 3,000; zero keeps none.</summary>
     public int MaxCookies { get; set; } = 3000;
 
+    // What a compressed body may unpack to, however little of it has arrived.
+    internal long FreeUnpackedBytes { get; set; } = 1L << 30;
+
     internal PageNetworkOptions Copy()
     {
         var copy = (PageNetworkOptions)MemberwiseClone();

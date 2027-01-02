@@ -964,7 +964,8 @@ ways to use it: `Default`, `PreferKept` for back and forward, `Revalidate`, `Rel
 Fixed are 256 open requests (128 for the page in one window and its parts, 32 kept for the user), 512 connections, 32 name
 lookups at a time (8 for a page, 8 kept for the user), 5 minutes of waiting for a request's place, 65,000 characters of an
 address, 200 headers or 128 KiB of them from a page, and 4,096 bytes of a cookie. The size of a body is the reader's to limit
-(`NetworkResponse.ReadAsync`).
+(`NetworkResponse.ReadAsync`), but a compressed one, also a file to save, ends with `NetworkFailure.TooLarge` where it has become
+larger than 1 GiB and than 50 times what has arrived.
 
 `WebTextDecoder` reads text as the web does: a byte order mark comes before the server's `charset`, and labels mean what the
 Encoding standard says. Hong Kong's characters in Big5, JIS X 0212 in EUC-JP and a few rare Japanese ones become U+FFFD.

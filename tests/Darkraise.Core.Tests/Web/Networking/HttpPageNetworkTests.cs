@@ -108,6 +108,42 @@ public sealed class HttpPageNetworkTests
     }
 
     [Theory]
+    [InlineData("gzip")]
+    [InlineData("deflate")]
+    [InlineData("br")]
+    // The outer layer holds little, and the inner one much.
+    [InlineData("br, gzip")]
+    public async Task A_small_body_that_unpacks_to_a_huge_one_ends_early(string encoding)
+    {
+        byte[] body = new byte[Most];
+        foreach (string layer in encoding.Split(", "))
+            body = Compressed(layer, body);
+        await using var sites = new PageSites();
+        sites.Options.FreeUnpackedBytes = 100_000;
+        sites.Serve("wiki.example", _ => PageSites.Reply(200, body, $"Content-Encoding: {encoding}"));
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+        NetworkContent content = await answer.ReadAsync(2 * Most);
+
+        Assert.Equal(NetworkFailure.TooLarge, content.Failure);
+        Assert.Equal("The answer of wiki.example is far larger than what was sent.", content.Reason);
+        Assert.InRange(content.Bytes.Length, 0, Most / 2);
+    }
+
+    [Fact]
+    public async Task A_large_body_that_was_compressed_as_usual_is_read_whole()
+    {
+        string text = string.Concat(Enumerable.Range(0, 50_000).Select(i => $"Line {i * 7919 % 100_003} of many.\n"));
+        await using var sites = new PageSites();
+        sites.Options.FreeUnpackedBytes = 1;
+        sites.Serve("wiki.example", _ => PageSites.Reply(200, Compressed("gzip", text), "Content-Encoding: gzip"));
+
+        using NetworkResponse answer = await sites.GetAsync("http://wiki.example/");
+
+        Assert.Equal(text, Encoding.UTF8.GetString((await answer.ReadAsync(2 * Most)).Bytes.Span));
+    }
+
+    [Theory]
     [InlineData("gzip", "\u0001no compressed text")]
     [InlineData("deflate", "\u0001no compressed text")]
     // The head of zlib data that asks for a dictionary.

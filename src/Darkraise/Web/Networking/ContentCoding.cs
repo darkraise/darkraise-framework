@@ -34,24 +34,40 @@ internal static class ContentCoding
             : throw new InvalidDataException("The body has an encoding that is not known.");
     }
 
+    // Text and tables become five to twenty times smaller.
+    private const int MostGrowth = 50;
+
     /// <summary>Gets the body without its layers.</summary>
-    public static Stream Undo(Stream body, IReadOnlyList<string> layers)
+    /// <param name="body">The body as it was sent.</param>
+    /// <param name="layers">Its layers, the outermost one last.</param>
+    /// <param name="free">
+    /// How many bytes a layer may unpack to in any case. Past them it may be at most 50 times as large as what has arrived, or a
+    /// read fails with <see cref="NetworkFailure.TooLarge"/>.
+    /// </param>
+    /// <param name="server">The server's name, for that sentence.</param>
+    public static Stream Undo(Stream body, IReadOnlyList<string> layers, long free, string server)
     {
+        if (layers.Count == 0)
+            return body;
+        var arrived = new Counted(body);
+        body = arrived;
         for (int i = layers.Count - 1; i >= 0; i--)
-            body = layers[i] switch
-            {
-                "br" => new BrotliStream(body, CompressionMode.Decompress),
-                "deflate" => new Inflated(body),
-                _ => new GZipStream(body, CompressionMode.Decompress),
-            };
+            body = new Bounded(
+                layers[i] switch
+                {
+                    "br" => new BrotliStream(body, CompressionMode.Decompress),
+                    "deflate" => new Inflated(body),
+                    _ => new GZipStream(body, CompressionMode.Decompress),
+                },
+                arrived,
+                free,
+                server
+            );
         return body;
     }
 
-    // "deflate" is the zlib format, and some servers send the bare data of it: the first byte tells.
-    private sealed class Inflated(Stream body) : Stream
+    private abstract class Reader : Stream
     {
-        private Stream? _inflated;
-
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -65,6 +81,71 @@ internal static class ContentCoding
             get => throw new NotSupportedException();
             set => throw new NotSupportedException();
         }
+
+        public abstract override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class Counted(Stream body) : Reader
+    {
+        public long Count { get; private set; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read = await body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            Count += read;
+            return read;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                body.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class Bounded(Stream layer, Counted arrived, long free, string server) : Reader
+    {
+        private long _count;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read = await layer.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            _count += read;
+            return _count <= free || _count / MostGrowth <= arrived.Count
+                ? read
+                : throw new PageNetworkException(
+                    NetworkFailure.TooLarge,
+                    $"The answer of {PageFault.Named(server)} is far larger than what was sent."
+                );
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                layer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // "deflate" is the zlib format, and some servers send the bare data of it: the first byte tells.
+    private sealed class Inflated(Stream body) : Reader
+    {
+        private Stream? _inflated;
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -87,20 +168,6 @@ internal static class ContentCoding
             return await _inflated.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
         }
 
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override int Read(byte[] buffer, int offset, int count) =>
-            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
-
-        public override void Flush() { }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -113,23 +180,9 @@ internal static class ContentCoding
     }
 
     // A body with the bytes that were read from it in front again.
-    private sealed class Returned(Stream body, ReadOnlyMemory<byte> head) : Stream
+    private sealed class Returned(Stream body, ReadOnlyMemory<byte> head) : Reader
     {
         private ReadOnlyMemory<byte> _head = head;
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -140,19 +193,5 @@ internal static class ContentCoding
             _head = _head[count..];
             return ValueTask.FromResult(count);
         }
-
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override int Read(byte[] buffer, int offset, int count) =>
-            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
-
-        public override void Flush() { }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

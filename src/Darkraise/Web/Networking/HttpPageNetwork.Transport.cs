@@ -102,7 +102,7 @@ public sealed partial class HttpPageNetwork
     private HttpMessageInvoker ClientOf(bool isLocal) => isLocal ? _localNetwork : _internet;
 
     /// <exception cref="PageNetworkException">There is no answer.</exception>
-    private static async Task<StepAnswer> SendAsync(
+    private async Task<StepAnswer> SendAsync(
         HttpMessageInvoker client,
         bool isLocal,
         Uri address,
@@ -132,7 +132,7 @@ public sealed partial class HttpPageNetwork
                     NetworkFailure.BadAnswer,
                     $"{PageFault.Named(step.Host)} gave an answer that is not valid."
                 );
-            StepAnswer answer = await ReadAsync(response, step.Method, isLocal, exchange).ConfigureAwait(false);
+            StepAnswer answer = await ReadAsync(response, step, isLocal, exchange).ConfigureAwait(false);
             response = null;
             return answer;
         }
@@ -148,17 +148,12 @@ public sealed partial class HttpPageNetwork
         }
     }
 
-    private static async Task<StepAnswer> ReadAsync(
-        HttpResponseMessage response,
-        string method,
-        bool isLocal,
-        PageExchange exchange
-    )
+    private async Task<StepAnswer> ReadAsync(HttpResponseMessage response, PageStep step, bool isLocal, PageExchange exchange)
     {
         List<NetworkHeader> headers = [];
         List<string> cookies = [];
         int status = (int)response.StatusCode;
-        bool hasBody = method != "HEAD" && status is not (204 or 304);
+        bool hasBody = step.Method != "HEAD" && status is not (204 or 304);
         // Where such a body ends is a guess, and what follows it would be taken for the next answer of the connection.
         if (
             hasBody
@@ -188,7 +183,7 @@ public sealed partial class HttpPageNetwork
                     )
                 );
         Stream body = await response.Content.ReadAsStreamAsync(exchange.Token).ConfigureAwait(false);
-        return new StepAnswer(ContentCoding.Undo(body, layers), response)
+        return new StepAnswer(ContentCoding.Undo(body, layers, _options.FreeUnpackedBytes, step.Host), response)
         {
             Status = status,
             // HTTP/2 has none, and the message then makes one up.
