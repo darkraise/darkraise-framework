@@ -155,6 +155,8 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
             await BeginAsync(lastTabs);
             await arrange();
             await SettleAsync();
+            // The title bar of the first picture takes its room only after the window was given its size.
+            ClientArea.Resize(_window.Handle, (int)(width * UiZoom.Factor), (int)(Height * UiZoom.Factor));
             byte[] pixels =
                 _window.CaptureClient(out int across, out int down)
                 ?? throw new InvalidOperationException("the window has no client area");
@@ -325,6 +327,16 @@ internal sealed class CaptureApp(string folder) : DarkraiseApplication
         int left = Math.Clamp(popup.X, 0, Math.Max(0, width - popup.Width));
         int columns = Math.Min(popup.Width, width - left);
         for (int row = 0; row < popup.Height && popup.Y + row < height; row++)
-            Array.Copy(popup.Pixels, row * popup.Width * 4, onto, ((popup.Y + row) * width + left) * 4, columns * 4);
+        {
+            int from = row * popup.Width * 4;
+            int to = ((popup.Y + row) * width + left) * 4;
+            for (int column = 0; column < columns; column++, from += 4, to += 4)
+            {
+                // The corners of a popup are clear, and its colours are premultiplied.
+                int below = 255 - popup.Pixels[from + 3];
+                for (int part = 0; part < 4; part++)
+                    onto[to + part] = (byte)Math.Min(255, popup.Pixels[from + part] + (onto[to + part] * below + 127) / 255);
+            }
+        }
     }
 }
