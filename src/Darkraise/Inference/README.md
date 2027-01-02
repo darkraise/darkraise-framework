@@ -218,7 +218,8 @@ The chat template says how a model calls:
 | JSON alone | Llama 3.2 |
 | a text of this library tells the model about the tools | models whose template knows none: Gemma 3, SmolLM2 and others |
 
-A template with tools in another form, such as Mistral's, loads, and a request with tools is `Unsupported`.
+With a template that has tools in another form a request with tools is `Unsupported`. Mistral's own templates for tools do not load,
+because they use parts of Jinja that are missing here; `ChatTemplate` replaces them by one without tools.
 
 - A strict tool gets only arguments that fit its schema. **They are still input from outside:** the model can be talked into any call, so a
   tool checks what it is asked to do.
