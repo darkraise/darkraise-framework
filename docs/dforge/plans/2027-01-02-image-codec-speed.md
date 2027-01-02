@@ -80,3 +80,20 @@ Limits in CI for the first picture and the warm time of each format, as ratios t
   `PublishReadyToRun` gets 26 and 63, and the package needs no change for it.
 - 2027-01-02: The benchmark of the groups moves to Part 3, with the limits: the rows of CI run a program compiled ahead, which has no first
   picture to show.
+- 2027-01-02: Part 2, first round, on `feat/codec-speed-2`. Files and pixels as before. Warm times as times the native library's (libjpeg-turbo,
+  libpng, libjxl, libaom and the reference QOI code, one core, a shared host: read them as rough):
+
+  | Work | Before | After |
+  |---|---|---|
+  | JPEG encoding | about 4.4 | 1.5 to 1.7 |
+  | JPEG decoding | 2.1 | 0.8 to 1.3 |
+  | JPEG, progressive encoding / decoding | 1.6 / 1.8 | 0.9 to 1.0 / 1.2 to 1.5 |
+  | PNG decoding | 1.3 | 0.8 to 0.9 |
+  | JPEG XL decoding, lossy | 3.0 | 2.3 to 2.8 |
+  | JPEG XL, lossless decoding / encoding | 1.9 / 1.8 | 1.5 to 1.6 / 1.1 to 1.5 |
+  | TGA encoding | 1.7 | 0.8 |
+  | QOI decoding | 1.9 | 1.3 |
+
+  The first picture of a process: JPEG decoding 569 to 124 ms, encoding 541 to 81; lossy JPEG XL decoding 1,022 to about 320.
+- Left above 1.5 times: AVIF encoding (2.1 to 2.5) and decoding (2.2 to 2.9), lossy JPEG XL decoding, putting a JPEG into JPEG XL (2.1 to
+  2.5), JPEG at an eighth of its size (2.1), GIF encoding (1.9). AVIF's time lies in dozens of small routines, none over an eighth of it.
