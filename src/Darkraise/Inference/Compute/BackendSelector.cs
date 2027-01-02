@@ -26,10 +26,12 @@ internal static class BackendSelector
     /// <param name="options">The caller's options.</param>
     /// <param name="memory">What the model needs on a backend, with its weights as 8-bit rows or as they are.</param>
     /// <param name="generationThreads">The threads of the processor for plans with a few rows; 0 for four at most.</param>
+    /// <param name="usesHalves">Whether a graphics card may compute products with 16 bits, which is faster and less exact.</param>
     internal static BackendChoice Open(
         ModelLoadOptions options,
         Func<IComputeBackend, bool, ModelMemory> memory,
-        int generationThreads = 0
+        int generationThreads = 0,
+        bool usesHalves = true
     ) =>
         Select(
             options,
@@ -39,7 +41,8 @@ internal static class BackendSelector
             {
                 OperationResult<VulkanBackend> opened = VulkanBackend.Open(
                     options.Vulkan ?? VulkanLoader.Installed,
-                    options.GpuName
+                    options.GpuName,
+                    usesHalves
                 );
                 return opened is { Success: true, Data: { } card }
                     ? OperationResult.Ok<IComputeBackend>(card)

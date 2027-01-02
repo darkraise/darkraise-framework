@@ -52,6 +52,47 @@ public sealed class RowQuantizerTests
         );
     }
 
+    [Theory]
+    [InlineData("F32")]
+    [InlineData("F16")]
+    [InlineData("BF16")]
+    public void BlockQuantizer_EveryBlock_HasItsOwnScale(string typeName)
+    {
+        TensorType type = Enum.Parse<TensorType>(typeName);
+        // The blocks of the first row are a thousand times as large as the next, and then there is one of zeros.
+        float[] numbers = [.. Enumerable.Range(0, 128).Select(i => i >= 96 ? 0 : (i % 32 - 15.5f) * (i < 32 ? 64 : 0.0625f))];
+        BlockQuantizer quantizer = new(new("w", type, 2, 64), new Source(type, 64, numbers));
+        byte[] all = new byte[4 * 34];
+        float[] read = new float[128];
+
+        quantizer.ReadRows(0, all);
+        BlockCodec.Read(TensorType.Q8_0, all, read);
+
+        Assert.Equal(new WeightRequest("w", TensorType.Q8_0, 2, 64), quantizer.Request);
+        for (int i = 0; i < numbers.Length; i++)
+            Assert.Equal(numbers[i], read[i], 15.5f * (i < 32 ? 64 : 0.0625f) / 127 * 0.51f + 1e-9f);
+        byte[] last = new byte[2 * 34];
+        quantizer.ReadRows(1, last);
+        Assert.Equal(all[(2 * 34)..], last);
+    }
+
+    [Fact]
+    public void BlockQuantizer_RefusesWhatIsNoWholeBlock()
+    {
+        Assert.False(BlockQuantizer.CanQuantize(new("w", TensorType.F32, 1, 33)));
+        Assert.False(BlockQuantizer.CanQuantize(new("w", TensorType.I8Row, 1, 32)));
+        Assert.Throws<ArgumentException>(() =>
+            new BlockQuantizer(new("w", TensorType.F32, 1, 33), new Source(TensorType.F32, 33, new float[33]))
+        );
+        float[] numbers = new float[32];
+        numbers[7] = float.NaN;
+        byte[] block = new byte[34];
+
+        new BlockQuantizer(new("w", TensorType.F32, 1, 32), new Source(TensorType.F32, 32, numbers)).ReadRows(0, block);
+
+        Assert.True(Half.IsNaN(BitConverter.ToHalf(block)));
+    }
+
     [Fact]
     public void FloatRows_EveryNumberOf16Bits_IsExact()
     {

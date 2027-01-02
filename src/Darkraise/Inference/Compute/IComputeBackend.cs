@@ -73,6 +73,12 @@ internal interface IComputeBackend : IDisposable
     int BatchFactor => 1;
 
     /// <summary>
+    /// Whether the rounding of a product depends on the rows that its plan was compiled for. Then plans for different numbers of
+    /// them give a text other bits.
+    /// </summary>
+    bool RoundsByCapacity => false;
+
+    /// <summary>
     /// Null when the backend can hold the weights and states, else the reason, with both numbers when the memory is too small.
     /// </summary>
     string? WhyTooLarge(IReadOnlyList<WeightRequest> weights, IReadOnlyList<StateRequest> states);

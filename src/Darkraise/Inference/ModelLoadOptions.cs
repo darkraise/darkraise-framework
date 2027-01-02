@@ -18,7 +18,7 @@ public class ModelLoadOptions
     public int Threads { get; set; }
 
     /// <summary>
-    /// Stores weights as 8-bit rows while loading, where the file has 16 or 32 bits. The default is true on the processor and
+    /// Stores weights as 8-bit numbers while loading, where the file has 16 or 32 bits. The default is true on the processor and
     /// false on a graphics card.
     /// </summary>
     public bool? QuantizeWeights { get; set; }

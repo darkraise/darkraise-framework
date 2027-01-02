@@ -5,8 +5,8 @@ using Darkraise.Inference.Files;
 namespace Darkraise.Inference.Architectures;
 
 /// <summary>
-/// BERT, RoBERTa and XLM-RoBERTa with a head that labels texts or words. Their networks are the same but for the first row of the
-/// position table and the names of the weights.
+/// BERT, RoBERTa and XLM-RoBERTa with a head that labels texts or words, or without one for vectors. Their networks are the same but
+/// for the first row of the position table and the names of the weights.
 /// </summary>
 internal static class EncoderFamily
 {
@@ -23,8 +23,11 @@ internal static class EncoderFamily
     private const string TextSuffix = "ForSequenceClassification";
     private const string WordSuffix = "ForTokenClassification";
 
+    /// <param name="config">What the files say about the network.</param>
+    /// <param name="vectors">The head of a model that makes vectors; null for one that labels.</param>
+    /// <param name="limits">The sizes that the files may declare.</param>
     /// <exception cref="FileFormatException">A setting is missing, over a limit, or asks for what is not supported.</exception>
-    internal static TransformerSpec Read(ModelConfig config, InferenceLimits limits)
+    internal static TransformerSpec Read(ModelConfig config, HeadSpec? vectors, InferenceLimits limits)
     {
         int width = config.Columns("hidden_size"),
             heads = config.Columns("num_attention_heads");
@@ -37,7 +40,7 @@ internal static class EncoderFamily
             config.Has("position_embedding_type") && config.Text("position_embedding_type") != "absolute",
             "positions that are not absolute"
         );
-        HeadSpec head = ReadHead(config, limits);
+        HeadSpec head = vectors ?? ReadHead(config, limits);
         int first = config.Architecture == Bert ? 0 : (int)PadToken(config) + 1,
             rows = config.Count("max_position_embeddings", int.MaxValue);
         if (rows <= first)
@@ -58,15 +61,22 @@ internal static class EncoderFamily
     }
 
     /// <summary>The names of the weights.</summary>
-    internal static NameMap Names(ModelConfig config)
+    /// <param name="config">What the files say about the network.</param>
+    /// <param name="head">The kind of its head.</param>
+    /// <param name="weights">
+    /// The weights that are there. transformers leaves out the name of the family when it saves a network without a head.
+    /// </param>
+    internal static NameMap Names(ModelConfig config, HeadKind head, IReadOnlyDictionary<string, WeightEntry> weights)
     {
+        const string tokens = "embeddings.word_embeddings.weight";
         string prefix =
             config.Naming == WeightNaming.Gector ? GectorPrefix
+            : head == HeadKind.Vectors && weights.ContainsKey(tokens) ? ""
             : config.Architecture == Bert ? "bert."
             : "roberta.";
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal)
         {
-            ["enc.token_embd.weight"] = [prefix + "embeddings.word_embeddings.weight"],
+            ["enc.token_embd.weight"] = [prefix + tokens],
             ["enc.position_embd.weight"] = [prefix + "embeddings.position_embeddings.weight"],
             ["enc.token_types.weight"] = [prefix + "embeddings.token_type_embeddings.weight"],
         };
@@ -86,7 +96,7 @@ internal static class EncoderFamily
         Add(
             "cls",
             config.Naming == WeightNaming.Gector ? "m.labels_head"
-                : isBert || KindOf(config) == HeadKind.Words ? "classifier"
+                : isBert || head == HeadKind.Words ? "classifier"
                 : "classifier.out_proj"
         );
         Add("cls_dense", isBert ? "bert.pooler.dense" : "classifier.dense");
@@ -132,7 +142,7 @@ internal static class EncoderFamily
         return network.EndsWith(TextSuffix, StringComparison.Ordinal) ? HeadKind.Text
             : network.EndsWith(WordSuffix, StringComparison.Ordinal) ? HeadKind.Words
             : throw new UnsupportedFormatException(
-                $"The model is a {FileCursor.Quote(network)}. Only networks that label texts (…{TextSuffix}) or words (…{WordSuffix}) are supported."
+                $"The model is a {FileCursor.Quote(network)}. Only networks that label texts (…{TextSuffix}) or words (…{WordSuffix}) are supported, and those that make vectors when the {VectorSettings.ModulesFile} of sentence-transformers lies beside them."
             );
     }
 

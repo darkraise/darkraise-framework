@@ -61,6 +61,11 @@
 "\"num_labels\":"
 "\"chat_template\":"
 "\"do_sample\":true"
+"sentence_transformers.models.Dense"
+"\"pooling_mode_lasttoken\":true"
+"\"pooling_mode\":[\"cls\"]"
+"\"prompts\":{"
+"\"max_seq_length\":"
 # Sizes.
 "\xff\xff\xff\xff"
 "\xff\xff\xff\x7f"

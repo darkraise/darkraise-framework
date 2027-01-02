@@ -12,43 +12,30 @@ internal delegate T WordReader<out T>(Span<float> labels, Span<float> detection)
 
 /// <summary>
 /// A model that labels texts or words with its tokenizer, ready for several threads at the same time. Texts over the length of
-/// the model are read in parts that share some words. After its device was lost the next texts load the model again.
+/// the model are read in parts that share some words.
 /// </summary>
 internal sealed class EncoderRunner : IDisposable
 {
-    private readonly ReloadingModel<EncoderModel> _model;
-    private readonly EncoderQueue _queue;
+    private readonly LoadedEncoder _encoder;
     private readonly TextTokenizer _tokenizer;
-    private readonly TransformerSpec _spec;
-    private readonly int _mostTokens;
-    private volatile ComputeDevice _device;
-    private int _isDisposed;
 
-    private EncoderRunner(EncoderModel model, TextTokenizer tokenizer, Func<CancellationToken, EncoderModel> load)
+    private EncoderRunner(LoadedEncoder encoder)
     {
-        _tokenizer = tokenizer;
-        _spec = model.Spec;
-        _device = model.Device;
-        Info = model.Info;
-        Labels = model.Head.Labels;
-        _mostTokens = _spec.Positions - tokenizer.Before.Count - tokenizer.After.Count;
-        if (_mostTokens < 1)
-            throw new MalformedFileException($"The model reads {_spec.Positions} tokens, which leaves none for a text.");
+        _encoder = encoder;
+        _tokenizer = encoder.Tokenizer;
         // The row of a text, and that of an insertion before its first word, belong to the token before it.
-        if (tokenizer.Before.Count == 0)
+        if (_tokenizer.Before.Count == 0)
             throw new UnsupportedFormatException(
                 "The tokenizer of the model puts no token before a text, which is not supported."
             );
-        _model = new ReloadingModel<EncoderModel>(model, token => LoadAgain(load, token), TimeProvider.System);
-        _queue = new EncoderQueue(_model);
     }
 
-    internal LocalModelInfo Info { get; }
+    internal LocalModelInfo Info => _encoder.Info;
 
     /// <summary>What the model runs on, which a loss can change.</summary>
-    internal ComputeDevice Device => _device;
+    internal ComputeDevice Device => _encoder.Device;
 
-    internal IReadOnlyList<string> Labels { get; }
+    internal IReadOnlyList<string> Labels => _encoder.Head.Labels;
 
     /// <summary>Opens the folder of a model with a certain head and loads it.</summary>
     /// <param name="path">The folder, which is read again when the device was lost.</param>
@@ -68,45 +55,15 @@ internal sealed class EncoderRunner : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         ModelLoadOptions options = new();
         configure?.Invoke(options);
-        // The caller may change them, and the working folder, before the model is loaded again.
-        options = options.Copy();
-        string folder = Path.GetFullPath(path);
-        using StoredModel stored = Open(CancellationToken.None);
-        read?.Invoke(stored);
-        TextTokenizer tokenizer = TextTokenizer.Open(stored.ReadTokenizerFile, options.Limits, CancellationToken.None);
-        int rows = stored.Spec.TokenRows;
-        if (tokenizer.VocabularySize > rows)
-            throw new MalformedFileException(
-                $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {rows} rows for them."
-            );
-        EncoderModel model = EncoderModel.Load(stored, options, CancellationToken.None);
+        LoadedEncoder encoder = LoadedEncoder.Load(path, head, options, read, CancellationToken.None);
         try
         {
-            return new EncoderRunner(model, tokenizer, token =>
-            {
-                using StoredModel again = Open(token);
-                return EncoderModel.Load(again, options, token);
-            });
+            return new EncoderRunner(encoder);
         }
         catch
         {
-            model.Dispose();
+            encoder.Dispose();
             throw;
-        }
-
-        StoredModel Open(CancellationToken token)
-        {
-            StoredModel opened = StoredModel.Open(folder, options.Limits, token);
-            try
-            {
-                opened.Require(head);
-                return opened;
-            }
-            catch
-            {
-                opened.Dispose();
-                throw;
-            }
         }
     }
 
@@ -234,16 +191,10 @@ internal sealed class EncoderRunner : IDisposable
     }
 
     /// <summary>Waits for the running step. Texts that are not done end with an <see cref="ObjectDisposedException"/>.</summary>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _isDisposed, 1) != 0)
-            return;
-        _queue.Dispose();
-        _model.Dispose();
-    }
+    public void Dispose() => _encoder.Dispose();
 
     private List<TextWindow>[] CutAll(IReadOnlyList<WordTokens> texts) =>
-        [.. texts.Select(text => TextWindows.Cut(text, _mostTokens))];
+        [.. texts.Select(text => TextWindows.Cut(text, _encoder.MostTokens))];
 
     // Words that share their first token share its row, so there are never more rows than tokens.
     private int[] ChooseWords(WordTokens text, TextWindow window) =>
@@ -256,46 +207,11 @@ internal sealed class EncoderRunner : IDisposable
                 .Distinct(),
         ];
 
-    // Each result is read as soon as it is there, and only what is made of it stays. The first part that fails ends the others.
-    private async Task<T[]> RunAsync<T>(
+    private Task<T[]> RunAsync<T>(
         IReadOnlyList<WordTokens> texts,
         IReadOnlyList<TextWindow>[] windows,
         Func<WordTokens, TextWindow, int[]> choose,
         Func<EncoderResult, T> read,
-        CancellationToken cancellationToken
-    )
-    {
-        using CancellationTokenSource call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task<T>[] parts = Array.ConvertAll(Add(texts, windows, choose, call.Token), ReadAsync);
-        try
-        {
-            return await Task.WhenAll(parts).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw;
-        }
-
-        async Task<T> ReadAsync(Task<EncoderResult> part)
-        {
-            try
-            {
-                return read(await part.ConfigureAwait(false));
-            }
-            catch
-            {
-                await call.CancelAsync().ConfigureAwait(false);
-                throw;
-            }
-        }
-    }
-
-    // All parts of all texts go to the model at once, so that it can put those of the same length together.
-    private Task<EncoderResult>[] Add(
-        IReadOnlyList<WordTokens> texts,
-        IReadOnlyList<TextWindow>[] windows,
-        Func<WordTokens, TextWindow, int[]> choose,
         CancellationToken cancellationToken
     )
     {
@@ -310,26 +226,10 @@ internal sealed class EncoderRunner : IDisposable
                     .. texts[i].Tokens.AsSpan(window.FirstToken, window.EndToken - window.FirstToken),
                     .. _tokenizer.After,
                 ];
-                requests.Add(new EncoderRequest(tokens, choose(texts[i], window), cancellationToken));
+                requests.Add(new EncoderRequest(tokens, choose(texts[i], window)));
             }
         }
 
-        return _queue.Add(requests);
-    }
-
-    private EncoderModel LoadAgain(Func<CancellationToken, EncoderModel> load, CancellationToken cancellationToken)
-    {
-        EncoderModel model = load(cancellationToken);
-        if (
-            (model.Spec.Positions, model.Spec.TokenRows) != (_spec.Positions, _spec.TokenRows)
-            || !model.Head.Labels.SequenceEqual(Labels)
-        )
-        {
-            model.Dispose();
-            throw new ComputeDeviceException("The model could not be loaded again: its files have changed.");
-        }
-
-        _device = model.Device;
-        return model;
+        return _encoder.RunAsync(requests, read, cancellationToken);
     }
 }

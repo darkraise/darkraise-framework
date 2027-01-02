@@ -36,6 +36,11 @@ internal enum WeightForm
     /// <summary>Rows of 16 and 32 bits become 8-bit rows.</summary>
     Bytes,
 
+    /// <summary>
+    /// Rows of 16 and 32 bits become 8-bit numbers in blocks, which are more exact, or 8-bit rows when they are no whole blocks.
+    /// </summary>
+    Blocks,
+
     /// <summary>8-bit rows become F32, for comparisons without their rounding.</summary>
     Floats,
 }
@@ -177,7 +182,13 @@ internal sealed class WeightSet
                 : form == WeightForm.Floats && type == TensorType.I8Row
         )
             return (asFloats, new WideRows(source, type, need.Columns));
-        if (need.Use == WeightUse.Matrix && form == WeightForm.Bytes && FloatRows.CanRead(type))
+        if (need.Use == WeightUse.Matrix && form == WeightForm.Blocks && BlockQuantizer.CanQuantize(request))
+        {
+            BlockQuantizer blocks = new(request, source);
+            return (blocks.Request, blocks);
+        }
+
+        if (need.Use == WeightUse.Matrix && form is WeightForm.Bytes or WeightForm.Blocks && FloatRows.CanRead(type))
         {
             RowQuantizer quantizer = new(request, source);
             return (quantizer.Request, quantizer);

@@ -112,6 +112,8 @@ public sealed class StoredModelTests : IDisposable
         SourceOf(stored, name).ReadRows(0, expected);
         SourceOf(made, name).ReadRows(0, actual);
         Assert.Equal(expected, actual);
+        // The 40 columns are no whole number of blocks.
+        Assert.Equal(made.Requests[name], floats.Weights(WeightForm.Blocks, null).Requests[name]);
 
         float[] exact = Read(floats, name),
             rounded = Read(bytes, name, WeightForm.Floats);

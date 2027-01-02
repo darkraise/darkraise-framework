@@ -11,8 +11,14 @@ namespace Darkraise.Inference.Architectures;
 /// </summary>
 internal sealed class StoredModel : IDisposable
 {
-    private static readonly Family Decoders = new(DecoderFamily.Read, DecoderFamily.Names);
-    private static readonly Family Encoders = new(EncoderFamily.Read, (config, _) => EncoderFamily.Names(config));
+    private static readonly Family Decoders = new(
+        (config, vectors, limits) => DecoderFamily.Read(config, limits) with { Head = vectors },
+        (config, spec, _) => DecoderFamily.Names(config, spec)
+    );
+
+    private static readonly Family Encoders = new(EncoderFamily.Read, (config, spec, weights) =>
+        EncoderFamily.Names(config, spec.Head!.Kind, weights)
+    );
 
     private static readonly SortedDictionary<string, Family> Families = new(StringComparer.Ordinal)
     {
@@ -24,7 +30,10 @@ internal sealed class StoredModel : IDisposable
         [EncoderFamily.Bert] = Encoders,
         [EncoderFamily.Roberta] = Encoders,
         [EncoderFamily.XlmRoberta] = Encoders,
-        [MarianFamily.Name] = new(MarianFamily.Read, (config, _) => MarianFamily.Names(config)),
+        [MarianFamily.Name] = new(
+            (config, _, limits) => MarianFamily.Read(config, limits),
+            (config, _, _) => MarianFamily.Names(config)
+        ),
     };
 
     private readonly NameMap _names;
@@ -71,6 +80,9 @@ internal sealed class StoredModel : IDisposable
 
     internal TransformerSpec Spec { get; }
 
+    /// <summary>What the files say about the vectors of texts; null for a model that makes none.</summary>
+    internal VectorSettings? VectorSettings { get; private init; }
+
     /// <summary>What makes the graphs of the network.</summary>
     internal TransformerBuilder Graphs { get; }
 
@@ -87,8 +99,18 @@ internal sealed class StoredModel : IDisposable
                 ?? throw new UnsupportedFormatException(
                     $"The model is a {FileCursor.Quote(config.Architecture)}. Supported are {ListOf(Families.Keys)}."
                 );
-            TransformerSpec spec = family.Read(config, limits);
-            return new StoredModel(folder, config, spec, family.Names(config, spec));
+            VectorSettings? vectors = VectorSettings.Read(folder, config.Naming, limits);
+            TransformerSpec spec = family.Read(
+                config,
+                vectors is null ? null : new HeadSpec(HeadKind.Vectors, []) { Vectors = vectors.Vectors },
+                limits
+            );
+            if (vectors is not null && spec.Head?.Kind == HeadKind.Vectors)
+                spec = spec with { Positions = Math.Min(spec.Positions, vectors.MostTokens) };
+            return new StoredModel(folder, config, spec, family.Names(config, spec, folder.Weights.Weights))
+            {
+                VectorSettings = vectors,
+            };
         }
         catch
         {
@@ -102,15 +124,25 @@ internal sealed class StoredModel : IDisposable
     /// <exception cref="UnsupportedFormatException">The model is made for something else.</exception>
     internal void Require(HeadKind? head)
     {
-        if (Spec.Language is not null || Spec.Head?.Kind != head)
+        if (Spec.Head?.Kind != head || (head is null && Spec.Language is not null))
             throw MadeForOther();
+        if (Spec.Head?.Vectors is not { } vectors)
+            return;
+        if (Spec.Encoder is null)
+            throw new UnsupportedFormatException(
+                $"The model '{Info.Name}' makes its vectors with a {FileCursor.Quote(Info.Architecture)}. Supported for vectors are {ListOf([EncoderFamily.Bert, EncoderFamily.Roberta, EncoderFamily.XlmRoberta])}."
+            );
+        if (vectors.Dense.Count > 0)
+            throw new UnsupportedFormatException(
+                $"The model '{Info.Name}' has dense layers behind its pooling, which are not supported."
+            );
     }
 
     /// <summary>Refuses a model that is no language model.</summary>
     /// <exception cref="UnsupportedFormatException">The model is made for something else.</exception>
     internal void RequireLanguage()
     {
-        if (Spec.Language is null)
+        if (Spec.Language is null || Spec.Head is not null)
             throw MadeForOther();
     }
 
@@ -141,6 +173,7 @@ internal sealed class StoredModel : IDisposable
     {
         (string does, string loader) = Spec switch
         {
+            { Head.Kind: HeadKind.Vectors } => ("makes vectors of texts", "EmbeddingModel"),
             { Language: not null } => ("continues texts", "LanguageModel"),
             { Head.Kind: HeadKind.Text } => ("labels whole texts", "TextClassifier"),
             { Head.Kind: HeadKind.Words } => ("labels words", "TokenTagger"),
@@ -164,10 +197,10 @@ internal sealed class StoredModel : IDisposable
     }
 
     /// <summary>What knows the networks of some architectures.</summary>
-    /// <param name="Read">Makes the specification.</param>
+    /// <param name="Read">Makes the specification; the head is there for a model that makes vectors.</param>
     /// <param name="Names">Gives the names of the weights.</param>
     private sealed record Family(
-        Func<ModelConfig, InferenceLimits, TransformerSpec> Read,
-        Func<ModelConfig, TransformerSpec, NameMap> Names
+        Func<ModelConfig, HeadSpec?, InferenceLimits, TransformerSpec> Read,
+        Func<ModelConfig, TransformerSpec, IReadOnlyDictionary<string, WeightEntry>, NameMap> Names
     );
 }

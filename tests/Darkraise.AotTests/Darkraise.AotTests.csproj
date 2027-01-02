@@ -75,6 +75,14 @@
       LogicalName="gector.%(Filename)%(Extension)"
     />
     <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/embedders/bert-mean/*"
+      LogicalName="bert-mean.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/embedders/bert-mean/1_Pooling/config.json"
+      LogicalName="bert-mean.1_Pooling/%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
       Include="../assets/verification/conformance/inference/cases/decoders/llama3.gguf"
       LogicalName="decoders.%(Filename)%(Extension)"
     />

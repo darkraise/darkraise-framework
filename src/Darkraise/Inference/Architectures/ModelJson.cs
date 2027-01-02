@@ -13,13 +13,25 @@ internal static class ModelJson
     /// <exception cref="FileFormatException">The file is damaged or over the limit.</exception>
     internal static void Read(ModelFolder folder, string name, Action<JsonElement> read)
     {
-        if (folder.ReadFile(name) is not { } json)
-            return;
+        if (folder.ReadFile(name) is { } json)
+            Read(name, json, JsonValueKind.Object, read);
+    }
+
+    /// <summary>Gives the object or the list of a file to a reader.</summary>
+    /// <param name="name">The name of the file, for the errors.</param>
+    /// <param name="json">Its content.</param>
+    /// <param name="kind">What it has to be, an object or an array.</param>
+    /// <param name="read">The reader.</param>
+    /// <exception cref="FileFormatException">The file is damaged.</exception>
+    internal static void Read(string name, byte[] json, JsonValueKind kind, Action<JsonElement> read)
+    {
         try
         {
             using JsonDocument document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                throw new MalformedFileException($"The {name} of the model is no JSON object.");
+            if (document.RootElement.ValueKind != kind)
+                throw new MalformedFileException(
+                    $"The {name} of the model is no JSON {(kind == JsonValueKind.Array ? "array" : "object")}."
+                );
             read(document.RootElement);
         }
         // The last one is for a text with half of a surrogate pair.

@@ -42,6 +42,17 @@ public static class InferenceFilesTarget
         "verb-form-vocab.txt",
     ];
 
+    /// <summary>The same for a folder whose model makes vectors.</summary>
+    private static readonly string[] EmbedderFiles =
+    [
+        "config.json",
+        "modules.json",
+        "1_Pooling/config.json",
+        "2_Dense/config.json",
+        "config_sentence_transformers.json",
+        "sentence_bert_config.json",
+    ];
+
     // Instrumented code must not run before the fuzzer is there, so nothing of the engine is made with the class.
     private static readonly Lazy<TextTokenizer> Words = new(() => TokenizerFiles.Open(TokenizerFiles.WordPieces()));
 
@@ -59,6 +70,7 @@ public static class InferenceFilesTarget
         GgufFolder,
         SafetensorsFolder,
         OnnxFolder,
+        EmbedderFolder,
     }
 
     /// <summary>The target.</summary>
@@ -99,6 +111,9 @@ public static class InferenceFilesTarget
         );
         byte[] bert = Json(
             """{"model_type":"bert","architectures":["BertForSequenceClassification"],"vocab_size":6,"hidden_size":4,"intermediate_size":6,"num_hidden_layers":1,"num_attention_heads":2,"hidden_act":"gelu","layer_norm_eps":1e-12,"max_position_embeddings":8,"type_vocab_size":2,"id2label":{"0":"good","1":"bad"}}"""
+        );
+        byte[] modules = Json(
+            """[{"path":"","type":"sentence_transformers.models.Transformer"},{"path":"1_Pooling","type":"sentence_transformers.models.Pooling"},{"path":"2_Normalize","type":"sentence_transformers.models.Normalize"}]"""
         );
         byte[] gector = Json(
             """{"keep_label":"$KEEP","incorrect_label":"$INCORRECT","id2label":{"0":"$KEEP","1":"$DELETE","2":"$APPEND_a"},"d_id2label":{"0":"$CORRECT","1":"$INCORRECT"}}"""
@@ -155,6 +170,18 @@ public static class InferenceFilesTarget
                 Json("""{"virtualTerminator":true,"elision":{"nonElidingArticles":["la"]}}"""),
                 "goes_go:vbz_vb\ngo_goes:vb_vbz\n"u8.ToArray()
             ),
+            ["folder-embedder"] = Folder(
+                Form.EmbedderFolder,
+                Safetensors(Network(bert, modules)),
+                bert,
+                modules,
+                Json("""{"word_embedding_dimension":4,"pooling_mode_cls_token":false,"pooling_mode_mean_tokens":true}"""),
+                Json(
+                    """{"in_features":4,"out_features":2,"bias":true,"activation_function":"torch.nn.modules.linear.Identity"}"""
+                ),
+                Json("""{"prompts":{"query":"query: ","passage":"passage: "},"similarity_fn_name":"cosine"}"""),
+                Json("""{"max_seq_length":8,"do_lower_case":false}""")
+            ),
         };
     }
 
@@ -162,9 +189,11 @@ public static class InferenceFilesTarget
 
     private static byte[] Folder(Form form, byte[] weights, params byte[][] small)
     {
-        IEnumerable<byte[]> missing = Enumerable.Repeat(Array.Empty<byte>(), SmallFiles.Length - small.Length);
+        IEnumerable<byte[]> missing = Enumerable.Repeat(Array.Empty<byte>(), FilesOf(form).Length - small.Length);
         return Seed(form, InferenceInput.Join([.. small, .. missing, weights]));
     }
+
+    private static string[] FilesOf(Form form) => form == Form.EmbedderFolder ? EmbedderFiles : SmallFiles;
 
     private static byte[] Json(string json) => Encoding.UTF8.GetBytes(json);
 
@@ -205,16 +234,23 @@ public static class InferenceFilesTarget
         SafetensorsFile.Write([.. weights.Select(weight => (weight.Name, "F32", weight.Shape, weight.Data))]);
 
     // What the engine itself asks for when a model has this configuration, all of it ones.
-    private static List<Weight> Network(byte[] config)
+    private static List<Weight> Network(byte[] config, byte[]? modules = null)
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-fuzz-");
         try
         {
             File.WriteAllBytes(Path.Combine(folder.FullName, SmallFiles[0]), config);
             File.WriteAllBytes(Path.Combine(folder.FullName, "model.safetensors"), SafetensorsFile.Write());
+            if (modules is not null)
+            {
+                File.WriteAllBytes(Path.Combine(folder.FullName, EmbedderFiles[1]), modules);
+                folder.CreateSubdirectory("1_Pooling");
+                File.WriteAllText(Path.Combine(folder.FullName, EmbedderFiles[2]), "{}");
+            }
+
             using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, default);
-            NameMap names = model.Spec.Language is null
-                ? EncoderFamily.Names(model.Config)
+            NameMap names = model.Spec.Head is { } head
+                ? EncoderFamily.Names(model.Config, head.Kind, model.Folder.Weights.Weights)
                 : DecoderFamily.Names(model.Config, model.Spec);
             return
             [
@@ -383,11 +419,14 @@ public static class InferenceFilesTarget
         DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-fuzz-");
         try
         {
-            foreach (string name in SmallFiles)
+            foreach (string name in FilesOf(form))
             {
                 ReadOnlyMemory<byte> file = InferenceInput.Take(ref rest);
-                if (!file.IsEmpty)
-                    File.WriteAllBytes(Path.Combine(folder.FullName, name), file.Span);
+                if (file.IsEmpty)
+                    continue;
+                string path = Path.Combine(folder.FullName, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, file.Span);
             }
 
             string weights = form switch
@@ -395,7 +434,7 @@ public static class InferenceFilesTarget
                 Form.CTranslate2Folder => "model.bin",
                 Form.PyTorchFolder => "pytorch_model.bin",
                 Form.GgufFolder => "model.gguf",
-                Form.SafetensorsFolder => "model.safetensors",
+                Form.SafetensorsFolder or Form.EmbedderFolder => "model.safetensors",
                 _ => "model.onnx",
             };
             File.WriteAllBytes(Path.Combine(folder.FullName, weights), rest.Span);

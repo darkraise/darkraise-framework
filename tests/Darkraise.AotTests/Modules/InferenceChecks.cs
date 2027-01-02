@@ -15,6 +15,7 @@ internal static partial class InferenceChecks
         RegisterConstraints(checks);
         RegisterModels(checks);
         RegisterEncoders(checks);
+        RegisterEmbeddings(checks);
         RegisterNGrams(checks);
         RegisterProofreading(checks);
     }

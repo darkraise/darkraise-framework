@@ -4,8 +4,8 @@ namespace Darkraise.Inference.Architectures;
 
 /// <summary>
 /// The network of a model. One with an encoder has layers that normalize what they give after adding what they got, and behind
-/// them a decoder, or a head that says something about the texts. A language model is a decoder alone, whose layers normalize
-/// what they get.
+/// them a decoder, or a head that says something about the texts or makes vectors of them. A language model is a decoder alone,
+/// whose layers normalize what they get.
 /// </summary>
 internal sealed record TransformerSpec
 {
@@ -24,7 +24,7 @@ internal sealed record TransformerSpec
     /// <summary>How the decoder of a language model makes its queries, keys and values; null for every other model.</summary>
     internal LanguageSpec? Language { get; init; }
 
-    /// <summary>What a model without a decoder gives; null for one with a decoder.</summary>
+    /// <summary>What a model gives that writes no text; null for a translator and for a language model.</summary>
     internal HeadSpec? Head { get; init; }
 
     internal required Activation Activation { get; init; }
@@ -87,9 +87,41 @@ internal enum HeadKind
 
     /// <summary>An edit for each word, and whether it is wrong.</summary>
     Edits,
+
+    /// <summary>A vector for a text.</summary>
+    Vectors,
 }
 
-/// <summary>The part of a model that gives labels.</summary>
-/// <param name="Kind">What the labels are for.</param>
-/// <param name="Labels">The labels, one for each column of its logits.</param>
-internal sealed record HeadSpec(HeadKind Kind, IReadOnlyList<string> Labels);
+/// <summary>The part of a model that gives labels, or that makes vectors.</summary>
+/// <param name="Kind">What it gives.</param>
+/// <param name="Labels">The labels, one for each column of its logits; empty for vectors.</param>
+internal sealed record HeadSpec(HeadKind Kind, IReadOnlyList<string> Labels)
+{
+    /// <summary>How a vector is made; null for labels.</summary>
+    internal VectorSpec? Vectors { get; init; }
+}
+
+/// <summary>What the rows of a text become one vector by.</summary>
+internal enum TextPooling
+{
+    /// <summary>The mean of all rows, with those of the tokens that frame the text.</summary>
+    Mean,
+
+    /// <summary>The row of the first token.</summary>
+    First,
+
+    /// <summary>The row of the last token.</summary>
+    Last,
+}
+
+/// <summary>How the rows of a text become its vector, which is then divided by its length.</summary>
+/// <param name="Pooling">What makes one row of them.</param>
+/// <param name="Dense">The products behind it, in their order.</param>
+internal sealed record VectorSpec(TextPooling Pooling, IReadOnlyList<DenseSpec> Dense);
+
+/// <summary>A product behind the pooling.</summary>
+/// <param name="Folder">The folder that holds its weights, below that of the model.</param>
+/// <param name="Inputs">The columns that it takes.</param>
+/// <param name="Outputs">The columns that it gives.</param>
+/// <param name="HasBias">Whether it adds something.</param>
+internal sealed record DenseSpec(string Folder, int Inputs, int Outputs, bool HasBias);

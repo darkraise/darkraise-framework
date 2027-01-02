@@ -7,16 +7,20 @@ namespace Darkraise.Inference.Running;
 
 /// <summary>The tokens of a text, or of a part of one, for a model that only reads.</summary>
 /// <param name="Tokens">All tokens that the model reads, with those that frame a text.</param>
-/// <param name="Chosen">The places of the tokens whose rows go to the head.</param>
+/// <param name="Chosen">The places of the tokens whose rows go to the head, or whose mean is the vector of the text.</param>
 /// <param name="CancellationToken">Drops the text.</param>
 internal sealed record EncoderRequest(int[] Tokens, int[] Chosen, CancellationToken CancellationToken = default);
 
-/// <summary>What the head of a model says about the chosen tokens of a text.</summary>
-/// <param name="Labels">A row of logits for each, with a column for each label.</param>
+/// <summary>What a model makes of the chosen tokens of a text.</summary>
+/// <param name="Labels">A row of logits for each, with a column for each label; empty for a model that makes vectors.</param>
 /// <param name="Detection">
 /// A row of the two logits that say whether a word is right, for a model that gives edits; otherwise empty.
 /// </param>
-internal sealed record EncoderResult(float[] Labels, float[] Detection);
+internal sealed record EncoderResult(float[] Labels, float[] Detection)
+{
+    /// <summary>The mean of the chosen rows, for a model that makes vectors; otherwise empty.</summary>
+    internal float[] Vector { get; init; } = [];
+}
 
 /// <summary>A model that only reads, loaded on its backend. One thread uses it.</summary>
 internal sealed class EncoderModel : IDisposable
@@ -76,16 +80,23 @@ internal sealed class EncoderModel : IDisposable
     /// <exception cref="ComputeDeviceException">The device is missing, or its memory is too small.</exception>
     internal static EncoderModel Load(StoredModel stored, ModelLoadOptions options, CancellationToken cancellationToken)
     {
-        HeadSpec head = stored.Spec.Head ?? throw new ArgumentException("The model has no head for labels.", nameof(stored));
-        BackendChoice choice = BackendSelector.Open(options, (_, quantize) =>
-        {
-            WeightSet weights = MakeWeights(quantize);
-            int rows = MostRowsOf(stored.Spec);
-            return new ModelMemory([.. weights.Sources.Select(weight => weight.Request)], [])
+        HeadSpec head = stored.Spec.Head
+            ?? throw new ArgumentException("The model gives neither labels nor vectors.", nameof(stored));
+        bool isForVectors = head.Kind == HeadKind.Vectors;
+        // A label stays the same when its logits are a little off, but a vector is what the caller gets.
+        BackendChoice choice = BackendSelector.Open(
+            options,
+            (_, quantize) =>
             {
-                Graphs = [stored.Graphs.Reader(weights.Requests, rows, MostChosenOf(head, rows)).Graph],
-            };
-        });
+                WeightSet weights = MakeWeights(quantize);
+                int rows = MostRowsOf(stored.Spec);
+                return new ModelMemory([.. weights.Sources.Select(weight => weight.Request)], [])
+                {
+                    Graphs = [stored.Graphs.Reader(weights.Requests, rows, MostChosenOf(head, rows)).Graph],
+                };
+            },
+            usesHalves: !isForVectors
+        );
         try
         {
             return new EncoderModel(stored, head, choice.Backend, MakeWeights(choice.QuantizeWeights), cancellationToken);
@@ -97,11 +108,16 @@ internal sealed class EncoderModel : IDisposable
         }
 
         WeightSet MakeWeights(bool quantize) =>
-            stored.Weights(quantize ? WeightForm.Bytes : WeightForm.AsStored, outputTokens: null);
+            stored.Weights(
+                !quantize ? WeightForm.AsStored
+                    : isForVectors ? WeightForm.Blocks
+                    : WeightForm.Bytes,
+                outputTokens: null
+            );
     }
 
     /// <summary>Reads texts together.</summary>
-    /// <returns>For each what the head says about its chosen tokens.</returns>
+    /// <returns>For each what the model makes of its chosen tokens.</returns>
     /// <exception cref="NotFiniteNumberException">The model computed something that is no number.</exception>
     /// <exception cref="ComputeDeviceException">The device was lost or has too little memory.</exception>
     internal EncoderResult?[] Run(IReadOnlyList<EncoderRequest> texts, CancellationToken cancellationToken)
@@ -131,6 +147,8 @@ internal sealed class EncoderModel : IDisposable
         }
 
         plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, chosen)], cancellationToken);
+        if (Head.Kind == HeadKind.Vectors)
+            return MakeVectors(texts, plan.Read(graph.Results[0]));
         Span<float> labels = plan.Read(graph.Results[0]);
         if (Head.Kind == HeadKind.Text)
             labels = LabelTexts(labels, chosen, cancellationToken);
@@ -155,6 +173,28 @@ internal sealed class EncoderModel : IDisposable
 
     public void Dispose() => _backend.Dispose();
 
+    private EncoderResult[] MakeVectors(IReadOnlyList<EncoderRequest> texts, ReadOnlySpan<float> rows)
+    {
+        EncoderResult[] results = new EncoderResult[texts.Count];
+        double[] sums = new double[Spec.Width];
+        for (int i = 0; i < results.Length; i++)
+        {
+            int count = texts[i].Chosen.Length;
+            Array.Clear(sums);
+            for (int row = 0; row < count; row++)
+            {
+                ReadOnlySpan<float> numbers = rows[..sums.Length];
+                rows = rows[sums.Length..];
+                for (int column = 0; column < sums.Length; column++)
+                    sums[column] += numbers[column];
+            }
+
+            results[i] = new EncoderResult([], []) { Vector = Array.ConvertAll(sums, sum => (float)(sum / count)) };
+        }
+
+        return results;
+    }
+
     private Span<float> LabelTexts(ReadOnlySpan<float> dense, int texts, CancellationToken cancellationToken)
     {
         if (_textHead is not { } head)
@@ -173,11 +213,14 @@ internal sealed class EncoderModel : IDisposable
 
     private static int MostRowsOf(TransformerSpec spec) => Math.Max(LeastRows, spec.Positions);
 
-    private static int MostChosenOf(HeadSpec head, int rows) => head.Kind == HeadKind.Text ? Math.Min(rows, MostTexts) : rows;
+    private static int MostChosenOf(HeadSpec head, int rows) =>
+        head.Kind == HeadKind.Text || head.Vectors is { Pooling: not TextPooling.Mean } ? Math.Min(rows, MostTexts) : rows;
 
     private (ReaderGraph Graph, IComputePlan Plan) ReaderFor(int rows)
     {
-        int capacity = Math.Min((int)BitOperations.RoundUpToPowerOf2((uint)rows), MostRows);
+        int capacity = _backend.RoundsByCapacity
+            ? MostRows
+            : Math.Min((int)BitOperations.RoundUpToPowerOf2((uint)rows), MostRows);
         if (!_readers.TryGetValue(capacity, out (ReaderGraph Graph, IComputePlan Plan) reader))
         {
             ReaderGraph graph = _graphs.Reader(_requests, capacity, MostChosenOf(Head, capacity));

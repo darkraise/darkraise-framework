@@ -52,6 +52,8 @@ internal sealed class VulkanBackend : IComputeBackend
 
     public int BatchFactor => 2;
 
+    public bool RoundsByCapacity => true;
+
     internal VulkanDevice Card { get; }
 
     internal VulkanPipelines Pipelines { get; }
@@ -72,14 +74,15 @@ internal sealed class VulkanBackend : IComputeBackend
     /// <summary>Opens the best card, or the one with the name. The failure of this result says why there is none.</summary>
     /// <param name="loader">The library of the system.</param>
     /// <param name="name"><see cref="ModelLoadOptions.GpuName"/>.</param>
-    internal static OperationResult<VulkanBackend> Open(VulkanLoader loader, string? name)
+    /// <param name="usesHalves">Whether large products may compute with 16 bits.</param>
+    internal static OperationResult<VulkanBackend> Open(VulkanLoader loader, string? name, bool usesHalves = true)
     {
         OperationResult<VulkanDevice> opened = VulkanDevice.Open(loader, name);
         if (opened is not { Success: true, Data: { } card })
             return OperationResult.Fail<VulkanBackend>(opened.Message!);
         try
         {
-            return OperationResult.Ok(new VulkanBackend(card));
+            return OperationResult.Ok(new VulkanBackend(card, usesHalves));
         }
         catch (ComputeDeviceException e)
         {

@@ -43,7 +43,7 @@ internal sealed record DecoderGraph(
     GraphValue Logits
 );
 
-/// <summary>Reads texts and gives what the head of the model makes of some of their tokens.</summary>
+/// <summary>Reads texts and gives what the head of the model makes of some of their tokens, or the rows of these.</summary>
 /// <param name="Graph">The graph.</param>
 /// <param name="Rows">One for each token of all texts.</param>
 /// <param name="Chosen">One for each token whose row goes to the head.</param>
@@ -54,7 +54,8 @@ internal sealed record DecoderGraph(
 /// <param name="Choice">The rows that go to the head.</param>
 /// <param name="Results">
 /// The logits of the labels and, for a model that gives edits, those of whether a word is right or wrong. For a model with a label
-/// for a text this is the input of the tangent that <see cref="TransformerBuilder.TextHead"/> wants.
+/// for a text this is the input of the tangent that <see cref="TransformerBuilder.TextHead"/> wants, and for one that makes vectors
+/// the chosen rows themselves.
 /// </param>
 internal sealed record ReaderGraph(
     ComputeGraph Graph,
@@ -146,6 +147,8 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
         yield return new WeightNeed("enc.token_types.weight", WeightUse.Table, 1, width);
         yield return new WeightNeed("enc.embd_norm.weight", WeightUse.Vector, 1, width);
         yield return new WeightNeed("enc.embd_norm.bias", WeightUse.Vector, 1, width);
+        if (head.Kind == HeadKind.Vectors)
+            yield break;
         List<(string Name, int Rows)> heads = [("cls", head.Labels.Count)];
         if (head.Kind == HeadKind.Text)
             heads.Add(("cls_dense", width));
@@ -281,9 +284,10 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
         {
             HeadKind.Text => ["cls_dense"],
             HeadKind.Edits => ["cls", "cls_detect"],
+            HeadKind.Vectors => [],
             _ => ["cls"],
         };
-        GraphValue[] results = Array.ConvertAll(heads, head => graph.Product(head, x));
+        GraphValue[] results = heads.Length == 0 ? [x] : Array.ConvertAll(heads, head => graph.Product(head, x));
         foreach (GraphValue result in results)
             builder.Output(result);
         return new ReaderGraph(builder.Build(), rows, chosenRows, ids, types, positions, ranges, choice, results);
@@ -310,7 +314,7 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
 
     private StackSpec DecoderStack => spec.Decoder ?? throw new InvalidOperationException("The network has no decoder.");
 
-    private HeadSpec Head => spec.Head ?? throw new InvalidOperationException("The network has no head for labels.");
+    private HeadSpec Head => spec.Head ?? throw new InvalidOperationException("The network gives neither labels nor vectors.");
 
     private static string Layer(string side, int layer) => string.Create(CultureInfo.InvariantCulture, $"{side}.blk.{layer}");
 
