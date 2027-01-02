@@ -470,7 +470,13 @@ public static class InferenceTextTarget
         CancellationToken cancellation
     )
     {
-        if (ReadObject(json, allowDuplicates: false) is not { } schema)
+        // A ChatTool takes no other schema.
+        if (
+            ReadObject(json, allowDuplicates: false) is not { } schema
+            || !schema.TryGetProperty("type", out JsonElement type)
+            || type.ValueKind != JsonValueKind.String
+            || !type.ValueEquals("object")
+        )
             return;
         bool isStrict = choices.Length % 2 == 0;
         ToolGrammar grammar;

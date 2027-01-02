@@ -21,7 +21,9 @@ internal enum ToolCallForm
 
 /// <summary>A tool whose calls are held to a schema.</summary>
 /// <param name="Name">ASCII letters, digits, underscores and hyphens.</param>
-/// <param name="Schema">The JSON Schema of the arguments, in which no object has two members of one name.</param>
+/// <param name="Schema">
+/// The JSON Schema of the arguments, of the type <c>object</c>. No object in it has two members of one name.
+/// </param>
 /// <param name="IsStrict">Whether the arguments must fit the schema; else what cannot be held to it may be any object.</param>
 internal sealed record ToolSchema(string Name, JsonElement Schema, bool IsStrict);
 
