@@ -1,0 +1,16 @@
+<?xml version="1.utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionb0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-–ame>Clark</last-name></author>
+<author>" number="3"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</city><year>201ÿ</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</pg==</FictionBook>

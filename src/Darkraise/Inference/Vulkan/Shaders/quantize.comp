@@ -1,0 +1,63 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#include "common.glsl"
+
+// Rounds rows to 8 bits, each with a scale of its own that makes its largest number 127. What a number has to be multiplied with
+// to get it back follows each row, in the first of four more words. A group makes a row.
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Words y;
+    Words status;
+    Integers count;
+    uint first;
+    uint node;
+    uint columns;
+    uint x_words;
+    uint y_words;
+};
+
+const uint INFINITY_BITS = 0x7F800000u;
+
+shared float parts[gl_WorkGroupSize.x];
+
+// What fills up a row is no number of it.
+vec4 read_x(uint row, uint read) {
+    return mix(vec4(0), x.at[row * x_words / 4 + read], lessThan(read * 4 + uvec4(0, 1, 2, 3), uvec4(columns)));
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, lane = gl_LocalInvocationID.x, reads = (columns + 3) / 4;
+    if (row >= count.at[0])
+        return;
+    float largest = 0;
+    for (uint i = lane; i < reads; i += gl_WorkGroupSize.x) {
+        vec4 v = abs(read_x(row, i));
+        // The first product with such a number is what the host reports.
+        if (any(greaterThanEqual(floatBitsToUint(v), uvec4(INFINITY_BITS))))
+            atomicMin(status.at[0], node);
+        largest = max(largest, max(max(v.x, v.y), max(v.z, v.w)));
+    }
+    largest = subgroupMax(largest);
+    if (subgroupElect())
+        parts[gl_SubgroupID] = largest;
+    barrier();
+    for (uint i = 0; i < gl_NumSubgroups; i++)
+        largest = max(largest, parts[i]);
+
+    // A row that is so near to zero counts as zeros.
+    bool is_zero = largest < 1e-35;
+    // A card may divide by multiplying with a reciprocal, and takes that of a number above 8.5e37 as zero. A sixteenth of both
+    // numbers has the same quotient.
+    precise float sixteenth = largest * 0.0625;
+    float scale = is_zero ? 0 : 7.9375 / sixteenth;
+    for (uint i = lane; i < reads; i += gl_WorkGroupSize.x) {
+        // As the processor's backend rounds. Without "precise" the two steps could become one.
+        precise vec4 shifted = read_x(row, i) * scale;
+        shifted += 128;
+        ivec4 q = clamp(ivec4(roundEven(shifted)) - 128, -127, 127) & 0xFF;
+        y.at[row * y_words + i] = uint(q.x | q.y << 8 | q.z << 16 | q.w << 24);
+    }
+    if (lane == 0)
+        y.at[row * y_words + y_words - 4] = floatBitsToUint(largest / 127);
+}

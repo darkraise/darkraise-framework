@@ -3615,7 +3615,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
             "fewer than five SIMD kernel checks"
         );
 
-        foreach (string expect in new[] { platform.Vector256 ? "v128,v256" : "v128" })
+        foreach (string expect in new[] { platform.Widths.ToString() })
         {
             using var output = new StringWriter();
             using var error = new StringWriter();

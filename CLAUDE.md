@@ -12,6 +12,8 @@ yourself before you work on its module from another folder.
 - `src/Darkraise/Remote/CLAUDE.md` - before you work on the Remote module or its tests
 - `src/Darkraise/Imaging/CLAUDE.md` - before you work on the image engine, a codec, metadata, resizing or colour
 - `src/Darkraise/Git/CLAUDE.md` - before you work on the Git engine or write a host of it
+- `src/Darkraise/Llm/CLAUDE.md` - before you work on the clients for language models, or on `ChatTranslator`
+- `src/Darkraise/Inference/CLAUDE.md` - before you work on models that run on this machine, or on `Proofreading`
 - `src/Darkraise/Jobs/CLAUDE.md` - before you work on background jobs, a job store, or code that enqueues
 - `src/Darkraise/Text/CLAUDE.md` - before you work on INI, HTML, fonts, Unicode or shaping
 - `src/Darkraise/Documents/CLAUDE.md` - before you work on books, documents, archives or text recognition
@@ -38,7 +40,7 @@ Every option, what it needs and what it leaves behind: `docs/guides/commands.md`
 - **Test:** `tools/test.sh [--project core|win32ui|editor|all] [text]`, but never on the owner's Windows PC (owner rule 2026-12-25): there build the test project, then start the built test program with a filter, each through `tools/dq/dq --limit <seconds>`.
 - **One heavy command at a time on the Windows PC:** `tools/dq/dq [--limit SECONDS] COMMAND...`, from Git Bash; exit 75 means that nothing was run, so start it again.
 - **A change to the Remote module, while it is built:** `tools/remote-check.sh [text]...`, under a minute; its Windows half alone: `--windows [text]...`.
-- **A change to `src/Darkraise/Net`, `Telegram` or `Crawling`, while it is built:** `tools/net-check.sh [text]...`, the same for them.
+- **A change to `src/Darkraise/Net`, `Telegram`, `Crawling` or `Llm`, while it is built:** `tools/net-check.sh [text]...`, the same for them.
 - **Tool tests:** `python3 tools/tool-tests.py [FILE ...]`, one process for each `tools/tests/test*.py`.
 - **Warnings:** `tools/warnings.sh core|win32ui [path prefixes]` counts what a change adds under the strict analysis level.
 - **Format:** `csharpier format <files>`, the standalone CLI (printWidth 130). Not `dotnet csharpier`: it fails and silently skips.
@@ -138,7 +140,7 @@ More on most projects: `docs/guides/projects.md` and the guides of the folders; 
 
 In `src/`:
 
-- `Darkraise` - the core library: Data, Remote (SSH), Imaging, Git, Jobs, Text and the smaller parts
+- `Darkraise` - the core library: Data, Remote (SSH), Imaging, Git, Jobs, Text, Llm (clients of language models), Inference (models on this machine) and the smaller parts
 - `Darkraise.Api` - ASP.NET Core host and extensions
 - `Darkraise.DataProvider.EFCore` - `BoundedContext` over Entity Framework Core
 - `Darkraise.DataProvider.EFCore.{SqlServer,Postgresql,Sqlite,MySql}` - its database providers
@@ -160,7 +162,7 @@ In `tests/`:
 - `Darkraise.Imaging.Editor.Tests` - the editor; its drivers are `Darkraise.Imaging.Editor.Testing`
 - `Darkraise.Data.Testing`, `Darkraise.Remote.Testing`, `Darkraise.Imaging.Testing` - the modules' test support
 - `Darkraise.AotTests`, `Darkraise.Data.AotTests` - NativeAOT check apps
-- `Darkraise.Remote.Dev`, `Darkraise.Win32UI.Remote.Dev`, `Darkraise.Net.Dev` - the quick builds of the Remote module, its Windows half and `Net`
+- `Darkraise.Remote.Dev`, `Darkraise.Win32UI.Remote.Dev`, `Darkraise.Net.Dev` - the quick builds of the Remote module, its Windows half and `Net` with `Llm`
 - `Darkraise.Win32UI.Scenes` - the fixed scenes with their budgets
 - `Darkraise.Benchmarks`, `Darkraise.Imaging.Benchmarks`, `Darkraise.Imaging.MemoryProbe` - measurements
 - `Darkraise.Fuzzing`, `Darkraise.Assets.Sweep` - fuzz targets; the asset readers over a corpus
@@ -172,4 +174,4 @@ In `samples/`:
 - `Darkraise.Win32UIDemo`, `Darkraise.Win32UIShowcase` - Win32UI, each also from markup (`Darkraise.Win32UIDraml*`)
 - `Darkraise.Win32UIGuiVerify` - the checks that need a real window
 - `Darkraise.ThemeDemo` - WPF theming and controls
-- `Darkraise.AutomationHelper`, `Darkraise.WebViewer`, `Darkraise.Data.Sample`, `Darkraise.Remote.Sample` - Automation, web pages, data, SSH
+- `Darkraise.AutomationHelper`, `Darkraise.WebViewer`, `Darkraise.Data.Sample`, `Darkraise.Remote.Sample`, `Darkraise.Inference.Cli` - Automation, web pages, data, SSH, local models

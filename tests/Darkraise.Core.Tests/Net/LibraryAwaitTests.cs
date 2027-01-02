@@ -11,6 +11,7 @@ using Darkraise.Net.Routing;
 using Darkraise.Net.Watching;
 using Darkraise.Tests.Net.Http;
 using Darkraise.Tests.Net.Routing;
+using static Darkraise.Tests.InlinePostContext;
 
 namespace Darkraise.Tests.Net;
 
@@ -304,21 +305,6 @@ public sealed class LibraryAwaitTests
         catch (OperationCanceledException) { }
 
         return Assert.Single(reports.Posts);
-    }
-
-    // Makes the call on a thread that has a context, lets what it waits for happen on another one, and tells how much of the
-    // call came back to the context. A call that waits for nothing would say nothing, so it fails.
-    private static async Task<int> PostsOfAsync(Func<Task> call, Action release)
-    {
-        InlinePostContext context;
-        Task pending;
-        using (InlinePostContext.Install(out context))
-            pending = call();
-
-        Assert.False(pending.IsCompleted);
-        release();
-        await pending.WaitAsync(Guard);
-        return context.Posts;
     }
 
     private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -725,7 +725,7 @@ public sealed class EpubPackage : IDisposable, IBook
         }
     }
 
-    private static string NormalizeEntryPath(string path, string name)
+    internal static string NormalizeEntryPath(string path, string name)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
         {

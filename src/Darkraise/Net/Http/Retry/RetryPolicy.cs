@@ -1,4 +1,3 @@
-using System.Globalization;
 using Darkraise.Net.Http.Internal;
 
 namespace Darkraise.Net.Http.Retry;
@@ -7,7 +6,7 @@ namespace Darkraise.Net.Http.Retry;
 public sealed class RetryPolicy
 {
     /// <summary>The longest delay that a timer takes.</summary>
-    private static readonly TimeSpan LongestWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1L);
+    internal static readonly TimeSpan LongestWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1L);
 
     private readonly RetryOptions _options;
     private readonly TimeProvider _timeProvider;
@@ -100,7 +99,8 @@ public sealed class RetryPolicy
             || request.Method == HttpMethod.Delete
         );
 
-    private static bool WasNeverSent(HttpRequestException exception) =>
+    /// <summary>Whether the request cannot have reached a server.</summary>
+    internal static bool WasNeverSent(HttpRequestException exception) =>
         exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError;
 
     /// <summary>Whether a server has dealt with the request already, whatever the last step of it says.</summary>
@@ -152,43 +152,10 @@ public sealed class RetryPolicy
         return delay > maxDelay ? maxDelay : delay;
     }
 
-    /// <summary>
-    /// The wait a <c>Retry-After</c> header asks for (RFC 9110, section 10.2.3): a number of seconds or an HTTP date.
-    /// </summary>
-    private TimeSpan? ParseRetryAfter(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues("Retry-After", out var values))
-            return null;
-
-        var headerValue = values.FirstOrDefault()?.Trim();
-        if (string.IsNullOrEmpty(headerValue))
-            return null;
-
-        // Integer seconds form: "Retry-After: 120"
-        if (headerValue.All(char.IsAsciiDigit))
-            return
-                long.TryParse(headerValue, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
-                && seconds <= TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond
-                ? TimeSpan.FromSeconds(seconds)
-                : TimeSpan.MaxValue;
-
-        // HTTP-date form: "Retry-After: Wed, 21 Oct 2015 07:28:00 GMT"
-        if (
-            DateTimeOffset.TryParseExact(
-                headerValue,
-                "ddd, dd MMM yyyy HH:mm:ss 'GMT'",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal,
-                out var retryDate
-            )
-        )
-        {
-            var remaining = retryDate - _timeProvider.GetUtcNow();
-            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
-        }
-
-        return null;
-    }
+    private TimeSpan? ParseRetryAfter(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("Retry-After", out var values)
+            ? RetryAfterHeader.Parse(values.FirstOrDefault(), _timeProvider.GetUtcNow())
+            : null;
 
     /// <summary>The base delay times the attempt, saturating at <paramref name="maxDelay"/>: the product can overflow.</summary>
     private static TimeSpan LinearDelay(TimeSpan baseDelay, int attempt, TimeSpan maxDelay) =>

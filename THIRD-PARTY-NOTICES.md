@@ -3743,6 +3743,26 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Sources of the inference engine
+
+`src/Darkraise/Inference` holds no code of the projects named here, except for what is generated from the Vulkan registry. Where the
+terms are those of the MIT License or the Apache License 2.0, their texts are above.
+
+- [CTranslate2](https://github.com/OpenNMT/CTranslate2) 4.9.5 (MIT License, Copyright (c) 2018- SYSTRAN, Copyright (c) 2019- The OpenNMT
+  Authors): its file format, the rounding of 8-bit weights and the rules of its beam search.
+- [ggml and llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT License, Copyright (c) 2023-2026 The ggml authors): the format GGUF and
+  its blocks.
+- [SentencePiece](https://github.com/google/sentencepiece) 0.2.3 (Apache License 2.0): the normalization, its character map and the unigram
+  search follow it.
+- [transformers](https://github.com/huggingface/transformers) 5.27.1 and [tokenizers](https://github.com/huggingface/tokenizers) 0.23.3
+  (Apache License 2.0): the networks, the files of tokenizers and what templates may use, to which the tests compare.
+- [Jinja](https://github.com/pallets/jinja) 3.1.6 (BSD 3-Clause License, Copyright 2007 Pallets): the behaviour of its templates.
+- [gector-bert-ru](https://huggingface.co/proofbird/gector-bert-ru) (Apache License 2.0): `GrammarTagger` follows the rules of its
+  `quickstart.py`. The model is not in this repository. Its list of verb forms is from OpenCorpora, under CC BY-SA 3.0, and is not either.
+- [sacreBLEU](https://github.com/mjpost/sacrebleu) 2.6.0 (Apache License 2.0): the definition of chrF.
+- [Vulkan registry](https://github.com/KhronosGroup/Vulkan-Docs) 1.4.309 (Copyright 2015-2025 The Khronos Group Inc., Apache License 2.0 or
+  MIT License): `Inference/Vulkan/Native/VulkanApi.g.cs` is generated from `vk.xml`.
+
 ## minimp3
 
 The decoder of MPEG audio in `src/Darkraise/Audio/Mpeg` follows [minimp3](https://github.com/lieff/minimp3), which its author has put

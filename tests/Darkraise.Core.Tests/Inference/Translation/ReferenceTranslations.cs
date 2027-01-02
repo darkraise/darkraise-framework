@@ -1,0 +1,50 @@
+namespace Darkraise.Tests.Inference.Translation;
+
+/// <summary>
+/// What CTranslate2 4.9.5 makes of the Russian sentences of <c>neutral.json</c> with the owner's model and 4 beams: for each the first
+/// eight digits of the SHA-256 of its tokens, written as numbers with spaces between them and without the end.
+/// </summary>
+internal static class ReferenceTranslations
+{
+    /// <summary>With the 8-bit rows of the file turned into 32-bit numbers.</summary>
+    internal const string Floats = """
+        706ac964 d8e8588f 0f4c4f96 d1819041 8f758781 b51f40dd 0df5b333 41f4bc0a a5fe2bb2 c9d85b74 8dcd08b2 386a151a
+        be6a4bef 0316edd9 cf819722 021421d0 cecb1d01 90bfd87b bbcea81e 2b1e55c1 76820ac5 a89fb40a 3dd76fac 0e75f9c2
+        752d08a7 d503902e d5166e61 ba7c5042 53eb1662 dbd528d7 c3181ea8 82fd1565 f0548243 59f8f333 4de01048 ddd05067
+        3e83ca90 ef110f84 cf6d5ef0 8119de1c 6f6bd9bc be8d09f6 f89ab7f0 1eed9915 5a65ea32 8ba77098 1001a2e2 108c130f
+        012212d3 e77be96b 97807ae0 256fa346 13dea86d 844d38d8 7272c289 05d426ac 19d8acde ff64046c cbbd771f a9517def
+        853e1907 29cdd933 e0687883 4177088c f82f8ddc 09fe6935 2191609f 7d815b84 2c9358f3 eeef6c53 0a813a67 ed51084e
+        8e3edcb8 c30e644b 97891a64 8bb791d1 800ccdab 38a00753 04603ebd c939cbd2 4e678fe9 03eb3045 56a24888 3715598e
+        6be6691e 742d5a46 6ef05884 05e5e526 5921da5e 7886c6f7 6272b5ac d28464cd 3ff4f77a b5409a72 188d9404 02ed1771
+        0962d8b5 a26b34c6 12fee999 868d17b6 0eeb6d93 2e3bae0f 0c64041c b20f12c2 cf265d3e 47f52ad1 0da2c1ac 92fff7ad
+        916a3e4f 0144a8a2 4827e566 d5fb8406 eaa8e61b 9e1aad29 521246df 3b290af8 ade274c3 631e6ef7 13c117f8 4aa130ef
+        98666975 c9a7eb79 407fe135 13cbec1f 57509cd0 bcc9219d 0d35875f a1e93ffe 993c1fdb bc59b378 d541ccbb 7da433fe
+        0bb6fd50 cd7cc81d 9081ecf5 2941ea8a 42778058 a57ecdf5 f7e05d6e adaa658e be9abe49 1c8d1300 98d6df7b 0c6aab49
+        26572ea5 6a071762 fee412f6 2e78d12f 71d752a2 1feb0868 39cea74f 1cab804d 73670013 465d65b9 b6e6f387 fb8399ef
+        3e5e6680 83f955ae b36c8429 795edea8 c3506f66 ffa6806c d21810c6 7263f23e b88ea66f 0babedee 33c66618 5419b55f
+        a17954e0 d9282401 bd2ce218 e6b07708 87a96228 56123273 389a62d6 b588ffb6 12c87e25 fa5e7d92 4e4b32f8 fcb48e7d
+        61e7bed8 0ab540d2 757e5ecf 6fcf7247 d26b68fd 9bd345ad 3e163a98 ba2b35a3 f8064c6e 665b6f8c 79d9002a 9aee04c1
+        615662a0 76e06b46 10b11e40 674e4168 767d1ac0 7cc3ba42 18f721df 3c782ce5 8ee98e0e bf93ae32 eca619a4
+        """;
+
+    /// <summary>With the 8-bit rows, on a processor with AVX2.</summary>
+    internal const string Bytes = """
+        706ac964 d8e8588f 0f4c4f96 d1819041 8f758781 b51f40dd 0df5b333 41f4bc0a a5fe2bb2 c9d85b74 8dcd08b2 98a1e19c
+        0c8a5e95 21f6e354 cf819722 021421d0 512c4e09 90bfd87b bbcea81e 2b1e55c1 76820ac5 65a1fe23 3dd76fac 0e75f9c2
+        752d08a7 d503902e d5166e61 ba7c5042 53eb1662 48385d22 c3181ea8 82fd1565 f0548243 59f8f333 eea91c80 ddd05067
+        3e83ca90 ef110f84 cf6d5ef0 8119de1c 6f6bd9bc 14134d65 268b9c88 1eed9915 5a65ea32 8ba77098 1001a2e2 108c130f
+        012212d3 e77be96b 97807ae0 256fa346 662f4335 844d38d8 7272c289 05d426ac 19d8acde ff64046c cbbd771f a9517def
+        853e1907 29cdd933 e0687883 4177088c f82f8ddc 09fe6935 2191609f 7d815b84 2c9358f3 eeef6c53 0a813a67 d698662a
+        8e3edcb8 c30e644b 97891a64 ddc8ef11 800ccdab 38a00753 04603ebd ea141531 4e678fe9 03eb3045 56a24888 3715598e
+        6be6691e 742d5a46 6ef05884 05e5e526 5921da5e 7886c6f7 6272b5ac d28464cd 3ff4f77a b5409a72 188d9404 02ed1771
+        0962d8b5 a26b34c6 12fee999 868d17b6 0eeb6d93 631dbb36 0c64041c b20f12c2 cf265d3e 6acdcd27 0da2c1ac 92fff7ad
+        916a3e4f 0144a8a2 4827e566 d5fb8406 eaa8e61b 9e1aad29 521246df 3b290af8 ade274c3 631e6ef7 13c117f8 4aa130ef
+        98666975 c9a7eb79 4fc2f4f4 13cbec1f 57509cd0 bcc9219d 5a76733d a1e93ffe 42d44fb1 835087ed d541ccbb 7da433fe
+        0bb6fd50 cd7cc81d 9081ecf5 2941ea8a 42778058 b4012a3d f7e05d6e adaa658e be9abe49 1c8d1300 98d6df7b 0c6aab49
+        26572ea5 6a071762 fee412f6 4bfafcc5 71d752a2 1feb0868 39cea74f 1cab804d 73670013 465d65b9 b6e6f387 fb8399ef
+        3e5e6680 83f955ae b36c8429 795edea8 c3506f66 ffa6806c d21810c6 7263f23e b88ea66f 0babedee 33c66618 8399d0e3
+        a17954e0 d9282401 bd2ce218 e6b07708 87a96228 56123273 389a62d6 b588ffb6 7fea1ff1 fa5e7d92 4e4b32f8 fcb48e7d
+        3659d371 0ab540d2 757e5ecf 09b18b44 d26b68fd 9bd345ad 3e163a98 ba2b35a3 f8064c6e 665b6f8c 860bd31d 9aee04c1
+        615662a0 9a7c25db cb1ffd9d b63d5120 767d1ac0 7cc3ba42 424d1d6b 3c782ce5 8ee98e0e bf93ae32 b1a83317
+        """;
+}

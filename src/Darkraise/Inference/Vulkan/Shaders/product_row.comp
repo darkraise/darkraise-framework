@@ -1,0 +1,74 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "products.glsl"
+// module product_row_bytes: BYTES
+// module product_row_halves: HALVES
+// module product_row_brains: BRAINS
+// module product_row_floats:
+// module product_row_blocks: GROUPED
+// module product_row_dot: BYTES DOT
+#ifdef DOT
+// The rows are those of quantize.comp.
+#extension GL_EXT_integer_dot_product : require
+#define Sums ivec4
+#define Numbers int
+int read_row(uint row, uint read) { return int(Words(x).at[row * x_words + read]); }
+int read_weight(uint output_row, uint read) { return int(weight.at[output_row * weight_words + read]); }
+int multiply(int v, int w) { return dotPacked4x8EXT(v, w); }
+#else
+#define Sums vec4
+#define Numbers vec4
+vec4 read_row(uint row, uint read) { return read_x(row, read); }
+vec4 read_weight(uint output_row, uint read) { return read_columns(weight, output_row * weight_words, read, columns); }
+float multiply(vec4 v, vec4 w) { return dot(v, w); }
+#endif
+
+// For few rows or few outputs. Each invocation multiplies a part of the columns, and the group adds them up at the end, so
+// nobody waits in between.
+const uint BLOCKS = ROWS * OUTPUTS / 4;
+
+shared Sums parts[gl_WorkGroupSize.x][BLOCKS];
+
+void main() {
+    uint first_row = first + gl_WorkGroupID.y * ROWS, first_output = gl_WorkGroupID.x * OUTPUTS;
+    uint rows = min(ROWS, count.at[0] - first_row), reads = (columns + 3) / 4;
+
+    Sums sums[BLOCKS];
+    [[unroll]] for (uint i = 0; i < BLOCKS; i++)
+        sums[i] = Sums(0);
+    for (uint read = gl_LocalInvocationID.x; read < reads; read += gl_WorkGroupSize.x) {
+        Numbers v[ROWS];
+        [[unroll]] for (uint r = 0; r < ROWS; r++)
+            v[r] = r < rows ? read_row(first_row + r, read) : Numbers(0);
+        [[unroll]] for (uint o = 0; o < OUTPUTS; o++) {
+            uint place = min(first_output + o, outputs - 1);
+            Numbers w = read_weight(place, read);
+            [[unroll]] for (uint r = 0; r < ROWS; r++)
+                sums[r * OUTPUTS / 4 + o / 4][o % 4] += multiply(v[r], w);
+        }
+    }
+
+    [[unroll]] for (uint i = 0; i < BLOCKS; i++) {
+        Sums part = subgroupAdd(sums[i]);
+        if (subgroupElect())
+            parts[gl_SubgroupID][i] = part;
+    }
+    barrier();
+    for (uint i = gl_LocalInvocationID.x; i < BLOCKS; i += gl_WorkGroupSize.x) {
+        uint r = i / (OUTPUTS / 4), o = first_output + i % (OUTPUTS / 4) * 4;
+        if (r >= rows || o >= outputs)
+            continue;
+        Sums total = Sums(0);
+        for (uint g = 0; g < gl_NumSubgroups; g++)
+            total += parts[g][i];
+        vec4 sum = vec4(total);
+#ifdef DOT
+        sum *= Floats(x).at[(first_row + r) * x_words + x_words - 4];
+#endif
+#ifdef BYTES
+        sum /= Vectors(scales).at[o / 4];
+#endif
+        write_y(first_row + r, o, sum);
+    }
+    report_y();
+}

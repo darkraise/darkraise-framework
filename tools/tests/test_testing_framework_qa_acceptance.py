@@ -135,8 +135,9 @@ class SliceMove(unittest.TestCase):
                 for line in text.splitlines()
                 if "--minimum-expected-tests" in line
                 and any(host in line for host in ("core-tests", "tests_exe", "Darkraise.Core.Tests.csproj"))
-                # The webview job runs its own slice of the suite.
+                # The webview job runs its own slice of the suite, and the inference-vulkan job one namespace.
                 and " --trait Category=" not in line
+                and " --filter Inference.Vulkan " not in line
             ]
             whole = [int(number) for number in found if number.isdigit()]
             # A native run is in three parts, whose floors together hold the one of a whole run.

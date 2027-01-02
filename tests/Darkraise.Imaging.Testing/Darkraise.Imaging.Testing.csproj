@@ -15,10 +15,18 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
-  <!-- What the tests of text recognition and of media containers make, for the targets ocr-read and media-read. -->
+  <!-- What the tests of text recognition, of media containers, of the chat clients and of the inference engine make, for the targets
+       ocr-read, media-read, llm-stream, inference-files and inference-text. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Fuzzing/Ocr" />
     <Compile Include="../Darkraise.Core.Tests/Media/Sample*.cs" LinkBase="Fuzzing/Media" />
+    <Compile Include="../Darkraise.Core.Tests/Llm/**/*Fixtures.cs" LinkBase="Fuzzing/Llm" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/Architectures/TinyCt2Model.cs" LinkBase="Fuzzing/Inference" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/Constraints/Vocabulary.cs" LinkBase="Fuzzing/Inference" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/Files/*File.cs" LinkBase="Fuzzing/Inference" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/NGrams/ArpaFile.cs" LinkBase="Fuzzing/Inference" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/Tokenization/SentencePieceFile.cs" LinkBase="Fuzzing/Inference" />
+    <Compile Include="../Darkraise.Core.Tests/Inference/Tokenization/TokenizerFiles.cs" LinkBase="Fuzzing/Inference" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fuzzing/svg-draw.ttf" LogicalName="svg-draw.ttf" />

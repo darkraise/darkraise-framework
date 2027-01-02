@@ -562,7 +562,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 453
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 518
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -583,7 +583,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 453
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 518
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -652,7 +652,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font, DjVu and inference corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -661,7 +661,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -684,7 +684,7 @@ jobs:
         timeout-minutes: 6
         run: |
           dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 17811 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
@@ -750,7 +750,7 @@ jobs:
           - part: remote
             minimum: 3592
           - part: others
-            minimum: 4586
+            minimum: 10188
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -768,7 +768,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font, DjVu and inference corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -777,7 +777,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -938,7 +938,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
+      # The Vorbis, font, DjVu and inference corpora are the only LFS assets the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -947,7 +947,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping)"
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference)"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
@@ -964,7 +964,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 15
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests 17811 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
             --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
           grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
@@ -1038,6 +1038,94 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
+
+  # The engine's tests on a card, with Mesa's driver that computes on the processor, under the Khronos validation layer with its
+  # checks of barriers. GPU-assisted validation stays off: with it the layer now and then locks itself up.
+  inference-vulkan:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
+      - name: Remove the image's .NET
+        run: |
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # The tests read the tiny models alone. --skip-smudge leaves the other assets as pointers.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset conformance.inference)"
+          [ -n "$include" ] || { echo "::error::the asset of the inference tests names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Install the driver and the validation layer
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
+          printf '%s\n' \
+            'khronos_validation.enables = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT' \
+            'khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG' \
+            'khronos_validation.report_flags = error,warn,info' \
+            'khronos_validation.log_filename = stdout' > "$RUNNER_TEMP/vk_layer_settings.txt"
+
+      - name: Build the Vulkan tests
+        id: core-tests
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 -p:WebviewTests=false
+
+      # Without a device the tests fail instead of being skipped. The layer writes each message to the output, and as its
+      # first one which checks are on, so a run without the layer or without the checks of barriers fails as well.
+      - name: Vulkan tests (lavapipe)
+        timeout-minutes: 6
+        env:
+          DARKRAISE_VULKAN_REQUIRE: 1
+          VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.json
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_SETTINGS_PATH: ${{ runner.temp }}/vk_layer_settings.txt
+        run: |
+          output="$RUNNER_TEMP/vulkan.log"
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll --filter Inference.Vulkan --not-trait Category=Timing --minimum-expected-tests 190 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/vulkan" --report-trx --report-trx-filename vulkan.trx > "$output" 2>&1 || status=$?
+          tail -n 60 "$output"
+          grep -q 'Current Enables:.*SYNCHRONIZATION_VALIDATION' "$output" || { echo "::error::the validation layer did not run"; exit 1; }
+          if grep -E -A 4 'Validation (Error|Warning|Performance Warning)' "$output"; then echo "::error::the validation layer has messages"; exit 1; fi
+          exit "${status:-0}"
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ -d test-results/vulkan ]; then suites+=(--suite vulkan=test-results/vulkan); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
 
   # The behaviour suite runs in legs, one per provider, and two for SQL Server, whose rows on both versions do not fit the
   # bound: under the JIT in the build that holds every provider, and as the NativeAOT app built with the leg's provider
@@ -2143,7 +2231,7 @@ jobs:
       - name: Framework tests (JIT)
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 17811 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal" || status=$?
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"

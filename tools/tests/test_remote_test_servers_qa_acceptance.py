@@ -1527,11 +1527,11 @@ class A16Workflows(unittest.TestCase):
 
     def test_a16_the_five_framework_steps_exclude_the_trait_and_print_the_platform_line(self):
         """A16: the five steps that run darkraise-core-tests with a minimum pass --not-trait Category=RemoteServer and one number; the four with a journal print the line of §3.8."""
-        # A step that selects one category (the Remote tests, the webview job's) has a floor of its own.
+        # A step that selects one category (the Remote tests, the webview job's) or one namespace (the inference-vulkan job's) has a floor of its own.
         found = {
             (job, s["name"]): s for text in (self.portable, self.ci) for job, body in jobs_of(text).items() for s in steps_of(body)
             if "--minimum-expected-tests" in s["run"] and ("darkraise-core-tests" in s["run"] or "Darkraise.Core.Tests" in s["run"] or "tests_exe" in s["run"])
-            and "--trait Category=" not in s["run"]
+            and "--trait Category=" not in s["run"] and "--filter " not in s["run"]
         }  # fmt: skip
         self.assertEqual(
             sorted([

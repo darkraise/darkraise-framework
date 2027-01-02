@@ -70,7 +70,7 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-FRAMEWORK_LFS_ASSETS = ("conformance.vorbis", "conformance.fonts", "conformance.djvu", "conformance.shaping")
+FRAMEWORK_LFS_ASSETS = ("conformance.vorbis", "conformance.fonts", "conformance.djvu", "conformance.shaping", "conformance.inference")
 FRAMEWORK_LFS_INCLUDE = f"$(python3 tools/lfs-include.py {' '.join(f'--asset {name}' for name in FRAMEWORK_LFS_ASSETS)})"
 SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
@@ -430,6 +430,7 @@ class WorkflowTests(unittest.TestCase):
             "framework-jit": FRAMEWORK_LFS_INCLUDE,
             "framework-aot": FRAMEWORK_LFS_INCLUDE,
             "framework-coverage": FRAMEWORK_LFS_INCLUDE,
+            "inference-vulkan": "$(python3 tools/lfs-include.py --asset conformance.inference)",
         }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
@@ -1673,14 +1674,14 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 12209"
+    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 17811"
     # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
     POOL_FILTER = (
         "--not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer"
-        " --minimum-expected-tests 12209"
+        " --minimum-expected-tests 17811"
     )
     # The native build is two, one for each part of the suite, and each part has a floor of its own.
-    PART_FILTER = POOL_FILTER.replace("12209", "${{ matrix.minimum }}")
+    PART_FILTER = POOL_FILTER.replace("17811", "${{ matrix.minimum }}")
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -2951,6 +2952,7 @@ class RemoteServersTests(unittest.TestCase):
             ("remote", "Remote tests (JIT)"),
             ("remote", "Remote tests (linux-x64)"),
             ("webview", "Webview tests (JIT)"),
+            ("inference-vulkan", "Vulkan tests (lavapipe)"),
         }
         found = {}
         for name in ("portable-tests.yml", "ci.yml"):

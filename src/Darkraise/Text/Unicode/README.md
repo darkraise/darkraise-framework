@@ -44,6 +44,19 @@ The breaks are `7`, `14!`, `19` and `23!`, and the two clusters are an accented 
   no script is shared (a run left with several takes the first in ISO 15924 code order), combining marks never end a
   run, and a closing bracket takes the script of the opening bracket it pairs with, up to 63 deep (`ScriptRunTests`).
 
+## Normalization
+
+`Normalization` (internal) gives the canonical forms of UAX #15: NFD is `Decompose` of each character and then `Order`,
+and NFC is that and then `Compose`. It works on any type with a code point (`INormalizable<TSelf>`), so a caller keeps
+what it knows of each character, such as its place in the source, and it does not depend on the globalization mode as
+`string.Normalize` does. A run of marks is ordered in one pass, whatever its length. The tokenizers of
+`Darkraise.Inference` and the scripting runtime use it. There is no data for the compatibility forms NFKC and NFKD.
+
+## Uppercase
+
+`SpecialCasing` (internal) lists the characters whose uppercase is more than one character, as `ß` is `SS`, with that text.
+`tools/webview/text_tables.mjs` writes it. The scripting runtime and the chat templates of `Darkraise.Inference` use it.
+
 ## Bidi
 
 `BidiParagraph` implements the Unicode Bidirectional Algorithm (UAX #9, revision 50 for Unicode 16.0), written from

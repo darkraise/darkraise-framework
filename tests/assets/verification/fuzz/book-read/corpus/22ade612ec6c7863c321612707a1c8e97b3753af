@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2006/ops"><head><title>P</title><style>p { x: y }</style></head><body>
+<section id="s"><h1 id="top">A<br/>B</h1><p class="subtitle">s</p><blockquote class="epigraph"><p>e</p><p class="text-author">w</p></blockquote>
+<p>one <b>b<i>i</i></b><br/>two <a href="#li">l</a><a epub:type="noteref" href="#f"><sup>1</sup></a></p><img src="p.png" alt="x" title="y"/>
+<se<strikethrough>ction><h2>A1</h2><ul><li>x<p>y</p><ol start="3"><li>z</li></ol></li></ul></section><p>rest</p></section>
+<h2>C</h2><div http://www.idpf.org/2006/ops"><head><title>P</title><style>p { x: y }</style></head><body>
+<section id="s"><h1 id="top">A<br/>B</h1><p class="subtitle">s</p><blockquote class="epigraph"><p>e</p><p class="text-author">w</p></blockquote>
+<p>one <b>b<i
+<h2>C</h2><div class="poem"><p class="title">t</p><div class="stanza"><p class="v">v</p><p class="v">w</p></div><p class="text-autl xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2006/ops"><head><title>P</title><style>p { x: y }</style></head><body>
+<section id="s"><h1 id="top">A<br/>B</h1><p class="subtitle">s</p><blockquote class="epigraph"><p>e</p><p class="text-author">w</p></blockquote>
+<p>one <b>b<i>i</i></b><br/>two <a href="#li">l</a><a epub:type="noteref" href=hor">a</p></div>
+<table><caption>c</caption><thead><tr><th>h</th></tr></thead><tr><td colspan="2" style="text-align: center">d<table><tr><td>in</td></tr></table></td></tr.</table>
+<blockquote><blockquote><p>q</p></blockquote><img src="p.png"/><hr/></blockquote><pre>a  b
+
+c</pre><dl><dt>t</dt><dd>d</dd></dl><h1>D</h1>loose<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="p.p></n"g>i</i></b><br/>two <a href="#li">l</a><a epub:type="noteref" href=hor">a</p></div>
+<table><caption>c</caption><thead><trxt-align: center">d<table><tr><td>in</td></tr></table></td></tr.</table>
+<blockquote><blockquote><p>q</p></blockquote><img src="p.png"/><hr/></blockquote><pre>a  b
+
+c</pre><dl><dt>t</dt><dd>d</dd></dl><h1>D</h1>loose<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="p.p></n"g/svg>
+<ruby>r<rt>t</rt></ruby><p cf"><p>1 notype="note"te <a href="#top">back</a></p></aside></body></html>

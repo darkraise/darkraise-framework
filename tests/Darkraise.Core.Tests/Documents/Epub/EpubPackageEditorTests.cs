@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using Darkraise.Documents.Epub;
+using Darkraise.Documents.Epub.Validation;
 
 namespace Darkraise.Tests.Documents.Epub;
 
@@ -476,6 +477,274 @@ public sealed class EpubPackageEditorTests : IDisposable
         Assert.False(File.Exists(_output));
         Assert.Equal(sourceHash, await HashAsync(source));
     }
+
+    [Fact]
+    public async Task The_sample_of_the_README_changes_a_word_in_the_text_of_a_book()
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub"),
+            target = _output;
+        var writer = new EpubWriter();
+        writer.SetTitle("A book");
+        writer.AddAuthor("Someone");
+        writer.AddLanguage("en");
+        writer.AddChapter(
+            "One",
+            """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body><p>A gr<i>ey</i> cat.</p></body></html>"""
+        );
+        using (FileStream file = File.Create(source))
+            writer.Write(file);
+
+        // README:begin
+        var documents = new Dictionary<string, byte[]>();
+        using (EpubPackage book = EpubPackage.Open(source))
+        {
+            foreach (string path in book.Spine.Select(item => item.AbsolutePath).Distinct())
+            {
+                EpubTextMap map = EpubTextMap.Read(book.ReadItem(path));
+                var edits = new List<EpubTextEdit>();
+                for (int i = 0; i < map.Passages.Count; i++)
+                {
+                    int place = map.Passages[i].Text.IndexOf("grey", StringComparison.Ordinal);
+                    if (place >= 0)
+                        edits.Add(new EpubTextEdit(i, place, "grey".Length, "gray"));
+                }
+
+                if (edits.Count > 0)
+                    documents[path] = map.Apply(edits);
+            }
+        }
+
+        OperationResult<EpubPackageEditResult> written = await new EpubPackageEditor().ReplaceDocumentsAsync(
+            source,
+            target,
+            documents
+        );
+        // README:end
+
+        Assert.True(written.Success, written.Message);
+        byte[] document = Assert.Single(documents).Value;
+        Assert.Equal("A gray cat.", EpubTextMap.Read(document).Passages[^1].Text);
+        Assert.Equal(document, ReadAll(target)[documents.Keys.Single()]);
+        Assert.Contains(
+            Assert.Single(
+                RepositoryFiles.Blocks(
+                    "tests/Darkraise.Core.Tests/Documents/Epub/EpubPackageEditorTests.cs",
+                    "// README:begin",
+                    "// README:end"
+                )
+            ),
+            RepositoryFiles.Blocks("src/Darkraise/Documents/README.md", "```csharp", "```")
+        );
+    }
+
+    [Fact]
+    public async Task ReplaceDocumentsAsync_changes_the_documents_and_no_other_byte()
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        var writer = new EpubWriter();
+        writer.SetTitle("A book");
+        writer.AddAuthor("Someone");
+        writer.AddLanguage("en");
+        writer.AddChapter("One", Page("<p>He <i>go</i> home &amp; sleeps.</p>"));
+        writer.AddChapter("Two", Page("<p>All is well.</p>"));
+        using (FileStream file = File.Create(source))
+            writer.Write(file);
+        string path;
+        byte[] changed;
+        using (EpubPackage book = EpubPackage.Open(source))
+        {
+            path = book.ReadingOrder.First(item => book.ReadText(item.AbsolutePath).Contains("He <i>")).AbsolutePath;
+            EpubTextMap map = EpubTextMap.Read(book.ReadItem(path));
+            changed = map.Apply([new(0, 3, 2, "goes")]);
+        }
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { [path] = changed }
+        );
+
+        Assert.True(result.Success, result.Message);
+        Dictionary<string, byte[]> before = ReadAll(source),
+            after = ReadAll(_output);
+        Assert.Equal(before.Keys, after.Keys);
+        Assert.All(before.Keys, name => Assert.Equal(name == path ? changed : before[name], after[name]));
+        Assert.Contains("He <i>goes</i> home &amp; sleeps.", Encoding.UTF8.GetString(after[path]));
+        Assert.Equal(
+            EpubValidator.Validate(source).Findings.Select(finding => finding.ToString()),
+            EpubValidator.Validate(_output).Findings.Select(finding => finding.ToString())
+        );
+
+        static string Page(string body) =>
+            $"""<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>{body}</body></html>""";
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplaceDocumentsAsync_takes_a_path_as_it_is(bool hasOther)
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(
+            source,
+            EpubPackageFixture.Create(archive =>
+            {
+                EpubPackageFixture.Write(archive, "OEBPS/a%2541.xhtml", [1]);
+                if (hasOther)
+                    EpubPackageFixture.Write(archive, "OEBPS/aA.xhtml", [2]);
+            })
+        );
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { ["OEBPS/a%41.xhtml"] = [3] }
+        );
+
+        Assert.True(result.Success, result.Message);
+        Dictionary<string, byte[]> after = ReadAll(_output);
+        Assert.Equal([3], after["OEBPS/a%2541.xhtml"]);
+        if (hasOther)
+            Assert.Equal([2], after["OEBPS/aA.xhtml"]);
+    }
+
+    [Fact]
+    public async Task ReplaceDocumentsAsync_without_documents_copies_the_book()
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(source, EpubPackageFixture.Create());
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]>()
+        );
+
+        Assert.True(result.Success);
+        Assert.Equal(ReadAll(source), ReadAll(_output));
+    }
+
+    [Fact]
+    public async Task ReplaceDocumentsAsync_reaches_into_a_wrapped_epub()
+    {
+        string source = Path.Combine(_temporaryDirectory, "wrapper.zip");
+        using (ZipArchive wrapper = ZipFile.Open(source, ZipArchiveMode.Create))
+            EpubPackageFixture.Write(wrapper, "book.epub", EpubPackageFixture.Create());
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { ["OEBPS/chapter.xhtml"] = [1, 2] }
+        );
+
+        Assert.Equal(EpubPackageKind.WrappedEpub, result.Data!.PackageKind);
+        using ZipArchive inner = new(new MemoryStream(ReadAll(_output)["book.epub"]));
+        Assert.Equal([1, 2], ReadAll(inner)["OEBPS/chapter.xhtml"]);
+    }
+
+    [Theory]
+    [InlineData("OEBPS/other.xhtml", "", "", "no file 'OEBPS/other.xhtml'")]
+    [InlineData("OEBPS/chapter.xhtml", "http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/chapter.xhtml", "protected by")]
+    [InlineData("OEBPS/chapter.xhtml", "http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/large-image.bin", "protected by")]
+    [InlineData("OEBPS/chapter.xhtml", "http://www.idpf.org/2008/embedding", "OEBPS/chapter.xhtml", "is encrypted")]
+    [InlineData("OEBPS/chapter.xhtml", "http://www.idpf.org/2008/embedding", "OEBPS/large-image.bin", null)]
+    public async Task ReplaceDocumentsAsync_refuses_what_it_cannot_change(
+        string path,
+        string algorithm,
+        string encrypted,
+        string? message
+    )
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(
+            source,
+            EpubPackageFixture.Create(archive =>
+            {
+                if (algorithm.Length > 0)
+                    EpubPackageFixture.Write(
+                        archive,
+                        "META-INF/encryption.xml",
+                        EpubPackageFixture.Encrypt(algorithm, encrypted)
+                    );
+            })
+        );
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { [path] = [1] }
+        );
+
+        Assert.Equal(message is null, result.Success);
+        Assert.Equal(result.Success, File.Exists(_output));
+        if (message is not null)
+            Assert.Contains(message, result.Message!);
+    }
+
+    [Theory]
+    [InlineData("OEBPS/my page.xhtml")]
+    [InlineData("OEBPS/my%20page.xhtml")]
+    public async Task ReplaceDocumentsAsync_refuses_an_encrypted_file_under_both_its_names(string path)
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(
+            source,
+            EpubPackageFixture.Create(archive =>
+            {
+                EpubPackageFixture.Write(archive, "OEBPS/my%20page.xhtml", [1]);
+                EpubPackageFixture.Write(
+                    archive,
+                    "META-INF/encryption.xml",
+                    EpubPackageFixture.Encrypt("http://www.idpf.org/2008/embedding", "OEBPS/my%20page.xhtml")
+                );
+            })
+        );
+
+        OperationResult<EpubPackageEditResult> result = await _editor.ReplaceDocumentsAsync(
+            source,
+            _output,
+            new Dictionary<string, byte[]> { [path] = [2] }
+        );
+
+        Assert.False(result.Success);
+        Assert.Contains("is encrypted", result.Message!);
+    }
+
+    [Fact]
+    public async Task ReplaceDocumentsAsync_keeps_the_limits_of_the_editor()
+    {
+        string source = Path.Combine(_temporaryDirectory, "book.epub");
+        await File.WriteAllBytesAsync(source, EpubPackageFixture.Create());
+        var editor = new EpubPackageEditor(new EpubPackageProbeOptions { MaximumArchiveEntryUncompressedBytes = 200_000 });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            editor.ReplaceDocumentsAsync(
+                source,
+                _output,
+                new Dictionary<string, byte[]> { ["OEBPS/chapter.xhtml"] = new byte[200_001] }
+            )
+        );
+
+        Assert.False(File.Exists(_output));
+    }
+
+    private static Dictionary<string, byte[]> ReadAll(string path)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(path);
+        return ReadAll(archive);
+    }
+
+    private static Dictionary<string, byte[]> ReadAll(ZipArchive archive) =>
+        archive.Entries.ToDictionary(
+            entry => entry.FullName,
+            entry =>
+            {
+                byte[] bytes = new byte[entry.Length];
+                using Stream stream = entry.Open();
+                stream.ReadExactly(bytes);
+                return bytes;
+            }
+        );
 
     private static class EpubFixture
     {

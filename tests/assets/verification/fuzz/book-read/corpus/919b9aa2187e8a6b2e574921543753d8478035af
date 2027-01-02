@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-6"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</<keywords>e><last-name>ÿÿÿÿÿÿÿast-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <stut</s><p>Before all</p><text-author>Someone</text-author></epigraph>phasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><trtle><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>Firsto:" title="Dot"/>
+  <subtitle>* * le>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><th>Head</th><td colsp<a l:href="https://example.com/">here</a>.</p></section>
+  <section><title><p>Inside</p></a>tleAAABJRU5ErkJggg==</binary>
+</FictionBook>

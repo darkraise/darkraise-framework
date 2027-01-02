@@ -2,16 +2,19 @@ using System.Globalization;
 
 namespace Darkraise.AotTests;
 
-internal readonly record struct ExpectedWidths(bool V128, bool V256)
+internal readonly record struct ExpectedWidths(bool V128, bool V256, bool V512 = false)
 {
-    public override string ToString() =>
-        (V128, V256) switch
-        {
-            (false, false) => "none",
-            (true, false) => "v128",
-            (false, true) => "v256",
-            _ => "v128,v256",
-        };
+    public override string ToString()
+    {
+        List<string> widths = [];
+        if (V128)
+            widths.Add("v128");
+        if (V256)
+            widths.Add("v256");
+        if (V512)
+            widths.Add("v512");
+        return widths.Count == 0 ? "none" : string.Join(',', widths);
+    }
 }
 
 internal sealed record CheckArguments(
@@ -73,6 +76,7 @@ internal sealed record CheckArguments(
 
         bool v128 = false;
         bool v256 = false;
+        bool v512 = false;
         foreach (string part in value.Split(','))
         {
             switch (part)
@@ -83,11 +87,14 @@ internal sealed record CheckArguments(
                 case "v256" when !v256:
                     v256 = true;
                     break;
+                case "v512" when !v512:
+                    v512 = true;
+                    break;
                 default:
                     return null;
             }
         }
 
-        return new ExpectedWidths(v128, v256);
+        return new ExpectedWidths(v128, v256, v512);
     }
 }

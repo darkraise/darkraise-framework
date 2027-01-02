@@ -12,6 +12,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- DRMODEL001: the experimental figure tools. -->
     <NoWarn>$(NoWarn);DRMODEL001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -21,12 +22,14 @@
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <TrimmerRootAssembly Include="Darkraise" />
   </ItemGroup>
-  <!-- The small model of the text recogniser's tests and the pages it reads, and tracks without an encoder. -->
+  <!-- The small model of the text recogniser's tests and the pages it reads, tracks without an encoder, and answers of chat
+       models. -->
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/Ocr/Tiny*.cs" LinkBase="Modules/Ocr" />
     <Compile Include="../Darkraise.Core.Tests/Media/SampleTracks.cs" LinkBase="Modules/Media" />
     <Compile Include="../Darkraise.Core.Tests/Video/VideoSample.cs" LinkBase="Modules/Video" />
     <Compile Include="../Darkraise.Core.Tests/Transcoding/SourceFile.cs" LinkBase="Modules/Transcoding" />
+    <Compile Include="../Darkraise.Core.Tests/Llm/**/*Fixtures.cs" LinkBase="Modules/Llm" />
     <Compile Include="../Darkraise.Core.Tests/Video/Encoders/MovingPictures.cs" LinkBase="Modules/Video" />
   </ItemGroup>
   <!-- The camera files of RawVendorChecks and what LibRaw reads from them, built in because a check reads no repository file. -->
@@ -52,6 +55,29 @@
       LogicalName="%(Filename).cut"
     />
     <EmbeddedResource Include="@(RawPart->'../assets/verification/conformance/raw-vendor-%(Identity)/cases.json')" />
+  </ItemGroup>
+  <!-- The tokenizer and the model of InferenceChecks, built in for the same reason. -->
+  <ItemGroup>
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/marian/tokenizer/*;../assets/verification/conformance/inference/cases/marian/markers/added_tokens.json;../assets/verification/conformance/inference/cases/marian/markers/int8/model.bin"
+      LogicalName="marian.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/bert-texts/*"
+      LogicalName="bert-texts.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/xlm-roberta-words/*"
+      LogicalName="xlm-roberta-words.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/encoders/gector/*"
+      LogicalName="gector.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/decoders/llama3.gguf"
+      LogicalName="decoders.%(Filename)%(Extension)"
+    />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />

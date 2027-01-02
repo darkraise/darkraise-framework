@@ -15,18 +15,20 @@ public sealed class CheckArgumentsTests
 
         Assert.Equal(["IO", "Imaging/Pixels"], CheckArguments.Parse(["--module", "IO", "--module", "Imaging/Pixels"])!.Modules);
 
-        (string Value, bool V128, bool V256, string Text)[] expects =
+        (string Value, ExpectedWidths Widths, string Text)[] expects =
         [
-            ("none", false, false, "none"),
-            ("v128", true, false, "v128"),
-            ("v256", false, true, "v256"),
-            ("v128,v256", true, true, "v128,v256"),
-            ("v256,v128", true, true, "v128,v256"),
+            ("none", new(false, false), "none"),
+            ("v128", new(true, false), "v128"),
+            ("v256", new(false, true), "v256"),
+            ("v128,v256", new(true, true), "v128,v256"),
+            ("v256,v128", new(true, true), "v128,v256"),
+            ("v128,v256,v512", new(true, true, true), "v128,v256,v512"),
+            ("v512,v128", new(true, false, true), "v128,v512"),
         ];
-        foreach ((string value, bool v128, bool v256, string text) in expects)
+        foreach ((string value, ExpectedWidths widths, string text) in expects)
         {
             ExpectedWidths expected = CheckArguments.Parse(["--expect", value])!.Expect!.Value;
-            Assert.Equal(new ExpectedWidths(v128, v256), expected);
+            Assert.Equal(widths, expected);
             Assert.Equal(text, expected.ToString());
         }
 
@@ -40,7 +42,8 @@ public sealed class CheckArgumentsTests
             ["IO"],
             ["--module"],
             ["--expect"],
-            ["--expect", "v512"],
+            ["--expect", "v64"],
+            ["--expect", "v512,v512"],
             ["--expect", "v128,v128"],
             ["--expect", ""],
             ["--expect", "none", "--expect", "v128"],

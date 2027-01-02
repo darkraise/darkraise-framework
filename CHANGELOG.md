@@ -7,6 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Llm`: clients for the language models of Anthropic, OpenAI (Responses) and Google (Interactions), for Ollama, and for
+  servers that copy Chat Completions, with profiles of OpenRouter, DeepSeek, Groq, Mistral, vLLM, LM Studio and llama.cpp. One
+  `IChatClient` with streaming, answers as .NET types, tools, conversations, pictures and documents; also vectors, counting of
+  tokens and lists of models. OpenAI and Anthropic were called for real, the others are tested against their documentation. README
+  `src/Darkraise/Llm/README.md`.
+- `Darkraise.Translation`: `ChatTranslator` translates with any `IChatClient`, keeps tags and placeholders and uses a glossary;
+  `TranslationChecks` finds signs of a bad translation, and `IsoLanguageCodeMapper` has the codes of the languages.
+  `SpaceRangerText` finds what the texts of Space Rangers have to keep.
+- `Darkraise.Inference`: models run inside the program, on the processor or through Vulkan, without Python or a native library.
+  `MarianTranslator` is an `ITranslator` that keeps tags and values, `LanguageModel` runs Llama, Mistral, Qwen and HunYuan models and is
+  an `IChatClient`, and `OutputConstraint` holds an answer to a JSON Schema. `TextClassifier`, `TokenTagger` and `GrammarTagger` give
+  labels and corrections, `NgramModel` counts words or characters as KenLM does, and `TranslationScores` and `TaggingScores` measure
+  results. Reads GGUF, safetensors, CTranslate2, PyTorch and ONNX files. Tried on one graphics card, an NVIDIA RTX 2060, and on Linux
+  alone. README `src/Darkraise/Inference/README.md`.
+- `Darkraise.Proofreading`: `Proofreader` and `EpubProofreader` find errors with a grammar model, a chat model or a model of characters,
+  and write a corrected copy of a book. No check finds everything; the README has the numbers.
+- `QuestTranslator` translates a text quest of Space Rangers, and `TranslationPrompts.HunYuan` is the prompt of the translation models
+  of HunYuan for `ChatTranslator`.
+- `EpubTextMap` gives the text of an EPUB document as passages and changes characters without touching the markup;
+  `EpubPackageEditor.ReplaceDocumentsAsync` writes a copy of a book with other documents.
+- `darklm`, the sample `samples/Darkraise.Inference.Cli`, does this from the command line.
 - `Darkraise.Text.Fonts`: `FontInstance.Hint` fits the glyphs of a TrueType font to the pixels of one size with the font's own
   programs, as FreeType does, to within a 64th of a pixel; `GlyphStyle.Hint` draws text so. It is off by default.
 - `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS
@@ -1811,6 +1832,8 @@ The names that changed in the core library, for a search and replace in an appli
 
 ### Fixed
 
+- `RestClient`, and with it the clients for language models, no longer sends a request on a connection that an HTTP/1.0 server closes
+  after its answer. Such requests failed with 'The response ended prematurely'.
 - Asking a time authority for the time of a PDF signature no longer fails by chance, once in 512 times, with an `ArgumentException` about an integer.
 - `AudioPlayer` no longer ends the process when a device is lost and the next one does not open: `State` is then `Failed`, with the reason
   in `Error`. A device that is lost again while it is opened is tried anew, and one whose stream Windows takes away is opened again.

@@ -1081,7 +1081,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 453
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 518
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -1097,7 +1097,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 453
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 518
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
@@ -1174,7 +1174,7 @@ jobs:
           - part: remote
             minimum: 3592
           - part: others
-            minimum: 4586
+            minimum: 10188
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1189,12 +1189,12 @@ jobs:
         shell: bash
         run: tools/ci-tool-check.sh clang git-lfs
 
-      # The Vorbis, font and DjVu corpora are the only LFS assets the framework tests read. Python on Windows ends its line with CRLF.
+      # The Vorbis, font, DjVu and inference corpora are the only LFS assets the framework tests read. Python on Windows ends its line with CRLF.
       - name: LFS objects
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping | tr -d '\r')"
+          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis --asset conformance.fonts --asset conformance.djvu --asset conformance.shaping --asset conformance.inference | tr -d '\r')"
           [ -n "$include" ] || { echo "::error::the assets of the framework tests name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 

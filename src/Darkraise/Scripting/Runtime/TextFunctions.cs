@@ -144,130 +144,46 @@ internal static class TextFunctions
     // Normalization: NFD, and NFC composed from it. The compatibility forms have no data here and are the canonical
     // ones.
 
-    // Below the first nothing decomposes, below the second nothing is a mark or composes with what is before it.
-    private const int FirstDecomposed = 0xC0;
-    private const int FirstMark = 0x300;
-
     public static string Normalize(string text, bool compose)
     {
-        char limit = (char)(compose ? FirstMark : FirstDecomposed);
+        char limit = (char)(compose ? Normalization.FirstMark : Normalization.FirstDecomposed);
         if (!text.AsSpan().ContainsAnyExceptInRange('\0', (char)(limit - 1)))
             return text;
         Heap.Allocate(Heap.HeaderBytes + (long)sizeof(int) * text.Length);
-        var codePoints = new List<int>(text.Length);
+        var characters = new List<Character>(text.Length);
         for (int i = 0; i < text.Length; i++)
         {
             Heap.Pace(i);
             int codePoint = CodePointAt(text, i);
             if (codePoint > 0xFFFF)
                 i++;
-            Decompose(codePoint, codePoints);
+            Normalization.Decompose(new Character(codePoint), characters, default(HeapWatch));
         }
-        for (int start = 0; start < codePoints.Count; )
-        {
-            Heap.Pace(start);
-            start = CombiningClass(codePoints[start]) == 0 ? start + 1 : OrderMarks(codePoints, start);
-        }
+        Normalization.Order(characters, default(HeapWatch));
         if (compose)
-            Compose(codePoints);
-        var result = new Output(codePoints.Count);
-        for (int i = 0; i < codePoints.Count; i++)
+            Normalization.Compose(characters, default(HeapWatch));
+        var result = new Output(characters.Count);
+        for (int i = 0; i < characters.Count; i++)
         {
             Heap.Pace(i);
-            result.Append(codePoints[i]);
+            result.Append(characters[i].CodePoint);
         }
         return result.ToString();
     }
 
-    private static int CombiningClass(int codePoint) =>
-        codePoint < FirstMark ? 0 : UnicodeProperties.GetCombiningClass(codePoint);
-
-    private static void Decompose(int codePoint, List<int> output)
+    private readonly record struct Character(int CodePoint) : INormalizable<Character>
     {
-        if (codePoint < FirstDecomposed || !UnicodeProperties.TryDecompose(codePoint, out int first, out int second))
-        {
-            if (output.Count == output.Capacity)
-                Heap.Allocate(2L * sizeof(int) * output.Capacity);
-            output.Add(codePoint);
-            return;
-        }
-        Decompose(first, output);
-        if (second != 0)
-            Decompose(second, output);
+        public Character Part(int codePoint) => new(codePoint);
+
+        public Character Join(Character mark, int composed) => new(composed);
     }
 
-    // Canonical ordering of the run of marks at a place: by combining class, stably. Returns the run's end.
-    private static int OrderMarks(List<int> codePoints, int start)
+    // Holds a normalization to the caps of the running task.
+    private readonly struct HeapWatch : INormalizationWatch
     {
-        // The classes are below 256, so counting sorts a run of any length in one pass.
-        const int Classes = 256;
-        const int LongRun = 32;
-        int end = start + 1;
-        bool ordered = true;
-        for (; end < codePoints.Count && CombiningClass(codePoints[end]) is > 0 and int cc; end++)
-        {
-            Heap.Pace(end);
-            ordered &= CombiningClass(codePoints[end - 1]) <= cc;
-        }
-        if (ordered)
-            return end;
-        if (end - start <= LongRun)
-        {
-            for (int i = start + 1; i < end; i++)
-            {
-                int mark = codePoints[i];
-                int j = i - 1;
-                for (; j >= start && CombiningClass(codePoints[j]) > CombiningClass(mark); j--)
-                    codePoints[j + 1] = codePoints[j];
-                codePoints[j + 1] = mark;
-            }
-            return end;
-        }
-        Heap.Allocate(2 * Heap.HeaderBytes + sizeof(int) * (long)(Classes + end - start));
-        int[] run = [.. codePoints.GetRange(start, end - start)];
-        var places = new int[Classes];
-        for (int i = 0; i < run.Length; i++)
-        {
-            Heap.Pace(i);
-            places[CombiningClass(run[i])]++;
-        }
-        int place = start;
-        for (int i = 0; i < places.Length; i++)
-            (places[i], place) = (place, place + places[i]);
-        for (int i = 0; i < run.Length; i++)
-        {
-            Heap.Pace(i);
-            codePoints[places[CombiningClass(run[i])]++] = run[i];
-        }
-        return end;
-    }
+        public void Pace(int index) => Heap.Pace(index);
 
-    private static void Compose(List<int> codePoints)
-    {
-        int starter = -1;
-        int lastClass = -1;
-        int write = 0;
-        for (int read = 0; read < codePoints.Count; read++)
-        {
-            Heap.Pace(read);
-            int codePoint = codePoints[read];
-            int cc = CombiningClass(codePoint);
-            bool blocked = codePoint < FirstMark || (lastClass != -1 && (lastClass == 0 || lastClass >= cc));
-            if (starter >= 0 && !blocked && UnicodeProperties.TryCompose(codePoints[starter], codePoint, out int composed))
-            {
-                codePoints[starter] = composed;
-                continue;
-            }
-            if (cc == 0)
-            {
-                starter = write;
-                lastClass = -1;
-            }
-            else
-                lastClass = cc;
-            codePoints[write++] = codePoint;
-        }
-        codePoints.RemoveRange(write, codePoints.Count - write);
+        public void Allocate(long bytes) => Heap.Allocate(bytes);
     }
 
     // Collation: en-US as ICU orders it, at three levels. Characters outside the table sort by code point, punctuation
@@ -316,7 +232,7 @@ internal static class TextFunctions
 
     private static Element[] SimpleElements()
     {
-        var simple = new Element[FirstDecomposed];
+        var simple = new Element[Normalization.FirstDecomposed];
         var elements = new List<Element>();
         for (int c = 0; c < simple.Length; c++)
         {
@@ -349,7 +265,7 @@ internal static class TextFunctions
     // How much of the start both texts have in common, up to a place where no mark and no digit reaches across.
     private static int SharedStart(string a, string b, bool numeric)
     {
-        static bool Joins(string text, int at) => at < text.Length && text[at] >= FirstMark;
+        static bool Joins(string text, int at) => at < text.Length && text[at] >= Normalization.FirstMark;
 
         int shared = a.AsSpan().CommonPrefixLength(b);
         while (shared > 0 && (Joins(a, shared) || Joins(b, shared) || (numeric && char.IsAsciiDigit(a[shared - 1]))))
@@ -399,7 +315,7 @@ internal static class TextFunctions
 
         // The elements of the last character and its marks, and how many of them were given.
         private List<Element>? _read;
-        private List<int>? _codePoints;
+        private List<Character>? _characters;
         private int _given;
 
         public Element Current { get; private set; }
@@ -424,7 +340,7 @@ internal static class TextFunctions
                     Current = Number();
                     return true;
                 }
-                if (_simple && c < FirstDecomposed && s_simple[c].Primary >= 0)
+                if (_simple && c < Normalization.FirstDecomposed && s_simple[c].Primary >= 0)
                 {
                     _position++;
                     Current = s_simple[c];
@@ -457,33 +373,38 @@ internal static class TextFunctions
         private void ReadCharacter()
         {
             _read ??= [];
-            _codePoints ??= [];
+            _characters ??= [];
             _read.Clear();
-            _codePoints.Clear();
+            _characters.Clear();
             _given = 0;
             do
             {
-                int before = _codePoints.Count;
+                int before = _characters.Count;
                 int codePoint = CodePointAt(text, _position);
-                Decompose(codePoint, _codePoints);
-                if (before > 0 && CombiningClass(_codePoints[before]) == 0)
+                Normalization.Decompose(new Character(codePoint), _characters, default(HeapWatch));
+                if (before > 0 && Normalization.CombiningClass(_characters[before].CodePoint) == 0)
                 {
-                    _codePoints.RemoveRange(before, _codePoints.Count - before);
+                    _characters.RemoveRange(before, _characters.Count - before);
                     break;
                 }
                 _position += codePoint > 0xFFFF ? 2 : 1;
                 Heap.Pace(_position);
-            } while (_position < text.Length && text[_position] >= FirstMark);
-            for (int i = 0; i < _codePoints.Count; )
-                i = CombiningClass(_codePoints[i]) == 0 ? i + 1 : OrderMarks(_codePoints, i);
+            } while (_position < text.Length && text[_position] >= Normalization.FirstMark);
+            for (int i = 0; i < _characters.Count; )
+            {
+                i =
+                    Normalization.CombiningClass(_characters[i].CodePoint) == 0
+                        ? i + 1
+                        : Normalization.OrderMarks(_characters, i, default(HeapWatch));
+            }
             // A mark on a character that is ignored is ignored with it.
-            if (options.IgnorePunctuation && IsPunctuation(UnicodeProperties.GetGeneralCategory(_codePoints[0])))
+            if (options.IgnorePunctuation && IsPunctuation(UnicodeProperties.GetGeneralCategory(_characters[0].CodePoint)))
                 return;
-            foreach (int codePoint in _codePoints)
+            foreach (Character character in _characters)
             {
                 if (_read.Count == _read.Capacity)
                     Heap.Allocate(2L * ElementBytes * _read.Capacity);
-                AddElement(codePoint, _read, options, expansionCase: -1);
+                AddElement(character.CodePoint, _read, options, expansionCase: -1);
             }
         }
     }

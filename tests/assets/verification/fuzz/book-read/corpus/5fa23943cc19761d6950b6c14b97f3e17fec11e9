@@ -1,0 +1,39 @@
+<html><bod>x<o>
+yne<p>two<l/block>y<ul><li>ap<FictionBook><description><title-info><genre>sf<author>A. Nanre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></authordventure</genre>
+<author><first-name>Anna</first-name><middle-name<description><title-info><genre>sf<author>A. Name</a<?xml version="1.0" encofing="windows-1251"?>
+<FictionÂook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1>99/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-na<custom-info info-type="thor>
+<author><nickname>Dee</nickname></authordventure</genre>
+<author><first-name>Anna</first-name><middle-name>B.</middle-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</n“““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““““ickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></a>two<li>x<li>y<ul><li>a<linnotatiÿn>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><la>b</ul><h3>H<tst-name>Ray</last-name></translator>
+<sequence name="Tests" number="6"/>
+</tia<subtitle>rc=p.pngtle-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-use>d>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+le-name><last-name>Clark</last-name></author>
+<author><nickname>Dee</nickname></author>
+<book-title>The Book of Tests</book-title>
+<annotation><p>What it is <strong>about</strong>.</p><p>And more.</p></a>two<li>x<li>y<ul><li>a<linnotatiÿn>
+<keywords>testing, books</keywords>
+<coverpage><image l:href="#picture.png"/></coverpage>
+<lang>en</lang><src-lang>fr</src-lang>
+<translator><first-name>Tom</first-name><la>b</ul><h3>H<tst-name>Ray</last-name></translator>
+<sequence name="Tests" number="6"/>
+</tia<subtitle>rc=p.pngtle-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-use>d>hand</program-used>
+<date value="2020-02-03">3 Februarye><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</pub

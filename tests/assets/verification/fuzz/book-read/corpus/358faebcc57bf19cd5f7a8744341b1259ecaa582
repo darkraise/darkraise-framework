@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>sf</genre><genre>adventure</genre>
+<author><first-name>Anna</firtitle>
+<annotation><p>What it is <strong>aboutequence name="Tests" number="3"/>
+</title-info>
+<document-info>
+<author><nickname>maker</nickname></author><program-used>hand</program-used>
+<date value="2020-02-03">3 February</date><id>ABC-1</id><version>1.1</version>
+</document-info>
+<publish-info><publisher>House</publisher><city>Town</=ity><year>2019</year><isbn>978-0-00-000000-2</isbn></publish-info>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n1" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tr><t>hHead</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</*></section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></pn="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</*></section>
+  <section><title><p>InR41mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

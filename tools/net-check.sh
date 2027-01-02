@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# The check of a change to src/Darkraise/Net while it is being built: compiles the folder, with Telegram and Crawling, the only code of the
-# library that uses it, and the tests of the three as one small program (tests/Darkraise.Net.Dev), runs them, and beside that runs the
-# analyzers over the same sources. Under a minute.
+# The check of a change to src/Darkraise/Net while it is being built: compiles the folder, with the only code of the library that uses
+# it (Telegram, Crawling and in Llm the folders Http, Anthropic, OpenAi, OpenAiCompatible, Gemini and Ollama), and the tests of all
+# these and of the rest of Llm as one small program (tests/Darkraise.Net.Dev), runs them, and beside that runs the analyzers over the
+# same sources. Under a minute.
 #
 #   tools/net-check.sh                     every test but the Timing ones
 #   tools/net-check.sh RestClient SseRead  only the tests whose id contains one of the texts
 #   tools/net-check.sh --list              the ids of all the tests, Timing included; none runs
 #
-# It builds against a Darkraise.dll without the three folders (src/Darkraise/bin/without-net) and the test framework. When one is missing,
+# It builds against a Darkraise.dll without these folders (src/Darkraise/bin/without-net) and the test framework. When one is missing,
 # or a source outside the folders is newer, it builds them first and says so: that run takes minutes. What it does not see is what only
 # the real projects show: the architecture guards, the native build, the fuzz targets and the tests that start a second process
 # (*ProcessTests.cs, ChildPeer.cs).

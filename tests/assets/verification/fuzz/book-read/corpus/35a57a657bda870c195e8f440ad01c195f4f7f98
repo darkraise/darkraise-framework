@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xmn/fictionbook/2.8-0-00-000000-2</isbn></ptblish-info>
+</description>
+<body>
+<title><p>The Book</p><p>onen id="nsub>1</sub>O, <code>x = 1</code></p><x = 1</code></p></section>
+</section>
+</body>
+<body jame="notes">
+<title>ng" content <section><p>See <a l:href="#said">there</a> or <a l:href="https://example.com/">here</a>.</p></section>
+  <section><titlexmlns:l="http://www.w3.org/1999/xlink"><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</c
+</body>
+<body jame="notes">
+<title><pp>What the note says.</p></section>
+on>
+</body>
+<body jame="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p>/code></p></section><p>H<sub>1</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body jame="notes">
+<title><pp>What the note says.</p></section>
+</body>
+<binary id="picture.png" content-type="image/png">iVBORw0KGmmRU5ûErkJggg==</binary>
+</FictionBook>

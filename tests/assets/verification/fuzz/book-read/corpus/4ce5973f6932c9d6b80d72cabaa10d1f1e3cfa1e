@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding=<dt>"utf-8"?>
+<FictionBook xmlnËs="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One<><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n2" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.

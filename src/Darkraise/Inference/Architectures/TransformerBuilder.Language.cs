@@ -1,0 +1,176 @@
+using System.Globalization;
+using Darkraise.Inference.Compute;
+
+namespace Darkraise.Inference.Architectures;
+
+/// <summary>Reads tokens of some sequences and gives the logits of what can follow on those that were chosen.</summary>
+/// <param name="Graph">The graph.</param>
+/// <param name="Rows">One for each token that is read.</param>
+/// <param name="Chosen">One for each token whose logits are wanted.</param>
+/// <param name="Ids">The tokens.</param>
+/// <param name="Positions">The place of each in its sequence.</param>
+/// <param name="Targets">Where its keys and values go in the cache.</param>
+/// <param name="Ranges">
+/// For each the first cache row of its sequence and the number of its rows, its own included. The rows of a sequence lie
+/// together and in its order, so those behind a token are never seen by it.
+/// </param>
+/// <param name="Choice">The chosen ones among the rows.</param>
+/// <param name="Logits">The result, with a column for each row of the token table.</param>
+internal sealed record LanguageGraph(
+    ComputeGraph Graph,
+    GraphAxis Rows,
+    GraphAxis Chosen,
+    GraphValue Ids,
+    GraphValue Positions,
+    GraphValue Targets,
+    GraphValue Ranges,
+    GraphValue Choice,
+    GraphValue Logits
+);
+
+internal sealed partial class TransformerBuilder
+{
+    /// <summary>What lives between the runs of a language model: the keys and values of the sequences.</summary>
+    /// <param name="cacheRows">The rows of the cache, one for each token.</param>
+    /// <param name="cacheType">F16, which needs half the memory, or F32, which rounds nothing.</param>
+    internal IReadOnlyList<StateRequest> LanguageStates(int cacheRows, TensorType cacheType) =>
+        [
+            .. Enumerable
+                .Range(0, DecoderStack.Layers)
+                .SelectMany(layer =>
+                    new[]
+                    {
+                        LanguageState("cache_k", layer, cacheRows, cacheType),
+                        LanguageState("cache_v", layer, cacheRows, cacheType),
+                    }
+                ),
+        ];
+
+    /// <summary>For a language model.</summary>
+    /// <param name="weights">The weights of the network, by its names.</param>
+    /// <param name="capacity">The most tokens of a run, of all sequences together.</param>
+    /// <param name="chosen">The most tokens of a run whose logits are wanted.</param>
+    /// <param name="cacheRows">The rows of the cache that <see cref="LanguageStates"/> was asked for.</param>
+    /// <param name="cacheType">Their type, as there.</param>
+    internal LanguageGraph Language(
+        IReadOnlyDictionary<string, WeightRequest> weights,
+        int capacity,
+        int chosen,
+        int cacheRows,
+        TensorType cacheType
+    )
+    {
+        LanguageSpec language = LanguagePart;
+        var graph = new Building(spec, new GraphBuilder(), weights);
+        GraphBuilder builder = graph.Builder;
+        GraphAxis rows = builder.Axis("tokens", capacity),
+            chosenRows = builder.Axis("chosen", chosen);
+        GraphValue ids = builder.Input("ids", TensorType.I32, rows, 1),
+            positions = builder.Input("positions", TensorType.I32, rows, 1),
+            targets = builder.Input("targets", TensorType.I32, rows, 1),
+            ranges = builder.Input("ranges", TensorType.I32, rows, 2),
+            choice = builder.Input("choice", TensorType.I32, chosenRows, 1),
+            frequencies = builder.Constant("frequencies", language.HeadWidth / 2, language.Frequencies.ToArray());
+
+        GraphValue x = builder.GetRows("dec.token_embd", graph.Weight("dec.token_embd.weight"), ids, spec.EmbeddingScale);
+        for (int i = 0; i < DecoderStack.Layers; i++)
+        {
+            string layer = Layer("dec", i);
+            GraphValue y = graph.Normalize($"{layer}.attn_norm", x, spec.Width),
+                q = Turned($"{layer}.attn_q", y),
+                keys = graph.Store(LanguageState("cache_k", i, cacheRows, cacheType), Turned($"{layer}.attn_k", y), targets),
+                values = graph.Store(
+                    LanguageState("cache_v", i, cacheRows, cacheType),
+                    graph.Product($"{layer}.attn_v", y),
+                    targets
+                );
+            GraphValue seen = builder.Attention(
+                $"{layer}.attn",
+                q,
+                keys,
+                values,
+                ranges,
+                table: null,
+                DecoderStack.Heads,
+                language.KeyValueHeads,
+                language.HeadWidth,
+                1 / MathF.Sqrt(language.HeadWidth)
+            );
+            x = builder.Add($"{layer}.attn_added", x, graph.Product($"{layer}.attn_output", seen));
+
+            y = graph.Normalize($"{layer}.ffn_norm", x, spec.Width);
+            GraphValue gated = builder.Multiply(
+                $"{layer}.ffn_gated",
+                graph.Product($"{layer}.ffn_gate", y, spec.Activation),
+                graph.Product($"{layer}.ffn_up", y)
+            );
+            x = builder.Add($"{layer}.ffn_added", x, graph.Product($"{layer}.ffn_down", gated));
+        }
+
+        x = builder.SelectRows("chosen", x, choice);
+        GraphValue logits = graph.Product("output", graph.Normalize("dec.output_norm", x, spec.Width));
+        builder.Output(logits);
+        return new LanguageGraph(builder.Build(), rows, chosenRows, ids, positions, targets, ranges, choice, logits);
+
+        // The queries or the keys, with their places in them.
+        GraphValue Turned(string name, GraphValue x)
+        {
+            GraphValue made = graph.Product(name, x);
+            if (language.HeadNorm == HeadNorm.BeforeRotation)
+                made = graph.Normalize(name + "_norm", made, language.HeadWidth);
+            made = builder.Rotate(name + "_turned", made, positions, frequencies, language.HeadWidth);
+            return language.HeadNorm == HeadNorm.AfterRotation ? graph.Normalize(name + "_norm", made, language.HeadWidth) : made;
+        }
+    }
+
+    private LanguageSpec LanguagePart =>
+        spec.Language ?? throw new InvalidOperationException("The network is no language model.");
+
+    private IEnumerable<WeightNeed> LanguageNeeds(LanguageSpec language)
+    {
+        int width = spec.Width,
+            heads = DecoderStack.Heads * language.HeadWidth,
+            shared = language.KeyValueHeads * language.HeadWidth;
+        yield return new WeightNeed("dec.token_embd.weight", WeightUse.Matrix, spec.TokenRows, width);
+        for (int i = 0; i < DecoderStack.Layers; i++)
+        {
+            string layer = Layer("dec", i);
+            foreach (
+                (string name, int rows, int columns) in new[]
+                {
+                    ("attn_q", heads, width),
+                    ("attn_k", shared, width),
+                    ("attn_v", shared, width),
+                    ("attn_output", width, heads),
+                    ("ffn_gate", DecoderStack.FeedForward, width),
+                    ("ffn_up", DecoderStack.FeedForward, width),
+                    ("ffn_down", width, DecoderStack.FeedForward),
+                }
+            )
+            {
+                yield return new WeightNeed($"{layer}.{name}.weight", WeightUse.Matrix, rows, columns);
+                if (language.HasBiases && name is ("attn_q" or "attn_k" or "attn_v"))
+                    yield return new WeightNeed($"{layer}.{name}.bias", WeightUse.Vector, 1, rows);
+            }
+
+            yield return new WeightNeed($"{layer}.attn_norm.weight", WeightUse.Vector, 1, width);
+            yield return new WeightNeed($"{layer}.ffn_norm.weight", WeightUse.Vector, 1, width);
+            if (language.HeadNorm != HeadNorm.None)
+            {
+                yield return new WeightNeed($"{layer}.attn_q_norm.weight", WeightUse.Vector, 1, language.HeadWidth);
+                yield return new WeightNeed($"{layer}.attn_k_norm.weight", WeightUse.Vector, 1, language.HeadWidth);
+            }
+        }
+
+        yield return new WeightNeed("dec.output_norm.weight", WeightUse.Vector, 1, width);
+        yield return new WeightNeed(WeightSet.Output, WeightUse.Matrix, spec.TokenRows, width);
+    }
+
+    private StateRequest LanguageState(string name, int layer, int rows, TensorType type) =>
+        new(
+            string.Create(CultureInfo.InvariantCulture, $"{name}.{layer}"),
+            type,
+            rows,
+            LanguagePart.KeyValueHeads * LanguagePart.HeadWidth
+        );
+}

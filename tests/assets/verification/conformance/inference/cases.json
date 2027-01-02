@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "families": {
+    "decoders": {
+      "packages": {
+        "gguf": "0.19.0",
+        "numpy": "2.6.0",
+        "safetensors": "0.8.0",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/decoders/expected.json",
+      "floats": "cases/decoders/expected.f32",
+      "files": [
+        {
+          "path": "cases/decoders/expected.f32",
+          "bytes": 820992,
+          "sha256": "eb697cf2fbff280e2f42e9d50629d1ba1af9e09e57b37323416ea595c6a9d679"
+        },
+        {
+          "path": "cases/decoders/expected.json",
+          "bytes": 9626,
+          "sha256": "86edbc01fe9a92819ec6cbcb8fe01ccec6863c22dd69e231d8329c5986a4cbf5"
+        },
+        {
+          "path": "cases/decoders/hunyuan.gguf",
+          "bytes": 244128,
+          "sha256": "e006760fd46580b0ca1c2188a5908f8e53df7d765f0c87e82b3e23a26882f4ba"
+        },
+        {
+          "path": "cases/decoders/hunyuan/config.json",
+          "bytes": 860,
+          "sha256": "2b8ab06728fe6f7da0df83f90c24928753d4b355448ed811e466e3c21d29dd31"
+        },
+        {
+          "path": "cases/decoders/hunyuan/model.safetensors",
+          "bytes": 244864,
+          "sha256": "e812bee8bd3e7461fe3ca92982a7e6e7080cf08b8832eb20854a406054af1be4"
+        },
+        {
+          "path": "cases/decoders/llama.gguf",
+          "bytes": 261696,
+          "sha256": "3216f316999d9708beeacceb1b8f6288167f898c093026a29296383d34a0fccf"
+        },
+        {
+          "path": "cases/decoders/llama/config.json",
+          "bytes": 688,
+          "sha256": "1da44e73418334a39b776fc848013b70b41cfbb446cd49f416f2048716c45afd"
+        },
+        {
+          "path": "cases/decoders/llama/model.safetensors",
+          "bytes": 262440,
+          "sha256": "e78bed78ed583839564b58309443c5e232de077b0891fc40ff8a990422a4025f"
+        },
+        {
+          "path": "cases/decoders/llama3.gguf",
+          "bytes": 123488,
+          "sha256": "886a5b718771ee402e3d2fd6f71c12aefdb956b8b94425e5f195b4347a6dc7b1"
+        },
+        {
+          "path": "cases/decoders/llama3/config.json",
+          "bytes": 833,
+          "sha256": "2531f7b33c042582d793a7508e53bc761eb24471badcc0b27f714795928d9f06"
+        },
+        {
+          "path": "cases/decoders/llama3/model.safetensors",
+          "bytes": 123448,
+          "sha256": "a214940ff3a1e12ce31790eaa93a853244142887016b7724b68ae75dab1d6422"
+        },
+        {
+          "path": "cases/decoders/mistral.gguf",
+          "bytes": 114240,
+          "sha256": "e581cef18e9e928ca046bebe37fbb8f15ef4d6fa95d8a6e144c3bea39c47b669"
+        },
+        {
+          "path": "cases/decoders/mistral/config.json",
+          "bytes": 675,
+          "sha256": "80d1a15c43f1867bdb79ef43a8c448749f2aac71e1c426342e3fff7619fba07b"
+        },
+        {
+          "path": "cases/decoders/mistral/model.safetensors",
+          "bytes": 114280,
+          "sha256": "c449c1c9283316fe108451fdccbdcde0cca5e757dba4bcabd7e8ea1b219bf940"
+        },
+        {
+          "path": "cases/decoders/qwen2.gguf",
+          "bytes": 226080,
+          "sha256": "dc8fe6e1ccb059e23f0853896437cd4dc12bd99ac35ca746fb77a1bd7f7b962f"
+        },
+        {
+          "path": "cases/decoders/qwen2/config.json",
+          "bytes": 801,
+          "sha256": "e5f3223a25fac18bad928074e9f22d8866eb18494c3de82e0724af73562d48b6"
+        },
+        {
+          "path": "cases/decoders/qwen2/model.safetensors",
+          "bytes": 227416,
+          "sha256": "d0580b0ed7825ed7e6c22fac9a8533790ba56521d11807ea9f6d5247db86a835"
+        },
+        {
+          "path": "cases/decoders/qwen3.gguf",
+          "bytes": 124064,
+          "sha256": "285426cfe9a7512c892cba0ab7ceef03d398202de95af166bd3f6151024e2ae7"
+        },
+        {
+          "path": "cases/decoders/qwen3/config.json",
+          "bytes": 819,
+          "sha256": "b3ca28c8d1a68756609082e867271c16c0e75bf9f915f827dfda298b750e1a40"
+        },
+        {
+          "path": "cases/decoders/qwen3/model.safetensors",
+          "bytes": 124200,
+          "sha256": "e1bb90afc4e795d2af6e5ddc73e22860bdbc6868f4536bb73ee1b2c818a744ec"
+        }
+      ]
+    },
+    "encoders": {
+      "packages": {
+        "numpy": "2.6.0",
+        "onnx": "1.24.0",
+        "onnxruntime": "1.32.0",
+        "safetensors": "0.8.0",
+        "sentencepiece": "0.2.3",
+        "tokenizers": "0.23.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/encoders/expected.json",
+      "floats": "cases/encoders/expected.f32",
+      "files": [
+        {
+          "path": "cases/encoders/bert-texts/config.json",
+          "bytes": 820,
+          "sha256": "baae469c8b0996e9acfbe660c76a506614a37f823ace9239e60fa2e32e62e50a"
+        },
+        {
+          "path": "cases/encoders/bert-texts/model.safetensors",
+          "bytes": 72030,
+          "sha256": "109dbcb727473f2d6ce915a270e5b9068d63bee21f1377f1d6717afea5acf758"
+        },
+        {
+          "path": "cases/encoders/bert-texts/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/bert-words/config.json",
+          "bytes": 881,
+          "sha256": "222a713ea1b65b653bbe4e3ec6b102a0c728d1e490c6672300c65c207b26cd90"
+        },
+        {
+          "path": "cases/encoders/bert-words/model.safetensors",
+          "bytes": 135644,
+          "sha256": "7aaf61b42e5b8b1714b1734c0bc75098bfbd5856d0bd1bae83c9b46fcc5b1b00"
+        },
+        {
+          "path": "cases/encoders/bert-words/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/expected.f32",
+          "bytes": 17700,
+          "sha256": "b2d93db57200cde34c29332a0b0c2e9f77ccea68484e83c4fe41eebbcf4bc7d9"
+        },
+        {
+          "path": "cases/encoders/expected.json",
+          "bytes": 12074,
+          "sha256": "018bca3df0d3018bdec25c109e756154f15d31ef435209e0dd0bedc3a20584e5"
+        },
+        {
+          "path": "cases/encoders/gector/config.json",
+          "bytes": 418,
+          "sha256": "c2b288e379202b29148569e7e0252aa58f4e957d18ca1ab8c3204f6d1198df06"
+        },
+        {
+          "path": "cases/encoders/gector/gector-meta.json",
+          "bytes": 62,
+          "sha256": "5c3290421d0bb0d052878fc4477ad43d3bc33e59df3445304927ee14dfa97c65"
+        },
+        {
+          "path": "cases/encoders/gector/language-rules.json",
+          "bytes": 62,
+          "sha256": "01d90e1c517cc08d948d1c6fc8bae333996aecd37ef7905c552ca0e45a8d5f8f"
+        },
+        {
+          "path": "cases/encoders/gector/model.onnx",
+          "bytes": 191835,
+          "sha256": "b3ab280ca78e24e9640d47e3c0086cf8877eccf793aa83b5669c8f0e51ce6a88"
+        },
+        {
+          "path": "cases/encoders/gector/tokenizer.json",
+          "bytes": 10497,
+          "sha256": "531969580bb99223b29dbf379e8ad673ff084a91464329a99e17cad06aa73b0c"
+        },
+        {
+          "path": "cases/encoders/gector/verb-form-vocab.txt",
+          "bytes": 32,
+          "sha256": "36760373b76b2089b809a0a78feb436db6e203e847b799862ca9601ee3ef8e88"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/config.json",
+          "bytes": 827,
+          "sha256": "4ad77f7e569b948beae54b2cd18961d253e0f9c3b6ca88a2c2875f3376fb31d8"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/model.safetensors",
+          "bytes": 127476,
+          "sha256": "29ce17850bd265c919b22acee468768f861adfcad34acc38fdddafbffe24da01"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-texts/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/config.json",
+          "bytes": 888,
+          "sha256": "4fef828e0e47166aa7def76c26f55bb050265612eb5f341d2631796d1392dc39"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/model.safetensors",
+          "bytes": 123316,
+          "sha256": "7fd8889bf88bc66bec3e539a249c2220045e7dbc65d5e88b7eae2aa74fb9bdea"
+        },
+        {
+          "path": "cases/encoders/xlm-roberta-words/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        }
+      ]
+    },
+    "marian": {
+      "packages": {
+        "ctranslate2": "4.9.5",
+        "numpy": "2.6.0",
+        "sentencepiece": "0.2.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/marian/expected.json",
+      "floats": "cases/marian/expected.f32",
+      "files": [
+        {
+          "path": "cases/marian/base/config.json",
+          "bytes": 769,
+          "sha256": "5b750ba7a456344a0e79903f7fe7fd3bb1100818773c91ac663f4eb4adcee601"
+        },
+        {
+          "path": "cases/marian/base/float32/config.json",
+          "bytes": 287,
+          "sha256": "7c2c6c3ee058d9623ac22a52a1655f08eabeccea68e560219e187969c3dfb8b7"
+        },
+        {
+          "path": "cases/marian/base/float32/model.bin",
+          "bytes": 502995,
+          "sha256": "95eed0177087c8e73f5b99d63a957b01e5291ad7883a666bc71f9f5b561505fa"
+        },
+        {
+          "path": "cases/marian/base/float32/shared_vocabulary.json",
+          "bytes": 10636,
+          "sha256": "6f52fb6ae9ab86c1df95ffe27b7fe11d982e84193fd47877dbcc3a5f6d20ce61"
+        },
+        {
+          "path": "cases/marian/base/int8/config.json",
+          "bytes": 287,
+          "sha256": "7c2c6c3ee058d9623ac22a52a1655f08eabeccea68e560219e187969c3dfb8b7"
+        },
+        {
+          "path": "cases/marian/base/int8/model.bin",
+          "bytes": 167151,
+          "sha256": "c5b8426f5310116d5aac7ac125cf92e1bdd2f70f32d3fc98cb239dc54e470ecf"
+        },
+        {
+          "path": "cases/marian/base/int8/shared_vocabulary.json",
+          "bytes": 10636,
+          "sha256": "6f52fb6ae9ab86c1df95ffe27b7fe11d982e84193fd47877dbcc3a5f6d20ce61"
+        },
+        {
+          "path": "cases/marian/base/pytorch_model.bin",
+          "bytes": 540149,
+          "sha256": "f656eb758a7adcd370c4a4ef45739f52309baf4d322516c017f61df96561518d"
+        },
+        {
+          "path": "cases/marian/expected.f32",
+          "bytes": 1339800,
+          "sha256": "c0202d2fd5d7876b1edbca0e0e27d3b713d83332999a5dcef4a9937f9a01ccd0"
+        },
+        {
+          "path": "cases/marian/expected.json",
+          "bytes": 367085,
+          "sha256": "d00362f800e5d6dd0e163afde83388f2dc92d20c11e63473116e788d6dfe09ea"
+        },
+        {
+          "path": "cases/marian/markers/added_tokens.json",
+          "bytes": 199,
+          "sha256": "c9a908a18c246ae451e858cdcb92c7bad370658e4b9ae0b3476521c9f80f8a12"
+        },
+        {
+          "path": "cases/marian/markers/config.json",
+          "bytes": 770,
+          "sha256": "7c39da568d53eba8370e313c8855a870c60d73a2b6e924ba5ce66db055c27a0c"
+        },
+        {
+          "path": "cases/marian/markers/float32/config.json",
+          "bytes": 287,
+          "sha256": "7c2c6c3ee058d9623ac22a52a1655f08eabeccea68e560219e187969c3dfb8b7"
+        },
+        {
+          "path": "cases/marian/markers/float32/model.bin",
+          "bytes": 421867,
+          "sha256": "f26d4c7801e8f2ca38bcb8cb13a86940c34a837535814b2d9ed415aed2663520"
+        },
+        {
+          "path": "cases/marian/markers/float32/shared_vocabulary.json",
+          "bytes": 10853,
+          "sha256": "8ccf77f5b0e7bf5b7ef9529079fa284f1cba40bef41591bf4b47733ebd451803"
+        },
+        {
+          "path": "cases/marian/markers/int8/config.json",
+          "bytes": 287,
+          "sha256": "7c2c6c3ee058d9623ac22a52a1655f08eabeccea68e560219e187969c3dfb8b7"
+        },
+        {
+          "path": "cases/marian/markers/int8/model.bin",
+          "bytes": 144537,
+          "sha256": "f8c1d4ac63073ce78d0912029e9174a6d205190aec75974c9c6a401598f2bdaa"
+        },
+        {
+          "path": "cases/marian/markers/int8/shared_vocabulary.json",
+          "bytes": 10853,
+          "sha256": "8ccf77f5b0e7bf5b7ef9529079fa284f1cba40bef41591bf4b47733ebd451803"
+        },
+        {
+          "path": "cases/marian/markers/pytorch_model.bin",
+          "bytes": 230907,
+          "sha256": "55b8134eebc87ed1ff913d49de520f26481cbfde0680c05fb57be1e45e124d3c"
+        },
+        {
+          "path": "cases/marian/tokenizer/source.spm",
+          "bytes": 245140,
+          "sha256": "c498e04f72527a8a63c2073ba1ffee69a1b13061d71bde6b4f2640d86f0ce687"
+        },
+        {
+          "path": "cases/marian/tokenizer/target.spm",
+          "bytes": 243095,
+          "sha256": "2d274da6dcbbb39811264e34cd39fcad5f9be7b3137d32998f8a22a45068242e"
+        },
+        {
+          "path": "cases/marian/tokenizer/tokenizer_config.json",
+          "bytes": 43,
+          "sha256": "48f99a5c444c9b5b32a645c49f501522f18ec20948d84a569aefbedce2ab501d"
+        },
+        {
+          "path": "cases/marian/tokenizer/vocab.json",
+          "bytes": 7908,
+          "sha256": "5f8faacf279aa8d84e58faf24b2fb186d911dc75429901ca2f6f83f04b1b811a"
+        }
+      ]
+    }
+  }
+}

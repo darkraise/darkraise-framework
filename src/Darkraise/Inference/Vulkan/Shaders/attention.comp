@@ -1,0 +1,146 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "attention.glsl"
+
+// One head of a row in each group, for rows that share no keys and for few of them. The group works on some parts of the keys at
+// the same time.
+layout(constant_id = 3) const bool HAS_TABLE = false;
+layout(constant_id = 4) const uint PARTS = 4;
+
+const uint KEYS = PARTS * PART_KEYS;
+// An invocation has one key of a part, and then some columns of all of them.
+const uint OWN_READS = (READS + PART_KEYS - 1) / PART_KEYS;
+
+shared vec4 query[READS];
+shared float scores[KEYS];
+shared float largest_of[PARTS];
+shared float less[PARTS];
+shared float totals[PARTS];
+shared vec4 sums_of[PARTS][READS];
+
+float number_at(Words rows, uint word, uint column, bool halves) {
+    return halves ? unpackHalf2x16(rows.at[word + column / 2])[column % 2] : uintBitsToFloat(rows.at[word + column]);
+}
+
+// Four columns of a head, with zeros behind its last one. Two reads of halves lie in four words, which one access gets where a
+// head starts at such four. So the second of them, unless it is the first that the caller asks for, is in "pair" already.
+vec4 read_head(Words rows, uint word, uint head, uint read, bool halves, bool is_first, inout uvec4 pair) {
+    uint column = head * WIDTH + read * 4;
+    // Where a head is no whole number of reads, its numbers do not start where four can be read.
+    if (WIDTH % 4 != 0) {
+        vec4 result = vec4(0);
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            if (read * 4 + i < WIDTH)
+                result[i] = number_at(rows, word, column + i, halves);
+        }
+        return result;
+    }
+    if (!halves)
+        return Vectors(rows).at[(word + column) / 4];
+    uvec2 two;
+    if (WIDTH % 8 != 0)
+        two = uvec2(rows.at[word + column / 2], rows.at[word + column / 2 + 1]);
+    else {
+        if (is_first || read % 2 == 0)
+            pair = Fours(rows).at[(word + column / 2) / 4];
+        two = read % 2 == 0 ? pair.xy : pair.zw;
+    }
+    return vec4(unpackHalf2x16(two.x), unpackHalf2x16(two.y));
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, head = gl_WorkGroupID.x, lane = gl_LocalInvocationID.x;
+    if (row >= count.at[0])
+        return;
+    uint part = lane / PART_KEYS, place = lane % PART_KEYS, key_head = head / heads_per_key;
+    uint start = ranges.at[2 * row], keys_seen = ranges.at[2 * row + 1];
+    uvec4 pair;
+    for (uint i = lane; i < READS; i += gl_WorkGroupSize.x)
+        query[i] = read_head(q, row * q_words, head, i, false, true, pair);
+    barrier();
+
+    const uint joined = (READS + gl_WorkGroupSize.x - 1) / gl_WorkGroupSize.x;
+    vec4 sums[joined];
+    [[unroll]] for (uint i = 0; i < joined; i++)
+        sums[i] = vec4(0);
+    float total = 0, largest = LEAST;
+    for (uint from = 0; from < keys_seen; from += KEYS) {
+        uint keys_now = min(KEYS, keys_seen - from);
+        float score = LEAST;
+        if (lane < keys_now) {
+            uint key = HAS_TABLE ? table.at[start + from + lane] : start + from + lane;
+            precise vec4 products = vec4(0);
+            [[unroll]] for (uint i = 0; i < READS; i++)
+                products = fma(query[i], read_head(keys, key * key_words, key_head, i, FROM_HALVES, i == 0, pair), products);
+            score = add_up(products) * scale;
+        }
+        scores[lane] = score;
+        barrier();
+        if (place == 0) {
+            float most = LEAST;
+            [[unroll]] for (uint k = 0; k < PART_KEYS; k++)
+                most = max(most, scores[lane + k]);
+            largest_of[part] = most;
+        }
+        barrier();
+        float before = largest;
+        for (uint i = 0; i < part; i++)
+            before = max(before, largest_of[i]);
+        float most = max(before, largest_of[part]);
+        for (uint i = 0; i < PARTS; i++)
+            largest = max(largest, largest_of[i]);
+        scores[lane] = lane < keys_now ? exp(score - most) : 0;
+        if (place == 0)
+            less[part] = exp(before - most);
+        barrier();
+        if (part * PART_KEYS < keys_now) {
+            precise float part_total = 0;
+            precise vec4 own[OWN_READS];
+            [[unroll]] for (uint i = 0; i < OWN_READS; i++)
+                own[i] = vec4(0);
+            [[unroll]] for (uint k = 0; k < PART_KEYS; k++) {
+                uint j = part * PART_KEYS + k;
+                if (j >= keys_now)
+                    break;
+                uint key = HAS_TABLE ? table.at[start + from + j] : start + from + j;
+                float weight = scores[j];
+                part_total += weight;
+                [[unroll]] for (uint i = 0; i < OWN_READS; i++) {
+                    uint read = place * OWN_READS + i;
+                    if (read < READS)
+                        own[i] = fma(vec4(weight), read_head(values, key * value_words, key_head, read, FROM_HALVES, i == 0, pair), own[i]);
+                }
+            }
+            [[unroll]] for (uint i = 0; i < OWN_READS; i++) {
+                if (place * OWN_READS + i < READS)
+                    sums_of[part][place * OWN_READS + i] = own[i];
+            }
+            if (place == 0)
+                totals[part] = part_total;
+        }
+        barrier();
+        for (uint p = 0; p * PART_KEYS < keys_now; p++) {
+            precise float factor = less[p];
+            total = fma(total, factor, totals[p]);
+            [[unroll]] for (uint i = 0; i < joined; i++) {
+                if (lane + i * gl_WorkGroupSize.x < READS)
+                    sums[i] = fma(sums[i], vec4(factor), sums_of[p][lane + i * gl_WorkGroupSize.x]);
+            }
+        }
+    }
+
+    [[unroll]] for (uint i = 0; i < joined; i++) {
+        uint read = lane + i * gl_WorkGroupSize.x, column = head * WIDTH + read * 4;
+        if (read >= READS)
+            break;
+        precise vec4 result = sums[i] / total;
+        if (WIDTH % 4 != 0) {
+            [[unroll]] for (uint c = 0; c < 4; c++) {
+                if (read * 4 + c < WIDTH)
+                    y.at[row * y_words + column + c] = floatBitsToUint(result[c]);
+            }
+        }
+        else
+            Vectors(y).at[(row * y_words + column) / 4] = result;
+    }
+}

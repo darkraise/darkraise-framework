@@ -84,6 +84,19 @@ public sealed class SimdHarnessTests
     }
 
     [Fact]
+    public void A_tolerance_is_relative_down_to_its_floor()
+    {
+        Assert.True(AgreesWithin([1000f, 0f, NaN], [1000.9f, 0f, OtherNaN], 1e-3f));
+        Assert.False(AgreesWithin([1000f], [1001.1f], 1e-3f));
+        Assert.False(AgreesWithin([0.001f], [0.0011f], 1e-3f));
+        Assert.True(AgreesWithin([0.001f], [0.0011f], 1e-3f, floor: 1f));
+        Assert.False(AgreesWithin([1f], [NaN], 1f));
+        Assert.False(AgreesWithin([float.MaxValue], [float.PositiveInfinity], 1f));
+        Assert.False(AgreesWithin([float.PositiveInfinity], [float.MaxValue], 1f));
+        Assert.False(AgreesWithin([1f, 2f], [1f], 1f));
+    }
+
+    [Fact]
     public void The_inputs_hold_the_edge_values_and_repeat_per_seed()
     {
         uint[] mixedEdges =
@@ -182,6 +195,20 @@ public sealed class SimdHarnessTests
         try
         {
             SimdHarness.Agree<float>(context, "x", SimdWidth.V128, scalar, other, rule);
+            return true;
+        }
+        catch (CheckFailedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool AgreesWithin(float[] scalar, float[] other, float relative, float floor = 0)
+    {
+        using CheckContext context = new();
+        try
+        {
+            SimdHarness.AgreeWithin(context, "x", SimdWidth.V128, scalar, other, relative, floor);
             return true;
         }
         catch (CheckFailedException)

@@ -1,0 +1,163 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Llm;
+
+namespace Darkraise.Translation;
+
+/// <summary>Translates with a chat model.</summary>
+/// <remarks>
+/// Every failure of the model is in <see cref="TranslationResult.Error"/>. It can be used by several threads, so a caller translates many
+/// texts in parallel.
+/// </remarks>
+public sealed class ChatTranslator : ITranslator
+{
+    private readonly IChatClient _client;
+    private readonly string _instructions;
+    private readonly GlossaryTerm[] _glossary;
+    private readonly Regex? _protectedText;
+    private readonly Func<TranslationInput, IReadOnlyList<GlossaryTerm>, string>? _prompt;
+    private readonly ChatOptions _chat;
+
+    /// <summary>A translator over a client, which it does not dispose.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="options">The settings; null for the defaults.</param>
+    /// <exception cref="ArgumentException">
+    /// A term of the glossary has an empty source, stem or translation, or the chat options hold instructions, tools or an output format.
+    /// </exception>
+    public ChatTranslator(IChatClient client, ChatTranslatorOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        options ??= new ChatTranslatorOptions();
+        if (options.Glossary.Any(term => term.HasEmptyPart))
+            throw new ArgumentException("A term of the glossary has an empty source, stem or translation.", nameof(options));
+        if (options.Chat.System is not null)
+            throw new ArgumentException(
+                "The chat options hold a system text. What the model should know belongs into the translator's instructions.",
+                nameof(options)
+            );
+        if (options.Chat.Tools.Count > 0 || options.Chat.OutputFormat is not null)
+            throw new ArgumentException(
+                "The chat options hold tools or an output format, and a translation is plain text.",
+                nameof(options)
+            );
+
+        _client = client;
+        _instructions = options.Instructions;
+        _glossary = [.. options.Glossary];
+        _protectedText = options.ProtectedText;
+        _prompt = options.Prompt;
+        _chat = options.Chat.Copy();
+    }
+
+    /// <inheritdoc/>
+    public ILanguageCodeMapper LanguageCodeMapper { get; } = new IsoLanguageCodeMapper();
+
+    /// <inheritdoc/>
+    public async Task<TranslationResult> TranslateAsync(TranslationInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (string.IsNullOrWhiteSpace(input.SourceText))
+            return Translated(input, input.SourceText);
+
+        try
+        {
+            return await AskAsync(input, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RegexMatchTimeoutException exception)
+        {
+            return Failed(input, exception.Message);
+        }
+    }
+
+    private async Task<TranslationResult> AskAsync(TranslationInput input, CancellationToken cancellationToken)
+    {
+        var protectedParts = ProtectedParts.Find(_protectedText, input.SourceText);
+        // The name of a tag is not a word of the text.
+        var words = ProtectedParts.Remove(_protectedText, input.SourceText);
+        var terms = Array.FindAll(_glossary, term => term.IsIn(words));
+        var options = _prompt is null ? _chat with { System = WriteInstructions(input) } : _chat;
+        IReadOnlyList<ChatMessage> messages =
+        [
+            ChatMessage.User(_prompt is null ? WriteMessage(input.SourceText, terms) : _prompt(input, terms)),
+        ];
+
+        for (var isRepeat = false; ; isRepeat = true)
+        {
+            var response = await _client
+                .CompleteAsync(new ChatRequest { Messages = messages, Options = options }, cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessful)
+                return Failed(input, response.Error.Message);
+            if (response.FinishReason == ChatFinishReason.Length)
+                return Failed(input, "The translation was cut off at the token limit or at the end of the model's context.");
+            if (response.ToolCalls.Count > 0)
+                return Failed(input, "The model called a tool instead of translating.");
+            if (string.IsNullOrWhiteSpace(response.Text))
+                return Failed(input, "The model gave an empty answer.");
+
+            var translation = WithOuterWhiteSpaceOf(input.SourceText, WithLineBreaksOf(input.SourceText, response.Text));
+            var difference = ProtectedParts.FindDifference(protectedParts, ProtectedParts.Find(_protectedText, translation));
+            if (difference is null)
+                return Translated(input, translation);
+            if (isRepeat)
+                return Failed(input, $"The translation did not keep the tags and placeholders of the text. {difference}");
+            messages =
+            [
+                .. messages,
+                response.Message,
+                ChatMessage.User(
+                    $"Every tag and placeholder has to stay exactly as it is. {difference} Answer again with the whole translation alone."
+                ),
+            ];
+        }
+    }
+
+    private string WriteInstructions(TranslationInput input)
+    {
+        var text = new StringBuilder(
+            $"Translate the user's text from {input.SourceLanguage} to {input.TargetLanguage}. Answer with the translation alone."
+        );
+        if (!string.IsNullOrWhiteSpace(_instructions))
+            text.Append('\n').Append(_instructions);
+        if (_protectedText is not null)
+            text.Append("\nKeep every tag and placeholder exactly as it is.");
+        return text.ToString();
+    }
+
+    private static string WriteMessage(string sourceText, GlossaryTerm[] terms)
+    {
+        if (terms.Length == 0)
+            return sourceText;
+
+        var text = new StringBuilder("Use these translations and do not repeat them:\n");
+        foreach (var term in terms)
+            text.Append(term.Source).Append(" = ").Append(term.Target).Append('\n');
+        return text.Append("\nText:\n").Append(sourceText).ToString();
+    }
+
+    // Models write one kind of line break whatever they read. A text with several kinds does not say which one is meant.
+    private static string WithLineBreaksOf(string sourceText, string answer)
+    {
+        var lineBreak =
+            sourceText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
+            : sourceText.Contains('\n') ? "\n"
+            : sourceText.Contains('\r') ? "\r"
+            : null;
+        return lineBreak is not null && sourceText.ReplaceLineEndings(lineBreak) == sourceText
+            ? answer.ReplaceLineEndings(lineBreak)
+            : answer;
+    }
+
+    private static string WithOuterWhiteSpaceOf(string sourceText, string answer)
+    {
+        var start = sourceText.AsSpan(0, sourceText.Length - sourceText.AsSpan().TrimStart().Length);
+        var end = sourceText.AsSpan(sourceText.AsSpan().TrimEnd().Length);
+        return string.Concat(start, answer.AsSpan().Trim(), end);
+    }
+
+    private static TranslationResult Translated(TranslationInput input, string text) =>
+        new(input.SourceLanguage, input.TargetLanguage, input.SourceText, text);
+
+    private static TranslationResult Failed(TranslationInput input, string error) =>
+        new(input.SourceLanguage, input.TargetLanguage, input.SourceText, targetText: null, error);
+}

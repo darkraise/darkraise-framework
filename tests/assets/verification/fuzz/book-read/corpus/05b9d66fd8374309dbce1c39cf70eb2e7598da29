@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbtok/2.0" xinfo>
+</description>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all<<hr/>/p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></tit%e>
+  <epigraph><poem><stanza><v>First line</v><v>Second line</v></stanza></poem></epigraph>
+  <p>Plain <strong>strong <emphasis>both</emphasis></strong> and <a l:href="#n0" type="note">[1]</a>.</p>
+  <empty-line/>
+  <image l:href="#picture.png" alt="A dot" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><tor></cite>
+  <table><tr><t>hHead</th><td colspan="2" align="right">Cell</td></tr></table>
+</section>
+<section>
+  <title><p>Two</p></title>
+  <section><p>Seen>
+</body>
+<body name="notes">
+<title><p>Notes</p></88888888888888888888888888888888888title>
+<section id="n2"><title><2mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==<b/nriay>
+</FictionBook>

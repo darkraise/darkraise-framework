@@ -87,7 +87,7 @@ internal static class SimdHarness
     public static void Agree<T>(
         CheckContext context,
         string label,
-        SimdWidth width,
+        Enum width,
         ReadOnlySpan<T> scalar,
         ReadOnlySpan<T> other,
         NaNRule rule
@@ -118,16 +118,40 @@ internal static class SimdHarness
         }
     }
 
-    public static void Intact<T>(CheckContext context, string label, SimdWidth width, Guarded<T> destination)
-        where T : unmanaged => context.Require(destination.GuardsIntact, $"{label}: {width} wrote outside its destination");
-
-    public static void Unchanged<T>(
+    /// <summary>
+    /// For kernels that may round differently at each width, as a sum of more lanes does. Each number may differ by
+    /// <paramref name="relative"/> times its size, or times <paramref name="floor"/> where that is more; the floor is the size of
+    /// the terms, for a sum in which they cancel. What is not finite must be the same.
+    /// </summary>
+    public static void AgreeWithin(
         CheckContext context,
         string label,
-        SimdWidth width,
-        Guarded<T> source,
-        ReadOnlySpan<T> original
+        Enum width,
+        ReadOnlySpan<float> scalar,
+        ReadOnlySpan<float> other,
+        float relative,
+        float floor = 0
     )
+    {
+        context.Require(scalar.Length == other.Length, $"{label}: {width} gave {other.Length} elements, Scalar {scalar.Length}");
+        for (int i = 0; i < scalar.Length; i++)
+        {
+            float expected = scalar[i],
+                actual = other[i];
+            bool agrees =
+                expected.Equals(actual)
+                || (
+                    float.IsFinite(expected)
+                    && Math.Abs((double)expected - actual) <= (double)relative * Math.Max(Math.Abs(expected), floor)
+                );
+            context.Require(agrees, $"{label}: {width} differs from Scalar at element {i}: {expected:R} / {actual:R}");
+        }
+    }
+
+    public static void Intact<T>(CheckContext context, string label, Enum width, Guarded<T> destination)
+        where T : unmanaged => context.Require(destination.GuardsIntact, $"{label}: {width} wrote outside its destination");
+
+    public static void Unchanged<T>(CheckContext context, string label, Enum width, Guarded<T> source, ReadOnlySpan<T> original)
         where T : unmanaged =>
         context.Require(
             source.GuardsIntact

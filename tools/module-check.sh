@@ -8,7 +8,7 @@ MODULE=${1:-}; [ $# -eq 0 ] || shift
 # NAME: of the small project, its property and the library's. FOLDERS: the module's, in src/Darkraise. HAS_HALF: it has a Windows half.
 case "$MODULE" in
   remote) NAME=Remote FOLDERS=(Remote) HAS_HALF=1 ;;
-  net) NAME=Net FOLDERS=(Net Telegram Crawling) HAS_HALF="" ;;
+  net) NAME=Net FOLDERS=(Net Telegram Crawling Llm/{Http,Anthropic,OpenAi,OpenAiCompatible,Gemini,Ollama}) HAS_HALF="" ;;
   *) echo "usage: tools/module-check.sh remote|net ...; see tools/remote-check.sh and tools/net-check.sh" >&2; exit 2 ;;
 esac
 PRUNED=()

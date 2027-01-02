@@ -1,0 +1,144 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#include "common.glsl"
+
+// Of each row: the first KEPT numbers as they are, the COUNT largest of the others from the top down, the logarithm of the sum
+// of e^x of all that are left, and the columns of the largest ones. Of equal numbers the one of the lower column comes first.
+//
+// A group makes one row. The largest numbers are found by a sample: as long as it has COUNT numbers of the row, the last of its
+// own COUNT largest ones is a bound that no wanted number is below. What the bound leaves is the next sample, until all of it
+// fits. The first sample has the largest number of each of its many parts of the row, and nearly always one more is enough.
+layout(constant_id = 1) const uint KEPT = 0;
+layout(constant_id = 2) const uint COUNT = 8;
+
+layout(push_constant, scalar) uniform Push {
+    Vectors x;
+    Floats y;
+    Integers count;
+    uint first;
+    uint columns;
+    uint x_words;
+    uint y_words;
+};
+
+const uint SAMPLE = gl_WorkGroupSize.x * 4;
+const uint NO_COLUMN = 0xFFFFFFFFu;
+#define NOTHING uintBitsToFloat(0xFF800000u)
+
+shared float values[SAMPLE];
+shared uint places[SAMPLE];
+shared uint found;
+shared float bound;
+shared uint bound_place;
+shared float largest;
+shared float parts[gl_WorkGroupSize.x];
+
+bool is_before(float v, uint place, float other, uint other_place) {
+    return v > other || (v == other && place < other_place);
+}
+
+// What is no number of the row, or not among the others, is nothing in front of NO_COLUMN.
+vec4 read_others(uint row, uint read, out uvec4 place) {
+    vec4 v = x.at[row * x_words / 4 + read];
+    place = read * 4 + uvec4(0, 1, 2, 3);
+    bvec4 is_out = bvec4(uvec4(lessThan(place, uvec4(KEPT))) | uvec4(greaterThanEqual(place, uvec4(columns)))
+        | uvec4(greaterThan(floatBitsToUint(abs(v)), uvec4(0x7F800000u))));
+    place = mix(place, uvec4(NO_COLUMN), is_out);
+    return mix(v, vec4(NOTHING), is_out);
+}
+
+// How many numbers of the sample come before one of them.
+uint rank_of(uint i, uint size) {
+    uint rank = 0;
+    for (uint j = 0; j < size; j++)
+        rank += uint(is_before(values[j], places[j], values[i], places[i]));
+    return rank;
+}
+
+void main() {
+    uint row = first + gl_WorkGroupID.y, lane = gl_LocalInvocationID.x, reads = (columns + 3) / 4;
+    if (row >= count.at[0])
+        return;
+
+    vec4 best = vec4(NOTHING);
+    uvec4 best_place = uvec4(NO_COLUMN);
+    for (uint read = lane; read < reads; read += gl_WorkGroupSize.x) {
+        uvec4 place;
+        vec4 v = read_others(row, read, place);
+        [[unroll]] for (uint i = 0; i < 4; i++) {
+            if (is_before(v[i], place[i], best[i], best_place[i])) {
+                best[i] = v[i];
+                best_place[i] = place[i];
+            }
+        }
+    }
+    [[unroll]] for (uint i = 0; i < 4; i++) {
+        values[lane * 4 + i] = best[i];
+        places[lane * 4 + i] = best_place[i];
+    }
+    barrier();
+
+    uint size = SAMPLE;
+    float rest;
+    for (bool is_first = true; is_first || size > SAMPLE; is_first = false) {
+        for (uint i = lane; i < SAMPLE; i += gl_WorkGroupSize.x) {
+            uint rank = rank_of(i, SAMPLE);
+            if (rank == COUNT - 1) {
+                bound = values[i];
+                bound_place = places[i];
+            }
+            if (is_first && rank == 0 && places[i] != NO_COLUMN)
+                largest = values[i];
+        }
+        barrier();
+        float least = bound, most = largest;
+        uint least_place = bound_place;
+        if (lane == 0)
+            found = 0;
+        barrier();
+        rest = 0;
+        for (uint read = lane; read < reads; read += gl_WorkGroupSize.x) {
+            uvec4 place;
+            vec4 v = read_others(row, read, place);
+            [[unroll]] for (uint i = 0; i < 4; i++) {
+                if (place[i] == NO_COLUMN)
+                    continue;
+                if (is_before(least, least_place, v[i], place[i])) {
+                    rest += exp(v[i] - most);
+                    continue;
+                }
+                uint at = atomicAdd(found, 1);
+                if (at < SAMPLE) {
+                    values[at] = v[i];
+                    places[at] = place[i];
+                }
+            }
+        }
+        barrier();
+        size = found;
+    }
+
+    uint start = row * y_words;
+    for (uint i = lane; i < KEPT; i += gl_WorkGroupSize.x)
+        y.at[start + i] = x.at[(row * x_words + i) / 4][i % 4];
+    for (uint i = lane; i < size; i += gl_WorkGroupSize.x) {
+        uint rank = rank_of(i, size);
+        if (rank < COUNT) {
+            y.at[start + KEPT + rank] = values[i];
+            y.at[start + KEPT + COUNT + 1 + rank] = float(places[i]);
+        }
+        else
+            rest += exp(values[i] - largest);
+    }
+    rest = subgroupAdd(rest);
+    if (subgroupElect())
+        parts[gl_SubgroupID] = rest;
+    barrier();
+    if (lane == 0) {
+        rest = 0;
+        for (uint i = 0; i < gl_NumSubgroups; i++)
+            rest += parts[i];
+        y.at[start + KEPT + COUNT] = rest > 0 ? largest + log(rest) : NOTHING;
+    }
+}

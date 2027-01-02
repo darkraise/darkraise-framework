@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2or></epigrapj>
+<sectio.0" xmlns:l="http://won>
+<body>
+<title><p>The Book</p><p>of Tests</p></title>
+<epigraph><p>Before all</p><text-author>Someone</text-author></epigraph>
+<section id="one">
+  <title><p>One</p></title>
+  <epigraph><poem><stanza><v>First line</v><v>Second l" title="Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="said"><p>Quoted</p><text-author>Speaker</text-author></+cite>
+  <table><tra> or <a l:href="h tps://example.com/">here</a>.</p></section>
+Dot"/>
+  <subtitle>* * *</subtitle>
+  <cite id="sai$"><p>Quoted</p><text-author>Speaker</text-author></cite>
+  <table><tra> or <a l:href="h tps://example.com/">here</a>.</p=</section>
+  <section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/<section><title><p>Inside</p></title><p>H<sub>2</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/p></title><p>H<sub>1</sub>O, <code>x = 1</code></p></section>
+</section>
+</body>
+<body name="notes">
+<title><p>Notes</p></title>
+<section id="n1"><title><p><1/p><e.png" content-type="image/png">iVBORw0KGgoxmlns:l="http://www.w3.org/1999/xlink"AAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==</binary>
+</FictionBook>

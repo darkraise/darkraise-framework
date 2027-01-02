@@ -36,6 +36,7 @@ internal static class CheckRegistry
         SettingsChecks.Register(checks);
         ConfigurationsChecks.Register(checks);
         NetChecks.Register(checks);
+        LlmChecks.Register(checks);
         ExtensionsChecks.Register(checks);
         BusinessChecks.Register(checks);
         JobsChecks.Register(checks);
@@ -65,6 +66,7 @@ internal static class CheckRegistry
         MlKemChecks.Register(checks);
         KeyDerivationChecks.Register(checks);
         FiniteFieldChecks.Register(checks);
+        InferenceChecks.Register(checks);
         return checks;
     }
 }

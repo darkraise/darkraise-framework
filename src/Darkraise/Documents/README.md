@@ -82,6 +82,42 @@ BookPdfResult result = BookPdf.Write(book, pdf, options);
   same name stays as it was until the new one is whole.
 - `EpubPackageProbe` reads the metadata and the cover fast, and `EpubPackageEditor` writes a copy of a file with other metadata.
 
+### Changing the text
+
+`EpubTextMap` gives a document as passages of plain text, such as a paragraph or a cell, and replaces characters by their places.
+Markup, entities and everything that no edit touches keep their bytes. Code, formulas and drawings are left out, and `U+FFFC` stands
+where one interrupts a passage. `EpubPackageEditor.ReplaceDocumentsAsync` writes a copy of the book with the new documents:
+
+```csharp
+var documents = new Dictionary<string, byte[]>();
+using (EpubPackage book = EpubPackage.Open(source))
+{
+    foreach (string path in book.Spine.Select(item => item.AbsolutePath).Distinct())
+    {
+        EpubTextMap map = EpubTextMap.Read(book.ReadItem(path));
+        var edits = new List<EpubTextEdit>();
+        for (int i = 0; i < map.Passages.Count; i++)
+        {
+            int place = map.Passages[i].Text.IndexOf("grey", StringComparison.Ordinal);
+            if (place >= 0)
+                edits.Add(new EpubTextEdit(i, place, "grey".Length, "gray"));
+        }
+
+        if (edits.Count > 0)
+            documents[path] = map.Apply(edits);
+    }
+}
+
+OperationResult<EpubPackageEditResult> written = await new EpubPackageEditor().ReplaceDocumentsAsync(
+    source,
+    target,
+    documents
+);
+```
+
+`target` must not exist, and a book with encrypted documents is refused. `EpubProofreader` of
+[`Darkraise.Proofreading`](../Inference/README.md#proofreading) is built on this.
+
 ### Checking a book
 
 ```csharp

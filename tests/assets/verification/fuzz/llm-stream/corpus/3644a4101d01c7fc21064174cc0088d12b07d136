@@ -1,0 +1,1 @@
+{"id":"v1_t","status":"requires_action","object":"interaction","xodel":"glium","steps":[{"type":"thought","si[nature":"c1ln","summarents":{"location":"Москва"}},{"type":"function_call","iguments":{"location":"Paris"}}],"usage":{"ts":10,"tokens":40}}

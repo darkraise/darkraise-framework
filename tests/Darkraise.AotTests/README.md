@@ -4,7 +4,7 @@
 xUnit). It proves two things on every platform it runs on:
 
 - every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module, the resampler, colour management
-  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`,
+  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Llm`, `Extensions`, `Business/Cqrs`,
   `Business/Actions` and `Jobs`) works when trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or
   AOT warning; each checks class that serializes JSON has its own source-generated `JsonSerializerContext`, and a type
   that context does not list throws `NotSupportedException` natively and falls back to reflection under the JIT;
@@ -22,7 +22,8 @@ darkraise-aot [--module PREFIX]... [--expect WIDTHS] [--results FILE] [--minimum
 
 - `--module` selects the checks whose module (a folder under `src/Darkraise`, such as `Imaging/Codecs/Png`) starts
   with the prefix; it may repeat, and with none every check runs.
-- `--expect none|v128|v256|v128,v256` fails the run before any check when the hardware-accelerated widths differ.
+- `--expect none`, or some of `v128,v256,v512`, fails the run before any check when this build's widths are not exactly those.
+  The third is `Avx512BW.IsSupported`, which only the kernels of `Inference` use.
 - `--results FILE` keeps a journal, `FILE.journal`, that gets a line after every check, and writes the TRX file
   once, when the run ends; after a crash, `darkraise-core-tests --report-from FILE.journal --results FILE` rebuilds
   the report from the journal.
@@ -33,7 +34,7 @@ fewer than the minimum ran, `--expect` named other widths than the host has, or 
 not be written, and 0 otherwise. The output:
 
 ```
-darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2-, 67 checks
+darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2- Avx512BW-, 67 checks
 pass IO Crc32 of 123456789 0.00 s
 FAIL Imaging/Pixels simd YCbCrMatrix.Convert 0.12 s
   YCbCrMatrix.Convert 9: V128 differs from Scalar at element 37: 0x3F800000 / 0x3F800001
@@ -47,7 +48,7 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 - A module's checks live in `Modules/<Name>Checks.cs`, a class whose `Register(List<Check>)` `CheckRegistry` calls.
   A check reads no repository file, opens no socket and touches the file system only through
   `CheckContext.CreateTempDirectory()` and `CheckContext.WriteFile`, which writes only below a directory the context
-  created. An `HttpClient` or `RestClient` in a check is built on a stub
+  created. An `HttpClient`, a `RestClient` or a client of `Llm` in a check is built on a stub
   `HttpMessageHandler` nested in its checks class. A check whose input is too large for a literal takes it from the
   assembly: `RawVendorChecks` has one camera file a decoder, embedded by the project from
   `conformance/raw-vendor-<part>`, so a build needs those Git LFS objects and a check fails when it was built from
@@ -56,6 +57,8 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
   harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body
   only) is only for a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's
   buffers are guarded on both sides. The vector helpers it reaches go into `SimdChecks.Helpers` under its name.
+  Widths are compared bit for bit; only a float kernel of `Inference`, whose sums depend on the number of lanes, uses
+  `SimdHarness.AgreeWithin` with a stated tolerance.
 - A kernel in `Remote/Cryptography` is checked on a known answer written into the check. The published vector sets are
   repository files, so they run in `darkraise-core-tests`, natively too.
 - A check that pins a result the JIT computed through `Math.Sin`, `Math.Pow` or `Math.Cbrt` (Lanczos3, the sRGB curve,
@@ -65,8 +68,9 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
 - Guards in the core suite fail until a new module or kernel has its check: `ModuleGuardTests` (every documented
   module folder, and each of the seven folders above, has a check, and every codec in core is in
   `CodecChecks.Codecs`) and `SimdGuardTests` (every method that uses a vector has a 128-bit path, an Arm path beside
-  any x86 intrinsic, and a check or a reaching helper entry; only `SimdSupport` reads the acceleration flags, and
-  `KernelAcceleration` for the kernels in `Remote/Cryptography`, which may not reference it).
+  any x86 intrinsic, and a check or a reaching helper entry; a method of 256 or 512 bits, named `...V256` or `...V512`, may
+  leave both to the `...V128` beside it; only `SimdSupport` reads the acceleration flags, `KernelAcceleration` for the
+  kernels in `Remote/Cryptography`, which may not reference it, and `CpuFeatures` for those of `Inference`).
 - `--minimum-expected-checks` in `.github/workflows/portable-tests.yml` and `.github/workflows/ci.yml` must equal
   `CheckRegistry.All.Count`; `AotWorkflowTests` fails otherwise, so an epic that adds checks raises it in both.
 
@@ -76,7 +80,7 @@ The Linux job, on every push (`portable-tests.yml`, job `linux`, on `ubuntu-24.0
 
 ```bash
 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
-"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 453 --results test-results/aot/aot.trx
+"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 518 --results test-results/aot/aot.trx
 ```
 
 The Linux job runs both builds on every push: the one above and the x86-64-v3 build of the table's first row, into
