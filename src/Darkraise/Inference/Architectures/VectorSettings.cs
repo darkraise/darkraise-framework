@@ -45,6 +45,21 @@ internal sealed record VectorSettings
 
     private static readonly string[] ByPurpose = ["query_length", "document_length", "query_expansion"];
 
+    // These count before the settings of the model's other files.
+    private static readonly string[] OfNetwork = ["config_args", "config_kwargs", "model_args", "model_kwargs"];
+    private static readonly string[] OfTokenizer = ["tokenizer_args", "processor_kwargs"];
+
+    // Settings for the program that loads the network or the tokenizer, which change no vector.
+    private static readonly string[] OfLoading =
+    [
+        "trust_remote_code",
+        "torch_dtype",
+        "dtype",
+        "attn_implementation",
+        "padding_side",
+        "use_fast",
+    ];
+
     /// <summary>How a vector is made.</summary>
     internal required VectorSpec Vectors { get; init; }
 
@@ -208,11 +223,9 @@ internal sealed record VectorSettings
             if (root.TryGetProperty("pooling_mode", out JsonElement mode))
             {
                 modes.Clear();
-                modes.AddRange(
-                    mode.ValueKind == JsonValueKind.Array
-                        ? mode.EnumerateArray().Select(name => name.GetString()!)
-                        : [mode.GetString()!]
-                );
+                modes.AddRange(mode.ValueKind == JsonValueKind.Array ? mode.EnumerateArray().Select(Name) : [Name(mode)]);
+                if (modes.Count == 0)
+                    throw new MalformedFileException("The model has an empty list as its pooling_mode.");
             }
 
             if (Flag(root, "include_prompt", true) is false)
@@ -226,6 +239,9 @@ internal sealed record VectorSettings
             [var other] => throw NotSupported($"the pooling {FileCursor.Quote(other)}"),
             _ => throw NotSupported($"several poolings together, {FileCursor.Quote(string.Join(", ", modes))}"),
         };
+
+        static string Name(JsonElement mode) =>
+            mode.GetString() ?? throw new MalformedFileException("The model has a pooling_mode without a name.");
     }
 
     private static DenseSpec ReadDense(ModelFolder folder, string path, InferenceLimits limits)
@@ -269,20 +285,49 @@ internal sealed record VectorSettings
                     throw NotSupported($"the setting {name}, by which queries and documents differ");
             }
 
-            // They count before those of config.json and can change the network.
-            foreach (JsonProperty entry in root.EnumerateObject())
+            foreach (string name in OfNetwork)
             {
-                if (
-                    entry.Name is "config_args" or "config_kwargs"
-                    && entry.Value.ValueKind == JsonValueKind.Object
-                    && entry.Value.EnumerateObject().Any(setting => setting.Name != "trust_remote_code")
-                )
-                    throw NotSupported($"settings of its network in {entry.Name}");
+                if (HasMoreThanLoading(root, name))
+                    throw NotSupported($"settings of its network in {name}");
+            }
+
+            foreach (string name in OfTokenizer)
+            {
+                if (HasMoreThanLoading(root, name))
+                    throw NotSupported($"settings of its tokenizer in {name}");
+            }
+
+            const string processing = "processing_kwargs";
+            if (
+                Part(root, processing) is { } settings
+                && (HasMoreThanLoading(settings, "common") || HasMoreThanLoading(settings, "text"))
+            )
+                throw NotSupported($"settings of its tokenizer in {processing}");
+
+            RequireText(root, "transformer_task", "feature-extraction");
+            RequireText(root, "module_output_name", "token_embeddings");
+            if (Part(root, "modality_config") is { } kinds)
+            {
+                if (kinds.TryGetProperty("message", out _))
+                    throw NotSupported("texts that are put into a chat");
+                if (Part(kinds, "text") is not { } ofTexts)
+                    throw NotSupported("a modality_config without texts");
+                RequireText(ofTexts, "method", "forward");
+                RequireText(ofTexts, "method_output_name", "last_hidden_state");
             }
 
             most = Number(root, "max_seq_length", file) ?? most;
         });
         return most;
+
+        static bool HasMoreThanLoading(JsonElement root, string name) =>
+            Part(root, name) is { } settings && settings.EnumerateObject().Any(setting => !OfLoading.Contains(setting.Name));
+
+        static void RequireText(JsonElement root, string name, string usual)
+        {
+            if (Text(root, name) is { } text && text != usual)
+                throw NotSupported($"the {name} {FileCursor.Quote(text)}");
+        }
     }
 
     private static (string? Query, string? Document) ReadPrompts(ModelFolder folder)
@@ -329,6 +374,11 @@ internal sealed record VectorSettings
         !root.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null ? null
         : value.ValueKind == JsonValueKind.String ? value.GetString()
         : throw new MalformedFileException($"The model has the setting {FileCursor.Quote(name)}, which is no text.");
+
+    private static JsonElement? Part(JsonElement root, string name) =>
+        !root.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null ? null
+        : value.ValueKind == JsonValueKind.Object ? value
+        : throw new MalformedFileException($"The model has the setting {name}, which is no JSON object.");
 
     private static bool Flag(JsonElement root, string name, bool otherwise) =>
         !root.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null ? otherwise

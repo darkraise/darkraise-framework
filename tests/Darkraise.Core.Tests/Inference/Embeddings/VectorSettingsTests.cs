@@ -33,6 +33,29 @@ public sealed class VectorSettingsTests : IDisposable
     [InlineData(Text, "document_length", "180", "the setting document_length")]
     [InlineData(Text, "query_expansion", "{\"strategy\":\"fixed\"}", "the setting query_expansion")]
     [InlineData(Text, "config_kwargs", "{\"is_causal\":false}", "settings of its network in config_kwargs")]
+    [InlineData(Text, "model_args", "{\"num_hidden_layers\":1}", "settings of its network in model_args")]
+    [InlineData(Text, "tokenizer_args", "{\"do_lower_case\":true}", "settings of its tokenizer in tokenizer_args")]
+    [InlineData(
+        Text,
+        "processing_kwargs",
+        "{\"text\":{\"add_special_tokens\":false}}",
+        "settings of its tokenizer in processing_kwargs"
+    )]
+    [InlineData(Text, "transformer_task", "\"fill-mask\"", "the transformer_task 'fill-mask'")]
+    [InlineData(Text, "module_output_name", "\"sentence_embedding\"", "the module_output_name 'sentence_embedding'")]
+    [InlineData(
+        Text,
+        "modality_config",
+        "{\"text\":{\"method\":\"forward\",\"method_output_name\":\"pooler_output\"}}",
+        "the method_output_name 'pooler_output'"
+    )]
+    [InlineData(
+        Text,
+        "modality_config",
+        "{\"text\":{\"method\":\"get_text_features\",\"method_output_name\":\"last_hidden_state\"}}",
+        "the method 'get_text_features'"
+    )]
+    [InlineData(Text, "modality_config", "{\"message\":{\"method\":\"forward\"}}", "texts that are put into a chat")]
     [InlineData("config.json", "is_decoder", "true", "a mask that hides what follows")]
     public void A_setting_that_would_change_vectors_is_refused(string file, string name, string value, string message)
     {
@@ -44,9 +67,14 @@ public sealed class VectorSettingsTests : IDisposable
 
     [Theory]
     [InlineData(Pooling, "pooling_mode", "7")]
+    [InlineData(Pooling, "pooling_mode", "null")]
+    [InlineData(Pooling, "pooling_mode", "[null]")]
+    [InlineData(Pooling, "pooling_mode", "[]")]
     [InlineData(Pooling, "include_prompt", "\"no\"")]
     [InlineData(Text, "max_seq_length", "0")]
     [InlineData(Text, "max_seq_length", "\"many\"")]
+    [InlineData(Text, "model_kwargs", "7")]
+    [InlineData(Text, "modality_config", "{\"text\":7}")]
     [InlineData(Prompts, "prompts", "[]")]
     [InlineData(Prompts, "prompts", "{\"query\":1}")]
     public void A_setting_of_another_kind_is_malformed(string file, string name, string value)
@@ -63,6 +91,11 @@ public sealed class VectorSettingsTests : IDisposable
     [InlineData(Pooling, "include_prompt", "true")]
     [InlineData(Text, "query_length", "null")]
     [InlineData(Text, "max_seq_length", "null")]
+    [InlineData(Text, "model_args", "{\"torch_dtype\":\"float16\",\"attn_implementation\":\"sdpa\"}")]
+    [InlineData(Text, "processor_kwargs", "{\"padding_side\":\"left\"}")]
+    [InlineData(Text, "transformer_task", "\"feature-extraction\"")]
+    [InlineData(Text, "module_output_name", "\"token_embeddings\"")]
+    [InlineData(Text, "modality_config", "{\"text\":{\"method\":\"forward\",\"method_output_name\":\"last_hidden_state\"}}")]
     [InlineData(Prompts, "prompts", "null")]
     [InlineData(Prompts, "prompts", "{\"query\":null}")]
     public void A_setting_that_changes_nothing_is_read(string file, string name, string? value)
