@@ -27,7 +27,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of HunYuan for `ChatTranslator`.
 - `EpubTextMap` gives the text of an EPUB document as passages and changes characters without touching the markup;
   `EpubPackageEditor.ReplaceDocumentsAsync` writes a copy of a book with other documents.
-- `darklm`, the sample `samples/Darkraise.Inference.Cli`, does this from the command line.
+- Models on this machine call tools, with `ChatTool` and `ChatSession` as the hosted ones: Qwen2.5, Qwen3, Qwen3.5 and Llama 3.2 in their own
+  forms, and by a written prompt Gemma 3 and other models whose template knows no tools. Arguments of strict tools are held to the schema.
+- `LanguageModel` reads Gemma 3 (text, 270M to 12B, also the QAT files; 12B was not tried) and dense Qwen3.5 (text) from folders and GGUF
+  files. `GenerationOptions.PresencePenalty` is new, and both families follow the sampling that their publishers advise.
+- `EmbeddingModel` turns texts into vectors with multilingual-e5, bge-m3, arctic-embed-l, Qwen3-Embedding, EmbeddingGemma and Harrier, as an
+  `IEmbeddingClient`; DI `AddEmbeddingModel()`. `EmbeddingOptions.Input` says whether a text is a query or a document.
+- `darklm`, the sample `samples/Darkraise.Inference.Cli`, does this from the command line, `darklm embed` included.
 - `Darkraise.Text.Fonts`: `FontInstance.Hint` fits the glyphs of a TrueType font to the pixels of one size with the font's own
   programs, as FreeType does, to within a 64th of a pixel; `GlyphStyle.Hint` draws text so. It is off by default.
 - `Darkraise.Transcoding`: `MediaTranscoder.Convert` makes a media file with other codecs, sizes or another container, `WriteLadder` an HLS

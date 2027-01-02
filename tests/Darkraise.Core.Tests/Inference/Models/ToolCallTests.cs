@@ -22,7 +22,7 @@ public sealed class ToolCallTests
         + "{% for c in m.tool_calls or [] %}<tool_call>{{ c.function | tojson }}</tool_call>{% endfor %}|{% endfor %}";
 
     private const string Tools = "{% for t in tools or [] %}{{ t.function | tojson }}{% endfor %}";
-    private const string Tagged = "{# <tool_call> arguments #}" + Tools + Messages;
+    internal const string Tagged = "{# <tool_call> arguments #}" + Tools + Messages;
     private const string Parts =
         "{# <tool_call> #}"
         + Tools
@@ -866,7 +866,7 @@ public sealed class ToolCallTests
     }
 
     /// <summary>A model that wants one token after the other, whatever it is allowed, and then no one in particular.</summary>
-    private sealed class Script(params string[] answers)
+    internal sealed class Script(params string[] answers)
     {
         private int _answer = -1;
         private int _start;

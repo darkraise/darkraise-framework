@@ -68,12 +68,14 @@ python3 tools/lfs-pointers.py [--root DIR] (--gate G)...  # the files under a ga
 The commands of [Inference](../../src/Darkraise/Inference/README.md), none of which CI runs:
 
 ```bash
-dotnet publish samples/Darkraise.Inference.Cli/Darkraise.Inference.Cli.csproj -c Release -r linux-x64 -o <dir> -p:IlcSingleThreaded=true  # darklm: info, translate, evaluate, run, bench, proofread; `darklm --help` lists the options
-python3 tools/inference/models.py list | fetch <set>... [--to DIR]  # the published models that tests with Category=ModelFiles read; `list` gives sizes and licences; DARKRAISE_INFERENCE_MODELS then names the folder
-python3 tools/inference/golden.py [--out DIR] [--check] [marian|encoders|decoders]  # writes the corpus conformance/inference with the reference programs, or compares it
+dotnet publish samples/Darkraise.Inference.Cli/Darkraise.Inference.Cli.csproj -c Release -r linux-x64 -o <dir> -p:IlcSingleThreaded=true  # darklm: info, translate, evaluate, run, embed, bench (also of embedders), proofread; `darklm --help` lists the options
+python3 tools/inference/models.py list | fetch <set>... [--only MODEL] [--to DIR]  # the published models that tests with Category=ModelFiles read; `list` gives the sets, sizes and licences; DARKRAISE_INFERENCE_MODELS then names the folder; the test of Gemma 3 4B needs `fetch measuring --only gemma-3-4b-it-GGUF`
+python3 tools/inference/golden.py [--out DIR] [--check] [marian|encoders|decoders|embedders]  # writes the corpus conformance/inference with the reference programs, or compares it
+python3 tools/inference/prompts.py write|check|show --models DIR  # lengths and hashes of what Jinja makes of published templates with tools; needs jinja2 3.1.6 and `models.py fetch templates`
 python3 tools/inference/shaders.py build|check  # compiles the shaders; needs the versions of glslangValidator and spirv-tools it names
 python3 tools/inference/vulkan_api.py generate|check [--registry vk.xml]  # VulkanApi.g.cs from the registry of Khronos
 python3 tools/inference/compare.py speed|quality|terms MODEL PAIRS.json --darklm PROGRAM  # a translator beside CTranslate2; on an idle machine
+python3 tools/inference/compare.py read|write|embed MODEL TEXT --darklm PROGRAM --llama-bench PROGRAM [--tokens N] [--threads N | --gpu]  # a language model or an embedder beside llama.cpp; on an idle machine
 ```
 
 Publishing `darkraise-aot` under the 6 GB cap needs `-p:IlcSingleThreaded=true`, `DOTNET_GCConserveMemory=8`, `DOTNET_GCHeapHardLimitPercent=5C` and

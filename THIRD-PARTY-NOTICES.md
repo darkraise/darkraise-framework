@@ -3712,11 +3712,16 @@ terms are those of the MIT License or the Apache License 2.0, their texts are ab
 - [CTranslate2](https://github.com/OpenNMT/CTranslate2) 4.9.5 (MIT License, Copyright (c) 2018- SYSTRAN, Copyright (c) 2019- The OpenNMT
   Authors): its file format, the rounding of 8-bit weights and the rules of its beam search.
 - [ggml and llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT License, Copyright (c) 2023-2026 The ggml authors): the format GGUF and
-  its blocks.
+  its blocks, the names and the order of the weights of Gemma 3 and Qwen3.5 in it, the attention scale of Gemma 3 27B
+  (`src/models/gemma3.cpp` at 1eaa3059), and how calls with an argument between tags are read (`common/parsers` of b13865).
 - [SentencePiece](https://github.com/google/sentencepiece) 0.2.3 (Apache License 2.0): the normalization, its character map and the unigram
   search follow it.
 - [transformers](https://github.com/huggingface/transformers) 5.27.1 and [tokenizers](https://github.com/huggingface/tokenizers) 0.23.3
-  (Apache License 2.0): the networks, the files of tokenizers and what templates may use, to which the tests compare.
+  (Apache License 2.0): the networks, the defaults of their settings, the files of tokenizers and what templates may use, to which the
+  tests compare.
+- [sentence-transformers](https://github.com/huggingface/sentence-transformers) 6.3.0 (Apache License 2.0): the files of embedding models and the
+  vectors, to which the tests compare.
+- [vLLM](https://github.com/vllm-project/vllm) at 492aa8a8 (Apache License 2.0): what a presence penalty counts.
 - [Jinja](https://github.com/pallets/jinja) 3.1.6 (BSD 3-Clause License, Copyright 2007 Pallets): the behaviour of its templates.
 - [gector-bert-ru](https://huggingface.co/proofbird/gector-bert-ru) (Apache License 2.0): `GrammarTagger` follows the rules of its
   `quickstart.py`. The model is not in this repository. Its list of verb forms is from OpenCorpora, under CC BY-SA 3.0, and is not either.

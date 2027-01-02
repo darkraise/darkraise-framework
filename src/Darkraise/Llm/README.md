@@ -23,7 +23,8 @@ A failure of the provider is never thrown: it is in `Error`, and `IsSuccessful` 
 from several threads; it holds the connections.
 
 A model that runs inside the program, without a server, is an `IChatClient` too: `LanguageModel.AsChatClient()` of
-[`Darkraise.Inference`](../Inference/README.md). It knows neither tools nor files.
+[`Darkraise.Inference`](../Inference/README.md). It calls tools, and takes no files. Vectors of a model in the
+program come from `EmbeddingModel` there.
 
 What the clients do beside chat:
 
@@ -34,6 +35,7 @@ What the clients do beside chat:
 | `OpenAiCompatibleClient` | yes | - | yes |
 | `GeminiClient` | yes | - | yes |
 | `OllamaClient` | yes | - | the installed ones |
+| `EmbeddingModel` of `Inference` | yes | - | - |
 
 ## What was tried
 
@@ -199,6 +201,8 @@ answer, and `Reasoning = ReasoningEffort.None` or `Low` makes them faster. For m
 
 - `EmbedAsync` gives one vector for each text, as the provider made it. Those of `gemini-embedding-001` have the length 1 only
   at its full size: with another `Dimensions`, normalise them before you compare.
+- `EmbeddingOptions.Input` tells a query from a document, for models that read the two differently. The clients of hosted services cannot
+  pass it on and refuse it as `Unsupported`; put the prompt of the model before the texts yourself.
 - `CountTokensAsync` is an estimate. Anthropic counts no file that is given by its address. `ChatResponse.Usage` has the true
   numbers, counted alike for all: the input includes what came from the cache, the output the reasoning.
 

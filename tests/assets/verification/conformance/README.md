@@ -1525,7 +1525,10 @@ changed. `corrections` of `gector` are texts with an error, which the model make
 
 **decoders** holds language models of three layers and 48 columns with random weights, each as a folder with
 `config.json` and `model.safetensors` and as `<id>.gguf`, which has what llama.cpp's converter makes of the folder, but
-no tokenizer: `llama`, `llama3` (stretched rotary positions, BF16), `mistral` (F16), `qwen2`, `qwen3` (BF16) and `hunyuan`.
+no tokenizer: `llama`, `llama3` (stretched rotary positions, BF16), `mistral` (F16), `qwen2`, `qwen3` (BF16), `hunyuan`,
+`gemma3` (layers with and without a window), `gemma3-wrapped`, `qwen3_5` (BF16, recurrent layers and gates) and `qwen3_5-wrapped` (F16, two
+heads of values for each of keys). A `-wrapped` one has its settings in a `text_config`, as files of models with pictures do, `gemma3` is a
+folder alone, and a `-merged.gguf` has pairs of weights in one, as newer converters write them.
 In `llama3`, `qwen3` and `hunyuan` the token table is the output too. The `config.json` of `mistral` and `qwen2` has
 `rope_parameters` as transformers 5 writes them, the others `rope_theta` and `rope_scaling` as before. Keys and values
 have two heads for the six of the queries, and but for `mistral` and `qwen2` the heads together are wider than a row.
@@ -1535,7 +1538,15 @@ and the logits of every token, from transformers; 64-bit numbers give the same w
 the first case with one term of the network changed or taken in the usual wrong way, such as rotary positions that pair
 other columns or the norms of the heads on the other side of them.
 
+**embedders** holds models of 32 columns that make vectors, each a folder of sentence-transformers with a tokenizer made of
+`neutral.json`: `bert-mean`, `xlm-roberta-first`, `xlm-roberta-last` and `xlm-roberta-mean`; `qwen3-last`, and `gemma3-mean`, which reads in both
+directions, has windows and two dense layers, and `gemma3-last`, which is causal. `qwen3-last` and `gemma3-mean` are a `.gguf` too, with their
+tokenizers. Each has `cases` with a text, what it is embedded for (`input`, which puts a prompt of the folder before it), its tokens, its vector
+and the one that is cut to fewer numbers, from sentence-transformers. `controls` are the vectors of the first case with one term of the network,
+the pooling, the dense layers or the length taken in another way.
+
 To write it again, install the packages of `PACKAGES` in a virtual environment (torch from
 `https://download.pytorch.org/whl/cpu`) and run `golden.py [family...]` (`marian` on a processor with AVX-512), about two minutes;
 `--check` compares with the committed files instead. Two runs on one machine give the same bytes; on another processor
-the training may end in other weights, which gives a corpus that is as good but not equal.
+the training may end in other weights, which gives a corpus that is as good but not equal. The corpus has 11,980,233 bytes, and a
+test allows 12,000,000: a new model needs a higher limit or the place of another.

@@ -7,7 +7,7 @@ ever called: `src/Darkraise/Llm/README.md`. While you build, `tools/net-check.sh
 
 | Folder | Holds | May name, beside .NET |
 | --- | --- | --- |
-| `Llm` | the neutral types, `ChatSession`, typed answers, `ChatRequests`, `JsonText` | `Schemas` |
+| `Llm` | the neutral types, `ChatSession`, typed answers, `ChatRequests`, `ToolCallIds`, `JsonText` | `Schemas` |
 | `Schemas` | a C# type to JSON Schema, and the check of an answer against it | `Llm` |
 | `Http` | the path of a call, retries, errors, limits, what the clients share | `Llm`, `Net`, `Logging`, `DependencyInjection` |
 | `Anthropic`, `OpenAi`, `OpenAiCompatible`, `Gemini`, `Ollama` | one client each | the same and `Http`, never each other |

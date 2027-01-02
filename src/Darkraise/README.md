@@ -19,7 +19,7 @@ dotnet add package Darkraise
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, server-sent events, JSON-RPC and MCP over streams, proxy rotation, route tracing, DNS |
 | Remote hosts | [SSH 2 client](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md): shells, commands, SFTP, tunnels, port forwards, jump hosts, agents, certificates, `known_hosts` and `ssh_config`; terminals over Telnet and raw TCP |
 | [Language models](Llm/README.md) | One interface for Anthropic, OpenAI, Gemini, Ollama and compatible servers: streaming, answers as .NET types, tools and conversations, pictures and documents, vectors; a translator that keeps tags and terms |
-| [Local models](Inference/README.md) | Translators, language models, classifiers and grammar correctors on the processor or a Vulkan graphics card, without Python or a native library (no model is in the package); proofreading of texts and EPUB books |
+| [Local models](Inference/README.md) | Translators, language models that call tools, embedding models, classifiers and grammar correctors on the processor or a Vulkan graphics card, without Python or a native library (no model is in the package); proofreading of texts and EPUB books |
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | [HTML](Text/Html/README.md) read as browsers do, with XPath and a sanitizer, INI, structured text, encryption |

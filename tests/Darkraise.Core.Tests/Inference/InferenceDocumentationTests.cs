@@ -11,6 +11,7 @@ using Darkraise.Llm;
 using Darkraise.Proofreading;
 using Darkraise.Tests.Games.SpaceRanger.Quests;
 using Darkraise.Tests.Inference.Architectures;
+using Darkraise.Tests.Inference.Embeddings;
 using Darkraise.Tests.Inference.Encoders;
 using Darkraise.Tests.Inference.Models;
 using Darkraise.Tests.Llm;
@@ -179,6 +180,69 @@ public sealed partial class InferenceDocumentationTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tool_of_a_language_model()
+    {
+        using LanguageModel model = new ToolCallTests.Script(
+            "«\n{\"name\": \"get_weather\", \"arguments\": {\"Name\": \"Hue\"}}\n»$",
+            "Yes, it rains.$"
+        ).Model(ToolCallTests.Tagged);
+        Dictionary<string, string> forecasts = new() { ["Hue"] = "rain" };
+
+        // README:begin
+        ChatTool weather = ChatTool.Create(
+            "get_weather",
+            "The weather of a city today.",
+            WeatherJson.Default.City,
+            (city, cancellationToken) => Task.FromResult(forecasts.GetValueOrDefault(city.Name, "unknown"))
+        );
+        var session = new ChatSession(
+            model.AsChatClient(),
+            new ChatSessionOptions { Chat = new ChatOptions { Tools = [weather] } }
+        );
+        ChatResponse reply = await session.SendAsync("Do I need an umbrella in Huế?");
+        Console.WriteLine(reply.IsSuccessful ? reply.Text : reply.Error.Message);
+        // README:end
+
+        Assert.Equal("Yes, it rains.\n", Console.ToString());
+        var result = Assert.IsType<ToolResultPart>(Assert.Single(session.Messages[2].Parts));
+        Assert.Equal([new TextPart("rain")], result.Output.Parts);
+    }
+
+    // README:begin
+    sealed record City(string Name);
+
+    [JsonSerializable(typeof(City))]
+    sealed partial class WeatherJson : JsonSerializerContext;
+
+    // README:end
+
+    [Fact]
+    public async Task The_text_that_is_closest_to_a_question()
+    {
+        string folder = EmbedderCorpus.Folder("xlm-roberta-mean");
+        string[] texts = ["Дети строят дом из песка.", "12"];
+        var question = texts[0];
+
+        // README:begin
+        using EmbeddingModel model = EmbeddingModel.Load(folder, options =>
+        {
+            options.QueryPrompt = "query: ";
+            options.DocumentPrompt = "passage: ";
+        });
+        LlmResult<EmbeddingBatch> documents = await model.EmbedAsync(texts, new() { Input = EmbeddingInput.Document });
+        LlmResult<EmbeddingBatch> asked = await model.EmbedAsync([question], new() { Input = EmbeddingInput.Query });
+        if (documents.IsSuccessful && asked.IsSuccessful)
+        {
+            ReadOnlyMemory<float> query = asked.Value.Vectors[0];
+            float Similarity(int i) => query.ToArray().Zip(documents.Value.Vectors[i].ToArray(), (a, b) => a * b).Sum();
+            Console.WriteLine(texts[Enumerable.Range(0, texts.Length).MaxBy(Similarity)]);
+        }
+        // README:end
+
+        Assert.Equal(texts[0] + "\n", Console.ToString());
+    }
+
+    [Fact]
     public async Task Labels_of_texts_and_words()
     {
         string topics = EncoderCorpus.Folder("bert-texts"),
@@ -261,19 +325,23 @@ public sealed partial class InferenceDocumentationTests : IDisposable
     public void Registration()
     {
         string folder = WriteTranslator(),
-            file = TinyModel.WriteGguf(_folder);
+            file = TinyModel.WriteGguf(_folder),
+            embedder = EmbedderCorpus.Folder("xlm-roberta-mean");
         using var container = new ServiceContainer();
 
         // README:begin
         container.AddMarianTranslator(folder, SpaceRangerText.Configure);
         container.AddLanguageModel(file, options => options.MaxSequences = 1, key: "local");
+        container.AddEmbeddingModel(embedder);
 
         var translator = container.GetRequiredService<ITranslator>();
         var chat = container.GetRequiredKeyedService<IChatClient>("local");
+        var vectors = container.GetRequiredService<IEmbeddingClient>();
         // README:end
 
         Assert.IsType<MarianTranslator>(translator);
         Assert.Equal("local", chat.Provider);
+        Assert.IsType<EmbeddingModel>(vectors);
     }
 
     private string WriteTranslator()
