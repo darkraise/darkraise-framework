@@ -631,13 +631,11 @@ internal sealed class PageFonts
         while (!_isReading && !_isClosed && _unread.TryDequeue(out Source? source))
         {
             long room = RoomFor(source);
-            if (room <= 0)
-            {
-                Forget();
+            long most = UnpackedShare * (long)source.Bytes.Length;
+            if ((room <= 0 || !_memory.TryMakeRoom(most)) && LetGo())
                 room = RoomFor(source);
-            }
             // Of all memory the page may have, when its fonts have room among themselves.
-            bool isPageFull = room > 0 && !_memory.TryMakeRoom(UnpackedShare * (long)source.Bytes.Length);
+            bool isPageFull = room > 0 && !_memory.TryMakeRoom(most);
             if (isPageFull)
                 Fail(source, "The page holds all the memory it may.");
             else if (room <= 0 || source.Bytes.Length > _options.Limits.MaxFontBytes)
@@ -734,6 +732,22 @@ internal sealed class PageFonts
         foreach (string location in unused)
             _sources.Remove(location);
         return unused.Count > 0;
+    }
+
+    /// <summary>
+    /// Lets go of the files that no face uses, and counts what is left; false when there is none. Scripts may still hold a face with
+    /// such a file, which only a collection tells. It counts as time spent on the page's fonts, so a page cannot ask for it without end.
+    /// </summary>
+    internal bool LetGo()
+    {
+        if (_isClosed || _spent > PageTime || !Forget())
+            return false;
+        (Measurer as PageFontMeasurer)?.LetGo();
+        long start = Stopwatch.GetTimestamp();
+        GC.Collect();
+        _spent += Stopwatch.GetElapsedTime(start);
+        Count();
+        return true;
     }
 
     private void Report(PageIssueKind kind, string message, PageFontFace? face) => Report((kind, message), face);

@@ -284,10 +284,12 @@ public sealed partial class WebPage : IDisposable
         TellHistory();
         RunRefresh();
         _sought = null;
+        HoldLists();
         if (_current is not { } page)
             return null;
         if (_layoutStopped is null)
         {
+            TakeBack(page);
             AdvanceGlides();
             MoveAnimations(page);
             page.Scripting?.Dom.RunDue();
@@ -342,7 +344,11 @@ public sealed partial class WebPage : IDisposable
                 {
                     _paintDirty = false;
                     DisplayList frame = PaintList(page, layout, PaintsWhole);
+                    _whole = null;
+                    HoldLists();
                     page.HoldDisplay(frame.HeldBytes);
+                    if (frame.Cut == DisplayListCut.Size)
+                        NoteCut(page, isCut: true);
                     inTime = frame.Cut != DisplayListCut.Time;
                     if (!inTime)
                     {
@@ -367,7 +373,6 @@ public sealed partial class WebPage : IDisposable
                         SearchAgain(find, layout, _host.Now + _options.Limits.LayoutTimeout);
                         frame = find.Paint(frame);
                     }
-                    _whole = null;
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
                     // As a layout that ended late: this frame is shown, and it is the last one.
                     if (
@@ -567,8 +572,8 @@ public sealed partial class WebPage : IDisposable
             BegunAt = _host.Now,
             Asked = address,
             IsBlank = isBlank,
-            Memory = _place?.Memory ?? new PageMemory(_options.Limits.MemoryBudget),
-            Relay = LayAgain,
+            Memory = _place?.Memory ?? new PageMemory(_options.Limits.MemoryBudget, () => _host.Now),
+            TakeLess = TakeLess,
         };
         load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
         _loading = load;
@@ -810,6 +815,7 @@ public sealed partial class WebPage : IDisposable
         _stoppedUnpainted = _isPart = false;
         _imagesDue = null;
         _lastLayout = default;
+        _owesFrame = false;
         _movesContent = false;
         _fragmentAt = null;
         _scrollX = _scrollY = 0;

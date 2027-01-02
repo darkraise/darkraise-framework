@@ -24,6 +24,9 @@ internal interface IPageMemoryHolder
 
     /// <summary>Is laid out again, in the room that there is then.</summary>
     void LayAgain();
+
+    /// <summary>Lets go of the font files that no text uses any more; false when there is none.</summary>
+    bool LetGoOfFonts();
 }
 
 /// <summary>
@@ -31,20 +34,28 @@ internal interface IPageMemoryHolder
 /// much its own count has changed, where it counts. Pictures give way to everything else and layouts to scripts, fonts and
 /// style sheets. The count of pictures is told from any thread, all else happens on the owner thread.
 /// </summary>
-internal sealed class PageMemory(long max)
+/// <param name="max">The most bytes.</param>
+/// <param name="clock">The time of the page's host.</param>
+internal sealed class PageMemory(long max, Func<TimeSpan> clock)
 {
     // A page whose scripts leave no room still shows a part of itself.
     private const int LayoutShare = 16;
 
-    // A picture that had to go comes back once there is this much more room than it takes, and twice as much each time it goes:
-    // what holds a little more in one frame and a little less in the next does not have it read again and again.
+    // What was left out comes back once there is this much more room than it takes. Where that goes again soon after, the next
+    // time waits, and twice as long each time: what holds much in one frame and little in the next has no picture read and no
+    // page laid out again and again.
     private const int SlackShare = 64;
     private const int MostDoublings = 5;
+    private static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Calm = TimeSpan.FromMinutes(1);
 
     private readonly List<IPageMemoryHolder> _holders = [];
     private long _pictures;
     private long _layouts;
     private long _rest;
+    private bool _hasReturned = true;
+    private TimeSpan? _returnedAt;
+    private int _timesGone;
 
     public long Max { get; } = max;
 
@@ -52,6 +63,19 @@ internal sealed class PageMemory(long max)
 
     /// <summary>Gets what is left, below zero when more is held than may be.</summary>
     public long Left => Max - Held;
+
+    /// <summary>Gets the room that there is for what was left out.</summary>
+    public long RoomToReturn => Left + Spare - Slack;
+
+    /// <summary>Gets how much more room than before a layout that was cut short is made again for.</summary>
+    public long Slack => Max / SlackShare;
+
+    /// <summary>Gets when what was left out may come back at the earliest.</summary>
+    public TimeSpan ReturnsAt { get; private set; }
+
+    public bool MayReturn => clock() >= ReturnsAt;
+
+    private long Spare => _holders.Sum(static holder => holder.Spare);
 
     private long LeastOfLayouts => Max / LayoutShare;
 
@@ -74,8 +98,27 @@ internal sealed class PageMemory(long max)
         Give(0, MemoryStep.Drawn);
         if (_layouts > RoomOfLayouts)
             LayAgain(null);
-        return HasRoom(0);
+        if (HasRoom(0))
+            return true;
+        foreach (IPageMemoryHolder holder in _holders)
+            if (holder.LetGoOfFonts() && HasRoom(0))
+                return true;
+        return false;
     }
+
+    /// <summary>What was shown had to go, or is shown in part.</summary>
+    public void Gone()
+    {
+        if (!_hasReturned)
+            return;
+        _hasReturned = false;
+        TimeSpan now = clock();
+        _timesGone = now - _returnedAt < Calm ? Math.Min(_timesGone + 1, MostDoublings + 1) : 0;
+        ReturnsAt = _timesGone == 0 ? now : now + FirstWait * (1 << (_timesGone - 1));
+    }
+
+    /// <summary>What was left out comes back.</summary>
+    public void Returned() => (_hasReturned, _returnedAt) = (true, clock());
 
     /// <summary>Whether so much more of scripts, fonts or style sheets fits, when all else gives way.</summary>
     public bool HasRoom(long bytes) => _rest + bytes + Math.Min(_layouts, LeastOfLayouts) <= Max;
@@ -109,11 +152,7 @@ internal sealed class PageMemory(long max)
         return bytes <= Left;
     }
 
-    public bool CouldMakeRoom(long bytes) => bytes <= Left || bytes <= Left + _holders.Sum(static holder => holder.Spare);
-
-    /// <summary>Whether a picture that did not fit, and had to go so many times, may be tried again.</summary>
-    public bool CouldTakeBack(long bytes, int timesGone) =>
-        CouldMakeRoom(bytes + (Max / SlackShare << Math.Min(timesGone, MostDoublings)));
+    public bool CouldMakeRoom(long bytes) => bytes <= Left || bytes <= Left + Spare;
 
     private void Give(long bytes, MemoryStep last)
     {

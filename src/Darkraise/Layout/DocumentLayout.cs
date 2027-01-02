@@ -60,6 +60,10 @@ internal sealed class DocumentLayout
 
     private IReadOnlyList<HtmlElement> TopElements { get; init; } = [];
 
+    // Boxes, text, lines or items of its display list were left out for their size.
+    internal bool IsCut =>
+        Issues.Any(issue => issue.Kind is LayoutIssueKind.ContentSize or LayoutIssueKind.LineSize or LayoutIssueKind.DisplaySize);
+
     private bool RunsScripts { get; init; }
 
     private long LinesTaken { get; set; }

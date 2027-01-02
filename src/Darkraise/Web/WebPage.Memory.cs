@@ -14,22 +14,75 @@ public sealed partial class WebPage
     private DisplayList PaintList(Load page, DocumentLayout layout, bool whole) =>
         layout.Paint(LayoutBudget.DisplayBytes(page.RoomForLayout(_place is null)), whole);
 
-    private void LayAgain(Load page)
+    // Another page of the window took the room of what this one shows, which no event of its own tells the host.
+    private bool _owesFrame;
+
+    private void TakeLess(Load page, bool layout)
     {
-        if (ReferenceEquals(_current, page))
-            _layoutDirty = true;
+        if (!ReferenceEquals(_current, page))
+            return;
+        _owesFrame = _paintDirty = true;
+        _layoutDirty |= layout;
     }
+
+    // When the page is to be updated for its memory: others took some of it, or what was left out has room again.
+    private TimeSpan? MemoryDue =>
+        _current is not { } page ? null
+        : _owesFrame ? _host.Now
+        : CouldBeWhole(page) || page.Images.CouldReturn ? page.Memory.ReturnsAt
+        : null;
+
+    private void TakeBack(Load page)
+    {
+        _owesFrame = false;
+        bool couldBeWhole = CouldBeWhole(page);
+        bool couldReturn = page.Images.CouldReturn;
+        if (!couldBeWhole && !couldReturn || !page.Memory.MayReturn)
+            return;
+        if (couldBeWhole)
+        {
+            page.Memory.Returned();
+            page.CutRoom = page.RoomForLayout(_place is null);
+            _layoutDirty = true;
+        }
+        if (couldReturn)
+            page.Images.Return();
+    }
+
+    private bool CouldBeWhole(Load page) =>
+        page.CutRoom is { } room && page.RoomForLayout(_place is null) >= room + page.Memory.Slack;
+
+    // The layout or its display list is there, whole or cut short.
+    private void NoteCut(Load page, bool isCut)
+    {
+        long room = page.RoomForLayout(_place is null);
+        if (!isCut || room >= LayoutBudget.WholeRoom)
+        {
+            page.CutRoom = null;
+            return;
+        }
+        if (!(page.CutRoom <= room))
+            page.Memory.Gone();
+        page.CutRoom = room;
+    }
+
+    // The frame a script looked for elements in, and the page painted whole.
+    private void HoldLists() => _current?.HoldLists((_sought?.Frame.HeldBytes ?? 0) + (_whole?.Whole.HeldBytes ?? 0));
 
     private sealed partial class Load
     {
         private long _layoutBytes;
         private long _displayBytes;
+        private long _listBytes;
 
         internal required PageMemory Memory { get; init; }
 
-        internal required Action<Load> Relay { get; init; }
+        internal required Action<Load, bool> TakeLess { get; init; }
 
-        internal long RoomForLayout(bool isWindow) => Memory.RoomForLayout(_layoutBytes + _displayBytes, isWindow);
+        // What there was for the layout when it was cut short for that.
+        internal long? CutRoom { get; set; }
+
+        internal long RoomForLayout(bool isWindow) => Memory.RoomForLayout(_layoutBytes + _displayBytes + _listBytes, isWindow);
 
         internal void HoldLayout(long bytes)
         {
@@ -45,6 +98,14 @@ public sealed partial class WebPage
             Memory.ChangeLayout(this, by);
         }
 
+        internal void HoldLists(long bytes)
+        {
+            long by = bytes - _listBytes;
+            _listBytes = bytes;
+            if (by != 0)
+                Memory.ChangeLayout(this, by);
+        }
+
         private void HoldSheets(long characters)
         {
             _sheetText += characters;
@@ -55,6 +116,7 @@ public sealed partial class WebPage
         {
             HoldLayout(0);
             HoldDisplay(0);
+            HoldLists(0);
             HoldSheets(-_sheetText);
             Memory.Leave(this);
         }
@@ -65,10 +127,15 @@ public sealed partial class WebPage
         {
             if (step == MemoryStep.Files)
                 Files.LetGo(bytes);
-            else
-                Images.LetGo(bytes, drawn: step == MemoryStep.Drawn);
+            else if (Images.LetGo(bytes, drawn: step == MemoryStep.Drawn))
+            {
+                Memory.Gone();
+                TakeLess(this, false);
+            }
         }
 
-        void IPageMemoryHolder.LayAgain() => Relay(this);
+        void IPageMemoryHolder.LayAgain() => TakeLess(this, true);
+
+        bool IPageMemoryHolder.LetGoOfFonts() => Fonts.LetGo();
     }
 }

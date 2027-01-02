@@ -24,6 +24,9 @@ internal sealed class LayoutBudget
         _lines = MostLines;
     }
 
+    // A pass that has this much is cut by the limits alone.
+    internal const long WholeRoom = 2 * LayoutLimits.MaxContentBytes;
+
     private long MostContent => Math.Min(LayoutLimits.MaxContentBytes / _part, _room / 2);
 
     private long MostLines => Math.Min(LayoutLimits.MaxLineBytes / _part, _room / 4);

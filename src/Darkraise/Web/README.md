@@ -262,25 +262,30 @@ its own count has changed, where it counts anyway, and keeps its own limit as th
 
 | Kind | What counts | Its own limit |
 | --- | --- | --- |
-| Images | decoded pixels, with those a decode reserves; the files kept for them; the text of their sources | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
-| Layouts | boxes, text, lines and the display list, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
+| Images | decoded pixels, with those a decode reserves; the files kept for them; the text of their sources; the markup of SVG | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
+| Layouts | boxes, text, lines and the display lists, also those that are kept to find the element at a point, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
 | Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and once more for all frames |
-| Fonts | the unpacked files | `FontMemoryBudget` (128 MiB) |
+| Fonts | the unpacked files, until no face has them | `FontMemoryBudget` (128 MiB) |
 | Style sheets | their text and addresses | 32 Mi characters a document |
 
 When it is full, they give way in this order, over all frames:
 
 1. The kept files of images, those whose pixels are to be read yet last; then the pixels that the latest frame did not draw, the longest unused first.
-2. An image or a font that still has no room is not taken: the image is laid out and drawn empty, the text is shown in the next font. Scripts,
-   layouts, fonts and style sheets that grow also take the pixels that are drawn. An image that had to go comes back with a later frame, once there is
-   a sixty-fourth of the whole more than it takes, and twice as much each time that it goes, so none is decoded and dropped in turn.
+2. An image or a font that still has no room is not taken: the image is laid out and drawn empty, the text is shown in the next font, once
+   the files of fonts that no face uses any more are gone. An image whose address holds the file itself (`data:`, of more than 4 KiB) is not
+   even read then: it has no size, and its `load` event comes. A shorter address is always taken. Scripts, layouts, fonts and style sheets
+   that grow also take the pixels that are drawn.
 3. A layout gets what scripts, fonts and style sheets leave, and at least a sixteenth of the whole for all layouts together: half of its room for boxes and text, a quarter for lines and a
    quarter for the display list, and past that it is cut as at its own limits. The window has at least half of what the frames and it share. Scripts that
    grow have a layout that holds more than that laid out again.
-4. Scripts are stopped when they, the fonts and the style sheets need all of it on their own. Images never count against them.
+4. Scripts are stopped when they, the fonts that are used and the style sheets need all of it on their own. Images never count against them.
 
-What is left out is in the report, as at the kind's own limit. What is let go of is given back when it goes: an image or a frame taken out of the document, a page that is closed; script objects with the
-next measurement.
+What was left out comes back by itself, with the next `Update`, which `NextWake` asks for: an image once there is a
+sixty-fourth of the whole more than it takes, a layout once there is so much more than when it was cut. Where something has to go again within
+a minute of that, the next time waits for a second, and twice as long each time, up to 32 seconds, so nothing is read or laid out in turn with each frame.
+
+What is left out is in the report, as at the kind's own limit, until it is there. What is let go of is given back when it goes: an image or a frame taken out of the document, a page that is closed; script objects with the
+next measurement. The list of a printed document is its printer's and does not count.
 
 ## Code from text
 

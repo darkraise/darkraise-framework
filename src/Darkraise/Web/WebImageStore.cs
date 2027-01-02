@@ -127,6 +127,7 @@ public sealed class WebImageStore
         _alive = alive;
         _changed = changed;
         _empty = new Entry("", new HtmlElement("img"), "") { Status = Status.Broken };
+        _noRoom = new Entry("", new HtmlElement("img"), "") { Status = Status.Refused };
     }
 
     /// <summary>Gets when an animated image drawn in the latest display list next shows another frame, or null.</summary>
@@ -490,6 +491,7 @@ public sealed class WebImageStore
             return;
         _scale = scale;
         long paint = ++_paints;
+        long room = _hasLeftOut && _memory.MayReturn ? _memory.RoomToReturn : -1;
         _svgTargets.Forget();
         _svgFiles.Forget();
         var drawn = new List<Entry>();
@@ -525,8 +527,10 @@ public sealed class WebImageStore
         LimitMagnified(drawn);
         foreach (Entry entry in drawn)
         {
-            if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.IsLeftOut || CouldFit(entry)))
+            if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.IsLeftOut || CouldFit(entry, room)))
             {
+                if (entry.OverMemory)
+                    _memory.Returned();
                 entry.Queued = true;
                 entry.OverBudget = entry.OverMemory = false;
                 _waiting.Enqueue(entry);
@@ -621,6 +625,7 @@ public sealed class WebImageStore
         {
             _inline.Remove(element, out Entry? entry);
             Drop(entry!);
+            HoldSvg(entry!, 0);
             entry!.IsDropped = true;
         }
         _entries.RemoveAll(entry => entry.IsDropped);
@@ -647,10 +652,16 @@ public sealed class WebImageStore
     }
 
     // The report's rows, each at the element it was first found on.
-    internal int IssueCount => _entries.Sum(entry => entry.Rows.Count + (entry.IsLeftOut ? 1 : 0));
+    internal int IssueCount => _entries.Sum(entry => entry.Rows.Count + (entry.IsLeftOut ? 1 : 0)) + (_unnamed is null ? 0 : 1);
 
     internal IEnumerable<(HtmlSourcePosition At, PageIssueKind Kind, string Message)> Issues()
     {
+        if (_unnamed is { Element: var unnamed })
+            yield return (
+                unnamed.SourcePosition,
+                PageIssueKind.Limit,
+                $"An image in an address is not shown: the page needs its {MaxMemory} bytes of memory for the rest."
+            );
         foreach (Entry entry in _entries)
         {
             HtmlSourcePosition at = entry.Element.SourcePosition;
@@ -666,17 +677,22 @@ public sealed class WebImageStore
                 yield return (
                     at,
                     PageIssueKind.Limit,
-                    $"Image {entry.Shown} is not shown: the page needs its {_memory.Max.ToString("N0", CultureInfo.InvariantCulture)} bytes of memory for the rest."
+                    $"Image {entry.Shown} is not shown: the page needs its {MaxMemory} bytes of memory for the rest."
                 );
         }
     }
+
+    private string MaxMemory => _memory.Max.ToString("N0", CultureInfo.InvariantCulture);
 
     // Releases every frame; posts that arrive later are dropped.
     internal void Close()
     {
         _closed = true;
         foreach (Entry entry in _entries)
+        {
             Drop(entry);
+            HoldSvg(entry, 0);
+        }
         Reserve(-_reserved);
         NameSources(-_sourceText);
         _waiting.Clear();
@@ -702,7 +718,8 @@ public sealed class WebImageStore
             return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
         if (_options.Network is not null && !item.IsBackground && item.Element is { } image)
             return Known(image);
-        return _bySource.GetValueOrDefault(new ImageKey(item.Source, item.Sheet));
+        return _bySource.GetValueOrDefault(new ImageKey(item.Source, item.Sheet))
+            ?? (item is { IsBackground: false, Element: { } shown } ? Known(shown) : null);
     }
 
     // A source names the same file wherever it stands in the document, and another one where it starts from another folder:
@@ -739,8 +756,16 @@ public sealed class WebImageStore
             _untilRelease = LookupsPerRelease;
             Release();
         }
-        if (IsFull(key) || !_memory.TryMakeRoom(key.Length * (long)sizeof(char)))
+        if (IsFull(key))
             return _refused ??= Refused(element);
+        // The entries bound what short addresses take.
+        long bytes = key.Length * (long)sizeof(char);
+        if (!_memory.TryMakeRoom(bytes) && bytes > ShortSource)
+        {
+            if (_unnamed is not { } least || bytes < least.Bytes)
+                _unnamed = (element, bytes);
+            return _noRoom;
+        }
         NameSources(key.Length);
         // An image the store let go of keeps what it was given, also once its object URL is revoked.
         if (
@@ -752,6 +777,7 @@ public sealed class WebImageStore
         {
             kept.IsDropped = false;
             kept.Met = _paints;
+            HoldSvg(kept, SvgBytesOf(kept));
             _entries.Add(kept);
             return _bySource[key] = kept;
         }
@@ -822,6 +848,7 @@ public sealed class WebImageStore
             )
                 continue;
             Drop(entry);
+            HoldSvg(entry, 0);
             entry.IsDropped = true;
         }
         _entries.RemoveAll(entry => entry.IsDropped);
@@ -836,6 +863,13 @@ public sealed class WebImageStore
             if (entry.IsDropped)
                 _byLocation.Remove(location);
     }
+
+    private const int ShortSource = 4096;
+
+    // The entry of every image whose address holds so much, as a data: address does, that the page has no room for it: it is laid out
+    // as one without a size and looked up again with each paint. And the shortest of those since there was room.
+    private readonly Entry _noRoom;
+    private (HtmlElement Element, long Bytes)? _unnamed;
 
     private Entry? _refused;
 
@@ -983,6 +1017,7 @@ public sealed class WebImageStore
             entry.Size = header.Size;
             entry.SvgDocument = sanitized.Document;
             entry.SvgInfo = svgInfo;
+            HoldSvg(entry, SvgBytesOf(entry));
             AcceptSvg(entry, svgInfo);
             return;
         }
@@ -1056,6 +1091,7 @@ public sealed class WebImageStore
         if (text == entry.SvgText && told == entry.SvgIssues)
             return entry;
         (entry.SvgText, entry.SvgIssues) = (text, told);
+        HoldSvg(entry, SvgBytesOf(entry));
         entry.Rows.Clear();
         foreach (string issue in issues)
             entry.Rows.Add((PageIssueKind.Html, issue));
@@ -1078,6 +1114,7 @@ public sealed class WebImageStore
             return entry;
         }
         entry.SvgDocument = sanitized.Document;
+        HoldSvg(entry, SvgBytesOf(entry));
         entry.SvgInfo = info;
         entry.RasterSize = default;
         AcceptSvg(entry, info);
@@ -1142,7 +1179,8 @@ public sealed class WebImageStore
         while (DecodesInFlight < 2 && _waiting.TryDequeue(out Entry? entry))
         {
             entry.Queued = false;
-            if (entry.Status != Status.Ready || entry.LastUsed != _paints)
+            // One that had to go since it was queued waits for its turn as the others that did.
+            if (entry.Status != Status.Ready || entry.LastUsed != _paints || entry.IsLeftOut)
                 continue;
             long need = Reservation(entry, entry.Wanted);
             bool fits = Fits(need);
@@ -1160,6 +1198,7 @@ public sealed class WebImageStore
             {
                 entry.OverBudget = !isDrawable && !_isMemoryShort;
                 entry.OverMemory = !isDrawable && _isMemoryShort;
+                _hasLeftOut |= entry.OverMemory;
                 continue;
             }
             // An animation's frames take up to MaxAnimationBytes more, as far as the budget has room: the decode keeps
@@ -1191,11 +1230,11 @@ public sealed class WebImageStore
 
     // Whether an image refused for the budget might fit now: room was freed, or an image the latest list did not draw, or one
     // held larger than wanted, can give way.
-    private bool CouldFit(Entry entry) =>
-        entry.OverMemory && _memory.CouldTakeBack(Reservation(entry, entry.Drawn), entry.TimesGone)
+    private bool CouldFit(Entry entry, long room) =>
+        entry.OverMemory && Reservation(entry, entry.Drawn) <= room
         || entry.OverBudget
             && (_held + _reserved + Reservation(entry, entry.Drawn) <= _options.Limits.ImageMemoryBudget || _entries.Any(IsSpare))
-        || entry.Frames is null && _entries.Any(HoldsMore);
+        || entry.Frames is null && (!entry.OverMemory || _memory.MayReturn) && _entries.Any(HoldsMore);
 
     // Whether the latest list did not draw an image that has pixels.
     private bool IsSpare(Entry entry) => entry.Frames is not null && entry.LastUsed < _painted && !entry.Decoding;
@@ -1203,25 +1242,69 @@ public sealed class WebImageStore
     /// <summary>Gets the bytes of the pixels that the latest frame did not draw.</summary>
     internal long SpareBytes => _entries.Where(IsSpare).Sum(static entry => entry.HeldBytes);
 
+    // Some image may be left out for the memory of the page.
+    private bool _hasLeftOut;
+
+    /// <summary>Gets whether there is room now for an image of the latest frame that was left out for the memory of the page.</summary>
+    internal bool CouldReturn
+    {
+        get
+        {
+            if (!_hasLeftOut && _unnamed is null)
+                return false;
+            long least = long.MaxValue;
+            _hasLeftOut = false;
+            foreach (Entry entry in _entries)
+                if (entry.OverMemory)
+                {
+                    _hasLeftOut = true;
+                    if (entry is { Queued: false, Decoding: false, Status: Status.Ready } && entry.LastUsed == _paints)
+                        least = Math.Min(least, Reservation(entry, entry.Drawn));
+                }
+            return Math.Min(least, _unnamed?.Bytes ?? long.MaxValue) <= _memory.RoomToReturn;
+        }
+    }
+
+    /// <summary>Has the images that there is room for looked up and painted again.</summary>
+    internal void Return()
+    {
+        // A background asks for its image when it is laid out.
+        bool isNamed = _unnamed?.Bytes <= _memory.RoomToReturn;
+        if (isNamed)
+        {
+            _unnamed = null;
+            _changed(true);
+        }
+        _changed(false);
+    }
+
     /// <summary>Lets go of pixels until the page has room, those that are drawn only when told.</summary>
-    internal void LetGo(long bytes, bool drawn)
+    /// <returns>Whether any were drawn.</returns>
+    internal bool LetGo(long bytes, bool drawn)
     {
         foreach (Entry spare in _entries.Where(IsSpare).OrderBy(static entry => entry.LastUsed).ToList())
             if (_memory.Left < bytes)
                 Drop(spare);
         if (!drawn)
-            return;
+            return false;
         bool isOther = false;
         for (int i = _entries.Count - 1; i >= 0 && _memory.Left < bytes; i--)
             if (_entries[i] is { Frames: not null, Decoding: false } shown)
             {
                 Drop(shown);
-                shown.OverMemory = isOther = true;
-                shown.TimesGone++;
+                shown.OverMemory = _hasLeftOut = isOther = true;
             }
-        if (isOther)
-            _changed(false);
+        return isOther;
     }
+
+    private void HoldSvg(Entry entry, long bytes)
+    {
+        _memory.ChangePictures(bytes - entry.SvgBytes);
+        entry.SvgBytes = bytes;
+    }
+
+    private static long SvgBytesOf(Entry entry) =>
+        (entry.SvgDocument?.Length ?? 0) + sizeof(char) * (long)(entry.SvgText?.Length ?? 0);
 
     private void Reserve(long bytes)
     {
@@ -1272,7 +1355,7 @@ public sealed class WebImageStore
         long budget = _options.Limits.ImageMemoryBudget;
         List<Entry> larger = [.. _entries.Where(HoldsMore)];
         long spare = larger.Sum(static entry => entry.HeldBytes);
-        if (_held + _reserved + need - spare > budget || need - spare > _memory.Left)
+        if (_held + _reserved + need - spare > budget || !_memory.CouldMakeRoom(need - spare))
             return false;
         foreach (Entry entry in larger)
         {
@@ -1280,12 +1363,13 @@ public sealed class WebImageStore
             if (!entry.Queued)
             {
                 entry.Queued = true;
+                entry.OverBudget = entry.OverMemory = false;
                 _waiting.Enqueue(entry);
             }
-            if (_held + _reserved + need <= budget && need <= _memory.Left)
+            if (_held + _reserved + need <= budget && _memory.CouldMakeRoom(need))
                 break;
         }
-        return true;
+        return _memory.TryMakeRoom(need);
     }
 
     private void Drop(Entry entry)
@@ -1333,8 +1417,8 @@ public sealed class WebImageStore
             result.Dispose();
             return;
         }
-        // What is no picture took the room meanwhile.
-        bool isLate = _memory.Left < 0;
+        // What is no picture took the room meanwhile, and not files that are kept.
+        bool isLate = !_memory.TryMakeRoom(0);
         Reserve(-reserved);
         DecodesInFlight--;
         entry.Decoding = false;
@@ -1355,6 +1439,8 @@ public sealed class WebImageStore
         else if (isLate && result.Frames is not null)
         {
             entry.OverMemory = entry.Frames is null;
+            _hasLeftOut |= entry.OverMemory;
+            _memory.Gone();
             result.Dispose();
         }
         else if (result.Frames is { } frames)
@@ -1731,6 +1817,9 @@ public sealed class WebImageStore
 
         internal SvgDocumentInfo? SvgInfo { get; set; }
 
+        // What its markup is counted at.
+        internal long SvgBytes { get; set; }
+
         internal Held[]? Frames { get; set; }
 
         internal long HeldBytes { get; set; }
@@ -1756,10 +1845,8 @@ public sealed class WebImageStore
 
         internal bool OverBudget { get; set; }
 
-        // The page holds too much beside its images, and how many times its pixels had to go for that while they were drawn.
+        // The page holds too much beside its images.
         internal bool OverMemory { get; set; }
-
-        internal int TimesGone { get; set; }
 
         internal bool IsLeftOut => OverBudget || OverMemory;
 

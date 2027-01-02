@@ -466,6 +466,7 @@ public sealed partial class WebPage
         _scrolled[element] = now;
         _paintDirty |= now != before;
         _sought = null;
+        HoldLists();
         return true;
     }
 

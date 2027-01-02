@@ -48,6 +48,8 @@ public sealed partial class WebPage
                 next = fonts;
             if (DueOf(_current?.Styles.Motion) is { } motion && !(next <= motion))
                 next = motion;
+            if (MemoryDue is { } memory && !(next <= memory))
+                next = memory;
             return next;
         }
     }
@@ -348,6 +350,7 @@ public sealed partial class WebPage
         }
         _layout = RunLayout(page, new LayoutBudget(_meter, room: page.RoomForLayout(_place is null)), _layout, keeps: true);
         page.HoldLayout(_layout.HeldBytes);
+        NoteCut(page, _layout.IsCut);
         return StyleImpact.Layout;
     }
 

@@ -41,6 +41,7 @@ public sealed partial class WebPage
         _selectionTold = false;
         _sought = null;
         _whole = null;
+        HoldLists();
     }
 
     private static void Refuse(Load page, string message) => page.Runtime.Add(PageIssueKind.Script, message, page.FileName);
@@ -166,7 +167,10 @@ public sealed partial class WebPage
         _sought = null;
         DisplayList? frame = null;
         if (Bounded(page, _host.Now, () => frame = PaintList(page, layout, whole: false)) && frame is not null)
+        {
             _sought = (layout, _laidOutStyles, x, y, frame);
+            HoldLists();
+        }
         return frame;
     }
 
@@ -194,6 +198,7 @@ public sealed partial class WebPage
             return null;
         }
         _whole = (frame, whole);
+        HoldLists();
         return whole;
     }
 
