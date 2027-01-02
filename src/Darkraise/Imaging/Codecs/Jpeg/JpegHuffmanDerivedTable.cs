@@ -30,8 +30,9 @@ internal sealed class JpegHuffmanDerivedTable
     public const int FastBits = 10;
 
     // For every prefix that starts with a code of at most FastBits bits, the bits of its code and value together, its code's
-    // length and its symbol, a byte each from the lowest up; 0 for the others.
-    private readonly uint[] _fast = new uint[1 << FastBits];
+    // length and its symbol, a byte each from the lowest up, and above them the value when the prefix holds all of it, else
+    // 0. An entry is 0 for the other prefixes.
+    private readonly ulong[] _fast = new ulong[1 << FastBits];
 
     private JpegHuffmanDerivedTable(byte[] values) => _values = values;
 
@@ -120,7 +121,13 @@ internal sealed class JpegHuffmanDerivedTable
             {
                 uint symbol = table.Values[p];
                 uint entry = (symbol << 16) | ((uint)l << 8) | ((uint)l + (symbol & 15));
-                derived._fast.AsSpan(huffcode[p] << (FastBits - l), 1 << (FastBits - l)).Fill(entry);
+                Span<ulong> entries = derived._fast.AsSpan(huffcode[p] << (FastBits - l), 1 << (FastBits - l));
+                entries.Fill(entry);
+                int size = (int)symbol & 15;
+                int rest = FastBits - l - size;
+                if (size != 0 && rest >= 0)
+                    for (int at = 0; at < entries.Length; at++)
+                        entries[at] |= (ulong)(uint)HuffmanScanDecoder.Extend(at >> rest, size) << 32;
             }
         }
 
@@ -136,10 +143,10 @@ internal sealed class JpegHuffmanDerivedTable
 
     /// <summary>
     /// The symbol a 32-bit window starts with: the bits of its code and value together in the low byte, its code's
-    /// length in the next and the symbol in the third. 0 when the code is longer than <see cref="FastBits"/>, or none.
+    /// length in the next, the symbol in the third, and in the upper half the value, or 0 when it is too long. 0 when the code is longer than <see cref="FastBits"/>, or none.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public uint Fast(uint window) => _fast[window >> (32 - FastBits)];
+    public ulong Fast(uint window) => _fast[window >> (32 - FastBits)];
 
     /// <summary>
     /// Set when <see cref="Decode"/> met a code no symbol has, or a scan decoder a symbol its pass cannot hold

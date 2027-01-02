@@ -143,6 +143,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegFdct.cs", LibjpegTurbo + "jfdctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegFdct.Vector.cs", LibjpegTurbo + "jfdctint.c", LibjpegTurboTag),
+        ("Imaging/Codecs/Dct/JpegDctLanes.cs", LibjpegTurbo + "jfdctint.c", LibjpegTurboTag),
+        ("Imaging/Codecs/Dct/JpegQuantizer.cs", LibjpegTurbo + "jcdctmgr.c", LibjpegTurboTag),
         ("Imaging/Pixels/JpegColor.cs", LibjpegTurbo + "jdcolor.c", LibjpegTurboTag),
         ("Imaging/Pixels/JpegColor.Vector.cs", LibjpegTurbo + "jdcolor.c", LibjpegTurboTag),
         ("Imaging/Pixels/JpegResample.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),

@@ -45,8 +45,6 @@ public sealed class CheckRegistryTests
     private static readonly (string Module, string Name)[] PrimitiveSimdChecks =
     [
         ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
-        ("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8"),
-        ("Imaging/Codecs/Dct", "simd JpegFdct.Quantize"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Transform"),
         ("Imaging/Codecs/Jpeg", "simd HuffmanScanEncoder.NonZeroAc"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.Transform"),
@@ -248,7 +246,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(491, CheckRegistry.All.Count);
+        Assert.Equal(489, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

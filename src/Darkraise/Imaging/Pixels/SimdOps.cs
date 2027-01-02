@@ -30,6 +30,26 @@ internal static class SimdOps
         return Vector128.Create(a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ZipLower(Vector128<byte> a, Vector128<byte> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackLow(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(a, b);
+        return (Vector128.WidenLower(a) | (Vector128.WidenLower(b) << 8)).AsByte();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ZipUpper(Vector128<byte> a, Vector128<byte> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(a, b);
+        return (Vector128.WidenUpper(a) | (Vector128.WidenUpper(b) << 8)).AsByte();
+    }
+
     // The same by halves of 128 bits, as the instructions of 256 bits do.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Vector256<short> ZipLower(Vector256<short> a, Vector256<short> b) =>
@@ -225,6 +245,15 @@ internal static class SimdOps
             );
         return MultiplyHighPortable(a, b);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> MultiplyHigh(Vector256<short> a, Vector256<short> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> MultiplyHighIsa(Vector256<short> a, Vector256<short> b) =>
+        Avx2.IsSupported
+            ? Avx2.MultiplyHigh(a, b)
+            : Vector256.Create(MultiplyHighIsa(a.GetLower(), b.GetLower()), MultiplyHighIsa(a.GetUpper(), b.GetUpper()));
 
     internal static Vector128<short> MultiplyHighPortable(Vector128<short> a, Vector128<short> b) =>
         Vector128.Narrow(

@@ -4,89 +4,23 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Dct;
 
-// Islow8x8Scalar in 32-bit lanes: pass 1 with one lane per column, pass 2 with one lane per row, each with the scalar
-// zero-column or zero-row shortcut chosen per lane. RANGE_MASK's table maps a value by its low 10 bits to
-// clamp(x + 128, 0, 255) with x sign-extended from those bits, which is how the lanes limit.
+// Islow8x8Scalar in 16-bit lanes with products of 32 bits, as libjpeg-turbo's own vector code computes it: pass 1 with a
+// lane for each column, pass 2 with one for each row. A block whose numbers leave 16 bits on the way, which no encoder
+// makes, goes to the scalar code.
 internal static partial class JpegIdct
 {
-    public static void Islow8x8V256(
-        ReadOnlySpan<short> coefficients,
-        ReadOnlySpan<short> multipliers,
-        Span<byte> output,
-        int stride
-    )
-    {
-        CheckArguments(coefficients.Length, multipliers.Length, output.Length, stride);
-        if (IsFlat(coefficients))
-        {
-            Fill(coefficients[0] * multipliers[0], output, stride);
-            return;
-        }
+    // A column's magnitudes may add up to this: an output of pass 1 is then below 2^14, and the sum of two below 2^15.
+    private const ushort MostInColumn = 2950;
 
-        LaneBlock256 v = default;
-        Vector256<int> acZero = Vector256<int>.AllBitsSet;
-        for (int k = 0; k < 8; k++)
-        {
-            Vector256<int> c = Widen256(coefficients.Slice(k * 8, 8));
-            v[k] = c * Widen256(multipliers.Slice(k * 8, 8));
-            if (k > 0)
-                acZero &= Vector256.Equals(c, Vector256<int>.Zero);
-        }
-        Vector256<int> dc = v[0] << Pass1Bits8;
-        Butterfly(ref v, ConstBits - Pass1Bits8);
-        for (int k = 0; k < 8; k++)
-            v[k] = Vector256.ConditionalSelect(acZero, dc, v[k]);
-
-        LaneBlocks.Transpose(ref v);
-        acZero = Vector256<int>.AllBitsSet;
-        for (int k = 1; k < 8; k++)
-            acZero &= Vector256.Equals(v[k], Vector256<int>.Zero);
-        dc = (v[0] + Vector256.Create(1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
-        Butterfly(ref v, ConstBits + Pass1Bits8 + 3);
-        for (int k = 0; k < 8; k++)
-            v[k] = Vector256.ConditionalSelect(acZero, dc, v[k]);
-
-        // Each vector is a column: rows 0-3 in its lower half, rows 4-7 in its upper one.
-        Vector256<short> c04 = Trim(v[0], v[4]),
-            c15 = Trim(v[1], v[5]),
-            c26 = Trim(v[2], v[6]),
-            c37 = Trim(v[3], v[7]);
-        Vector256<int> c01 = SimdOps.ZipLower(c04, c15).AsInt32(),
-            c23 = SimdOps.ZipLower(c26, c37).AsInt32(),
-            c45 = SimdOps.ZipUpper(c04, c15).AsInt32(),
-            c67 = SimdOps.ZipUpper(c26, c37).AsInt32();
-        Vector256<short> rows01Left = SimdOps.ZipLower(c01, c23).AsInt16(),
-            rows23Left = SimdOps.ZipUpper(c01, c23).AsInt16(),
-            rows01Right = SimdOps.ZipLower(c45, c67).AsInt16(),
-            rows23Right = SimdOps.ZipUpper(c45, c67).AsInt16();
-        StoreRows(rows01Left.GetLower(), rows01Right.GetLower(), output, stride);
-        StoreRows(rows23Left.GetLower(), rows23Right.GetLower(), output[(2 * stride)..], stride);
-        StoreRows(rows01Left.GetUpper(), rows01Right.GetUpper(), output[(4 * stride)..], stride);
-        StoreRows(rows23Left.GetUpper(), rows23Right.GetUpper(), output[(6 * stride)..], stride);
-    }
-
-    // The low ten bits with their sign, as the range limit table reads them.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector256<short> Trim(Vector256<int> a, Vector256<int> b) =>
-        SimdOps.NarrowHalves((a << 22) >> 22, (b << 22) >> 22);
-
-    // Two rows, the first four samples of each in left and the others in right, kept within -128 to 127 and then raised.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void StoreRows(Vector128<short> left, Vector128<short> right, Span<byte> output, int stride)
-    {
-        Vector128<byte> samples = Vector128.NarrowWithSaturation(left, right).AsByte() ^ Vector128.Create((byte)0x80);
-        Vector128<ulong> rows = Vector128.Shuffle(samples.AsInt32(), Vector128.Create(0, 2, 1, 3)).AsUInt64();
-        BinaryPrimitives.WriteUInt64LittleEndian(output, rows[0]);
-        BinaryPrimitives.WriteUInt64LittleEndian(output[stride..], rows[1]);
-    }
-
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Islow8x8V128(
         ReadOnlySpan<short> coefficients,
         ReadOnlySpan<short> multipliers,
@@ -101,46 +35,77 @@ internal static partial class JpegIdct
             return;
         }
 
-        LaneBlock128 left = default,
-            right = default;
-        Rows(ref left, coefficients, multipliers, 0);
-        Rows(ref right, coefficients, multipliers, 1);
-        LaneBlocks.Transpose(ref left, ref right);
-        Columns(ref left);
-        Columns(ref right);
-        LaneBlocks.Transpose(ref left, ref right);
-        for (int k = 0; k < 8; k++)
+        ref short c = ref MemoryMarshal.GetReference(coefficients);
+        ref short m = ref MemoryMarshal.GetReference(multipliers);
+        Vector128<short> lost = Vector128<short>.Zero;
+        Vector128<ushort> sum = Vector128<ushort>.Zero;
+        Vector128<short> v0 = Dequantize(ref c, ref m, 0, ref lost, ref sum),
+            v1 = Dequantize(ref c, ref m, 8, ref lost, ref sum),
+            v2 = Dequantize(ref c, ref m, 16, ref lost, ref sum),
+            v3 = Dequantize(ref c, ref m, 24, ref lost, ref sum),
+            v4 = Dequantize(ref c, ref m, 32, ref lost, ref sum),
+            v5 = Dequantize(ref c, ref m, 40, ref lost, ref sum),
+            v6 = Dequantize(ref c, ref m, 48, ref lost, ref sum),
+            v7 = Dequantize(ref c, ref m, 56, ref lost, ref sum);
+        Vector128<short> wide = lost | Vector128.SubtractSaturate(sum, Vector128.Create(MostInColumn)).AsInt16();
+        if (wide != Vector128<short>.Zero)
         {
-            Vector128<ushort> row = Vector128.Narrow(left[k], right[k]).AsUInt16();
-            Vector128.Narrow(row, row).GetLower().CopyTo(output.Slice(k * stride, 8));
+            Islow8x8Scalar(coefficients, multipliers, output, stride);
+            return;
         }
+
+        Butterfly(ref v0, ref v1, ref v2, ref v3, ref v4, ref v5, ref v6, ref v7, ConstBits - Pass1Bits8);
+        LaneBlocks.Transpose(ref v0, ref v1, ref v2, ref v3, ref v4, ref v5, ref v6, ref v7);
+        Butterfly(ref v0, ref v1, ref v2, ref v3, ref v4, ref v5, ref v6, ref v7, ConstBits + Pass1Bits8 + 3);
+
+        // Each vector is a column; the samples are turned into rows once they are bytes.
+        Vector128<byte> c04 = Samples(v0, v4),
+            c15 = Samples(v1, v5),
+            c26 = Samples(v2, v6),
+            c37 = Samples(v3, v7);
+        Vector128<byte> c02 = SimdOps.ZipLower(c04, c26),
+            c46 = SimdOps.ZipUpper(c04, c26),
+            c13 = SimdOps.ZipLower(c15, c37),
+            c57 = SimdOps.ZipUpper(c15, c37);
+        Vector128<int> left = SimdOps.ZipLower(c02, c13).AsInt32(),
+            left4 = SimdOps.ZipUpper(c02, c13).AsInt32(),
+            right = SimdOps.ZipLower(c46, c57).AsInt32(),
+            right4 = SimdOps.ZipUpper(c46, c57).AsInt32();
+        ref byte to = ref MemoryMarshal.GetReference(output);
+        StoreRows(SimdOps.ZipLower(left, right), ref to, stride);
+        StoreRows(SimdOps.ZipUpper(left, right), ref Unsafe.Add(ref to, 2 * stride), stride);
+        StoreRows(SimdOps.ZipLower(left4, right4), ref Unsafe.Add(ref to, 4 * stride), stride);
+        StoreRows(SimdOps.ZipUpper(left4, right4), ref Unsafe.Add(ref to, 6 * stride), stride);
     }
 
-    private static void Rows(ref LaneBlock128 v, ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers, int half)
+    // lost takes bits where a product needs more than 16 of them, sum the magnitudes.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Dequantize(
+        ref short coefficients,
+        ref short multipliers,
+        int at,
+        ref Vector128<short> lost,
+        ref Vector128<ushort> sum
+    )
     {
-        Vector128<int> acZero = Vector128<int>.AllBitsSet;
-        for (int k = 0; k < 8; k++)
-        {
-            Vector128<int> c = Widen128(coefficients.Slice(k * 8, 8), half);
-            v[k] = c * Widen128(multipliers.Slice(k * 8, 8), half);
-            if (k > 0)
-                acZero &= Vector128.Equals(c, Vector128<int>.Zero);
-        }
-        Vector128<int> dc = v[0] << Pass1Bits8;
-        Butterfly(ref v, ConstBits - Pass1Bits8);
-        for (int k = 0; k < 8; k++)
-            v[k] = Vector128.ConditionalSelect(acZero, dc, v[k]);
+        Vector128<short> coefficient = Vector128.LoadUnsafe(ref coefficients, (nuint)at),
+            multiplier = Vector128.LoadUnsafe(ref multipliers, (nuint)at);
+        Vector128<short> product = coefficient * multiplier;
+        lost |= SimdOps.MultiplyHigh(coefficient, multiplier) ^ (product >> 15);
+        sum = Vector128.AddSaturate(sum, Vector128.Abs(product).AsUInt16());
+        return product;
     }
 
-    private static void Columns(ref LaneBlock128 v)
+    // The low ten bits with their sign, as the range limit table reads them, kept within -128 to 127 and then raised.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> Samples(Vector128<short> a, Vector128<short> b) =>
+        Vector128.NarrowWithSaturation((a << 6) >> 6, (b << 6) >> 6).AsByte() ^ Vector128.Create((byte)0x80);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreRows(Vector128<int> rows, ref byte output, int stride)
     {
-        Vector128<int> acZero = Vector128<int>.AllBitsSet;
-        for (int k = 1; k < 8; k++)
-            acZero &= Vector128.Equals(v[k], Vector128<int>.Zero);
-        Vector128<int> dc = (v[0] + Vector128.Create(1 << (Pass1Bits8 + 2))) >> (Pass1Bits8 + 3);
-        Butterfly(ref v, ConstBits + Pass1Bits8 + 3);
-        for (int k = 0; k < 8; k++)
-            v[k] = Limit(Vector128.ConditionalSelect(acZero, dc, v[k]));
+        Unsafe.WriteUnaligned(ref output, rows.AsUInt64().ToScalar());
+        Unsafe.WriteUnaligned(ref Unsafe.Add(ref output, stride), rows.AsUInt64().GetElement(1));
     }
 
     // Whether the block is its first coefficient alone, as many of a smooth picture are.
@@ -162,116 +127,58 @@ internal static partial class JpegIdct
             output.Slice(k * stride, 8).Fill(sample);
     }
 
+    // One islow pass; the vectors hold inputs 0-7 and receive outputs 0-7.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector256<int> Widen256(ReadOnlySpan<short> eight) =>
-        Vector256.WidenLower(Vector128.Create<short>(eight).ToVector256Unsafe());
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<int> Widen128(ReadOnlySpan<short> eight, int half)
+    private static void Butterfly(
+        ref Vector128<short> v0,
+        ref Vector128<short> v1,
+        ref Vector128<short> v2,
+        ref Vector128<short> v3,
+        ref Vector128<short> v4,
+        ref Vector128<short> v5,
+        ref Vector128<short> v6,
+        ref Vector128<short> v7,
+        [ConstantExpected] int shift
+    )
     {
-        Vector128<short> row = Vector128.Create<short>(eight);
-        return half == 0 ? Vector128.WidenLower(row) : Vector128.WidenUpper(row);
-    }
+        Vector128<short> low = SimdOps.ZipLower(v2, v6),
+            high = SimdOps.ZipUpper(v2, v6);
+        Vector128<int> low2 = JpegDctLanes.Sum(low, Fix0_541196100, Fix0_541196100 - Fix1_847759065),
+            high2 = JpegDctLanes.Sum(high, Fix0_541196100, Fix0_541196100 - Fix1_847759065),
+            low3 = JpegDctLanes.Sum(low, Fix0_541196100 + Fix0_765366865, Fix0_541196100),
+            high3 = JpegDctLanes.Sum(high, Fix0_541196100 + Fix0_765366865, Fix0_541196100);
+        low = SimdOps.ZipLower(v0, v4);
+        high = SimdOps.ZipUpper(v0, v4);
+        Vector128<int> low0 = JpegDctLanes.Sum(low, 1 << ConstBits, 1 << ConstBits),
+            high0 = JpegDctLanes.Sum(high, 1 << ConstBits, 1 << ConstBits),
+            low1 = JpegDctLanes.Sum(low, 1 << ConstBits, -(1 << ConstBits)),
+            high1 = JpegDctLanes.Sum(high, 1 << ConstBits, -(1 << ConstBits));
+        JpegDctLanes.Odd(
+            v7,
+            v5,
+            v3,
+            v1,
+            out JpegDctLanes.Wide tmp0,
+            out JpegDctLanes.Wide tmp1,
+            out JpegDctLanes.Wide tmp2,
+            out JpegDctLanes.Wide tmp3
+        );
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<int> Limit(Vector128<int> x) =>
-        Vector128.Clamp(((x << 22) >> 22) + Vector128.Create(128), Vector128<int>.Zero, Vector128.Create(255));
-
-    // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Butterfly(ref LaneBlock256 x, int shift)
-    {
-        Vector256<int> z2 = x[2],
-            z3 = x[6];
-        Vector256<int> z1 = (z2 + z3) * Fix0_541196100;
-        Vector256<int> tmp2 = z1 + (z3 * -Fix1_847759065);
-        Vector256<int> tmp3 = z1 + (z2 * Fix0_765366865);
-        Vector256<int> tmp0 = (x[0] + x[4]) << ConstBits;
-        Vector256<int> tmp1 = (x[0] - x[4]) << ConstBits;
-        Vector256<int> tmp10 = tmp0 + tmp3,
-            tmp13 = tmp0 - tmp3,
-            tmp11 = tmp1 + tmp2,
-            tmp12 = tmp1 - tmp2;
-
-        tmp0 = x[7];
-        tmp1 = x[5];
-        tmp2 = x[3];
-        tmp3 = x[1];
-        z1 = tmp0 + tmp3;
-        z2 = tmp1 + tmp2;
-        z3 = tmp0 + tmp2;
-        Vector256<int> z4 = tmp1 + tmp3;
-        Vector256<int> z5 = (z3 + z4) * Fix1_175875602;
-        tmp0 *= Fix0_298631336;
-        tmp1 *= Fix2_053119869;
-        tmp2 *= Fix3_072711026;
-        tmp3 *= Fix1_501321110;
-        z1 *= -Fix0_899976223;
-        z2 *= -Fix2_562915447;
-        z3 = (z3 * -Fix1_961570560) + z5;
-        z4 = (z4 * -Fix0_390180644) + z5;
-        tmp0 += z1 + z3;
-        tmp1 += z2 + z4;
-        tmp2 += z2 + z3;
-        tmp3 += z1 + z4;
-
-        Vector256<int> round = Vector256.Create(1 << (shift - 1));
-        x[0] = (tmp10 + tmp3 + round) >> shift;
-        x[7] = (tmp10 - tmp3 + round) >> shift;
-        x[1] = (tmp11 + tmp2 + round) >> shift;
-        x[6] = (tmp11 - tmp2 + round) >> shift;
-        x[2] = (tmp12 + tmp1 + round) >> shift;
-        x[5] = (tmp12 - tmp1 + round) >> shift;
-        x[3] = (tmp13 + tmp0 + round) >> shift;
-        x[4] = (tmp13 - tmp0 + round) >> shift;
-    }
-
-    // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Butterfly(ref LaneBlock128 x, int shift)
-    {
-        Vector128<int> z2 = x[2],
-            z3 = x[6];
-        Vector128<int> z1 = (z2 + z3) * Fix0_541196100;
-        Vector128<int> tmp2 = z1 + (z3 * -Fix1_847759065);
-        Vector128<int> tmp3 = z1 + (z2 * Fix0_765366865);
-        Vector128<int> tmp0 = (x[0] + x[4]) << ConstBits;
-        Vector128<int> tmp1 = (x[0] - x[4]) << ConstBits;
-        Vector128<int> tmp10 = tmp0 + tmp3,
-            tmp13 = tmp0 - tmp3,
-            tmp11 = tmp1 + tmp2,
-            tmp12 = tmp1 - tmp2;
-
-        tmp0 = x[7];
-        tmp1 = x[5];
-        tmp2 = x[3];
-        tmp3 = x[1];
-        z1 = tmp0 + tmp3;
-        z2 = tmp1 + tmp2;
-        z3 = tmp0 + tmp2;
-        Vector128<int> z4 = tmp1 + tmp3;
-        Vector128<int> z5 = (z3 + z4) * Fix1_175875602;
-        tmp0 *= Fix0_298631336;
-        tmp1 *= Fix2_053119869;
-        tmp2 *= Fix3_072711026;
-        tmp3 *= Fix1_501321110;
-        z1 *= -Fix0_899976223;
-        z2 *= -Fix2_562915447;
-        z3 = (z3 * -Fix1_961570560) + z5;
-        z4 = (z4 * -Fix0_390180644) + z5;
-        tmp0 += z1 + z3;
-        tmp1 += z2 + z4;
-        tmp2 += z2 + z3;
-        tmp3 += z1 + z4;
-
-        Vector128<int> round = Vector128.Create(1 << (shift - 1));
-        x[0] = (tmp10 + tmp3 + round) >> shift;
-        x[7] = (tmp10 - tmp3 + round) >> shift;
-        x[1] = (tmp11 + tmp2 + round) >> shift;
-        x[6] = (tmp11 - tmp2 + round) >> shift;
-        x[2] = (tmp12 + tmp1 + round) >> shift;
-        x[5] = (tmp12 - tmp1 + round) >> shift;
-        x[3] = (tmp13 + tmp0 + round) >> shift;
-        x[4] = (tmp13 - tmp0 + round) >> shift;
+        Vector128<int> lowEven = low0 + low3,
+            highEven = high0 + high3;
+        v0 = JpegDctLanes.Descale(lowEven + tmp3.Low, highEven + tmp3.High, shift);
+        v7 = JpegDctLanes.Descale(lowEven - tmp3.Low, highEven - tmp3.High, shift);
+        lowEven = low1 + low2;
+        highEven = high1 + high2;
+        v1 = JpegDctLanes.Descale(lowEven + tmp2.Low, highEven + tmp2.High, shift);
+        v6 = JpegDctLanes.Descale(lowEven - tmp2.Low, highEven - tmp2.High, shift);
+        lowEven = low1 - low2;
+        highEven = high1 - high2;
+        v2 = JpegDctLanes.Descale(lowEven + tmp1.Low, highEven + tmp1.High, shift);
+        v5 = JpegDctLanes.Descale(lowEven - tmp1.Low, highEven - tmp1.High, shift);
+        lowEven = low0 - low3;
+        highEven = high0 - high3;
+        v3 = JpegDctLanes.Descale(lowEven + tmp0.Low, highEven + tmp0.High, shift);
+        v4 = JpegDctLanes.Descale(lowEven - tmp0.Low, highEven - tmp0.High, shift);
     }
 }
