@@ -12,6 +12,9 @@ public sealed class WebViewResendTests : IDisposable
     private readonly List<(string Text, string Title, uint Type)> _asked = [];
     private int _answer;
     private int _keysWaiting;
+
+    // Long, so that a slow machine is not taken for a key that stays down.
+    private TimeSpan _keyWait = TimeSpan.FromSeconds(30);
     private Func<KeyCode, bool> _isPressed = _ => false;
 
     public WebViewResendTests() => SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
@@ -30,7 +33,7 @@ public sealed class WebViewResendTests : IDisposable
             },
             DeliverKeys = () => _keysWaiting-- > 0,
             IsPressed = key => _isPressed(key),
-            KeyWait = TimeSpan.FromMilliseconds(100),
+            KeyWait = _keyWait,
         };
 
     [Theory]
@@ -81,6 +84,7 @@ public sealed class WebViewResendTests : IDisposable
     {
         _answer = NativeMethods.IDOK;
         _isPressed = _ => true;
+        _keyWait = TimeSpan.FromMilliseconds(100);
 
         Assert.False(Ask());
 
@@ -126,6 +130,7 @@ public sealed class WebViewResendTests : IDisposable
     {
         _answer = NativeMethods.IDOK;
         _isPressed = _ => true;
+        _keyWait = TimeSpan.FromMilliseconds(100);
 
         Assert.False(Host().ShowConfirm("Sure?"));
         Host().ShowAlert("Hello");
