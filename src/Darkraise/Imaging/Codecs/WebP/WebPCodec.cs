@@ -173,7 +173,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
             Charge(0, (int)canvasBytes);
             var size = new SizeI(file.CanvasWidth, file.CanvasHeight);
             var header = new ImageHeader(size, format, file.Orientation, file.Icc, extent);
-            DecodeFrame(source, payloads, first, direct.BeginDirect(header), format, limits, charged, cancellationToken);
+            DecodeFrame(source, payloads, first, direct.BeginDirect(header).Span, format, limits, charged, cancellationToken);
             return Describe(file);
         }
 

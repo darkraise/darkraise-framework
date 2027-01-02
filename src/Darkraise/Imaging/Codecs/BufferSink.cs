@@ -23,7 +23,7 @@ public sealed class BufferSink : IPixelSink, IDisposable
 
     // Begins an image of one plane and gives its memory, rows without a gap. The decoder writes every byte there in place
     // of calling WriteRows.
-    internal Span<byte> BeginDirect(ImageHeader header) => Begin(header, cleared: false).GetPlane(0).Span;
+    internal Memory<byte> BeginDirect(ImageHeader header) => Begin(header, cleared: false).GetPlane(0);
 
     private PixelBuffer Begin(ImageHeader header, bool cleared)
     {
