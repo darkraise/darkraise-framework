@@ -21,12 +21,17 @@ internal sealed class ConversationWriter(
 {
     private const string TemplateFile = "chat_template.jinja";
 
-    // What a model without a form of its own reads before its first question, with the tools behind it.
+    // What a model without a form of its own reads around the tools, before its first question. Small models are sensitive to each
+    // phrase: where a reply "in plain text" is asked for they begin it with these words, and tools in the wrapper that other templates
+    // write around them make them wrap their calls too. So a change has to be tried with a model.
+    private const string ToolIntroduction = "These functions can help you:\n";
     private const string ToolPrompt = """
-        You can call functions. To call one, answer only with this JSON and nothing else:
+
+        To call one, reply only with this JSON and nothing else:
         {"name": <function name>, "parameters": <object with the arguments>}
-        Call a function only when it is needed; otherwise answer in plain text.
-        These are the functions:
+        Call one when the message below asks for what it does. Any other message needs no function: reply to it as a helpful assistant, from your own knowledge.
+
+        The message:
 
         """;
 
@@ -229,11 +234,20 @@ internal sealed class ConversationWriter(
         int first = written.FindIndex(message => message.Role == "user");
         if (tools.Count > 0 && first >= 0)
         {
-            IEnumerable<string> lines = tools.Select(tool => TemplateJson.Write(context, ChatTemplate.ToValue(tool)) + "\n");
-            written[first] = written[first] with { Content = $"{ToolPrompt}{string.Concat(lines)}\n{written[first].Content}" };
+            string lines = string.Concat(tools.Select(tool => WriteTool(tool, context) + "\n"));
+            written[first] = written[first] with { Content = $"{ToolIntroduction}{lines}{ToolPrompt}{written[first].Content}" };
         }
 
         return written;
+    }
+
+    private static string WriteTool(TemplateTool tool, TemplateContext context)
+    {
+        MapValue value = new();
+        value.Set(MarkedText.FromTemplate("name"), MarkedText.FromTemplate(tool.Name));
+        value.Set(MarkedText.FromTemplate("description"), MarkedText.FromTemplate(tool.Description));
+        value.Set(MarkedText.FromTemplate("parameters"), TemplateValues.FromJson(tool.Parameters));
+        return TemplateJson.Write(context, value);
     }
 
     private static string WriteCall(TemplateCall call, TemplateContext context)

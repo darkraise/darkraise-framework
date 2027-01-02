@@ -161,8 +161,7 @@ internal sealed class ChatTemplate
         }
     }
 
-    /// <summary>A tool as the templates know it.</summary>
-    internal static object ToValue(TemplateTool tool) =>
+    private static object ToValue(TemplateTool tool) =>
         Function(
             ("name", MarkedText.FromMessage(tool.Name)),
             ("description", MarkedText.FromMessage(tool.Description)),

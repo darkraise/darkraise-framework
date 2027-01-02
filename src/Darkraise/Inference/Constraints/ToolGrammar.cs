@@ -117,6 +117,17 @@ internal sealed class ToolGrammar
             JsonRules.Of(names),
             .. JsonRules.Literal("}"),
         ]);
+        if (form == ToolCallForm.Prompted)
+        {
+            int bare = call;
+            call = rules.AddRule();
+            rules.Add(call, JsonRules.Of(bare));
+            rules.Add(
+                call,
+                JsonRules.Of(rules.Enclosed([.. WriteWrapper(space), JsonRules.Of(bare), space, .. JsonRules.Literal("}")]))
+            );
+        }
+
         int root = rules.AddRule();
         rules.Add(
             root,
@@ -138,6 +149,8 @@ internal sealed class ToolGrammar
         }
 
         JsonElement json = JsonElement.Parse(call[call.IndexOf((byte)'{')..]);
+        if (json.TryGetProperty("function", out JsonElement wrapped))
+            json = wrapped;
         return new ToolCall(json.GetProperty("name").GetString()!, json.GetProperty(ArgumentsIn(Form)).GetRawText());
     }
 
@@ -197,19 +210,7 @@ internal sealed class ToolGrammar
         rules.Add(type);
         // Some models write the member that the tools have in the prompt.
         if (form == ToolCallForm.BareJson)
-            rules.Add(
-                type,
-                [
-                    .. JsonRules.Literal("\"type\""),
-                    space,
-                    .. JsonRules.Literal(":"),
-                    space,
-                    .. JsonRules.Literal("\"function\""),
-                    space,
-                    .. JsonRules.Literal(","),
-                    space,
-                ]
-            );
+            rules.Add(type, WriteType(space));
         return
         [
             .. JsonRules.Literal("{"),
@@ -221,6 +222,33 @@ internal sealed class ToolGrammar
         ];
     }
 
+    /// <summary>
+    /// What stands before the object in a wrapper that is no part of what the engine asks for: models know it from the lists of tools
+    /// of other programs.
+    /// </summary>
+    private static GrammarElement[] WriteWrapper(GrammarElement space) =>
+        [
+            .. JsonRules.Literal("{"),
+            space,
+            .. WriteType(space),
+            .. JsonRules.Literal("\"function\""),
+            space,
+            .. JsonRules.Literal(":"),
+            space,
+        ];
+
+    private static GrammarElement[] WriteType(GrammarElement space) =>
+        [
+            .. JsonRules.Literal("\"type\""),
+            space,
+            .. JsonRules.Literal(":"),
+            space,
+            .. JsonRules.Literal("\"function\""),
+            space,
+            .. JsonRules.Literal(","),
+            space,
+        ];
+
     private static Grammar CreateOpening(ToolCallForm form)
     {
         JsonRules rules = new();
@@ -229,7 +257,11 @@ internal sealed class ToolGrammar
         rules.Add(rest);
         rules.Add(rest, GrammarElement.OneOf(ByteSet.Between(0, 255)), JsonRules.Of(rest));
         int root = rules.AddRule();
-        rules.Add(root, [.. WriteLead(form, rules, space), .. WriteHead(form, rules, space), JsonRules.Of(rest)]);
+        GrammarElement[] lead = WriteLead(form, rules, space),
+            end = [.. WriteHead(form, rules, space), JsonRules.Of(rest)];
+        rules.Add(root, [.. lead, .. end]);
+        if (form == ToolCallForm.Prompted)
+            rules.Add(root, [.. lead, .. WriteWrapper(space), .. end]);
         return rules.Build(root);
     }
 }

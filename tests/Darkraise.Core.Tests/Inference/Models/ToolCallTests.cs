@@ -130,6 +130,15 @@ public sealed class ToolCallTests
     [InlineData(Plain, "```json\n{\"name\": \"stop\", \"parameters\": {}}", "", "stop{}", "ToolCalls")]
     [InlineData(Plain, "```tool_code\n{\n\"name\": \"stop\", \"parameters\": {}}", "", "stop{}", "ToolCalls")]
     [InlineData(Plain, "```\n\n{\"name\": \"say\", \"parameters\": {\"t\": \"a\\n\"}}", "", "say{\"t\": \"a\\n\"}", "ToolCalls")]
+    [InlineData(
+        Plain,
+        "{\"type\": \"function\", \"function\": {\"name\": \"paint\", \"parameters\": {\"c\": \"red\"}}}",
+        "",
+        "paint{\"c\": \"red\"}",
+        "ToolCalls"
+    )]
+    [InlineData(Plain, "{\"type\": \"function\", \"function\": {\"name\": \"stop\", \"parameters\": {}}", "", "", "Length")]
+    [InlineData(Plain, "{\"type\": \"function\", \"function\": \"none\"}$", "=", "", "Stop")]
     [InlineData(Plain, "```json\n{\"name\": \"stop\", \"param", "", "", "Length")]
     [InlineData(Plain, "```json\n{\"a\": 1}\n```$", "=", "", "Stop")]
     [InlineData(Plain, "```csharp\nstop()$", "=", "", "Stop")]
@@ -170,6 +179,11 @@ public sealed class ToolCallTests
     [InlineData(Bare, "{\"name\": \"paint\", \"parameters\": {\"c\": \"green\"}}")]
     [InlineData(Bare, "{\"name\": \"fly\", \"parameters\": {}}")]
     [InlineData(Plain, "```json\n{\"name\": $")]
+    [InlineData(Plain, "{\"name\": \"paint\", \"description\": \"\", \"parameters\": {\"type\": \"object\"}}")]
+    [InlineData(
+        Plain,
+        "```json\n{\"name\": \"paint\", \"parameters\": {\"type\": \"object\", \"properties\": {\"c\": {}}}}\n```$"
+    )]
     public async Task A_call_that_goes_wrong_is_held_to_the_tools(string template, string written)
     {
         ChatOptions options = Options("paint", "stop") with { MaxOutputTokens = 200 };
@@ -384,10 +398,13 @@ public sealed class ToolCallTests
         // The ids of the history are not used again.
         Assert.Equal("call_2", Assert.Single(response.Message!.Parts.OfType<ToolCallPart>()).Id);
         string prompt = plain.Prompt;
-        Assert.StartsWith("user:You can call functions. ", prompt);
-        Assert.Contains("\n{\"type\": \"function\", \"function\": {\"name\": \"stop\", ", prompt);
+        Assert.StartsWith(
+            "user:These functions can help you:\n{\"name\": \"stop\", \"description\": \"\", \"parameters\": {\"type\"",
+            prompt
+        );
+        Assert.Contains("}\n\nTo call one, reply only with this ", prompt);
         Assert.EndsWith(
-            "\n\nsky?|assistant:I look.\n{\"name\": \"stop\", \"parameters\": {}}\n{\"name\": \"say\", \"parameters\": {\"t\": 1.50}}|"
+            "\n\nThe message:\nsky?|assistant:I look.\n{\"name\": \"stop\", \"parameters\": {}}\n{\"name\": \"say\", \"parameters\": {\"t\": 1.50}}|"
                 + "user:{\"function\": \"stop\", \"result\": \"Error: no \\\"way\\\"\"}\n"
                 + "{\"function\": \"say\", \"result\": \"ok\"}|",
             prompt

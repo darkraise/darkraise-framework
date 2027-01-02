@@ -29,6 +29,15 @@ public sealed class ToolGrammarTests
     [InlineData("Prompted", " ```\n{\"name\": \"b-1\", \"parameters\": {}}", true)]
     [InlineData("Prompted", "```python\n{\"name\": \"b-1\", \"parameters\": {}}", false)]
     [InlineData("Prompted", "{\"type\": \"function\", \"name\": \"b-1\", \"parameters\": {}}", false)]
+    [InlineData("Prompted", "{\"type\": \"function\", \"function\": {\"name\": \"b-1\", \"parameters\": {}}}", true)]
+    [InlineData(
+        "Prompted",
+        "```json\n{\n\"type\" : \"function\" ,\n\"function\" : { \"name\": \"b-1\", \"parameters\": {} } }",
+        true
+    )]
+    [InlineData("Prompted", "{\"type\": \"function\", \"function\": {\"name\": \"b-1\", \"parameters\": {}}", false)]
+    [InlineData("Prompted", "{\"function\": {\"name\": \"b-1\", \"parameters\": {}}}", false)]
+    [InlineData("BareJson", "{\"type\": \"function\", \"function\": {\"name\": \"b-1\", \"parameters\": {}}}", false)]
     public void A_call_has_the_form_of_its_model(string form, string call, bool fits) =>
         Assert.Equal(fits, Fits(Create(Enum.Parse<ToolCallForm>(form), Tool("a", Person), Tool("b-1", "{}")).Call, call));
 
@@ -41,6 +50,9 @@ public sealed class ToolGrammarTests
     [InlineData("BareJson", "```\n{\"name\":", false)]
     [InlineData("Prompted", "```json\n{\"name\":", true)]
     [InlineData("Prompted", "```json {\"name\":", false)]
+    [InlineData("Prompted", "{\"type\": \"function\", \"function\": {\"name\":", true)]
+    [InlineData("Prompted", "{\"type\": \"function\", \"function\":", false)]
+    [InlineData("Prompted", "{\"type\": \"function\", \"name\":", false)]
     public void The_opening_tells_where_a_call_begins(string form, string text, bool isCall) =>
         Assert.Equal(isCall, Fits(Create(Enum.Parse<ToolCallForm>(form), Tool("a", "{}")).Opening!, text));
 
@@ -52,6 +64,13 @@ public sealed class ToolGrammarTests
 
         Assert.True(Fits(grammar.Call, $$$"""{"name": "a", "parameters": {"x": {{{list}}}}}"""));
         Assert.False(Fits(grammar.Call, $$$"""{"name": "a", "parameters": {"x": [{{{list}}}]}}"""));
+
+        // So does the wrapper.
+        grammar = Create(ToolCallForm.Prompted, Tool("a", "{}"));
+        Assert.True(Fits(grammar.Call, $$$"""{"name": "a", "parameters": {"x": {{{list}}}}}"""));
+        Assert.False(
+            Fits(grammar.Call, $$$$"""{"type": "function", "function": {"name": "a", "parameters": {"x": {{{{list}}}}}}}""")
+        );
     }
 
     [Fact]

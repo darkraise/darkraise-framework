@@ -14,7 +14,7 @@ using Darkraise.Translation;
 namespace Darkraise.Tests.Inference.Models;
 
 /// <summary>
-/// Uses the language models that <c>tools/inference/models.py fetch decoders</c> downloads.
+/// Uses the language models that <c>tools/inference/models.py fetch decoders</c> downloads, and Gemma 3 4B of <c>measuring</c>.
 /// <c>DARKRAISE_INFERENCE_MODELS</c> names their folder.
 /// </summary>
 [Trait("Category", "ModelFiles")]
@@ -98,6 +98,9 @@ public sealed class PublishedModelsTests
     [InlineData("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf", 1)]
     [InlineData("Qwen3.5-0.8B", 2)]
     [InlineData("Qwen3.5-0.8B-merged-GGUF/Qwen3.5-0.8B-Q8_0.gguf", 2)]
+    // These two know no tools and read of them in the words of the engine. Of the smaller one only the form of its answers is held.
+    [InlineData("gemma-3-4b-it-GGUF/gemma-3-4b-it-Q4_K_M.gguf", 4)]
+    [InlineData("gemma-3-1b-it-GGUF/gemma-3-1b-it-Q4_K_M.gguf", 10)]
     public async Task A_small_model_calls_the_right_tool_of_two(string path, int mostWrong)
     {
         (string Question, string Tool, string Argument)[] asked =
@@ -113,7 +116,9 @@ public sealed class PublishedModelsTests
             ("What are 300 pesos worth in euros?", "convert_money", "300"),
             ("Change 42 pounds into kroner, please.", "convert_money", "42"),
         ];
-        using LanguageModel model = LanguageModel.Load(PathOf(path));
+        using LanguageModel model = LanguageModel.Load(PathOf(path), o =>
+            o.Device = path.StartsWith("gemma-3-4b", StringComparison.Ordinal) ? DevicePreference.PreferGpu : o.Device
+        );
         using IChatClient client = model.AsChatClient();
         ChatOptions options = new()
         {
@@ -144,6 +149,10 @@ public sealed class PublishedModelsTests
                 || !call.Arguments.Contains(argument, StringComparison.Ordinal)
             )
                 wrong.Add($"{question} [{string.Join(", ", calls.Select(made => made.Name + made.Arguments))}] {response.Text}");
+            Assert.DoesNotMatch(
+                """^\s*(```\w*\s*)?\{[\s\S]*"(name|function)"\s*:[\s\S]*"(parameters|arguments)"\s*:""",
+                response.Text
+            );
             foreach (ToolCallPart made in calls)
             {
                 JsonElement schema = JsonElement.Parse(options.Tools.Single(t => t.Name == made.Name).InputSchema.ToJsonString());
