@@ -2013,6 +2013,9 @@ internal sealed partial class DisplayListBuilder
         bool over
     )
     {
+        // Asked twice for each run, and most runs have none: the iterator alone outweighs the run.
+        if (decorations.Count == 0)
+            return;
         foreach (DecorationItem line in Decorations(element, decorations, shadows, font, x, baseline, width, skipped, side, over))
             Add(line);
     }
