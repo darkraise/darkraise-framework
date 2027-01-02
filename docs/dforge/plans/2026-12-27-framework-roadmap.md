@@ -45,7 +45,7 @@ Done.
 
 - Report: `docs/dforge/plans/2026-12-17-webview.verify-b.md`; expansion: `2026-12-28-webview-expansion.md`.
 - Left, on Windows by hand: the save, `confirm` and `prompt` dialogs, and typing Japanese, Chinese and Korean.
-- Next: a browser that drives and polishes the web view, `2026-12-31-webview-browser.md` on `feat/webview-browser`; built, joined with `master` on that branch.
+- Finished on 2027-01-02: a browser that drives and polishes the web view, `2026-12-31-webview-browser.md`, branch `feat/webview-browser`. Left: the hand test, `docs/dforge/handoff/2026-12-31-webview-browser-hand-test.md`.
 - Preview packages have not been published. A preview no longer waits for macOS; a version tag does.
 
 ## 3. Remote

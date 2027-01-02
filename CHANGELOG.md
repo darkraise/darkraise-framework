@@ -62,6 +62,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TextBlock` lays paragraphs out in lines; scripts, text from right to left, grapheme clusters and line breaks follow Unicode 16.0.
 - `Darkraise.Css`, `Darkraise.Layout` and `Darkraise.Scripting`: the parts of the web renderer that stand alone, namely style
   sheets with selectors and the cascade, the layout of styled documents, and a JavaScript engine with limits.
+- `Darkraise.Web` loads pages from the network when a host gives it one (`WebPageOptions`): history, forms, cookies, storage by
+  site, frames, downloads and `Content-Security-Policy`, within limits of time, memory and disk (`WebLimits`). It reads and draws
+  the fonts of a page (`@font-face`). The Win32UI `WebView` stays offline until its host allows more. The sample
+  `samples/Darkraise.Browser` is a small browser on it, for reading pages: it runs in one process, without a sandbox.
 - Pages and books from right to left. `Darkraise.Layout` follows `dir`, `direction` and `unicode-bidi` as Chrome does, for lines of
   mixed text (UAX #9), blocks, floats, lists, tables, flex, grid, positioned boxes and form fields, and `Darkraise.Css` knows the
   logical properties by direction. Arabic letters join across elements, and selection, search and the pointer follow what is shown.

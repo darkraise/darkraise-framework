@@ -23,8 +23,8 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 
 ## Resume here (2027-01-02)
 
-Phase 4 and phase 5 are built and merged into `feat/webview-browser`; no other checkout or branch of this work is left. What is
-left is the owner's hand test (`2026-12-31-webview-browser-hand-test.md`) and the merge, which is the owner's to decide.
+The programme is finished: on 2027-01-02 the owner decided to merge it into `master` and end it there. What is left is the
+hand test on Windows (`2026-12-31-webview-browser-hand-test.md`).
 
 - Round 3 of phase 4 and web fonts are done. A page's fonts (`@font-face`, `document.fonts`) are read, shaped and drawn by the core
   alone; "Fonts of the page" in `src/Darkraise/Web/README.md` tells how, with the limits. With its own fonts every recorded page
@@ -66,6 +66,11 @@ On `e697eba894` the push run (53267820177) and all Windows suites with the page 
 attempt: `PingWatcherTests.A_ping_that_cannot_be_sent_counts_as_lost_and_the_watcher_goes_on` (Linux, a wait of three seconds) and
 `GitRunnerTests.A_failed_start_returns_only_after_its_process_exits` (Windows, a folder still in use) failed once. This branch does not
 touch what they test. The 31 states of the browser window were looked at in dark and light.
+
+The merge with `master` (`d3a4d60b8d`), which had gained vertical writing, text from right to left and ruby: pages with a vertical
+flow or one from the right are laid out anew at each change, all others keep what has not changed. A box with a vertical mode has
+no columns, and a subgrid in another mode than its grid is an ordinary grid. The numbers of the 30 recorded pages stayed or came
+closer to Chrome's. CI then found one fault, mended in `7ce1ad942c`: the painter allocated for lines that no text had.
 
 Not checked: a NativeAOT build of the browser itself, tests in `Category=Timing`, fuzz campaigns of an hour.
 
