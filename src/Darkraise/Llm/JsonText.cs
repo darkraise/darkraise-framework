@@ -15,15 +15,17 @@ internal static class JsonText
     private const int EscapeLength = 6;
 
     private static readonly JsonDocumentOptions Options = new() { AllowDuplicateProperties = false };
+    private static readonly JsonDocumentOptions LenientOptions = new() { AllowDuplicateProperties = true };
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>Parses one JSON value.</summary>
     /// <param name="json">The text.</param>
+    /// <param name="allowDuplicates">Whether a member may stand twice.</param>
     /// <returns>The value, whose texts can all be read.</returns>
     /// <exception cref="JsonException">
-    /// The text is no JSON, is nested deeper than 64 levels, or holds a member twice or a lone surrogate.
+    /// The text is no JSON, is nested deeper than 64 levels, or holds a lone surrogate or a member twice that may not.
     /// </exception>
-    internal static JsonElement Parse(string json)
+    internal static JsonElement Parse(string json, bool allowDuplicates = false)
     {
         byte[] utf8;
         try
@@ -34,22 +36,23 @@ internal static class JsonText
         {
             throw new JsonException("The JSON text holds a lone surrogate.", exception);
         }
-        return Parse(utf8);
+        return Parse(utf8, allowDuplicates);
     }
 
     /// <summary>Parses one JSON value.</summary>
     /// <param name="utf8Json">The text in UTF-8, without a byte order mark. It is not referenced afterwards.</param>
+    /// <param name="allowDuplicates">Whether a member may stand twice.</param>
     /// <returns>The value, whose texts can all be read.</returns>
     /// <exception cref="JsonException">
-    /// The text is no JSON or no UTF-8, is nested deeper than 64 levels, or holds a member twice or a lone surrogate.
+    /// The text is no JSON or no UTF-8, is nested deeper than 64 levels, or holds a lone surrogate or a member twice that may not.
     /// </exception>
-    internal static JsonElement Parse(ReadOnlySpan<byte> utf8Json)
+    internal static JsonElement Parse(ReadOnlySpan<byte> utf8Json, bool allowDuplicates = false)
     {
         if (!Utf8.IsValid(utf8Json))
             throw new JsonException("The JSON text is not valid UTF-8.");
         if (HasLoneSurrogate(utf8Json))
             throw new JsonException("The JSON text holds a lone surrogate.");
-        return JsonElement.Parse(utf8Json, Options);
+        return JsonElement.Parse(utf8Json, allowDuplicates ? LenientOptions : Options);
     }
 
     /// <summary>Reads a member of any kind.</summary>
@@ -72,7 +75,7 @@ internal static class JsonText
         Member(element, name) is { } member && member.ValueKind == kind ? member : null;
 
     /// <summary>Reads a text.</summary>
-    /// <param name="element">The object, from <see cref="Parse(string)"/>.</param>
+    /// <param name="element">The object, from <see cref="Parse(string, bool)"/>.</param>
     /// <param name="name">The name of the member.</param>
     /// <returns>The text, or null when the member is missing or no text.</returns>
     internal static string? String(JsonElement element, string name) => Member(element, name, JsonValueKind.String)?.GetString();

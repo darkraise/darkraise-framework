@@ -547,6 +547,26 @@ public sealed class ToolCallTests
         Assert.Contains("tool:painted", script.Prompt);
     }
 
+    [Theory]
+    [InlineData(Tagged, "«\n{\"name\": \"open\", \"arguments\": {\"v\": {\"a\": 1, \"a\": 2}}}\n»$")]
+    [InlineData(Parts, "«\n<function=open>\n<parameter=v>\n{\"a\": 1, \"a\": 2}\n</parameter>\n</function>\n»$")]
+    [InlineData(Plain, "{\"name\": \"open\", \"parameters\": {\"v\": {\"a\": 1, \"a\": 2}}}")]
+    public async Task A_member_that_stands_twice_is_told_to_the_model(string template, string written)
+    {
+        Script script = new(written, "I see.$");
+        using LanguageModel model = script.Model(template);
+        using IChatClient client = model.AsChatClient();
+        ChatTool tool = Tool("open", """{"type":"object","properties":{"v":{}}}""");
+        ChatSession session = new(client, new() { Chat = new() { Tools = [tool] } });
+
+        ChatResponse response = await session.SendAsync("go", Token);
+
+        Assert.Equal(("I see.", null), (response.Text, response.Error));
+        Assert.Equal(4, session.Messages.Count);
+        Assert.Contains("{\"a\": 2}", script.Prompt);
+        Assert.Contains("Error: The arguments are no ", script.Prompt);
+    }
+
     [Fact]
     public async Task What_a_tag_is_not_held_to_is_named()
     {

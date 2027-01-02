@@ -225,7 +225,8 @@ internal sealed class LocalChatClient(LanguageModel model) : IChatClient
     {
         try
         {
-            JsonElement json = JsonText.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments);
+            // No grammar keeps a model from writing a member twice. The prompt then has the last one.
+            JsonElement json = JsonText.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments, allowDuplicates: true);
             return json.ValueKind == JsonValueKind.Object ? json : null;
         }
         catch (JsonException)
