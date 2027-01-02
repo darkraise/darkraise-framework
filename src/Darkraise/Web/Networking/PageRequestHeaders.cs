@@ -140,7 +140,8 @@ internal sealed class PageRequestHeaders
                 || IsForbidden(header.Name, value)
                 || step.HasLostBody && OfTheBody.Contains(header.Name)
                 || step.HasLeftOrigin && header.Name.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
-                || step.Type == NetworkResponseType.Opaque && !CrossOriginRules.IsSafeWithoutAsking(header.Name, value)
+                || step is { Type: NetworkResponseType.Opaque, Request.Destination: not NetworkDestination.Report }
+                    && !CrossOriginRules.IsSafeWithoutAsking(header.Name, value)
             )
                 continue;
             length += header.Name.Length + value.Length;
@@ -234,6 +235,7 @@ internal sealed class PageRequestHeaders
             NetworkDestination.Image => "image",
             NetworkDestination.Json => "json",
             NetworkDestination.Font => "font",
+            NetworkDestination.Report => "report",
             _ => "empty",
         };
 

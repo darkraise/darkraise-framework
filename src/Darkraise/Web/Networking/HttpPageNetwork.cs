@@ -144,9 +144,10 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                         NetworkFailure.BadAnswer,
                         $"{PageFault.Named(step.Host)} sends the request on to an address that is not valid."
                     );
+                WebAddress named = Secured(request, location);
                 PageStep next = step.Redirected(
                     answer.Status,
-                    Secured(request, location),
+                    request.Upgraded?.Invoke(named) ?? named,
                     NetworkReferrerPolicies.OfHeaders(ValuesOf(answer.Headers, "Referrer-Policy")),
                     (answer.IsLocalNetwork, answer.MayBeLocal)
                 );
@@ -159,7 +160,7 @@ public sealed partial class HttpPageNetwork : IPageNetwork, IDisposable
                         NetworkFailure.RefusedCrossOrigin,
                         $"{PageFault.Named(step.Host)} sends the request on to an address with a user name."
                     );
-                if (request.MayRedirectTo?.Invoke(next.Address.ToString()) == false)
+                if (request.MayRedirectTo?.Invoke(PageStep.WithoutUser(named).ToString()) == false)
                     throw new PageNetworkException(
                         NetworkFailure.RefusedRedirect,
                         $"{PageFault.Named(step.Host)} sends the request on to an address that the page does not allow."

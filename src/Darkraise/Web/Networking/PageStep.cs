@@ -173,7 +173,10 @@ internal sealed record PageStep
                 NetworkFailure.RefusedCrossOrigin,
                 $"The page asked its own server alone, and the request led to {PageFault.Named(Host)}."
             );
-        if (!CrossOriginRules.IsSafe(Method) || Request.Redirect != NetworkRedirect.Follow)
+        if (
+            !CrossOriginRules.IsSafe(Method)
+            || Request.Redirect != NetworkRedirect.Follow && Request.Destination != NetworkDestination.Report
+        )
             return new(
                 NetworkFailure.RefusedCrossOrigin,
                 $"The page asked {PageFault.Named(Host)} without its word, which this request needs."
@@ -192,10 +195,15 @@ internal sealed record PageStep
         : WebSite.AreSame(page.Origin, origin) ? PageRelation.SameSite
         : PageRelation.CrossSite;
 
-    private void SetAddress(WebAddress address)
+    public static WebAddress WithoutUser(WebAddress address)
     {
         address = address.With("username", "") ?? address;
-        Address = address.With("password", "") ?? address;
+        return address.With("password", "") ?? address;
+    }
+
+    private void SetAddress(WebAddress address)
+    {
+        Address = WithoutUser(address);
         Text = (Address with { Fragment = null }).ToString();
         Origin = WebOrigin.Of(Text);
     }

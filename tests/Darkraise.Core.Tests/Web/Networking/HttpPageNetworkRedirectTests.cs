@@ -93,6 +93,60 @@ public sealed class HttpPageNetworkRedirectTests
         Assert.Equal(["GET /a", "GET /b"], sites.Asked.Select(ask => ask.Line));
     }
 
+    [Fact]
+    public async Task The_page_gives_another_address_for_that_of_a_redirect()
+    {
+        await using var sites = new PageSites();
+        var asked = new List<string>();
+        sites.Serve("wiki.example", _ => PageSites.Reply(302, "", "Location: http://other.example/c"));
+        sites.Serve("third.example", _ => PageSites.Reply(200));
+
+        using NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = "http://wiki.example/a",
+                Destination = NetworkDestination.Image,
+                MayRedirectTo = address =>
+                {
+                    asked.Add(address);
+                    return true;
+                },
+                Upgraded = address => address.With("host", "third.example")!,
+            }
+        );
+
+        Assert.Equal((200, "http://third.example/c"), (answer.Status, answer.Address));
+        Assert.Equal(["http://other.example/c"], asked);
+    }
+
+    [Fact]
+    public async Task A_report_goes_to_another_origin_as_what_it_is_and_no_further()
+    {
+        await using var sites = new PageSites();
+        sites.Serve("wiki.example", _ => PageSites.Reply(307, "", "Location: /b"), tls: true);
+
+        using NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = "https://wiki.example/a",
+                Destination = NetworkDestination.Report,
+                Initiator = PageSites.Page("https://shop.example/"),
+                Method = "POST",
+                Headers = [new NetworkHeader("Content-Type", "application/csp-report")],
+                Body = "{}"u8.ToArray(),
+                Credentials = NetworkCredentials.SameOrigin,
+                Redirect = NetworkRedirect.Error,
+            }
+        );
+
+        Assert.Equal(NetworkFailure.RefusedRedirect, answer.Failure);
+        PageAsk ask = Assert.Single(sites.Asked);
+        Assert.Equal(
+            ("application/csp-report", "report", "no-cors"),
+            (ask.Header("Content-Type"), ask.Header("Sec-Fetch-Dest"), ask.Header("Sec-Fetch-Mode"))
+        );
+    }
+
     [Theory]
     [InlineData("http://", NetworkFailure.BadAnswer)]
     [InlineData("http://a b.example:99999/", NetworkFailure.BadAnswer)]
