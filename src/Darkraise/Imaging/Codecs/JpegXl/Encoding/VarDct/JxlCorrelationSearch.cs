@@ -158,6 +158,7 @@ internal sealed class JxlCorrelationSearch(JxlVarDctState state, JxlXybImage ima
 
     // CFLFunction::Compute: the derivative at x, x + interval and x - interval of the cost, a third of the sum of
     // (|residual| + 1)^2 - 1 over the residuals below the threshold, with a small penalty on x.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static float Slope(
         ReadOnlySpan<float> luma,
         ReadOnlySpan<float> chroma,

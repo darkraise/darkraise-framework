@@ -68,7 +68,7 @@ internal static class JpegDctLanes
 
     /// <summary>Divided by 2 to the power of <paramref name="shift"/>, rounded, into 16 bits.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector128<short> Descale(Vector128<int> low, Vector128<int> high, [ConstantExpected] int shift)
+    public static Vector128<short> Descale(Vector128<int> low, Vector128<int> high, int shift)
     {
         Vector128<int> round = Vector128.Create(1 << (shift - 1));
         return Vector128.NarrowWithSaturation((low + round) >> shift, (high + round) >> shift);

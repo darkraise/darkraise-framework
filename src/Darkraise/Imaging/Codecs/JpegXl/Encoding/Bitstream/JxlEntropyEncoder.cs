@@ -310,6 +310,7 @@ internal static class JxlEntropyEncoder
     }
 
     // Each context's symbols with every value under one configuration.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static JxlHistogram[] CountSymbols(
         JxlUintConfig config,
         int contexts,
@@ -407,6 +408,7 @@ internal static class JxlEntropyEncoder
 
     // ANS codes the last token first and its bits are read in the opposite order, so they are gathered backwards: each
     // word holds 32 of them, the last ones in the first word.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void WriteAnsTokens(
         ReadOnlySpan<JxlToken> tokens,
         JxlEntropyCodes codes,

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Imaging.Codecs.Tiff;
 
@@ -36,6 +37,7 @@ internal static class TiffPredictor
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void UndoHorizontal(Span<byte> row, int bitsPerSample, int stride)
     {
         switch (bitsPerSample)

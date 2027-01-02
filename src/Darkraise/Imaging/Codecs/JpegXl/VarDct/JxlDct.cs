@@ -140,6 +140,7 @@ internal static class JxlDct
     }
 
     // IDCT1DWrapper<n, columns>: an n-point IDCT down each of the columns.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct1D(
         int n,
         int columns,
@@ -246,6 +247,7 @@ internal static class JxlDct
     }
 
     // IDCT1DImpl<n>: one lane of columns, from and to with their strides; tmp holds at least 2n lanes.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct<T>(int n, float[] from, int f, int fromStride, float[] to, int t, int toStride, float[] tmp, int w)
         where T : unmanaged, IJxlLane<T>
     {
@@ -337,6 +339,7 @@ internal static class JxlDct
         );
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct8<T>(float[] from, int f, int fromStride, float[] to, int t, int toStride)
         where T : unmanaged, IJxlLane<T>
     {

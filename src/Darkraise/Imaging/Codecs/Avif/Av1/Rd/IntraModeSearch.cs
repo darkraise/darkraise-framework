@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
@@ -584,6 +585,7 @@ internal static class IntraModeSearch
     // prune_intra_mode_with_hog for luma: the histogram of Sobel gradient directions over the block's inner pixels,
     // scored by av1_intra_hog_model with its output precision reduced; directional modes scoring at most threshold
     // are masked.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void PruneWithHog(
         in IntraBlock block,
         ReadOnlySpan<ushort> s,

@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
@@ -332,6 +333,7 @@ internal static class JxlModularDecoder
     }
 
     // The general track: every property, the weighted predictor when the tree uses it, and the tree walked per pixel.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void DecodeWithTree(
         JxlEntropyDecoder decoder,
         FlatTree flat,
@@ -622,6 +624,7 @@ internal static class JxlModularDecoder
             return true;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         public FlatLeaf Lookup(int[] properties, ref long steps)
         {
             ReadOnlySpan<(int Property, int Split, int Left, int Right)> nodes = CollectionsMarshal.AsSpan(_nodes);

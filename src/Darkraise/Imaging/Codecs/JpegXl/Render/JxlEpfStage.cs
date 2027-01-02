@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
 using Darkraise.Imaging.Pixels;
@@ -111,6 +112,7 @@ internal static class JxlEpfStage
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Run(
         int pass,
         JxlLoopFilter filter,
@@ -162,6 +164,7 @@ internal static class JxlEpfStage
         private readonly int _stride = width + (2 * (3 - pass));
 
         // The row's samples from x while a whole lane fits; returns where it stopped.
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         public int Run<T>(int y, int rowSigma, int x)
             where T : unmanaged, IJxlLane<T>
         {
@@ -193,6 +196,7 @@ internal static class JxlEpfStage
             return x;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass0<T>(int center, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
@@ -231,6 +235,7 @@ internal static class JxlEpfStage
             return sum;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass1<T>(int o, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {
@@ -295,6 +300,7 @@ internal static class JxlEpfStage
             return sum;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private Sum<T> Pass2<T>(int o, T invSigma)
             where T : unmanaged, IJxlLane<T>
         {

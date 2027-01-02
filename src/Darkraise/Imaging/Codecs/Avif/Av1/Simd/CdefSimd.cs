@@ -54,6 +54,7 @@ internal static class CdefSimd
 
     // Each row is two 4-lane halves: lo holds columns 0 to 3, hi columns 4 to 7. A line's partial sums are added at
     // the row's offset into that direction's 15 entries (reversed for directions 3 and 4, pairwise for 1 and 3).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int FindDirectionV128(ReadOnlySpan<ushort> image, int offset, int stride, out int variance, int coeffShift)
     {
         Span<int> partial = stackalloc int[Partials];
@@ -100,6 +101,7 @@ internal static class CdefSimd
             (Vector128.Create((ReadOnlySpan<int>)partial.Slice(at, 4)) + values).CopyTo(partial[at..]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int FindDirectionV256(ReadOnlySpan<ushort> image, int offset, int stride, out int variance, int coeffShift)
     {
         Span<int> partial = stackalloc int[Partials];
@@ -314,6 +316,7 @@ internal static class CdefSimd
 
     // Eight samples per step: a row of 8 or two of 4. They and every sum fit in 16 bits. The borders' VeryLarge is masked
     // out of the maximum as the scalar path skips it (every sample is at least 0, so a masked 0 never wins).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterBlockV128(
         Span<ushort> dst,
         int dstOffset,
@@ -430,6 +433,7 @@ internal static class CdefSimd
     }
 
     // The same over 16 samples: two rows of 8 or four of 4.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterBlockV256(
         Span<ushort> dst,
         int dstOffset,

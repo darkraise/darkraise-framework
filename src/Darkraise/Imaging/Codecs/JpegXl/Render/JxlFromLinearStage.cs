@@ -130,6 +130,7 @@ internal static class JxlFromLinearStage
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Run<T>(float[] plane, int i, int end, JxlTransfer transfer, float toPq, float inverseGamma)
         where T : unmanaged, IJxlLane<T>
     {

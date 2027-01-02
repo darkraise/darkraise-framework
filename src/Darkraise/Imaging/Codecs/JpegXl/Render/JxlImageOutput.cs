@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
@@ -281,6 +282,7 @@ internal static class JxlImageOutput
     }
 
     // Eight samples at a time; returns how many were written.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int WriteBytesV128(ReadOnlySpan<float> input, Span<byte> output, int channels, ReadOnlySpan<float> dither)
     {
         Vector128<float> low = Vector128.Create(dither),

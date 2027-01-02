@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
@@ -76,6 +77,7 @@ internal static class JxlXybConverter
     }
 
     // LinearRGBToXYB. The absorbances are not negative for any visible colour, so what is below zero is clamped.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void ConvertVectors(
         ReadOnlySpan<float> red,
         ReadOnlySpan<float> green,

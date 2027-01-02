@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
 
@@ -17,6 +18,7 @@ internal static class JxlCoefficientTokens
     // The non-zeros predicted for the first block of a group.
     private const int DefaultNonZeros = 32;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static JxlTokenBuffer Tokenize(
         JxlVarDctState state,
         int group,
@@ -42,6 +44,7 @@ internal static class JxlCoefficientTokens
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Tokenize(
         JxlVarDctState state,
         int group,
@@ -119,6 +122,7 @@ internal static class JxlCoefficientTokens
         return written;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int TokenizeBlock(
         ReadOnlySpan<int> block,
         ReadOnlySpan<int> order,

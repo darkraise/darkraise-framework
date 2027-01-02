@@ -234,6 +234,7 @@ internal static class LoopFilterSimd
     }
 
     // Four lines per step.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterV128(
         ushort[] s,
         int position,
@@ -575,6 +576,7 @@ internal static class LoopFilterSimd
     }
 
     // Eight lines per step (the _dual filters); a last 4 lines go to the 128-bit path.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void FilterV256(
         ushort[] s,
         int position,
