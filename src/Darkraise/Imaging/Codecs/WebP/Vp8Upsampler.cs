@@ -104,58 +104,41 @@ internal static partial class Vp8Upsampler
         }
     }
 
-    // Converts the first `rows` rows of a width x height picture into Rgba8 rows. rows is the picture's height for a
-    // complete picture; for a cut one it is the rows EmitFancyRGB has finished, one less than the luma rows emitted
-    // (the upsampler holds the last one back until the next row pair).
+    // Converts luma rows [from, to) as they are finished, to is even or the picture's height. The planes hold the luma row
+    // before them and its chroma row first, which the first pair needs. The last row of a picture that ends here is
+    // converted too; otherwise row to - 1 waits for the next call, as EmitFancyRGB keeps it.
     internal static void ToRgba(
         ReadOnlySpan<byte> y,
-        int yStride,
         ReadOnlySpan<byte> u,
         ReadOnlySpan<byte> v,
-        int uvStride,
         int width,
         int height,
-        int rows,
+        int from,
+        int to,
         Span<byte> rgba,
         int stride
     )
     {
-        if (rows <= 0)
-            return;
         int uvWidth = (width + 1) / 2;
-        ReadOnlySpan<byte> Row(ReadOnlySpan<byte> plane, int planeStride, int index, int length) =>
-            plane.Slice(index * planeStride, length);
-
-        ReadOnlySpan<byte> u0 = Row(u, uvStride, 0, uvWidth);
-        ReadOnlySpan<byte> v0 = Row(v, uvStride, 0, uvWidth);
-        UpsampleLinePair(Row(y, yStride, 0, width), default, u0, v0, u0, v0, rgba.Slice(0, 4 * width), default, width);
-        for (int k = 1; 2 * k < rows; k++)
+        for (int row = from == 0 ? 0 : from - 1; row < to; row += row == 0 ? 1 : 2)
         {
+            // Row 0 and the last of an even height stand alone, between a chroma row and itself.
+            bool alone = row == 0 || row == height - 1;
+            if (!alone && row + 1 == to)
+                return;
+            int top = (row / 2 - from / 2 + 1) * uvWidth;
+            int bottom = alone ? top : top + uvWidth;
+            ReadOnlySpan<byte> luma = y[((row - from + 1) * width)..];
+            Span<byte> pixels = rgba[(row * stride)..];
             UpsampleLinePair(
-                Row(y, yStride, 2 * k - 1, width),
-                Row(y, yStride, 2 * k, width),
-                Row(u, uvStride, k - 1, uvWidth),
-                Row(v, uvStride, k - 1, uvWidth),
-                Row(u, uvStride, k, uvWidth),
-                Row(v, uvStride, k, uvWidth),
-                rgba.Slice((2 * k - 1) * stride, 4 * width),
-                rgba.Slice(2 * k * stride, 4 * width),
-                width
-            );
-        }
-        if (rows == height && (height & 1) == 0 && height > 1)
-        {
-            ReadOnlySpan<byte> uLast = Row(u, uvStride, height / 2 - 1, uvWidth);
-            ReadOnlySpan<byte> vLast = Row(v, uvStride, height / 2 - 1, uvWidth);
-            UpsampleLinePair(
-                Row(y, yStride, height - 1, width),
-                default,
-                uLast,
-                vLast,
-                uLast,
-                vLast,
-                rgba.Slice((height - 1) * stride, 4 * width),
-                default,
+                luma[..width],
+                alone ? default : luma.Slice(width, width),
+                u.Slice(top, uvWidth),
+                v.Slice(top, uvWidth),
+                u.Slice(bottom, uvWidth),
+                v.Slice(bottom, uvWidth),
+                pixels[..(4 * width)],
+                alone ? default : pixels.Slice(stride, 4 * width),
                 width
             );
         }

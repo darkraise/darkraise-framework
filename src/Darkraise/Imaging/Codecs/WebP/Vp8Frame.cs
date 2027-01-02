@@ -140,12 +140,21 @@ internal sealed class Vp8Frame
         }
     }
 
-    // VP8ProcessRow with mt_method 0: reconstruct the row just parsed, filter it and emit its finished rows into the
-    // full-size planes.
-    internal void ProcessRow(int mbY, Vp8Decoder decoder, Span<byte> y, int yStride, Span<byte> u, Span<byte> v, int uvStride)
+    // VP8ProcessRow with mt_method 0: reconstruct the row just parsed, filter it and emit its finished rows into planes
+    // that begin with luma row firstRow.
+    internal void ProcessRow(
+        int mbY,
+        Vp8Decoder decoder,
+        Span<byte> y,
+        int yStride,
+        Span<byte> u,
+        Span<byte> v,
+        int uvStride,
+        int firstRow = 0
+    )
     {
         ReconstructRow(mbY, decoder);
-        FinishRow(mbY, decoder, y, yStride, u, v, uvStride);
+        FinishRow(mbY, decoder, y, yStride, u, v, uvStride, firstRow);
     }
 
     private static int CheckMode(int mbX, int mbY, int mode) =>
@@ -345,7 +354,16 @@ internal sealed class Vp8Frame
 
     // FinishRow: filter, emit rows [yStart, yEnd) as EmitYUV copies them, then rotate the held-back rows to the top of
     // the cache.
-    private void FinishRow(int mbY, Vp8Decoder decoder, Span<byte> y, int yStride, Span<byte> u, Span<byte> v, int uvStride)
+    private void FinishRow(
+        int mbY,
+        Vp8Decoder decoder,
+        Span<byte> y,
+        int yStride,
+        Span<byte> u,
+        Span<byte> v,
+        int uvStride,
+        int planeRow
+    )
     {
         int ySize = _extraRows * _yStride;
         int uvSize = _extraRows / 2 * _uvStride;
@@ -381,8 +399,8 @@ internal sealed class Vp8Frame
             int uvWidth = (width + 1) / 2;
             int rows = yEnd - yStart;
             for (int j = 0; j < rows; ++j)
-                _cacheY.AsSpan(ySource + j * _yStride, width).CopyTo(y[((yStart + j) * yStride)..]);
-            int uvStart = yStart >> 1;
+                _cacheY.AsSpan(ySource + j * _yStride, width).CopyTo(y[((yStart - planeRow + j) * yStride)..]);
+            int uvStart = (yStart - planeRow) >> 1;
             int uvRows = (rows + 1) / 2;
             for (int j = 0; j < uvRows; ++j)
             {

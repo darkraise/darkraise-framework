@@ -158,12 +158,13 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
             },
             cancellationToken
         );
-        var compositor = new WebPCompositor(
-            file,
-            AllocationHook.Allocate<byte>(canvasBytes),
-            index => HasAlpha(source, file.Frames[index]),
-            cancellationToken
-        );
+        // The first frame, which nothing is under, is decoded on the canvas when it covers it.
+        WebPFrameRecord first = file.Frames[0];
+        bool firstCovers = first is { X: 0, Y: 0 } && first.Width == file.CanvasWidth && first.Height == file.CanvasHeight;
+        byte[] canvas = CodecBuffers.Rent((int)canvasBytes);
+        if (!firstCovers)
+            canvas.AsSpan(0, (int)canvasBytes).Clear();
+        var compositor = new WebPCompositor(file, canvas, index => HasAlpha(source, file.Frames[index]), cancellationToken);
         byte[]? frameBuffer = null;
         var warnings = new List<DecodeWarning>();
         for (int index = 0; index <= lastFrame; index++)
@@ -187,9 +188,10 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                     break;
             }
 
-            if (frameBuffer is null || frameBuffer.Length < frameBytes)
+            bool onCanvas = index == 0 && firstCovers;
+            if (!onCanvas && (frameBuffer is null || frameBuffer.Length < frameBytes))
                 frameBuffer = AllocationHook.Allocate<byte>(frameBytes);
-            Span<byte> rgba = frameBuffer.AsSpan(0, frameBytes);
+            Span<byte> rgba = (onCanvas ? canvas : frameBuffer).AsSpan(0, frameBytes);
             bool drawn = true;
             try
             {
@@ -204,7 +206,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 drawn = false;
             }
 
-            if (drawn)
+            if (drawn && !onCanvas)
                 compositor.Draw(index, rgba);
             if (output is not null)
                 CanvasDelivery.Deliver(
@@ -219,6 +221,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 );
         }
 
+        CodecBuffers.Return(canvas);
         ImageInfo info = Describe(file);
         return warnings.Count == 0 ? info : info with { Warnings = [.. file.Warnings, .. warnings] };
     }
@@ -235,7 +238,6 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         CancellationToken cancellationToken
     )
     {
-        rgba.Clear();
         if (frame.Lossless)
         {
             // idec_dec.c DecodeVP8LHeader: a cut VP8L payload below an eighth of its declared size yields no picture.
@@ -290,6 +292,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         vp8.DecodeRgba(rgba, stride, cancellationToken);
         charged += vp8.YuvPlaneBytes;
         int rows = vp8.RowsAvailable;
+        rgba[(rows * stride)..].Clear();
         if (frame.AlphaOffset < 0)
             return;
 
@@ -299,7 +302,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
                 $"The ALPH plane needs {planeBytes} bytes beyond the {charged} already charged; the limit is {limits.MaxDecompressedBytes}."
             );
         charged += planeBytes;
-        byte[] plane = AllocationHook.Allocate<byte>(planeBytes);
+        byte[] plane = CodecBuffers.Rent(checked((int)planeBytes));
         byte[] alph = payloads.ReadData(new RiffChunk(AlphId, frame.AlphaOffset, frame.AlphaSize));
         WebPAlphaDecoder.Decode(
             alph,
@@ -322,6 +325,7 @@ public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
         if (yuvRows > alphaRows)
             throw new MalformedFileException($"The ALPH chunk at byte {frame.AlphaOffset - 8} does not decode.");
         WebPAlphaDecoder.Merge(plane, frame.Width, Math.Min(rows, alphaRows), rgba, stride);
+        CodecBuffers.Return(plane);
     }
 
     // The demuxer's has_alpha (demux.c StoreFrame, SetFrameInfo): an ALPH chunk, or a VP8L header's alpha hint.

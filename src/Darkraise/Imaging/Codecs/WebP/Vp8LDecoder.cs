@@ -300,11 +300,11 @@ internal static class Vp8LDecoder
                 _transforms = [.. transforms];
                 long count = (long)pixelWidth * height;
                 Charge(count * sizeof(uint), "pixel buffer");
-                _pixels = AllocationHook.Allocate<uint>(count);
+                _pixels = CodecBuffers.RentPixels(checked((int)count));
                 long cacheCount = (long)width * (1 + RowsPerBatch);
                 Charge(cacheCount * sizeof(uint), "row cache");
                 _rowCache = AllocationHook.Allocate<uint>(cacheCount);
-                pixels = _pixels;
+                pixels = _pixels.AsSpan(0, (int)count);
             }
 
             bool eightBit =
@@ -318,6 +318,8 @@ internal static class Vp8LDecoder
                 : cutOff ? EndRule.Stop
                 : EndRule.Fail;
             DecodeImageData(pixels, pixelWidth, height, codes, cache, cacheBits, level0: true, rule);
+            if (_pixels is not null)
+                CodecBuffers.ReturnPixels(_pixels);
             return _lastRow;
         }
 
