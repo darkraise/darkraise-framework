@@ -63,7 +63,7 @@ public sealed class SharedAgentTests
             function fails() { throw new Error('theirs') }
             var A = class { constructor(v) { this.v = v } };
             """,
-            new ScriptEngineOptions { Clock = () => TimeSpan.Zero, CodeFromText = () => null }
+            new ScriptEngineOptions { Clock = () => TimeSpan.Zero, CodeFromText = (_, _) => null }
         );
         // Only the first may be asked whether code may be made of a text; the second has its own word.
         if (source.Contains("eval", StringComparison.Ordinal) || source.Contains("Function(", StringComparison.Ordinal))

@@ -1,3 +1,5 @@
+using Darkraise.Web.Bindings;
+
 namespace Darkraise.Web.Networking;
 
 /// <summary>A header's name, compared without regard to case, and its value.</summary>
@@ -34,6 +36,9 @@ public enum NetworkDestination
 
     /// <summary>A font. It is asked for with <see cref="NetworkMode.Cors"/>.</summary>
     Font,
+
+    /// <summary>What a page tells its server went against its policies. Nobody reads the answer.</summary>
+    Report,
 }
 
 /// <summary>What another origin's server has to agree to (the Fetch standard's modes). A page and a frame need no word of it.</summary>
@@ -175,9 +180,13 @@ public sealed class NetworkRequest
 
     /// <summary>
     /// Gets what is asked, on any thread, with the address of each redirect before it is followed: false ends the request with
-    /// <see cref="NetworkFailure.RefusedRedirect"/>. Null where the page follows any.
+    /// <see cref="NetworkFailure.RefusedRedirect"/>. Null where the page follows any. A page that has
+    /// <c>upgrade-insecure-requests</c> takes no answer from an address over http that it would have asked for over https.
     /// </summary>
     public Func<string, bool>? MayRedirectTo { get; init; }
+
+    // Gives, on any thread, the address to ask for in place of one that a redirect leads to (Upgrade Insecure Requests §4.1).
+    internal Func<WebAddress, WebAddress>? Upgraded { get; init; }
 
     /// <summary>
     /// Gets whether another origin is asked before the request in <see cref="NetworkMode.Cors"/>, though a form could have sent

@@ -12,7 +12,7 @@ internal static class TextCode
                 Limits = limits ?? new ScriptLimits { TaskTimeout = TimeSpan.FromMinutes(1) },
                 Clock = clock,
                 Console = (_, text) => lines?.Add(text),
-                CodeFromText = () => null,
+                CodeFromText = (_, _) => null,
             }
         );
 

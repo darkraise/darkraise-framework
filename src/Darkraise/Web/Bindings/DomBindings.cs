@@ -627,7 +627,11 @@ internal sealed partial class DomBindings
                 if (node is not HtmlElement element)
                     continue;
                 if (connected)
+                {
                     dom.Connected(element);
+                    dom.HideNonce(element);
+                    dom.Page.Identity.Guard?.Look(element);
+                }
                 bool attached = inDocument && (!hasShadowTrees || ReferenceEquals(element, child) || IsInDocument(element));
                 // Markup a script wrote brings images, which load from now on, and nodes it made bring scripts.
                 if (element.LocalName is "img" or "input")
@@ -739,6 +743,12 @@ internal sealed partial class DomBindings
                 dom.DetailsChanged(element, oldValue is not null);
                 if (oldValue is null && element.HasAttribute("open"))
                     dom.Page.DetailsOpened(element);
+            }
+            if (name.Equals("nonce", StringComparison.OrdinalIgnoreCase))
+            {
+                dom.Page.Identity.Guard?.ForgetNonce(element);
+                if (dom.WrapperOf(element) is { } wrapper)
+                    wrapper.Nonce = null;
             }
             if (name.Equals("src", StringComparison.OrdinalIgnoreCase))
                 MayRun(element);
@@ -1310,10 +1320,13 @@ internal interface IScriptPage
     (string File, int Line, int Column) PlaceOf(ScriptError error);
 
     // Why no text of a script becomes code, which the report then tells once; null when it may.
-    string? CodeRefusal(bool isTrusted);
+    string? CodeRefusal(string text, string sink, bool isTrusted);
 
     // Whether a policy lets no plain text become markup, code or a script's address.
-    bool RequiresTrustedTypes { get; }
+    bool WatchesTrustedTypes { get; }
+
+    /// <summary>A text that the page did not check goes to a place that wants it: tells of that, and whether it is refused.</summary>
+    bool RefusesText(string sink, string text);
 
     // Why the page may make no Trusted Types policy of a name.
     PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken);

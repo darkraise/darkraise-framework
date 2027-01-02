@@ -32,6 +32,9 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 {
     private const int MaxShown = 256;
 
+    /// <summary>Gets the address that the page named, where another is asked for; null for the same.</summary>
+    internal string? Named { get; init; }
+
     private static readonly HashSet<string> NetworkSchemes = new(StringComparer.OrdinalIgnoreCase)
     {
         "http",

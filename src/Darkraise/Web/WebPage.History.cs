@@ -185,6 +185,7 @@ public sealed partial class WebPage
             Method = entry.Posted is null ? "GET" : "POST",
             Body = entry.Posted?.Body,
             ContentType = entry.Posted?.ContentType,
+            FormGate = entry.Posted is null ? null : entry.Document.FormGate,
             Initiator = entry.Document.Initiator,
             Referrer = entry.Document.Referrer,
             CacheMode = mode,
@@ -231,6 +232,7 @@ public sealed partial class WebPage
                 Initiator = left.Document.Initiator,
                 Referrer = left.Document.Referrer,
                 Allows = left.Document.Allows,
+                FormGate = left.Document.FormGate,
             }
         )
         {

@@ -52,6 +52,7 @@ internal sealed partial class DomBindings
         "reset",
         "resize",
         "scroll",
+        "securitypolicyviolation",
         "select",
         "submit",
         "toggle",

@@ -30,6 +30,7 @@ public sealed partial class WebPage
             return Task.FromResult<ReadOnlyMemory<byte>?>(null);
         if (page.Identity.Guard is { } guard && guard.GateOf(PolicyDirective.Image).RefusalOf(icon) is { } refusal)
         {
+            guard.TellRefusal(guard.GateOf(PolicyDirective.Image), icon);
             (PageIssueKind kind, string message) = ReportClassification.Unloaded("icon", icon.Location, icon, refusal);
             guard.Tell(kind, message);
             return Task.FromResult<ReadOnlyMemory<byte>?>(null);

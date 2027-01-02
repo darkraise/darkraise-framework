@@ -173,6 +173,23 @@ internal sealed class EventInterface
         ("error", JsValue.Undefined)
     );
 
+    public static readonly EventInterface SecurityPolicyViolation = new(
+        "SecurityPolicyViolationEvent",
+        Event,
+        ("documentURI", ""),
+        ("referrer", ""),
+        ("blockedURI", ""),
+        ("violatedDirective", ""),
+        ("effectiveDirective", ""),
+        ("originalPolicy", ""),
+        ("sourceFile", ""),
+        ("sample", ""),
+        ("disposition", "enforce"),
+        ("statusCode", 0),
+        ("lineNumber", 0),
+        ("columnNumber", 0)
+    );
+
     // Each after its parent.
     public static readonly EventInterface[] All =
     [
@@ -205,6 +222,7 @@ internal sealed class EventInterface
         MediaChange,
         Error,
         Close,
+        SecurityPolicyViolation,
     ];
 
     private EventInterface(string name, EventInterface? parent, params (string Name, JsValue Default)[] members)

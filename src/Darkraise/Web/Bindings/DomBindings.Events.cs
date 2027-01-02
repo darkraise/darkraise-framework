@@ -129,8 +129,15 @@ internal sealed partial class DomBindings
         {
             (string name, JsValue initial) = part.Members[i];
             JsValue value = init.Get(name);
-            if (!value.IsUndefined)
-                e.Values[part.Start + i] = InitValue(initial, value);
+            if (value.IsUndefined)
+                continue;
+            value = InitValue(initial, value);
+            if (name == "disposition" && value.AsString() is not ("enforce" or "report"))
+                throw JsException.Type(
+                    $"Failed to construct '{kind.Name}': Failed to read the 'disposition' property from '{kind.Name}Init': "
+                        + "The provided value is not a valid enum value of type SecurityPolicyViolationEventDisposition."
+                );
+            e.Values[part.Start + i] = value;
         }
         return e.AsValue();
     }
@@ -299,7 +306,9 @@ internal sealed partial class DomBindings
             IsTrusted = trusted,
             TimeStamp = Milliseconds(Page.Now),
             Scroll = Page.Scroll,
-            Composed = kind.Is(EventInterface.Ui) || type is "input" or "command" or "copy" or "cut" or "paste",
+            Composed =
+                kind.Is(EventInterface.Ui)
+                || type is "input" or "command" or "copy" or "cut" or "paste" or "securitypolicyviolation",
         };
         if (kind.Is(EventInterface.Ui))
             e.Set("view", Realm.GlobalThis.AsValue());

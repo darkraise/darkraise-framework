@@ -491,7 +491,7 @@ public sealed class TextCodeTests
     [Fact]
     public void Code_is_nobody_s_only_while_no_script_runs()
     {
-        var engine = new ScriptEngine(new ScriptEngineOptions { CodeFromText = () => null, OriginOfUnasked = "nobody" });
+        var engine = new ScriptEngine(new ScriptEngineOptions { CodeFromText = (_, _) => null, OriginOfUnasked = "nobody" });
         var eval = (JsFunction)engine.Evaluate("eval").Value.ObjectOrNull!;
 
         Assert.Null(engine.Evaluate("(0, eval)('missing')").Error!.Origin);

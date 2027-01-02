@@ -1,3 +1,5 @@
+using Darkraise.Web.Bindings;
+
 namespace Darkraise.Web.Networking;
 
 /// <summary>Sends the requests of a page that say which addresses a redirect may lead to.</summary>
@@ -14,13 +16,16 @@ internal static class HeldRequests
     {
         NetworkResponse response = await network.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (
-            request.MayRedirectTo is not { } allows
-            || response.Failure != NetworkFailure.None
+            response.Failure != NetworkFailure.None
             || response.Address == request.Address
-            || allows(response.Address)
+            || !IsInsecure(request, response.Address) && request.MayRedirectTo?.Invoke(response.Address) != false
         )
             return response;
         response.Dispose();
         return NetworkResponse.Failed(request.Address, NetworkFailure.RefusedRedirect, Refusal);
     }
+
+    // The page's policies were asked about the address that should have been asked for in place of this one.
+    private static bool IsInsecure(NetworkRequest request, string address) =>
+        request.Upgraded is { } upgraded && WebAddress.Parse(address, null) is { } asked && upgraded(asked) != asked;
 }

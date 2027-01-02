@@ -102,6 +102,7 @@ internal sealed class HtmlTokenizer
     // ---- Current tag being assembled ----
     private bool _isEndTag;
     private bool _isSelfClosing;
+    private bool _hasDuplicateAttribute;
 
     // Tag name built up character by character (lower-cased).
     private readonly StringBuilder _tagNameBuffer = new();
@@ -1354,7 +1355,12 @@ internal sealed class HtmlTokenizer
             return new EndTagToken(name) { Line = _tokenLine, Column = _tokenColumn };
         }
 
-        return new StartTagToken(name, attrs, _isSelfClosing) { Line = _tokenLine, Column = _tokenColumn };
+        return new StartTagToken(name, attrs, _isSelfClosing)
+        {
+            Line = _tokenLine,
+            Column = _tokenColumn,
+            HasDuplicateAttribute = _hasDuplicateAttribute,
+        };
     }
 
     private CommentToken EmitComment()
@@ -1395,6 +1401,7 @@ internal sealed class HtmlTokenizer
     {
         _isEndTag = isEndTag;
         _isSelfClosing = false;
+        _hasDuplicateAttribute = false;
         _tagNameBuffer.Clear();
         _attrNameBuffer.Clear();
         _attrValueBuffer.Clear();
@@ -1428,7 +1435,8 @@ internal sealed class HtmlTokenizer
         {
             if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase))
             {
-                // Duplicate — drop silently.
+                // Duplicate — dropped; the element remembers that there was one.
+                _hasDuplicateAttribute = true;
                 _attrNameBuffer.Clear();
                 _attrValueBuffer.Clear();
                 return;

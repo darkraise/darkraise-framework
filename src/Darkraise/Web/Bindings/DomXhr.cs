@@ -195,10 +195,11 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             return;
         _sentAt = dom.Page.Now;
         _sentBody = body;
-        string? refusal = dom.ConnectGate?.RefusalOf(address);
+        HeldLoad held = dom.HoldConnection(address);
+        string? refusal = held.Refusal;
         if (refusal is null && DomBindings.IsAskedOfNetwork(address))
         {
-            SendNow(address);
+            SendNow(held);
             return;
         }
         string? reason = refusal ?? "too many requests wait.";
@@ -218,11 +219,11 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         );
     }
 
-    private void SendNow(WebAddress address)
+    private void SendNow(HeldLoad held)
     {
         int run = _run;
         _exchange = dom.Page.Requests!.Send(
-            exchange => RequestOf(address, _sentBody, exchange),
+            exchange => RequestOf(held, _sentBody, exchange),
             this,
             _timeout > 0 ? _sentAt + TimeSpan.FromMilliseconds(_timeout) - dom.Page.Now : null,
             tellsProgress: true
@@ -246,7 +247,7 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
         _signIn = null;
         _headers.Take([new("Authorization", "Basic " + Convert.ToBase64String(DomBindings.Utf8(signIn)))]);
         _exchange?.Cancel();
-        SendNow(_address!);
+        SendNow(dom.HoldConnection(_address!));
         return true;
     }
 
@@ -436,10 +437,10 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             tracer.Visit(made);
     }
 
-    private NetworkRequest RequestOf(WebAddress address, ReadOnlyMemory<byte>? body, ScriptExchange exchange) =>
+    private NetworkRequest RequestOf(HeldLoad held, ReadOnlyMemory<byte>? body, ScriptExchange exchange) =>
         new()
         {
-            Address = address.ToString(),
+            Address = held.Address.ToString(),
             Destination = NetworkDestination.Fetch,
             Initiator = dom.Page.Identity.Initiator,
             Method = _method,
@@ -449,7 +450,8 @@ internal sealed class DomXhr(JsObject prototype, DomBindings dom, ListenerTarget
             Referrer = dom.OwnReferrer,
             ReferrerPolicy = dom.PagePolicy,
             Mode = NetworkMode.Cors,
-            MayRedirectTo = dom.ConnectGate?.MayRedirectTo,
+            MayRedirectTo = held.MayRedirectTo,
+            Upgraded = held.Upgraded,
             Credentials = HasCredentials ? NetworkCredentials.Include : NetworkCredentials.SameOrigin,
             // What a page hears of its upload tells how far another server took it.
             AsksFirst = _isUploadHeard,

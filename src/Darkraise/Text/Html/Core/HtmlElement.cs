@@ -79,6 +79,12 @@ public class HtmlElement : HtmlNode
     /// </summary>
     internal bool IsReadWithoutScripts { get; set; }
 
+    /// <summary>
+    /// Whether its tag gave an attribute more than once: markup that was left open before it may have put its own there (Content
+    /// Security Policy 3 §6.7.3.1). A clone has no tag.
+    /// </summary>
+    internal bool HasDuplicateAttribute { get; set; }
+
     /// <summary>How far a custom element is: whether a script's class made or took it over.</summary>
     internal CustomElementState CustomState { get; set; }
 

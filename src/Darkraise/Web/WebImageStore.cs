@@ -283,6 +283,52 @@ public sealed class WebImageStore
             Settle(element, request);
     }
 
+    /// <summary>
+    /// Holds the images of the markup behind a script to the policy that the script gave the page: a browser would not have met them
+    /// yet. One that is named before the script too is there already.
+    /// </summary>
+    /// <param name="behind">The elements behind the script.</param>
+    /// <param name="since">The number of policies that the page had before.</param>
+    internal void Hold(IReadOnlyList<HtmlElement> behind, int since)
+    {
+        if (_closed || _page.Guard is not { IsActive: true } guard)
+            return;
+        var elements = new HashSet<HtmlElement>(behind, ReferenceEqualityComparer.Instance);
+        foreach (HtmlElement element in behind)
+        {
+            if (
+                !IsImage(element)
+                || !_requested.TryGetValue(element, out Request? request)
+                || request.Entry is not { Kind: WebReferenceKind.Web or WebReferenceKind.Data or WebReferenceKind.Object } entry
+                || !elements.Contains(entry.Element)
+            )
+                continue;
+            LoadGate gate = guard.GateOf(element.LocalName == "object" ? PolicyDirective.Object : PolicyDirective.Image, element);
+            if (gate.Equals(entry.Gate))
+                continue;
+            entry.Gate = gate;
+            if (guard.TellRefusal(gate, entry.File, since: since) is not { } refusal)
+                continue;
+            if (entry.Status == Status.Reading)
+            {
+                entry.LateRefusal = refusal;
+                continue;
+            }
+            RefuseLate(entry, refusal);
+            AskFor(element, request.Key, entry);
+            _changed(true);
+        }
+    }
+
+    private void RefuseLate(Entry entry, string refusal)
+    {
+        entry.LateRefusal = refusal;
+        Drop(entry);
+        HoldSvg(entry, 0);
+        (entry.Size, entry.IsSvg, entry.SvgDocument, entry.SvgInfo) = (null, false, null, null);
+        entry.Fail(ReportClassification.Unloaded("image", entry.Source, entry.File, refusal));
+    }
+
     // The images with loading=lazy that were not near the viewport yet, and those that were: none waits twice.
     private readonly HashSet<HtmlElement> _lazy = new(ReferenceEqualityComparer.Instance);
     private readonly ConditionalWeakTable<HtmlElement, StrongBox<float>> _woken = [];
@@ -809,6 +855,7 @@ public sealed class WebImageStore
             Met = _paints,
             Object = given,
             Kind = resolved.Kind,
+            Named = resolved.Named,
             IsBackground = isBackground,
             Sheet = isBackground ? from : null,
             Cors = cors,
@@ -917,7 +964,10 @@ public sealed class WebImageStore
             {
                 if (!Alive())
                     return;
-                Accept(entry, header);
+                if (entry.LateRefusal is { } refusal)
+                    RefuseLate(entry, refusal);
+                else
+                    Accept(entry, header);
                 foreach (HtmlElement element in entry.Waiting)
                     if (_requested.TryGetValue(element, out Request? request) && ReferenceEquals(request.Entry, entry))
                         Settle(element, request);
@@ -952,11 +1002,16 @@ public sealed class WebImageStore
                 isLast,
                 entry.Cors is { } credentials ? new CorsFetch(credentials, _page.ReferrerTo(entry.Location, policy)) : null,
                 entry.Gate,
+                tells: !isLast,
                 most: 0
             );
             return;
         }
-        PageFile file = entry.Gate?.RefusalOf(entry.File) is { } refusal
+        string? refused =
+            entry.Gate is not { } gate ? null
+            : isLast ? gate.RefusalOf(entry.File)
+            : _page.Guard!.TellRefusal(gate, entry.File);
+        PageFile file = refused is { } refusal
             ? new PageFile { Location = entry.Location, Reason = refusal }
             : PageFile.Of(entry.Location, known);
         _host.RunBackground(() =>
@@ -1444,7 +1499,7 @@ public sealed class WebImageStore
         Reserve(-reserved);
         DecodesInFlight--;
         entry.Decoding = false;
-        if (entry.IsDropped)
+        if (entry.IsDropped || entry.LateRefusal is not null)
         {
             result.Dispose();
             Pump();
@@ -1796,7 +1851,10 @@ public sealed class WebImageStore
 
         internal WebReferenceKind Kind { get; init; }
 
-        internal WebReference File => new(Kind, Location, null);
+        // The address that the page named, where another is asked for.
+        internal string? Named { get; init; }
+
+        internal WebReference File => new(Kind, Location, null) { Named = Named };
 
         internal string Shown => WebReference.Shown(Kind == WebReferenceKind.Web ? Location : Source);
 
@@ -1812,7 +1870,10 @@ public sealed class WebImageStore
         internal NetworkCredentials? Cors { get; init; }
 
         // What the page's policies hold it to, its pixels as the size that was read before.
-        internal LoadGate? Gate { get; init; }
+        internal LoadGate? Gate { get; set; }
+
+        // Why a policy that came while its header was read lets it not through; null while none has.
+        internal string? LateRefusal { get; set; }
 
         // What an object URL gave, which the page may revoke before the image is decoded, or decoded again.
         internal ResourceLoadResult? Object { get; init; }

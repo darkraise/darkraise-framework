@@ -26,6 +26,10 @@ internal static class LocalNetwork
     /// <summary>Gets whether the way to a server cannot be read by others (the Fetch standard's trustworthy addresses).</summary>
     public static bool IsTrustworthy(WebAddress address) => address.Scheme == "https" || IsThisComputer(address.Hostname!);
 
+    // The same for an address that may be of something else than the web.
+    public static bool IsTrustworthyWeb(WebAddress address) =>
+        address is { Scheme: "http" or "https", Hostname.Length: > 0 } && IsTrustworthy(address);
+
     // A name or number that says so by itself; nothing is looked up.
     public static bool IsThisComputer(string host) =>
         IsLocalhost(host) || IPAddress.TryParse(host, out IPAddress? address) && IPAddress.IsLoopback(address);

@@ -17,13 +17,10 @@ internal static class FramingRules
     public static bool Allow(IReadOnlyList<NetworkHeader> headers, WebOrigin own, IReadOnlyList<WebOrigin> around)
     {
         bool hasPolicy = false;
-        WebAddress self = AddressOf(own);
         foreach (string[] words in ContentPolicies.Of(headers, "frame-ancestors"))
         {
             hasPolicy = true;
-            var sources = new SourceList(words);
-            // An origin has no path that a source could be held to.
-            if (!around.All(page => !page.IsOpaque && sources.Matches(AddressOf(page), self, isRedirected: true)))
+            if (!Allow(words, own, around))
                 return false;
         }
         if (hasPolicy)
@@ -35,6 +32,18 @@ internal static class FramingRules
         if (options.Count > 1 && options.Overlaps(["deny", "sameorigin", "allowall"]) || options.Contains("deny"))
             return false;
         return !options.Contains("sameorigin") || around.All(page => page.Equals(own));
+    }
+
+    /// <summary>Decides for the sources of one <c>frame-ancestors</c>.</summary>
+    public static bool Allow(ReadOnlySpan<string> sources, WebOrigin own, IReadOnlyList<WebOrigin> around)
+    {
+        var list = new SourceList(sources);
+        WebAddress self = AddressOf(own);
+        foreach (WebOrigin page in around)
+            // An origin has no path that a source could be held to.
+            if (page.IsOpaque || !list.Matches(AddressOf(page), self, isRedirected: true))
+                return false;
+        return true;
     }
 
     private static WebAddress AddressOf(WebOrigin origin) =>

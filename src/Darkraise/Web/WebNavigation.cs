@@ -1,3 +1,4 @@
+using Darkraise.Web.Bindings;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -49,6 +50,14 @@ public sealed record WebNavigation
 
     /// <summary>Gets what the page that sent a form there says of each redirect; null when it may lead anywhere.</summary>
     internal Func<string, bool>? MayRedirectTo { get; init; }
+
+    /// <summary>Gets what the page that sent a form there holds it to, also where the form is sent again; null for no form.</summary>
+    internal LoadGate? FormGate { get; init; }
+
+    /// <summary>
+    /// Gets what gives, on any thread, the address to ask for in place of one that a redirect leads to; null for the same.
+    /// </summary>
+    internal Func<WebAddress, WebAddress>? Upgraded { get; init; }
 
     /// <summary>Gets whether a click or a key press of the user led there, and not a script or a refresh alone.</summary>
     public bool IsUsers { get; internal init; }

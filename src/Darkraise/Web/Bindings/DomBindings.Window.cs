@@ -303,17 +303,17 @@ internal sealed partial class DomBindings
             var trusted = Argument(arguments, 0).ObjectOrNull as JsTrustedCode;
             JsValue text = trusted?.Text ?? Operations.ToStringValue(realm, Argument(arguments, 0));
             bool isChecked = trusted is not null;
-            if (Page.Identity.CodePolicy is not { } policy)
+            if (Page.Identity.CodePolicy is null)
             {
                 Page.Report(PageIssueKind.Script, ReportClassification.TimerCodeNotRun);
                 return _nextTimer++;
             }
-            if (!isChecked && policy.RequiresTrustedTypes)
+            if (!isChecked && Page.WatchesTrustedTypes)
             {
                 text = Checked(realm, text, TrustedKind.Script, "Window", repeat ? "setInterval" : "setTimeout", isMethod: true);
                 isChecked = true;
             }
-            if (Page.CodeRefusal(isChecked) is not null)
+            if (Page.CodeRefusal(text.AsString(), repeat ? "setInterval" : "setTimeout", isChecked) is not null)
                 return 0;
             code = new TimerCode(text, realm.Interpreter.CurrentOrigin);
         }

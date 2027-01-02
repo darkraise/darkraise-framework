@@ -128,9 +128,14 @@ public sealed partial class WebPage
             ScrollToFragment(fragment);
             return Task.FromResult(current.Result);
         }
+        ContentGuard? around = _place?.Owner._current?.Identity.Guard;
+        // Where a page in a frame goes by itself is its own: the page around it is told no more than the kind of the address.
+        bool isOfPageAround =
+            navigation.Initiator is null || navigation.Initiator.Origin.Equals(_place?.Owner._current?.Identity.Origin);
+        HeldLoad? held = around?.Hold(around.GateOf(PolicyDirective.Frame), address, isOfPageAround ? null : address.Scheme);
+        address = held?.Address ?? address;
         string text = address.ToString();
-        LoadGate? gate = _place?.Owner._current?.Identity.Guard?.GateOf(PolicyDirective.Frame);
-        if (gate?.RefusalOf(address) is { } refusal)
+        if ((held?.Refusal ?? navigation.FormGate?.RefusalOf(address)) is { } refusal)
             return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, refusal) with { Address = text });
         HistoryEntry? last = _history.Current;
         bool isShown = navigation.Method == "GET" && last?.Address == text;
@@ -146,7 +151,13 @@ public sealed partial class WebPage
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
         if (navigation.Entry?.Posted is not null && !MayResend(text, navigation.Act))
             return Task.FromCanceled<WebLoadResult>(new CancellationToken(canceled: true));
-        var document = new HistoryDocument { Initiator = navigation.Initiator, Referrer = navigation.Referrer };
+        var document = new HistoryDocument
+        {
+            Initiator = navigation.Initiator,
+            Referrer = navigation.Referrer,
+            FormGate = navigation.FormGate,
+        };
+        Func<string, bool>? mayLead = navigation.MayRedirectTo ?? navigation.FormGate?.MayRedirectTo;
         Load load = Begin(navigation, document, isShown, text, cancellationToken);
         if (!load.GoesTo && navigation.Method != "GET")
             load.Entry.Posted = (navigation.Body ?? default, navigation.ContentType);
@@ -161,9 +172,11 @@ public sealed partial class WebPage
             Referrer = navigation.Referrer,
             CacheMode = navigation.CacheMode,
             MayRedirectTo =
-                navigation.MayRedirectTo is { } isLed && gate?.MayRedirectTo is { } isHeld
-                    ? to => isLed(to) && isHeld(to)
-                    : navigation.MayRedirectTo ?? gate?.MayRedirectTo,
+                mayLead is not null && held?.MayRedirectTo is { } isHeld
+                    ? to => mayLead(to) && isHeld(to)
+                    : mayLead ?? held?.MayRedirectTo,
+            Upgraded =
+                held?.Upgraded ?? navigation.Upgraded ?? (navigation.FormGate is { Upgrades: true } form ? form.Upgraded : null),
         };
         var count = new ArrivalCount(this, load);
         _host.RunBackground(() => _ = AskAsync(network, request, navigation.DownloadName, load, count));
@@ -241,7 +254,7 @@ public sealed partial class WebPage
             Fail(load, document.Result);
             return;
         }
-        if (!MayFrame(document.Headers, address.ToString()))
+        if (!MayFrame(load, document, address))
         {
             Fail(
                 load,
@@ -260,8 +273,18 @@ public sealed partial class WebPage
             load.Entry.Posted = null;
         // Of this answer alone: the history keeps what the frame allows.
         load.Allows &= Sandbox.Of(document.Headers);
-        Identify(load, PageIdentity.OfAnswer(address, document.IsLocalNetwork, request.Referrer, PlaceOf(load.Allows)));
+        Identify(
+            load,
+            PageIdentity.OfAnswer(
+                address,
+                document.IsLocalNetwork,
+                request.Referrer,
+                PlaceOf(load.Allows),
+                document.Result.Status
+            )
+        );
         load.Identity.ReferrerPolicy = document.ReferrerPolicy;
+        load.Identity.CodePolicy?.InheritUpgrades(_place?.Owner._current?.Identity.CodePolicy);
         load.Identity.CodePolicy?.Add(document.Headers, limitsLoads: document.Kind == DocumentKind.Markup);
         load.Result = document.Result;
         load.Refresh = document.Refresh;
@@ -361,7 +384,11 @@ public sealed partial class WebPage
     {
         if (page.Identity.IsWeb && ReferrerPolicies.OfMeta(meta) is { } policy)
             page.Identity.ReferrerPolicy = policy;
-        page.Identity.Guard?.Take(meta, page.Document);
+        if (page.Identity.Guard?.Take(meta, page.Document) is ({ Count: > 0 } behind, var since))
+        {
+            page.Images.Hold(behind, since);
+            HoldFrames(page, behind, since);
+        }
         if (HasNetwork && _refresh is null && RefreshIn(meta) is { } text)
             StartRefresh(text);
     }
@@ -538,10 +565,15 @@ public sealed partial class WebPage
             return null;
         }
         WebNavigation? navigation = null;
+        Func<WebAddress, WebAddress>? upgraded =
+            to.Kind == PageDestinationKind.Web && mode != NavigationMode.Reload ? identity.Guard?.UpgradedPlaces : null;
+        if (upgraded is not null)
+            to = PageDestination.Of(upgraded(WebAddress.Parse(to.Address, null)!), identity.IsWeb, null);
         if (to.Kind is PageDestinationKind.File or PageDestinationKind.Web)
             navigation = new WebNavigation
             {
                 Address = to.Address,
+                Upgraded = upgraded,
                 Initiator = identity.Initiator,
                 Referrer =
                     // The page is asked for again as it was before.
@@ -558,6 +590,7 @@ public sealed partial class WebPage
                 Method = page.Entry.Posted is null ? "GET" : "POST",
                 Body = page.Entry.Posted?.Body,
                 ContentType = page.Entry.Posted?.ContentType,
+                FormGate = page.Entry.Posted is null ? null : page.Entry.Document.FormGate,
                 CacheMode = NetworkCacheMode.Revalidate,
                 Entry = page.Entry,
             };

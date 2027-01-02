@@ -264,6 +264,9 @@ public sealed partial class WebPage
             scripting.Dom.BeginBlank();
             return;
         }
+        foreach ((ViolationText text, HtmlElement? element) in load.Unheard)
+            scripting.Dom.QueueViolation(text, element);
+        load.Unheard.Clear();
         scripting.Dom.DetailsMade(load.Document);
         if (load.IsEarly)
         {
@@ -413,6 +416,9 @@ public sealed partial class WebPage
 
         // What its element says to the page's policies, for what it imports too.
         public LoadTerms Terms { get; init; }
+
+        // Of a file, as it was asked for: where a redirect led is not told. Null for the document.
+        public string? Address { get; init; }
     }
 
     private static ScriptOrigin OriginOf(Load load, PageScript script)
@@ -437,6 +443,7 @@ public sealed partial class WebPage
                 Credentials = CredentialsOf(script.Element),
                 Policy = ReferrerPolicies.OfElement(script.Element),
                 Terms = load.Identity.Guard?.TermsOf(script.Element) ?? default,
+                Address = file.Location,
             };
         }
         HtmlSourcePosition at = script.Element.FirstChild is { SourcePosition.IsKnown: true } text
@@ -480,8 +487,12 @@ public sealed partial class WebPage
                     Console = page._options.ScriptConsole,
                     ContainsFaults = page._options.ContainsScriptFaults,
                     ModuleHost = this,
-                    CodeFromText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: false),
-                    CodeFromTrustedText = load.Identity.CodePolicy is null ? null : () => RefuseCode(isTrusted: true),
+                    CodeFromText = load.Identity.CodePolicy is null
+                        ? null
+                        : (text, isFunction) => RefuseCode(text, isFunction, isTrusted: false),
+                    CodeFromTrustedText = load.Identity.CodePolicy is null
+                        ? null
+                        : (text, isFunction) => RefuseCode(text, isFunction, isTrusted: true),
                     OriginOfUnasked = new ScriptOrigin(load.FileName, 1, 1) { IsMuted = true },
                 },
                 around?.Engine
@@ -664,8 +675,10 @@ public sealed partial class WebPage
                 return true;
             if (script.File is not { } file)
                 return guard.AllowsScript(script.Element, script.Inline);
-            if (script.Text is null || guard.ScriptGateOf(script.Element).RefusalOf(file) is not { } refusal)
+            LoadGate gate = guard.ScriptGateOf(script.Element);
+            if (script.Text is null || gate.RefusalOf(file) is not { } refusal)
                 return true;
+            guard.TellRefusal(gate, file);
             NotLoaded(script.Element.GetAttributeValue("src") ?? "", file, refusal);
             return false;
         }
@@ -685,7 +698,7 @@ public sealed partial class WebPage
                 () =>
                 {
                     string? checkedCode = code;
-                    if (RequiresTrustedTypes)
+                    if (WatchesTrustedTypes)
                     {
                         ScriptResult asked = Engine.RunTask(() =>
                         {
@@ -1310,6 +1323,21 @@ public sealed partial class WebPage
 
         public bool AsksToStay() => IsShown && Dom.IsRunnable && Dom.AsksToStay();
 
+        // Where the script that runs now is; null while none does.
+        public (string Address, int Line, int Column)? PlaceNow
+        {
+            get
+            {
+                if (!Engine.IsBusy)
+                    return null;
+                ScriptError here = Engine.PlaceHere;
+                if (here.Origin is not ScriptOrigin origin || here.Line == 0)
+                    return null;
+                (_, int line, int column) = PlaceOf(here);
+                return (origin.Address ?? _load.Identity.Address, line, column);
+            }
+        }
+
         public (string File, int Line, int Column) PlaceOf(ScriptError error) =>
             error.Origin is not ScriptOrigin origin ? (_load.FileName ?? "", error.Line, error.Column)
             : error.IsInMadeCode ? (origin.File ?? "", error.Line, error.Column)
@@ -1325,14 +1353,20 @@ public sealed partial class WebPage
 
         public void ReachHere() => Reach(_running ?? ReachedOrder);
 
-        private JsException? RefuseCode(bool isTrusted) =>
-            CodeRefusal(isTrusted) is { } refusal ? JsException.Eval(refusal) : null;
+        private JsException? RefuseCode(string text, bool isFunction, bool isTrusted) =>
+            CodeRefusal(text, isFunction ? "Function" : "eval", isTrusted) is { } refusal ? JsException.Eval(refusal) : null;
 
-        public string? CodeRefusal(bool isTrusted)
+        public string? CodeRefusal(string text, string sink, bool isTrusted)
         {
             ReachHere();
-            CodePolicy? policy = _load.Identity.CodePolicy;
-            if ((isTrusted ? policy?.TrustedRefusal : policy?.Refusal) is not { } refusal)
+            if (_load.Identity is not { CodePolicy: { } policy, Guard: { } guard })
+                return null;
+            // The page's default policy for texts is not asked about code: where it has one, none can tell what it would say.
+            if (!isTrusted && (policy.RequiresTrustedTypes || policy.WatchesTrustedTypes && !Dom.ChecksCode))
+                guard.ViolateText(policy.ViolatedByText()!, sink, sink == "Function" ? WithoutStart(text) : text);
+            if ((isTrusted || !policy.RequiresTrustedTypes) && policy.ViolatedByCode() is { } violated)
+                guard.ViolateCode(violated, text);
+            if ((isTrusted ? policy.TrustedRefusal : policy.Refusal) is not { } refusal)
                 return null;
             if (_toldRefusal != refusal)
             {
@@ -1342,23 +1376,41 @@ public sealed partial class WebPage
             return refusal;
         }
 
-        public bool RequiresTrustedTypes
+        // Trusted Types §4.2.4: what is shown of a function starts behind what its constructor writes before every one.
+        private static string WithoutStart(string text)
+        {
+            const string Start = " anonymous";
+            int at = text.IndexOf(Start, StringComparison.Ordinal);
+            return at < 0 ? text : text[(at + Start.Length)..];
+        }
+
+        public bool RefusesText(string sink, string text)
+        {
+            if (_load.Identity is { CodePolicy: { } policy, Guard: { } guard } && policy.ViolatedByText() is { } violated)
+                guard.ViolateText(violated, sink, text);
+            return _load.Identity.CodePolicy?.RequiresTrustedTypes == true;
+        }
+
+        public bool WatchesTrustedTypes
         {
             get
             {
                 if (_load.Identity.CodePolicy is not { } policy)
                     return false;
                 ReachHere();
-                return policy.RequiresTrustedTypes;
+                return policy.WatchesTrustedTypes;
             }
         }
 
         public PolicyNameRefusal PolicyNameRefusal(string name, bool isTaken)
         {
             ReachHere();
-            return _load.Identity.CodePolicy is { } policy ? policy.RefusalOfName(name, isTaken)
-                : isTaken && name == "default" ? Bindings.PolicyNameRefusal.Taken
-                : Bindings.PolicyNameRefusal.None;
+            if (_load.Identity is not { CodePolicy: { } policy, Guard: { } guard })
+                return isTaken && name == "default" ? Bindings.PolicyNameRefusal.Taken : Bindings.PolicyNameRefusal.None;
+            List<LoadPolicy> violated = [];
+            PolicyNameRefusal refusal = policy.RefusalOfName(name, isTaken, violated);
+            guard.ViolateText(violated, null, name);
+            return refusal;
         }
 
         // What a policy refused is told once, whether a script caught it or not.

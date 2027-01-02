@@ -242,12 +242,7 @@ public sealed partial class WebPage
             Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, markup, asked));
         else if (WebReference.ObjectOf(source) is { } blob)
         {
-            if (
-                page
-                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
-                    .RefusalOf(new WebReference(WebReferenceKind.Object, blob, null)) is
-                { } refusal
-            )
+            if (RefusalOfFrame(page, new WebReference(WebReferenceKind.Object, blob, null)) is { } refusal)
                 Refuse(frame, refusal);
             else if (page.Scripting?.Dom.ObjectAt(blob) is { IsLoaded: true } file)
                 Await(frame, asked, () => frame.Page.LoadGiven(page.Identity, source, file, isOwn: true, asked));
@@ -256,12 +251,7 @@ public sealed partial class WebPage
         }
         else if (source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
-            if (
-                page
-                    .Identity.Guard?.GateOf(PolicyDirective.Frame)
-                    .RefusalOf(new WebReference(WebReferenceKind.Data, source, null)) is
-                { } refusal
-            )
+            if (RefusalOfFrame(page, new WebReference(WebReferenceKind.Data, source, null)) is { } refusal)
             {
                 Refuse(frame, refusal);
                 return;
@@ -290,6 +280,24 @@ public sealed partial class WebPage
                 Refuse(frame, to.Reason ?? "Its address leads to another program.");
         }
     }
+
+    // The frames of the markup behind a script that gave the page a policy, which a browser would not have met yet.
+    private void HoldFrames(Load page, IReadOnlyList<HtmlElement> behind, int since)
+    {
+        foreach (HtmlElement element in behind)
+            if (
+                IsFrame(element)
+                && page.FrameOf(element) is { IsDue: false, IsWaiting: false } frame
+                && !element.HasAttribute("srcdoc")
+                && page.Identity.DestinationOf(WebAddress.Unbroken(element.GetAttributeValue("src") ?? ""))
+                    is { Kind: PageDestinationKind.Web } to
+                && RefusalOfFrame(page, new WebReference(WebReferenceKind.Web, to.Address, null), since) is { } refusal
+            )
+                Refuse(frame, refusal);
+    }
+
+    private static string? RefusalOfFrame(Load page, WebReference file, int since = 0) =>
+        page.Identity.Guard is { } guard ? guard.TellRefusal(guard.GateOf(PolicyDirective.Frame), file, since: since) : null;
 
     private bool IsLazy(Load page, HtmlElement element) =>
         RunsScriptsOf(page)

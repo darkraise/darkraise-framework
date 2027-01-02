@@ -18,7 +18,7 @@ internal sealed partial class Realm
         ScriptLimits limits,
         Func<TimeSpan> clock,
         Action<ScriptConsoleLevel, string>? console,
-        Func<JsException?>? codeFromText = null,
+        TextCodeRule? codeFromText = null,
         Realm? sibling = null
     )
     {

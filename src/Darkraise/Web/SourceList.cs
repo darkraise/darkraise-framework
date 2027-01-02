@@ -55,6 +55,15 @@ internal sealed class SourceList
                 case "'strict-dynamic'":
                     IsStrictDynamic = true;
                     break;
+                case "'unsafe-eval'":
+                    AllowsCode = true;
+                    break;
+                case "'trusted-types-eval'":
+                    AllowsTrustedCode = true;
+                    break;
+                case "'report-sample'":
+                    TellsSamples = true;
+                    break;
                 case ['\'', .., '\''] quoted:
                     TakeQuoted(word[1..^1], quoted[1..^1]);
                     break;
@@ -67,6 +76,15 @@ internal sealed class SourceList
 
     /// <summary>Gets whether a script that the parser did not put there is allowed, and places do not count for scripts.</summary>
     public bool IsStrictDynamic { get; }
+
+    /// <summary>Gets whether a text may become code.</summary>
+    public bool AllowsCode { get; }
+
+    /// <summary>Gets whether a text may become code where the page has to check each.</summary>
+    public bool AllowsTrustedCode { get; }
+
+    /// <summary>Gets whether the start of a refused text is told with the refusal.</summary>
+    public bool TellsSamples { get; }
 
     /// <summary>Whether an address is at one of the places (CSP 3 §6.7.2.7).</summary>
     /// <param name="address">The address.</param>
