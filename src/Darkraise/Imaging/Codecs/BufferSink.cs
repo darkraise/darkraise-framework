@@ -16,14 +16,24 @@ public sealed class BufferSink : IPixelSink, IDisposable
     private PixelBuffer? _buffer;
     private bool _taken;
 
+    // Whether a decoder has the memory and has not said that every byte of it is written.
+    private bool _unwritten;
+
     /// <inheritdoc />
     /// <exception cref="LimitExceededException">A plane of the extent would exceed <see cref="Array.MaxLength"/> bytes.</exception>
     /// <exception cref="InvalidOperationException">The sink has already begun an image.</exception>
     public void Begin(ImageHeader header) => Begin(header, cleared: true);
 
     // Begins an image of one plane and gives its memory, rows without a gap. The decoder writes every byte there in place
-    // of calling WriteRows.
-    internal Memory<byte> BeginDirect(ImageHeader header) => Begin(header, cleared: false).GetPlane(0);
+    // of calling WriteRows, and then calls EndDirect; until then the memory may hold what another picture left there.
+    internal Memory<byte> BeginDirect(ImageHeader header)
+    {
+        Memory<byte> memory = Begin(header, cleared: false).GetPlane(0);
+        _unwritten = true;
+        return memory;
+    }
+
+    internal void EndDirect() => _unwritten = false;
 
     private PixelBuffer Begin(ImageHeader header, bool cleared)
     {
@@ -50,13 +60,18 @@ public sealed class BufferSink : IPixelSink, IDisposable
             rows.Slice(r * stride, rowBytes).CopyTo(buffer.GetRow(plane, y + r));
     }
 
-    /// <summary>Hands the gathered buffer to the caller, who then owns and disposes it.</summary>
+    /// <summary>
+    /// Hands the gathered buffer to the caller, who then owns and disposes it. After a decode that failed, the rows it had
+    /// not written are zero, and those it had written may be.
+    /// </summary>
     /// <exception cref="InvalidOperationException">No image has begun, or the buffer was already taken.</exception>
     public PixelBuffer TakeBuffer()
     {
         PixelBuffer buffer =
             _buffer
             ?? throw new InvalidOperationException(_taken ? "The buffer has already been taken." : "Begin has not been called.");
+        if (_unwritten)
+            buffer.GetPlane(0).Span.Clear();
         _buffer = null;
         _taken = true;
         return buffer;

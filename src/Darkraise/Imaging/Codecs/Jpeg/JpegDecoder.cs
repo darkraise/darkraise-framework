@@ -92,6 +92,7 @@ internal static class JpegDecoder
                 );
         }
         store.Finish();
+        direct?.EndDirect();
 
         return JpegCodec.Describe(headers) with
         {
