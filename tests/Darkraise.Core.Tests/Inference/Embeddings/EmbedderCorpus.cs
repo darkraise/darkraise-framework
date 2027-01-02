@@ -10,7 +10,7 @@ namespace Darkraise.Tests.Inference.Embeddings;
 /// <summary>The tiny models of the corpus that make vectors, and what sentence-transformers makes of them.</summary>
 internal static class EmbedderCorpus
 {
-    /// <summary>The length of the vectors of each of them.</summary>
+    /// <summary>The columns of each of them.</summary>
     internal const int Width = 32;
 
     private static readonly string Family = RepositoryFiles.Path(
@@ -21,6 +21,9 @@ internal static class EmbedderCorpus
     private static readonly byte[] Floats = File.ReadAllBytes(Path.Combine(Family, "expected.f32"));
 
     internal static string Folder(string id) => Path.Combine(Family, id);
+
+    /// <summary>The model as one file, which the networks of language models have.</summary>
+    internal static string Gguf(string id) => Folder(id) + ".gguf";
 
     internal static JsonElement Model(string id) => Expected.RootElement.List("models").Single(model => model.Text("id") == id);
 

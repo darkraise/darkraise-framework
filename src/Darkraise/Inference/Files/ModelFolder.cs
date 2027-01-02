@@ -80,12 +80,29 @@ internal sealed class ModelFolder : IDisposable
     /// <exception cref="InferenceLimitExceededException">The file is larger than <see cref="InferenceLimits.MaxConfigBytes"/>.</exception>
     internal byte[]? ReadFile(string inner, string name)
     {
-        // A dot at the start can lead out of the folder, and a colon starts a stream or follows a drive on Windows.
-        if (inner.Length == 0 || inner[0] == '.' || inner.Any(c => c is '/' or '\\' or ':' || char.IsControl(c)))
-            throw new MalformedFileException(
-                $"The files of the model name the folder {FileCursor.Quote(inner)}, which is no plain name of one."
-            );
+        RequirePlain(inner);
         return _folder is null ? null : ReadFile(Path.Combine(_folder, inner), name, _limits.MaxConfigBytes);
+    }
+
+    /// <summary>Opens the weights of a folder in the folder, which the caller disposes.</summary>
+    /// <param name="inner">The name of the inner folder, which a file of the model gave.</param>
+    /// <param name="cancellationToken">Ends the reading.</param>
+    /// <exception cref="FileFormatException">The weights are damaged or over a limit, or the name of the folder is no plain one.</exception>
+    /// <exception cref="IOException">The inner folder holds no weights, or a file cannot be read.</exception>
+    internal IWeightContainer OpenInner(string inner, CancellationToken cancellationToken)
+    {
+        RequirePlain(inner);
+        string folder = Path.Combine(_folder ?? throw new InvalidOperationException("The model is one file."), inner),
+            weights = Path.Combine(folder, SafetensorsFile);
+        if (File.Exists(weights))
+            return OpenAll([weights], files => new SafetensorsContainer(files, places: null, _limits, cancellationToken));
+        weights = Path.Combine(folder, PyTorchFile);
+        return File.Exists(weights)
+            ? OpenAll([weights], files => new PyTorchContainer(files[0], _limits, cancellationToken))
+            : throw new FileNotFoundException(
+                $"The folder {FileCursor.Quote(inner)} of the model holds no weights. It needs {SafetensorsFile} or {PyTorchFile}.",
+                $"{inner}/{SafetensorsFile}"
+            );
     }
 
     /// <summary>
@@ -95,6 +112,15 @@ internal sealed class ModelFolder : IDisposable
     internal byte[]? ReadTokenizerFile(string name) => _folder is null ? null : ReadFile(_folder, name, _limits.MaxHeaderBytes);
 
     public void Dispose() => Weights.Dispose();
+
+    // A dot at the start can lead out of the folder, and a colon starts a stream or follows a drive on Windows.
+    private static void RequirePlain(string inner)
+    {
+        if (inner.Length == 0 || inner[0] == '.' || inner.Any(c => c is '/' or '\\' or ':' || char.IsControl(c)))
+            throw new MalformedFileException(
+                $"The files of the model name the folder {FileCursor.Quote(inner)}, which is no plain name of one."
+            );
+    }
 
     private static byte[]? ReadFile(string folder, string name, long most)
     {

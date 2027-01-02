@@ -1,8 +1,12 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Darkraise.DependencyInjection;
+using Darkraise.Imaging;
 using Darkraise.Inference;
+using Darkraise.Inference.Architectures;
+using Darkraise.Inference.Running;
 using Darkraise.Inference.Vulkan.Native;
 using Darkraise.Llm;
 using Darkraise.Tests.Inference.Encoders;
@@ -23,27 +27,70 @@ public sealed class EmbeddingModelTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Theory]
-    [InlineData("bert-mean")]
-    [InlineData("xlm-roberta-first")]
-    [InlineData("xlm-roberta-last")]
-    [InlineData("xlm-roberta-mean")]
-    public async Task Every_model_gives_the_vectors_of_the_reference(string id)
+    [InlineData("bert-mean", 7)]
+    [InlineData("xlm-roberta-first", 7)]
+    [InlineData("xlm-roberta-last", 7)]
+    [InlineData("xlm-roberta-mean", 7)]
+    [InlineData("qwen3-last", 5)]
+    [InlineData("gemma3-mean", 8)]
+    [InlineData("gemma3-last", 7)]
+    public async Task Every_model_gives_the_vectors_of_the_reference(string id, int controls)
     {
         using EmbeddingModel model = EmbedderCorpus.Load(EmbedderCorpus.Folder(id));
 
-        await RequireReferenceAsync(model, id, Tolerance);
+        await RequireReferenceAsync(model, id, Tolerance, controls);
     }
 
     [Theory]
-    [InlineData("bert-mean")]
-    [InlineData("xlm-roberta-first")]
-    [InlineData("xlm-roberta-last")]
-    [InlineData("xlm-roberta-mean")]
-    public async Task A_card_gives_the_vectors_of_the_reference(string id)
+    [InlineData("bert-mean", 7)]
+    [InlineData("xlm-roberta-first", 7)]
+    [InlineData("xlm-roberta-last", 7)]
+    [InlineData("xlm-roberta-mean", 7)]
+    [InlineData("qwen3-last", 5)]
+    [InlineData("gemma3-mean", 8)]
+    [InlineData("gemma3-last", 7)]
+    public async Task A_card_gives_the_vectors_of_the_reference(string id, int controls)
     {
         using EmbeddingModel model = LoadOnCard(EmbedderCorpus.Folder(id));
 
-        await RequireReferenceAsync(model, id, CardTolerance);
+        await RequireReferenceAsync(model, id, CardTolerance, controls);
+    }
+
+    [Theory]
+    [InlineData("qwen3-last", 5, false)]
+    [InlineData("gemma3-mean", 8, false)]
+    [InlineData("qwen3-last", 5, true)]
+    [InlineData("gemma3-mean", 8, true)]
+    public async Task A_gguf_file_gives_the_vectors_of_the_reference(string id, int controls, bool isOnCard)
+    {
+        // The file has no prompts.
+        void Configure(EmbeddingModelOptions options) =>
+            (options.QueryPrompt, options.DocumentPrompt) = id.StartsWith("gemma3", StringComparison.Ordinal)
+                ? ("task: find | query: ", "title: none | text: ")
+                : ("Find the answer\nText:", "");
+        using EmbeddingModel model = isOnCard
+            ? LoadOnCard(EmbedderCorpus.Gguf(id), Configure)
+            : EmbedderCorpus.Load(EmbedderCorpus.Gguf(id), Configure);
+
+        await RequireReferenceAsync(model, id, isOnCard ? CardTolerance : Tolerance, controls);
+    }
+
+    [Theory]
+    [InlineData("qwen3-last", 32)]
+    [InlineData("gemma3-mean", 24)]
+    public async Task A_model_of_many_positions_reads_8192_tokens_in_one_step(string id, int dimensions)
+    {
+        EmbedderCorpus.Copy(id, _folder);
+        EmbedderCorpus.Set(_folder, "config.json", "max_position_embeddings", "32768");
+        using EmbeddingModel model = EmbedderCorpus.Load(_folder);
+
+        Assert.Equal((dimensions, 8192), (model.Dimensions, model.MostTokens));
+        using StoredModel stored = StoredModel.Open(_folder, new InferenceLimits(), Token);
+        Assert.Equal(8192, EncoderModel.MostRowsOf(stored.Spec));
+        float[] vector = await EmbedAsync(model, TextOf(model, 8192));
+        Assert.Equal(1f, Similarity(vector, vector), 1e-6f);
+        LlmError? error = (await model.EmbedAsync([TextOf(model, 8193)], cancellationToken: Token)).Error;
+        Assert.Equal(LlmErrorKind.ContextTooLong, error?.Kind);
     }
 
     [Theory]
@@ -83,7 +130,7 @@ public sealed class EmbeddingModelTests : IDisposable
     [InlineData(true)]
     public async Task A_text_has_the_same_bits_alone_and_among_63_others(bool isOnCard)
     {
-        foreach (string id in new[] { "bert-mean", "xlm-roberta-first" })
+        foreach (string id in new[] { "bert-mean", "xlm-roberta-first", "qwen3-last", "gemma3-mean" })
         {
             // Weights of 8 bits are what a processor has by default.
             using EmbeddingModel model = isOnCard
@@ -246,6 +293,39 @@ public sealed class EmbeddingModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sign_without_a_row_is_allowed_while_no_text_becomes_it()
+    {
+        EmbedderCorpus.Copy("gemma3-mean", _folder);
+        string file = Path.Combine(_folder, "tokenizer.json"),
+            sign = """{"id":408,"content":"<picture>","special":true,"normalized":false}""";
+        string original = File.ReadAllText(file);
+        Write(sign);
+        using (EmbeddingModel model = EmbedderCorpus.Load(_folder))
+        {
+            Assert.Equal(409, model.Tokenizer.VocabularySize);
+            Assert.DoesNotContain(408, model.Tokenizer.Encode("<picture>"));
+            await EmbedAsync(model, "<picture>");
+        }
+
+        Write(sign.Replace("true", "false"));
+        Assert.Contains("rows for them", Assert.Throws<MalformedFileException>(() => EmbedderCorpus.Load(_folder)).Message);
+
+        // It stands for every character that the vocabulary does not have.
+        Write(sign, root => (root["model"]!["unk_token"], root["model"]!["byte_fallback"]) = ("<picture>", false));
+        using EmbeddingModel wrong = EmbedderCorpus.Load(_folder);
+        await EmbedAsync(wrong, "Дети");
+        await Assert.ThrowsAsync<MalformedFileException>(() => wrong.EmbedAsync(["☃"], cancellationToken: Token));
+
+        void Write(string added, Action<JsonNode>? change = null)
+        {
+            JsonNode root = JsonNode.Parse(original)!;
+            root["added_tokens"]!.AsArray().Add(JsonNode.Parse(added));
+            change?.Invoke(root);
+            File.WriteAllText(file, root.ToJsonString());
+        }
+    }
+
+    [Fact]
     public async Task Numbers_that_are_none_are_an_error_of_the_call()
     {
         EmbedderCorpus.Copy("bert-mean", _folder);
@@ -272,11 +352,13 @@ public sealed class EmbeddingModelTests : IDisposable
         Assert.StartsWith("The model failed: ", error!.Message);
     }
 
-    [Fact]
-    public async Task A_lost_card_fails_a_call_and_the_next_one_loads_the_model_again()
+    [Theory]
+    [InlineData("xlm-roberta-mean")]
+    [InlineData("gemma3-mean")]
+    public async Task A_lost_card_fails_a_call_and_the_next_one_loads_the_model_again(string id)
     {
         using FakeDriver driver = new(new FakeCard("card"));
-        using EmbeddingModel model = EmbedderCorpus.Load(EmbedderCorpus.Folder("xlm-roberta-mean"), options =>
+        using EmbeddingModel model = EmbedderCorpus.Load(EmbedderCorpus.Folder(id), options =>
             (options.Device, options.Vulkan) = (DevicePreference.PreferGpu, driver.Loader)
         );
         await model.EmbedAsync(["Дети"], cancellationToken: Token);
@@ -290,7 +372,7 @@ public sealed class EmbeddingModelTests : IDisposable
 
         // The card does not come back.
         driver.Results["vkCreateDevice"] = VkResult.VK_ERROR_INITIALIZATION_FAILED;
-        JsonElement entry = EmbedderCorpus.Model("xlm-roberta-mean").List("cases").First();
+        JsonElement entry = EmbedderCorpus.Model(id).List("cases").First();
         float[] vector = await EmbedAsync(model, entry.Text("text"));
         Assert.Equal("CPU", model.Device.Backend);
         Assert.NotNull(model.Device.FallbackReason);
@@ -342,7 +424,7 @@ public sealed class EmbeddingModelTests : IDisposable
         await Assert.ThrowsAsync<ObjectDisposedException>(() => model.EmbedAsync(["Дети"], cancellationToken: Token));
     }
 
-    private static async Task RequireReferenceAsync(EmbeddingModel model, string id, float tolerance)
+    private static async Task RequireReferenceAsync(EmbeddingModel model, string id, float tolerance, int count = 7)
     {
         JsonElement expected = EmbedderCorpus.Model(id);
         float[]? first = null;
@@ -355,12 +437,14 @@ public sealed class EmbeddingModelTests : IDisposable
             Assert.Equal(entry.Tokens().Length, batch.Usage!.InputTokens);
             RequireNear(vector, entry.Vector("vector"));
 
-            float[] shortened = entry.Vector("shortened");
-            RequireNear(await EmbedAsync(model, entry.Text("text"), options with { Dimensions = shortened.Length }), shortened);
+            float[] shortened = entry.Vector("shortened"),
+                found = await EmbedAsync(model, entry.Text("text"), options with { Dimensions = shortened.Length });
+            RequireNear(found, shortened);
+            Assert.Equal(1f, Similarity(found, found), 1e-6f);
         }
 
         JsonElement[] controls = [.. expected.List("controls")];
-        Assert.Equal(7, controls.Length);
+        Assert.Equal(count, controls.Length);
         foreach (JsonElement control in controls)
         {
             float distance = EncoderCorpus.Distance(first!, control.Vector("vector"), first!.Length);
@@ -371,10 +455,14 @@ public sealed class EmbeddingModelTests : IDisposable
             Assert.InRange(EncoderCorpus.Distance(actual, wanted, wanted.Length), 0, tolerance);
     }
 
-    private static EmbeddingModel LoadOnCard(string folder)
+    private static EmbeddingModel LoadOnCard(string path, Action<EmbeddingModelOptions>? configure = null)
     {
         ModelLoadOptions card = RealCard.Options();
-        return EmbedderCorpus.Load(folder, options => (options.Device, options.GpuName) = (card.Device, card.GpuName));
+        return EmbedderCorpus.Load(path, options =>
+        {
+            (options.Device, options.GpuName) = (card.Device, card.GpuName);
+            configure?.Invoke(options);
+        });
     }
 
     private static async Task<float[]> EmbedAsync(EmbeddingModel model, string text, EmbeddingOptions? options = null) =>
@@ -388,11 +476,11 @@ public sealed class EmbeddingModelTests : IDisposable
 
     private static string TextOf(EmbeddingModel model, int tokens)
     {
-        int frame = model.Tokenizer.Before.Count + model.Tokenizer.After.Count;
-        string text = string.Concat(Enumerable.Repeat(".", tokens - frame - 1));
-        while (model.Tokenizer.Count(text) < tokens - frame)
-            text += " .";
-        Assert.Equal(tokens - frame, model.Tokenizer.Count(text));
+        int wanted = tokens - model.Tokenizer.Before.Count - model.Tokenizer.After.Count;
+        string text = string.Concat(Enumerable.Repeat(".", wanted - 1));
+        for (int count = model.Tokenizer.Count(text); count < wanted; count = model.Tokenizer.Count(text))
+            text += count + 1 == wanted ? "." : " .";
+        Assert.Equal(wanted, model.Tokenizer.Count(text));
         return text;
     }
 

@@ -11,10 +11,7 @@ namespace Darkraise.Inference.Architectures;
 /// </summary>
 internal sealed class StoredModel : IDisposable
 {
-    private static readonly Family Decoders = new(
-        (config, vectors, limits) => DecoderFamily.Read(config, limits) with { Head = vectors },
-        DecoderFamily.Names
-    );
+    private static readonly Family Decoders = new(DecoderFamily.Read, DecoderFamily.Names);
 
     private static readonly Family Encoders = new(EncoderFamily.Read, (config, spec, weights) =>
         EncoderFamily.Names(config, spec.Head!.Kind, weights)
@@ -39,9 +36,11 @@ internal sealed class StoredModel : IDisposable
 
     private readonly NameMap _names;
     private readonly WeightNeed[] _needs;
+    private readonly DensePart[] _dense;
 
-    private StoredModel(ModelFolder folder, ModelConfig config, TransformerSpec spec, NameMap names)
+    private StoredModel(ModelFolder folder, ModelConfig config, TransformerSpec spec, NameMap names, DensePart[] dense)
     {
+        _dense = dense;
         Folder = folder;
         Config = config;
         Spec = spec;
@@ -52,7 +51,11 @@ internal sealed class StoredModel : IDisposable
             RefuseOthers();
         WeightEntry[] stored =
         [
-            .. folder.Weights.Weights.Values.Where(entry => entry.Length > 0).DistinctBy(entry => entry.Offset),
+            .. dense
+                .Select(part => part.Weights)
+                .Prepend(folder.Weights)
+                .Distinct()
+                .SelectMany(file => file.Weights.Values.Where(entry => entry.Length > 0).DistinctBy(entry => entry.Offset)),
         ];
         Info = new LocalModelInfo(
             folder.Name,
@@ -93,6 +96,7 @@ internal sealed class StoredModel : IDisposable
     internal static StoredModel Open(string path, InferenceLimits limits, CancellationToken cancellationToken)
     {
         ModelFolder folder = ModelFolder.Open(path, limits, cancellationToken);
+        List<DensePart> dense = [];
         try
         {
             ModelConfig config = ModelConfig.Read(folder, limits);
@@ -108,15 +112,53 @@ internal sealed class StoredModel : IDisposable
             );
             if (vectors is not null && spec.Head?.Kind == HeadKind.Vectors)
                 spec = spec with { Positions = Math.Min(spec.Positions, vectors.MostTokens) };
-            return new StoredModel(folder, config, spec, family.Names(config, spec, folder.Weights.Weights))
+            OpenDense(folder, spec, dense, cancellationToken);
+            return new StoredModel(folder, config, spec, family.Names(config, spec, folder.Weights.Weights), [.. dense])
             {
                 VectorSettings = vectors,
             };
         }
         catch
         {
+            foreach (DensePart part in dense)
+                part.Weights.Dispose();
             folder.Dispose();
             throw;
+        }
+    }
+
+    // In a folder each dense layer has a file of its own, and a .gguf file has them among the others.
+    private static void OpenDense(
+        ModelFolder folder,
+        TransformerSpec spec,
+        List<DensePart> opened,
+        CancellationToken cancellationToken
+    )
+    {
+        int columns = spec.Width;
+        foreach (DenseSpec dense in spec.Head?.Vectors?.Dense ?? [])
+        {
+            if (dense.Inputs != columns)
+                throw new MalformedFileException(
+                    $"The model has a dense layer {FileCursor.Quote(dense.Folder)} for {dense.Inputs} columns behind one that gives {columns}."
+                );
+            columns = dense.Outputs;
+            bool isGguf = folder.Weights is GgufContainer;
+            string name = TransformerBuilder.Dense(opened.Count),
+                stored = isGguf ? dense.Folder : "linear";
+            opened.Add(
+                new DensePart(
+                    isGguf ? folder.Weights : folder.OpenInner(dense.Folder, cancellationToken),
+                    new NameMap(
+                        new Dictionary<string, string[]>(StringComparer.Ordinal)
+                        {
+                            [name + ".weight"] = [stored + ".weight"],
+                            [name + ".bias"] = [stored + ".bias"],
+                        }
+                    ),
+                    [.. TransformerBuilder.DenseNeeds(dense, opened.Count)]
+                )
+            );
         }
     }
 
@@ -127,15 +169,9 @@ internal sealed class StoredModel : IDisposable
     {
         if (Spec.Head?.Kind != head || (head is null && Spec.Language is not null))
             throw MadeForOther();
-        if (Spec.Head?.Vectors is not { } vectors)
-            return;
-        if (Spec.Encoder is null)
+        if (Spec is { Head.Vectors: not null, Encoder: null } && !DecoderFamily.OfVectors.Contains(Info.Architecture))
             throw new UnsupportedFormatException(
-                $"The model '{Info.Name}' makes its vectors with a {FileCursor.Quote(Info.Architecture)}. Supported for vectors are {ListOf([EncoderFamily.Bert, EncoderFamily.Roberta, EncoderFamily.XlmRoberta])}."
-            );
-        if (vectors.Dense.Count > 0)
-            throw new UnsupportedFormatException(
-                $"The model '{Info.Name}' has dense layers behind its pooling, which are not supported."
+                $"The model '{Info.Name}' makes its vectors with a {FileCursor.Quote(Info.Architecture)}. Supported for vectors are {ListOf([EncoderFamily.Bert, .. DecoderFamily.OfVectors, EncoderFamily.Roberta, EncoderFamily.XlmRoberta])}."
             );
     }
 
@@ -158,14 +194,21 @@ internal sealed class StoredModel : IDisposable
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>
     internal byte[]? ReadFile(string name) => Folder.ReadFile(name);
 
-    /// <inheritdoc cref="ModelFolder.ReadTokenizerFile"/>
-    internal byte[]? ReadTokenizerFile(string name) => Folder.ReadTokenizerFile(name);
-
     /// <inheritdoc cref="WeightSet(IWeightContainer, NameMap, IReadOnlyList{WeightNeed}, WeightForm, IReadOnlyList{int}?)"/>
-    internal WeightSet Weights(WeightForm form, IReadOnlyList<int>? outputTokens) =>
-        new(Folder.Weights, _names, _needs, form, outputTokens);
+    internal WeightSet Weights(WeightForm form, IReadOnlyList<int>? outputTokens)
+    {
+        WeightSet weights = new(Folder.Weights, _names, _needs, form, outputTokens);
+        foreach (DensePart part in _dense)
+            weights.Add(part.Weights, part.Names, part.Needs, form);
+        return weights;
+    }
 
-    public void Dispose() => Folder.Dispose();
+    public void Dispose()
+    {
+        foreach (DensePart part in _dense)
+            part.Weights.Dispose();
+        Folder.Dispose();
+    }
 
     /// <summary>Names as a list for a message, such as <c>'a', 'b' and 'c'</c>.</summary>
     internal static string ListOf(IEnumerable<string> names)
@@ -200,6 +243,12 @@ internal sealed class StoredModel : IDisposable
                 );
         }
     }
+
+    /// <summary>A product behind the pooling.</summary>
+    /// <param name="Weights">The file that has it, which can be that of the network.</param>
+    /// <param name="Names">What the file calls its weights.</param>
+    /// <param name="Needs">What they are.</param>
+    private sealed record DensePart(IWeightContainer Weights, NameMap Names, WeightNeed[] Needs);
 
     /// <summary>What knows the networks of some architectures.</summary>
     /// <param name="Read">Makes the specification; the head is there for a model that makes vectors.</param>

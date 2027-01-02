@@ -33,11 +33,21 @@ internal static class DecoderFamily
     /// <summary>The setting whose root the products of queries and keys are divided by.</summary>
     internal const string ScaledWidth = "query_pre_attn_scalar";
 
+    /// <summary>The name that GGUF files have for a Gemma 3 that makes vectors and sees both sides of a token.</summary>
+    internal const string GemmaEmbedding = "gemma-embedding";
+
+    /// <summary>Whether a token sees what follows it too.</summary>
+    internal const string BothSides = "use_bidirectional_attention";
+
     private const string NetworkSuffix = "ForCausalLM";
     private const string NetworkWithImages = "Gemma3ForConditionalGeneration";
 
-    // Where the weights of a model of transformers lie. The last two are those of models with images.
-    private static readonly string[] Roots = ["model.", "language_model.model.", "model.language_model."];
+    // Where the weights of a model of transformers lie. The second and the third are those of models with images, and the last
+    // one is that of a network without an output.
+    private static readonly string[] Roots = ["model.", "language_model.model.", "model.language_model.", ""];
+
+    // The networks without an output, which only make vectors.
+    private static readonly string[] NetworksOfVectors = ["Gemma3TextModel", "Qwen3Model"];
 
     /// <summary>What ends a turn of a chat with Gemma 3.</summary>
     internal const string Gemma3End = "<end_of_turn>";
@@ -72,6 +82,7 @@ internal static class DecoderFamily
     internal static IReadOnlyDictionary<string, string> GgufNames { get; } =
         new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
+            [GemmaEmbedding] = Gemma3,
             ["gemma3"] = Gemma3,
             ["hunyuan-dense"] = HunYuan,
             ["llama"] = Llama,
@@ -79,23 +90,34 @@ internal static class DecoderFamily
             ["qwen3"] = Qwen3,
         };
 
+    /// <summary>The families whose models can make vectors.</summary>
+    internal static IReadOnlyList<string> OfVectors { get; } = [Gemma3, Qwen3];
+
+    /// <param name="config">What the files say about the network.</param>
+    /// <param name="vectors">The head of a model that makes vectors; null for one that continues texts.</param>
+    /// <param name="limits">The sizes that the files may declare.</param>
     /// <exception cref="FileFormatException">A setting is missing, over a limit, or asks for what is not supported.</exception>
-    internal static TransformerSpec Read(ModelConfig config, InferenceLimits limits)
+    internal static TransformerSpec Read(ModelConfig config, HeadSpec? vectors, InferenceLimits limits)
     {
         foreach (string network in config.Texts("architectures"))
         {
             if (
                 !network.EndsWith(NetworkSuffix, StringComparison.Ordinal)
                 && (config.Architecture != Gemma3 || network != NetworkWithImages)
+                && (vectors is null || !NetworksOfVectors.Contains(network))
             )
                 throw new UnsupportedFormatException(
-                    $"The model is a {FileCursor.Quote(network)}. Of its family only networks that continue texts (…{NetworkSuffix}) are supported."
+                    $"The model is a {FileCursor.Quote(network)}. Of its family only networks that continue texts (…{NetworkSuffix}) are supported, and those that make vectors when the {VectorSettings.ModulesFile} of sentence-transformers lies beside them."
                 );
         }
 
         Refuse(config.Flag("attention_bias", false), "biases in its attention");
         Refuse(config.Flag("mlp_bias", false), "biases behind its attention");
         bool isGemma = config.Architecture == Gemma3;
+        Refuse(
+            !config.Flag("is_causal", true) || (!isGemma && config.Flag(BothSides, false)),
+            "attention to what follows a token"
+        );
         if (isGemma)
         {
             foreach (string name in new[] { "attn_logit_softcapping", "final_logit_softcapping" })
@@ -130,6 +152,7 @@ internal static class DecoderFamily
             Architecture = config.Architecture,
             Width = width,
             Decoder = new StackSpec(layers, heads, config.Columns("intermediate_size")),
+            Head = vectors,
             Language = new LanguageSpec(
                 shared,
                 headWidth,
@@ -145,7 +168,7 @@ internal static class DecoderFamily
             )
             {
                 NormsAfterParts = isGemma,
-                SeesBothSides = isGemma && config.Flag("use_bidirectional_attention", false),
+                SeesBothSides = isGemma && config.Flag(BothSides, false),
             },
             Activation =
                 isGemma && !config.Has("hidden_activation") ? Compute.Activation.GeluTanh
@@ -171,7 +194,11 @@ internal static class DecoderFamily
         Dictionary<string, string[]> lines = new(StringComparer.Ordinal);
         const string layer = "dec.blk.N.";
         string root =
-                (isGemma ? Roots.FirstOrDefault(name => weights.ContainsKey(name + "embed_tokens.weight")) : null) ?? Roots[0],
+                (
+                    isGemma || spec.Head is not null
+                        ? Roots.FirstOrDefault(name => weights.ContainsKey(name + "embed_tokens.weight"))
+                        : null
+                ) ?? Roots[0],
             stored = isGguf ? "blk.{N}." : root + "layers.{N}.",
             tokens = isGguf ? "token_embd" : root + "embed_tokens";
         Add("dec.token_embd", tokens);
@@ -273,6 +300,9 @@ internal static class DecoderFamily
             0
         );
         int window = config.Has(Window) ? config.Count(Window, int.MaxValue) : 0;
+        // A model that sees both sides is given the tokens of both together, and half of them on each side beside its own.
+        if (window > 0 && config.Flag(BothSides, false))
+            window = window / 2 * 2 + 1;
         LayerSpec windowed =
             window == 0
                 ? full

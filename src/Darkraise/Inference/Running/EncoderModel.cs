@@ -18,7 +18,7 @@ internal sealed record EncoderRequest(int[] Tokens, int[] Chosen, CancellationTo
 /// </param>
 internal sealed record EncoderResult(float[] Labels, float[] Detection)
 {
-    /// <summary>The mean of the chosen rows, for a model that makes vectors; otherwise empty.</summary>
+    /// <summary>What the model makes of the mean of the chosen rows, for one that makes vectors; otherwise empty.</summary>
     internal float[] Vector { get; init; } = [];
 }
 
@@ -92,7 +92,13 @@ internal sealed class EncoderModel : IDisposable
                 int rows = MostRowsOf(stored.Spec);
                 return new ModelMemory([.. weights.Sources.Select(weight => weight.Request)], [])
                 {
-                    Graphs = [stored.Graphs.Reader(weights.Requests, rows, MostChosenOf(head, rows)).Graph],
+                    Graphs =
+                    [
+                        stored.Graphs.Reader(weights.Requests, rows, MostChosenOf(head, rows)).Graph,
+                        .. HasTextHead(head)
+                            ? [stored.Graphs.TextHead(weights.Requests, MostTexts).Graph]
+                            : Array.Empty<ComputeGraph>(),
+                    ],
                 };
             },
             usesHalves: !isForVectors
@@ -127,9 +133,9 @@ internal sealed class EncoderModel : IDisposable
         (ReaderGraph graph, IComputePlan plan) = ReaderFor(rows);
         Span<int> ids = plan.Integers(graph.Ids),
             positions = plan.Integers(graph.Positions),
-            ranges = plan.Integers(graph.Ranges),
             choice = plan.Integers(graph.Choice);
-        plan.Integers(graph.Types)[..rows].Clear();
+        if (graph.Types is not null)
+            plan.Integers(graph.Types)[..rows].Clear();
         int row = 0,
             place = 0;
         foreach (EncoderRequest text in texts)
@@ -137,18 +143,17 @@ internal sealed class EncoderModel : IDisposable
             int first = row;
             foreach (int index in text.Chosen)
                 choice[place++] = first + index;
+            graph.FillRanges(plan, first, text.Tokens.Length);
             for (int i = 0; i < text.Tokens.Length; i++, row++)
             {
                 ids[row] = text.Tokens[i];
                 positions[row] = Spec.FirstPosition + i;
-                ranges[2 * row] = first;
-                ranges[2 * row + 1] = text.Tokens.Length;
             }
         }
 
         plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, chosen)], cancellationToken);
         if (Head.Kind == HeadKind.Vectors)
-            return MakeVectors(texts, plan.Read(graph.Results[0]));
+            return MakeVectors(texts, plan.Read(graph.Results[0]), cancellationToken);
         Span<float> labels = plan.Read(graph.Results[0]);
         if (Head.Kind == HeadKind.Text)
             labels = LabelTexts(labels, chosen, cancellationToken);
@@ -173,11 +178,15 @@ internal sealed class EncoderModel : IDisposable
 
     public void Dispose() => _backend.Dispose();
 
-    private EncoderResult[] MakeVectors(IReadOnlyList<EncoderRequest> texts, ReadOnlySpan<float> rows)
+    private EncoderResult[] MakeVectors(
+        IReadOnlyList<EncoderRequest> texts,
+        ReadOnlySpan<float> rows,
+        CancellationToken cancellationToken
+    )
     {
-        EncoderResult[] results = new EncoderResult[texts.Count];
+        float[] pooled = new float[texts.Count * Spec.Width];
         double[] sums = new double[Spec.Width];
-        for (int i = 0; i < results.Length; i++)
+        for (int i = 0; i < texts.Count; i++)
         {
             int count = texts[i].Chosen.Length;
             Array.Clear(sums);
@@ -189,13 +198,26 @@ internal sealed class EncoderModel : IDisposable
                     sums[column] += numbers[column];
             }
 
-            results[i] = new EncoderResult([], []) { Vector = Array.ConvertAll(sums, sum => (float)(sum / count)) };
+            for (int column = 0; column < sums.Length; column++)
+                pooled[i * sums.Length + column] = (float)(sums[column] / count);
         }
 
+        ReadOnlySpan<float> vectors = HasTextHead(Head) ? RunTextHead(pooled, texts.Count, cancellationToken) : pooled;
+        EncoderResult[] results = new EncoderResult[texts.Count];
+        int columns = vectors.Length / results.Length;
+        for (int i = 0; i < results.Length; i++)
+            results[i] = new EncoderResult([], []) { Vector = vectors.Slice(i * columns, columns).ToArray() };
         return results;
     }
 
-    private Span<float> LabelTexts(ReadOnlySpan<float> dense, int texts, CancellationToken cancellationToken)
+    private Span<float> LabelTexts(Span<float> dense, int texts, CancellationToken cancellationToken)
+    {
+        for (int i = 0; i < dense.Length; i++)
+            dense[i] = MathF.Tanh(dense[i]);
+        return RunTextHead(dense, texts, cancellationToken);
+    }
+
+    private Span<float> RunTextHead(ReadOnlySpan<float> rows, int texts, CancellationToken cancellationToken)
     {
         if (_textHead is not { } head)
         {
@@ -204,14 +226,15 @@ internal sealed class EncoderModel : IDisposable
             _textHead = head;
         }
 
-        Span<float> tangents = head.Plan.Floats(head.Graph.Input);
-        for (int i = 0; i < dense.Length; i++)
-            tangents[i] = MathF.Tanh(dense[i]);
+        rows.CopyTo(head.Plan.Floats(head.Graph.Input));
         head.Plan.Run([new AxisCount(head.Graph.Rows, texts)], cancellationToken);
-        return head.Plan.Read(head.Graph.Logits);
+        return head.Plan.Read(head.Graph.Result);
     }
 
-    private static int MostRowsOf(TransformerSpec spec) => Math.Max(LeastRows, spec.Positions);
+    // Whether there are products behind what the graph of the whole text gives.
+    private static bool HasTextHead(HeadSpec head) => head.Kind == HeadKind.Text || head.Vectors is { Dense.Count: > 0 };
+
+    internal static int MostRowsOf(TransformerSpec spec) => Math.Max(LeastRows, spec.Positions);
 
     private static int MostChosenOf(HeadSpec head, int rows) =>
         head.Kind == HeadKind.Text || head.Vectors is { Pooling: not TextPooling.Mean } ? Math.Min(rows, MostTexts) : rows;

@@ -267,7 +267,7 @@ public sealed class DecoderFamilyTests : IDisposable
             { "no architecture", "does not say what its model is", items => items.RemoveAt(0) },
             {
                 "another family",
-                "is a 'gemma2'. Supported in this form are 'gemma3', 'hunyuan-dense', 'llama', 'qwen2' and 'qwen3'.",
+                "is a 'gemma2'. Supported in this form are 'gemma-embedding', 'gemma3', 'hunyuan-dense', 'llama', 'qwen2' and 'qwen3'.",
                 items => items[0] = GgufFile.Item("general.architecture", "gemma2")
             },
             { "experts", "mixture of experts", items => items.Add(GgufFile.Item("llama.expert_count", 8)) },

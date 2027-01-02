@@ -48,9 +48,9 @@ internal sealed record DecoderGraph(
 /// <param name="Rows">One for each token of all texts.</param>
 /// <param name="Chosen">One for each token whose row goes to the head.</param>
 /// <param name="Ids">The tokens.</param>
-/// <param name="Types">Which of two texts each belongs to, 0 for the first.</param>
-/// <param name="Positions">The row of the position table for each.</param>
-/// <param name="Ranges">For each the first row of its text, and the number of its rows.</param>
+/// <param name="Types">Which of two texts each belongs to, 0 for the first; null for a network that knows no pairs.</param>
+/// <param name="Positions">The row of the position table for each, or its place in its text for a network without such a table.</param>
+/// <param name="Ranges">For each the first row of its text, and the number of the rows that it sees from there.</param>
 /// <param name="Choice">The rows that go to the head.</param>
 /// <param name="Results">
 /// The logits of the labels and, for a model that gives edits, those of whether a word is right or wrong. For a model with a label
@@ -62,19 +62,58 @@ internal sealed record ReaderGraph(
     GraphAxis Rows,
     GraphAxis Chosen,
     GraphValue Ids,
-    GraphValue Types,
+    GraphValue? Types,
     GraphValue Positions,
     GraphValue Ranges,
     GraphValue Choice,
     IReadOnlyList<GraphValue> Results
-);
+)
+{
+    /// <summary>The layers that see only the neighbours of a token, one entry for each length.</summary>
+    internal IReadOnlyList<LanguageWindow> Windows { get; init; } = [];
 
-/// <summary>The last product of a model that labels whole texts.</summary>
+    /// <summary>For each token the first row of its text; null without such layers.</summary>
+    internal GraphValue? Origins { get; init; }
+
+    /// <summary>Whether a token sees what follows it too.</summary>
+    internal bool SeesBothSides { get; init; } = true;
+
+    /// <summary>Fills in what the rows of a text see.</summary>
+    /// <param name="plan">The plan of the graph.</param>
+    /// <param name="first">The first row of the text.</param>
+    /// <param name="count">The number of its rows.</param>
+    internal void FillRanges(IComputePlan plan, int first, int count)
+    {
+        int end = first + count;
+        Fill(Ranges, count);
+        if (Origins is not null)
+            plan.Integers(Origins).Slice(first, count).Fill(first);
+        foreach (LanguageWindow window in Windows)
+            Fill(window.Ranges, SeesBothSides ? window.Length / 2 : window.Length - 1);
+
+        void Fill(GraphValue ranges, int before)
+        {
+            Span<int> numbers = plan.Integers(ranges);
+            for (int row = first; row < end; row++)
+            {
+                int from = Math.Max(first, row - before),
+                    to = SeesBothSides ? (int)Math.Min(end, (long)row + before + 1) : row + 1;
+                numbers[2 * row] = from;
+                numbers[2 * row + 1] = to - from;
+            }
+        }
+    }
+}
+
+/// <summary>The last products of a model that labels whole texts or makes vectors of them.</summary>
 /// <param name="Graph">The graph.</param>
 /// <param name="Rows">One for each text.</param>
-/// <param name="Input">The hyperbolic tangents of what <see cref="ReaderGraph"/> gives.</param>
-/// <param name="Logits">The result.</param>
-internal sealed record TextHeadGraph(ComputeGraph Graph, GraphAxis Rows, GraphValue Input, GraphValue Logits);
+/// <param name="Input">
+/// A row for each text: for labels the hyperbolic tangents of what <see cref="ReaderGraph"/> gives, and for vectors what the pooling
+/// makes of it.
+/// </param>
+/// <param name="Result">The logits of the labels, or the vectors.</param>
+internal sealed record TextHeadGraph(ComputeGraph Graph, GraphAxis Rows, GraphValue Input, GraphValue Result);
 
 /// <summary>Makes the graphs of a network.</summary>
 internal sealed partial class TransformerBuilder(TransformerSpec spec)
@@ -85,7 +124,12 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
         if (spec.Language is { } language)
         {
             foreach (WeightNeed need in LanguageNeeds(language))
-                yield return need;
+            {
+                // Vectors are made of the rows before the output.
+                if (spec.Head is null || need.Name != WeightSet.Output)
+                    yield return need;
+            }
+
             yield break;
         }
 
@@ -160,6 +204,19 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
             yield return new WeightNeed(name + ".bias", WeightUse.Vector, 1, rows);
         }
     }
+
+    /// <summary>The weights of a product behind the pooling.</summary>
+    /// <param name="dense">The product.</param>
+    /// <param name="number">Its place among them.</param>
+    internal static IEnumerable<WeightNeed> DenseNeeds(DenseSpec dense, int number)
+    {
+        yield return new WeightNeed(Dense(number) + ".weight", WeightUse.Matrix, dense.Outputs, dense.Inputs);
+        if (dense.HasBias)
+            yield return new WeightNeed(Dense(number) + ".bias", WeightUse.Vector, 1, dense.Outputs);
+    }
+
+    /// <summary>The name of a product behind the pooling.</summary>
+    internal static string Dense(int number) => string.Create(CultureInfo.InvariantCulture, $"dense.{number}");
 
     /// <summary>What lives between runs: the keys and values of the cache and of the texts.</summary>
     /// <param name="cacheRows">The rows of the cache, one for each token that a translation has read.</param>
@@ -268,6 +325,8 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
     internal ReaderGraph Reader(IReadOnlyDictionary<string, WeightRequest> weights, int capacity, int chosen)
     {
         HeadKind kind = Head.Kind;
+        if (spec.Language is not null)
+            return Pooled(weights, capacity, chosen);
         var graph = new Building(spec, new GraphBuilder(), weights);
         GraphBuilder builder = graph.Builder;
         GraphAxis rows = builder.Axis("tokens", capacity),
@@ -294,8 +353,8 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
     }
 
     /// <summary>
-    /// For a model that labels texts, what follows <see cref="Reader"/>. No backend computes a tangent, so the host does it between
-    /// the two.
+    /// For a model that labels texts, what follows <see cref="Reader"/>, and for one that makes vectors its dense layers. No backend
+    /// computes a tangent or a mean, so the host does it between the two.
     /// </summary>
     /// <param name="weights">The weights of the network, by its names.</param>
     /// <param name="capacity">The most texts of a run.</param>
@@ -304,10 +363,13 @@ internal sealed partial class TransformerBuilder(TransformerSpec spec)
         var graph = new Building(spec, new GraphBuilder(), weights);
         GraphBuilder builder = graph.Builder;
         GraphAxis rows = builder.Axis("texts", capacity);
-        GraphValue input = builder.Input("tangents", TensorType.F32, rows, spec.Width);
-        GraphValue logits = graph.Product("cls", input);
-        builder.Output(logits);
-        return new TextHeadGraph(builder.Build(), rows, input, logits);
+        GraphValue input = builder.Input("pooled", TensorType.F32, rows, spec.Width),
+            result = input;
+        string[] products = Head.Vectors is { } vectors ? [.. Enumerable.Range(0, vectors.Dense.Count).Select(Dense)] : ["cls"];
+        foreach (string product in products)
+            result = graph.Product(product, result);
+        builder.Output(result);
+        return new TextHeadGraph(builder.Build(), rows, input, result);
     }
 
     private StackSpec EncoderStack => spec.Encoder ?? throw new InvalidOperationException("The network has no encoder.");

@@ -66,9 +66,15 @@ internal sealed class LoadedEncoder : IDisposable
         string folder = Path.GetFullPath(path);
         using StoredModel stored = Open(cancellationToken);
         read?.Invoke(stored);
-        TextTokenizer tokenizer = TextTokenizer.Open(stored.ReadTokenizerFile, options.Limits, cancellationToken);
+        TextTokenizer tokenizer = TextTokenizer.Open(stored.Folder, options.Limits, cancellationToken);
         int rows = stored.Spec.TokenRows;
-        if (tokenizer.VocabularySize > rows)
+        // A file can list signs for pictures that its network does not have. No text becomes one of them.
+        if (
+            Enumerable
+                .Range(0, tokenizer.VocabularySize)
+                .Skip(rows)
+                .Any(token => !tokenizer.IsControl(token) || tokenizer.Before.Contains(token) || tokenizer.After.Contains(token))
+        )
             throw new MalformedFileException(
                 $"The vocabulary has {tokenizer.VocabularySize} tokens, but the model has {rows} rows for them."
             );
@@ -110,6 +116,7 @@ internal sealed class LoadedEncoder : IDisposable
     /// <param name="requests">The texts, of which each has a token and no more than the model takes.</param>
     /// <param name="read">Makes of a result what stays of it, as soon as it is there.</param>
     /// <param name="cancellationToken">Drops all texts.</param>
+    /// <exception cref="MalformedFileException">The tokenizer gave a token that the model does not have.</exception>
     internal async Task<T[]> RunAsync<T>(
         IEnumerable<EncoderRequest> requests,
         Func<EncoderResult, T> read,
@@ -118,7 +125,7 @@ internal sealed class LoadedEncoder : IDisposable
     {
         using CancellationTokenSource call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task<T>[] texts = Array.ConvertAll(
-            _queue.Add([.. requests.Select(request => request with { CancellationToken = call.Token })]),
+            _queue.Add([.. requests.Select(request => Checked(request) with { CancellationToken = call.Token })]),
             ReadAsync
         );
         try
@@ -130,6 +137,13 @@ internal sealed class LoadedEncoder : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             throw;
         }
+
+        EncoderRequest Checked(EncoderRequest request) =>
+            request.Tokens.AsSpan().IndexOfAnyExceptInRange(0, Spec.TokenRows - 1) is >= 0 and var place
+                ? throw new MalformedFileException(
+                    $"The tokenizer gave the token {request.Tokens[place]}, but the model has {Spec.TokenRows} rows for them."
+                )
+                : request;
 
         async Task<T> ReadAsync(Task<EncoderResult> text)
         {
@@ -160,6 +174,7 @@ internal sealed class LoadedEncoder : IDisposable
         if (
             (model.Spec.Positions, model.Spec.TokenRows, model.Spec.Width) != (Spec.Positions, Spec.TokenRows, Spec.Width)
             || model.Head.Vectors?.Pooling != Head.Vectors?.Pooling
+            || !(model.Head.Vectors?.Dense ?? []).SequenceEqual(Head.Vectors?.Dense ?? [])
             || !model.Head.Labels.SequenceEqual(Head.Labels)
         )
         {

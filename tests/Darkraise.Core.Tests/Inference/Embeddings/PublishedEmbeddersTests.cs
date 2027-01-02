@@ -105,9 +105,119 @@ public sealed class PublishedEmbeddersTests
                     ]
                 );
 
-        float[] found = [.. queries.SelectMany(query => documents.Select(document => Similarity(query, document)))];
-        float[] published = [0.6265f, 0.3477f, 0.3499f, 0.678f];
-        Assert.All(found.Zip(published), pair => Assert.Equal(pair.Second, pair.First, tolerance));
+        RequireSimilarities([0.6265f, 0.3477f, 0.3499f, 0.678f], queries, documents, tolerance);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Qwen3_gives_the_similarities_of_its_card(bool isOnCard)
+    {
+        // A .gguf file has no prompts. The line break ends the prompt of the card, without a space behind the colon.
+        using EmbeddingModel model = Load(
+            "Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf",
+            isOnCard,
+            quantizes: null,
+            options =>
+                (options.QueryPrompt, options.DocumentPrompt) = (
+                    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+                    ""
+                )
+        );
+        Assert.Equal((1024, 8192), (model.Dimensions, model.MostTokens));
+
+        float[][] queries = await EmbedAsync(model, ["What is the capital of China?", "Explain gravity"], EmbeddingInput.Query),
+            documents =
+                await EmbedAsync(
+                    model,
+                    [
+                        "The capital of China is Beijing.",
+                        "Gravity is a force that attracts two bodies towards each other. It gives weight to physical objects and is responsible for the movement of planets around the sun.",
+                    ],
+                    EmbeddingInput.Document
+                );
+
+        RequireSimilarities([0.7646f, 0.1414f, 0.1355f, 0.6000f], queries, documents, 0.02f);
+    }
+
+    [Theory]
+    [InlineData("embeddinggemma-300m", false, false, 0.01f)]
+    [InlineData("embeddinggemma-300m", true, false, 0.01f)]
+    [InlineData("embeddinggemma-300m", false, true, 0.02f)]
+    [InlineData("embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf", false, true, 0.02f)]
+    [InlineData("embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf", true, true, 0.02f)]
+    public async Task EmbeddingGemma_gives_the_similarities_of_its_card(
+        string name,
+        bool isOnCard,
+        bool quantizes,
+        float tolerance
+    )
+    {
+        // The prompts of the folder, which a .gguf file does not have.
+        using EmbeddingModel model = Load(name, isOnCard, quantizes, options =>
+        {
+            if (name.EndsWith(".gguf", StringComparison.Ordinal))
+                (options.QueryPrompt, options.DocumentPrompt) = ("task: search result | query: ", "title: none | text: ");
+        });
+        Assert.Equal((768, 2048), (model.Dimensions, model.MostTokens));
+
+        float[][] queries = await EmbedAsync(model, ["Which planet is known as the Red Planet?"], EmbeddingInput.Query),
+            documents =
+                await EmbedAsync(
+                    model,
+                    [
+                        "Venus is often called Earth's twin because of its similar size and proximity.",
+                        "Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+                        "Jupiter, the largest planet in our solar system, has a prominent red spot.",
+                        "Saturn, famous for its rings, is sometimes mistaken for the Red Planet.",
+                    ],
+                    EmbeddingInput.Document
+                );
+
+        RequireSimilarities([0.3011f, 0.6359f, 0.4930f, 0.4889f], queries, documents, tolerance);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Harrier_ranks_the_answers_of_its_card_first(bool isOnCard, bool quantizes)
+    {
+        using EmbeddingModel model = Load("harrier-oss-v1-270m", isOnCard, quantizes);
+        Assert.Equal((640, 8192), (model.Dimensions, model.MostTokens));
+        const int lineBreak = 107;
+        Assert.Contains(lineBreak, model.Tokenizer.Encode("the query\nQuery: "));
+
+        float[][] queries =
+                await EmbedAsync(model, ["how much protein should a female eat", "summit define"], EmbeddingInput.Query),
+            documents =
+                await EmbedAsync(
+                    model,
+                    [
+                        "As a general guideline, the CDC's average requirement of protein for women ages 19 to 70 is 46 grams per day. But, as you can see from this chart, you'll need to increase that if you're expecting or training for a marathon. Check out the chart below to see how much protein you should be eating each day.",
+                        "Definition of summit for English Language Learners. : 1  the highest point of a mountain : the top of a mountain. : 2  the highest level. : 3  a meeting or series of meetings between the leaders of two or more governments.",
+                    ]
+                );
+
+        for (int i = 0; i < queries.Length; i++)
+            Assert.True(Similarity(queries[i], documents[i]) > Similarity(queries[i], documents[1 - i]));
+    }
+
+    [Theory]
+    [InlineData("embeddinggemma-300m")]
+    [InlineData("harrier-oss-v1-270m")]
+    public async Task Weights_of_8_bits_stay_close(string name)
+    {
+        string[] texts = [.. Searches.SelectMany(search => search.Others.Append(search.Answer).Append(search.Query))];
+        float[][] exact,
+            rounded;
+        using (EmbeddingModel model = Load(name, isOnCard: false, quantizes: false))
+            exact = await EmbedAsync(model, texts);
+        using (EmbeddingModel model = Load(name, isOnCard: false, quantizes: true))
+            rounded = await EmbedAsync(model, texts);
+
+        float least = exact.Zip(rounded, Similarity).Min();
+        Assert.True(least > 0.99f, $"{least}");
     }
 
     private static EmbeddingModel Load(
@@ -119,7 +229,7 @@ public sealed class PublishedEmbeddersTests
     {
         string folder = Environment.GetEnvironmentVariable("DARKRAISE_INFERENCE_MODELS") ?? "";
         Assert.SkipUnless(folder.Length > 0, "DARKRAISE_INFERENCE_MODELS names no folder of models");
-        Assert.SkipUnless(Directory.Exists(Path.Combine(folder, name)), $"{name} was not downloaded");
+        Assert.SkipUnless(Path.Exists(Path.Combine(folder, name)), $"{name} was not downloaded");
         ModelLoadOptions device = isOnCard ? RealCard.Options() : new();
         return EmbeddingModel.Load(Path.Combine(folder, name), options =>
         {
@@ -133,6 +243,13 @@ public sealed class PublishedEmbeddersTests
         LlmResult<EmbeddingBatch> result = await model.EmbedAsync(texts, new() { Input = input }, Token);
         Assert.Null(result.Error);
         return [.. result.Value!.Vectors.Select(vector => vector.ToArray())];
+    }
+
+    private static void RequireSimilarities(float[] published, float[][] queries, float[][] documents, float tolerance)
+    {
+        float[] found = [.. queries.SelectMany(query => documents.Select(document => Similarity(query, document)))];
+        Assert.Equal(published.Length, found.Length);
+        Assert.All(found.Zip(published), pair => Assert.Equal(pair.Second, pair.First, tolerance));
     }
 
     private static float Similarity(float[] a, float[] b) => a.Zip(b).Sum(pair => pair.First * pair.Second);

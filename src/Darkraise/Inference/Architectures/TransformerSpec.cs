@@ -169,7 +169,7 @@ internal enum TextPooling
 internal sealed record VectorSpec(TextPooling Pooling, IReadOnlyList<DenseSpec> Dense);
 
 /// <summary>A product behind the pooling.</summary>
-/// <param name="Folder">The folder that holds its weights, below that of the model.</param>
+/// <param name="Folder">The folder that holds its weights, below that of the model, or in a .gguf file their name.</param>
 /// <param name="Inputs">The columns that it takes.</param>
 /// <param name="Outputs">The columns that it gives.</param>
 /// <param name="HasBias">Whether it adds something.</param>

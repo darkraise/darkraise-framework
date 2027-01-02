@@ -31,6 +31,7 @@ public sealed class VectorSettingsTests : IDisposable
     [InlineData(Text, "query_length", "32", "the setting query_length")]
     [InlineData(Text, "document_length", "180", "the setting document_length")]
     [InlineData(Text, "query_expansion", "{\"strategy\":\"fixed\"}", "the setting query_expansion")]
+    [InlineData(Text, "config_kwargs", "{\"is_causal\":false}", "settings of its network in config_kwargs")]
     [InlineData("config.json", "is_decoder", "true", "a mask that hides what follows")]
     public void A_setting_that_would_change_vectors_is_refused(string file, string name, string value, string message)
     {
@@ -145,7 +146,6 @@ public sealed class VectorSettingsTests : IDisposable
     [InlineData("activation_function", null, "the activation 'Tanh'")]
     [InlineData("use_residual", "true", "adds what it got")]
     [InlineData("module_input_name", "\"token_embeddings\"", "does not take the vector")]
-    [InlineData("bias", "false", "dense layers behind its pooling, which are not supported")]
     public void A_dense_layer_is_refused_by_what_it_does(string name, string? value, string message)
     {
         WriteDense();
@@ -167,6 +167,27 @@ public sealed class VectorSettingsTests : IDisposable
 
         Assert.Equal(type, e.GetType());
         Assert.Contains(message, e.Message);
+    }
+
+    [Fact]
+    public void The_weights_of_a_dense_layer_have_to_be_there_and_fit()
+    {
+        EmbedderCorpus.Copy("gemma3-mean", _folder);
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "in_features", "32");
+        Assert.Contains("'3_Dense' for 32 columns behind one that gives 48", Assert.Throws<MalformedFileException>(Load).Message);
+
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "in_features", "48");
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "out_features", "25");
+        Assert.Contains("linear.weight", Assert.ThrowsAny<FileFormatException>(Load).Message);
+
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "out_features", "24");
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "bias", "true");
+        Assert.Contains("linear.bias", Assert.ThrowsAny<FileFormatException>(Load).Message);
+
+        EmbedderCorpus.Set(_folder, "3_Dense/config.json", "bias", "false");
+        Load().Dispose();
+        File.Delete(Path.Combine(_folder, "3_Dense", "model.safetensors"));
+        Assert.Contains("'3_Dense' of the model holds no weights", Assert.Throws<FileNotFoundException>(Load).Message);
     }
 
     [Fact]
@@ -240,7 +261,12 @@ public sealed class VectorSettingsTests : IDisposable
     [Fact]
     public void A_model_of_another_kind_names_the_class_that_loads_it()
     {
-        string embedder = EmbedderCorpus.Folder("xlm-roberta-first");
+        string[] embedders =
+        [
+            .. new[] { "xlm-roberta-first", "qwen3-last", "gemma3-mean", "gemma3-last" }.Select(EmbedderCorpus.Folder),
+            EmbedderCorpus.Gguf("qwen3-last"),
+            EmbedderCorpus.Gguf("gemma3-mean"),
+        ];
         foreach (
             Func<string, IDisposable> load in new Func<string, IDisposable>[]
             {
@@ -251,10 +277,13 @@ public sealed class VectorSettingsTests : IDisposable
                 path => LanguageModel.Load(path),
             }
         )
-            Assert.EndsWith(
-                "It is loaded with EmbeddingModel.",
-                Assert.Throws<UnsupportedFormatException>(() => load(embedder)).Message
-            );
+        {
+            foreach (string embedder in embedders)
+                Assert.EndsWith(
+                    "It is loaded with EmbeddingModel.",
+                    Assert.Throws<UnsupportedFormatException>(() => load(embedder)).Message
+                );
+        }
 
         MarianCorpus.CopyWhole("base", "int8", _folder);
         foreach (
@@ -274,8 +303,6 @@ public sealed class VectorSettingsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1u, "makes its vectors with a 'qwen3'")]
-    [InlineData(3u, "makes its vectors with a 'qwen3'")]
     [InlineData(4u, "ranks pairs of texts")]
     [InlineData(9u, "'qwen3.pooling_type' 9")]
     public void The_pooling_of_a_gguf_model_is_read(uint type, string message)
@@ -290,6 +317,62 @@ public sealed class VectorSettingsTests : IDisposable
         File.WriteAllBytes(file, [.. content[..16], .. BitConverter.GetBytes(items + 2), .. item, .. filler, .. content[24..]]);
 
         Assert.Contains(message, Assert.Throws<UnsupportedFormatException>(() => EmbeddingModel.Load(file)).Message);
+    }
+
+    [Fact]
+    public void A_gguf_model_without_its_dense_layers_or_its_pooling_is_refused()
+    {
+        string file = Path.Combine(_folder, "model.gguf");
+        byte[] content = File.ReadAllBytes(EmbedderCorpus.Gguf("gemma3-mean"));
+
+        Replace("dense_3.weight", "other_3.weight");
+        Assert.Contains("has no 'dense_3.weight'", Assert.Throws<UnsupportedFormatException>(LoadFile).Message);
+        Replace("dense_2.weight", "other_2.weight");
+        Assert.Contains(
+            "no 'dense_2.weight' and no 'dense_3.weight'",
+            Assert.Throws<UnsupportedFormatException>(LoadFile).Message
+        );
+
+        content = File.ReadAllBytes(EmbedderCorpus.Gguf("gemma3-mean"));
+        Replace("gemma-embedding.pooling_type", "gemma-embedding.another_type");
+        Assert.Contains("does not say how it pools", Assert.Throws<UnsupportedFormatException>(LoadFile).Message);
+
+        IDisposable LoadFile() => EmbeddingModel.Load(file);
+
+        void Replace(string name, string other)
+        {
+            System
+                .Text.Encoding.ASCII.GetBytes(other)
+                .CopyTo(content, content.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(name)));
+            File.WriteAllBytes(file, content);
+        }
+    }
+
+    [Theory]
+    [InlineData("qwen3-last", "is_causal", "false", "attention to what follows a token")]
+    [InlineData("qwen3-last", "use_bidirectional_attention", "true", "attention to what follows a token")]
+    [InlineData("gemma3-last", "is_causal", "false", "attention to what follows a token")]
+    public void A_decoder_that_sees_what_follows_is_refused_where_it_is_not_known(
+        string id,
+        string name,
+        string value,
+        string message
+    )
+    {
+        EmbedderCorpus.Copy(id, _folder);
+        EmbedderCorpus.Set(_folder, "config.json", name, value);
+
+        Assert.Contains(message, Assert.Throws<UnsupportedFormatException>(Load).Message);
+    }
+
+    [Fact]
+    public void A_network_without_an_output_needs_the_files_that_say_how_it_pools()
+    {
+        EmbedderCorpus.Copy("qwen3-last", _folder);
+        File.Delete(Path.Combine(_folder, Modules));
+
+        Assert.Contains(Modules, Assert.Throws<UnsupportedFormatException>(Load).Message);
+        Assert.Contains(Modules, Assert.Throws<UnsupportedFormatException>(() => LanguageModel.Load(_folder)).Message);
     }
 
     private EmbeddingModel Load() => EmbedderCorpus.Load(_folder);

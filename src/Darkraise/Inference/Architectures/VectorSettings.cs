@@ -37,6 +37,9 @@ internal sealed record VectorSettings
         "sentence_xlm-roberta_config.json",
     ];
 
+    // The dense layers of a .gguf file, in their order.
+    private static readonly string[] DenseNames = ["dense_2", "dense_3"];
+
     private static readonly string[] ByPurpose = ["query_length", "document_length", "query_expansion"];
 
     /// <summary>How a vector is made.</summary>
@@ -55,16 +58,21 @@ internal sealed record VectorSettings
     /// <exception cref="FileFormatException">A file is damaged or over a limit, or wants what would give other vectors here.</exception>
     /// <exception cref="FileNotFoundException">A file that another one names is not there.</exception>
     internal static VectorSettings? Read(ModelFolder folder, WeightNaming naming, InferenceLimits limits) =>
-        folder.Weights is GgufContainer gguf ? FromGguf(gguf.Metadata)
+        folder.Weights is GgufContainer gguf ? FromGguf(gguf, limits)
         : naming == WeightNaming.Transformers ? FromFiles(folder, limits)
         : null;
 
-    private static VectorSettings? FromGguf(GgufMetadata metadata)
+    private static VectorSettings? FromGguf(GgufContainer gguf, InferenceLimits limits)
     {
-        string key = $"{metadata.Text("general.architecture")}.pooling_type";
-        return metadata.Number(key) switch
+        string? kind = gguf.Metadata.Text("general.architecture");
+        string key = $"{kind}.pooling_type";
+        return gguf.Metadata.Number(key) switch
         {
-            null or 0 => null,
+            null or 0 => kind != DecoderFamily.GemmaEmbedding
+                ? null
+                : throw new UnsupportedFormatException(
+                    "The GGUF model makes vectors of texts and does not say how it pools them, which is not supported."
+                ),
             1 => Of(TextPooling.Mean),
             2 => Of(TextPooling.First),
             3 => Of(TextPooling.Last),
@@ -77,7 +85,26 @@ internal sealed record VectorSettings
             ),
         };
 
-        static VectorSettings Of(TextPooling pooling) => new() { Vectors = new VectorSpec(pooling, []) };
+        VectorSettings Of(TextPooling pooling) => new() { Vectors = new VectorSpec(pooling, ReadDense(gguf, kind, limits)) };
+    }
+
+    // A converter that was not asked for the dense layers leaves them out, and nothing in its file tells it.
+    private static DenseSpec[] ReadDense(GgufContainer gguf, string? kind, InferenceLimits limits)
+    {
+        string[] names = [.. DenseNames.Where(name => gguf.Weights.ContainsKey(name + ".weight"))];
+        if (kind == DecoderFamily.GemmaEmbedding && names.Length < DenseNames.Length)
+            throw new UnsupportedFormatException(
+                $"The GGUF model has no {string.Join(" and no ", DenseNames.Except(names).Select(name => $"'{name}.weight'"))}. It was converted without its dense layers, so its vectors would be others."
+            );
+        return Array.ConvertAll(names, name =>
+            gguf.Weights[name + ".weight"].Shape is not [var outputs, var inputs]
+                ? throw new MalformedFileException($"The weight '{name}.weight' of the GGUF model is no matrix.")
+            : Math.Max(outputs, inputs) <= limits.MaxWidth
+                ? new DenseSpec(name, inputs, outputs, gguf.Weights.ContainsKey(name + ".bias"))
+            : throw new InferenceLimitExceededException(
+                $"The weight '{name}.weight' of the GGUF model is [{outputs}, {inputs}], and {limits.MaxWidth} columns are allowed."
+            )
+        );
     }
 
     private static VectorSettings? FromFiles(ModelFolder folder, InferenceLimits limits)
@@ -228,6 +255,17 @@ internal sealed record VectorSettings
             {
                 if (root.TryGetProperty(name, out JsonElement value) && value.ValueKind != JsonValueKind.Null)
                     throw NotSupported($"the setting {name}, by which queries and documents differ");
+            }
+
+            // They count before those of config.json and can change the network.
+            foreach (JsonProperty entry in root.EnumerateObject())
+            {
+                if (
+                    entry.Name is "config_args" or "config_kwargs"
+                    && entry.Value.ValueKind == JsonValueKind.Object
+                    && entry.Value.EnumerateObject().Any(setting => setting.Name != "trust_remote_code")
+                )
+                    throw NotSupported($"settings of its network in {entry.Name}");
             }
 
             most = Number(root, "max_seq_length", file) ?? most;

@@ -29,7 +29,7 @@ internal sealed class EmbeddingRunner : IDisposable
     internal TextTokenizer Tokenizer => _encoder.Tokenizer;
 
     /// <summary>The length of a whole vector.</summary>
-    internal int Dimensions => _encoder.Spec.Width;
+    internal int Dimensions => _encoder.Head.Vectors!.Dense is [.., var last] ? last.Outputs : _encoder.Spec.Width;
 
     /// <summary>The most tokens of a text with those that frame it.</summary>
     internal int MostTokens => _encoder.Spec.Positions;

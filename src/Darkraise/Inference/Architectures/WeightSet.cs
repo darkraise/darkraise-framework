@@ -69,6 +69,16 @@ internal sealed class WeightSet
         IReadOnlyList<WeightNeed> needs,
         WeightForm form,
         IReadOnlyList<int>? outputTokens
+    ) => Add(container, names, needs, form, outputTokens);
+
+    /// <summary>Adds the weights of another file, whose names in the network are others than those before.</summary>
+    /// <inheritdoc cref="WeightSet(IWeightContainer, NameMap, IReadOnlyList{WeightNeed}, WeightForm, IReadOnlyList{int}?)"/>
+    internal void Add(
+        IWeightContainer container,
+        NameMap names,
+        IReadOnlyList<WeightNeed> needs,
+        WeightForm form,
+        IReadOnlyList<int>? outputTokens = null
     )
     {
         // Names that a file ties to one weight are loaded once.

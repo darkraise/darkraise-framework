@@ -19,8 +19,14 @@ internal sealed partial class ModelConfig
             );
         if (Number("expert_count") > 0)
             throw new UnsupportedFormatException("The GGUF model is a mixture of experts, which is not supported.");
+        bool seesBothSides = kind == DecoderFamily.GemmaEmbedding;
 
-        Dictionary<string, object> settings = new(StringComparer.Ordinal) { ["hidden_act"] = "silu" };
+        Dictionary<string, object> settings = new(StringComparer.Ordinal)
+        {
+            ["hidden_act"] = "silu",
+            [DecoderFamily.BothSides] = seesBothSides,
+            ["is_causal"] = seesBothSides || (metadata.Flag($"{kind}.attention.causal") ?? true),
+        };
         foreach (
             (string name, string key) in new[]
             {
@@ -109,7 +115,8 @@ internal sealed partial class ModelConfig
             // The file has no note for the scale of the attention, which is that of a head but for the model with 27 billion
             // weights. That one is told by its layers, as llama.cpp does it.
             if (
-                settings.GetValueOrDefault("num_hidden_layers") is 62.0
+                kind != DecoderFamily.GemmaEmbedding
+                && settings.GetValueOrDefault("num_hidden_layers") is 62.0
                 && settings.GetValueOrDefault("hidden_size") is double columns
                 && settings.GetValueOrDefault("num_attention_heads") is double count
             )
