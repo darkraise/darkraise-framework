@@ -4,6 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // libwebp's single-threaded frame reconstruction (mt_method 0, one cache row, no dithering, no cropping):
@@ -198,13 +201,9 @@ internal sealed class Vp8Frame
             // Rotate in the left samples of the previous block, four at a time as libwebp does.
             if (mbX > 0)
             {
-                for (int j = -1; j < 16; ++j)
-                    yuv.Slice(YOff + j * Bps + 12, 4).CopyTo(yuv[(YOff + j * Bps - 4)..]);
-                for (int j = -1; j < 8; ++j)
-                {
-                    yuv.Slice(UOff + j * Bps + 4, 4).CopyTo(yuv[(UOff + j * Bps - 4)..]);
-                    yuv.Slice(VOff + j * Bps + 4, 4).CopyTo(yuv[(VOff + j * Bps - 4)..]);
-                }
+                CopyBlock<uint>(yuv[(YOff - Bps + 12)..], yuv[(YOff - Bps - 4)..], Bps, 17);
+                CopyBlock<uint>(yuv[(UOff - Bps + 4)..], yuv[(UOff - Bps - 4)..], Bps, 9);
+                CopyBlock<uint>(yuv[(VOff - Bps + 4)..], yuv[(VOff - Bps - 4)..], Bps, 9);
             }
 
             uint bits = block.NonZeroY;
@@ -261,14 +260,21 @@ internal sealed class Vp8Frame
 
             int yOut = _extraRows * _yStride + 16 * mbX;
             int uvOut = _extraRows / 2 * _uvStride + 8 * mbX;
-            for (int j = 0; j < 16; ++j)
-                yuv.Slice(YOff + j * Bps, 16).CopyTo(_cacheY.AsSpan(yOut + j * _yStride));
-            for (int j = 0; j < 8; ++j)
-            {
-                yuv.Slice(UOff + j * Bps, 8).CopyTo(_cacheU.AsSpan(uvOut + j * _uvStride));
-                yuv.Slice(VOff + j * Bps, 8).CopyTo(_cacheV.AsSpan(uvOut + j * _uvStride));
-            }
+            CopyBlock<UInt128>(yuv[YOff..], _cacheY.AsSpan(yOut), _yStride, 16);
+            CopyBlock<ulong>(yuv[UOff..], _cacheU.AsSpan(uvOut), _uvStride, 8);
+            CopyBlock<ulong>(yuv[VOff..], _cacheV.AsSpan(uvOut), _uvStride, 8);
         }
+    }
+
+    // Rows of Bps bytes to rows of stride bytes, a T from each.
+    private static void CopyBlock<T>(ReadOnlySpan<byte> source, Span<byte> target, int stride, int rows)
+        where T : unmanaged
+    {
+        int size = Unsafe.SizeOf<T>();
+        ref byte from = ref MemoryMarshal.GetReference(source[..((rows - 1) * Bps + size)]);
+        ref byte to = ref MemoryMarshal.GetReference(target[..((rows - 1) * stride + size)]);
+        for (int j = 0; j < rows; j++)
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref to, j * stride), Unsafe.ReadUnaligned<T>(ref Unsafe.Add(ref from, j * Bps)));
     }
 
     private static void DoTransform(uint bits, ReadOnlySpan<short> src, Span<byte> buffer, int dst)

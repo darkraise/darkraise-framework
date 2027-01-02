@@ -171,6 +171,29 @@ internal static class SimdOps
         return (((ai << 16) >> 16) * ((bi << 16) >> 16)) + ((ai >> 16) * (bi >> 16));
     }
 
+    // pmulhuw: the upper 16 bits of each product.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<ushort> MultiplyHigh(Vector128<ushort> a, Vector128<ushort> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<ushort> MultiplyHighIsa(Vector128<ushort> a, Vector128<ushort> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.MultiplyHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.UnzipOdd(
+                AdvSimd.MultiplyWideningLower(a.GetLower(), b.GetLower()).AsUInt16(),
+                AdvSimd.MultiplyWideningUpper(a, b).AsUInt16()
+            );
+        return MultiplyHighPortable(a, b);
+    }
+
+    internal static Vector128<ushort> MultiplyHighPortable(Vector128<ushort> a, Vector128<ushort> b) =>
+        Vector128.Narrow(
+            (Vector128.WidenLower(a) * Vector128.WidenLower(b)) >>> 16,
+            (Vector128.WidenUpper(a) * Vector128.WidenUpper(b)) >>> 16
+        );
+
     // pshufb: each byte is x[index & 15], or 0 where the index has its top bit set; the 256-bit form shuffles within
     // each 128-bit lane, as Avx2.Shuffle does.
     public static Vector128<byte> Shuffle(Vector128<byte> x, Vector128<byte> indices) => ShuffleIsa(x, indices);
