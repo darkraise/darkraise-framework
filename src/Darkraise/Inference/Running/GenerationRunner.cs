@@ -61,6 +61,12 @@ internal sealed class GenerationRunner : IDisposable
 
     internal LocalModelInfo Info { get; }
 
+    /// <summary>Whether the model has both marks around a call of a tool.</summary>
+    internal bool MarksCalls => _vocabulary.CallStart >= 0;
+
+    /// <summary>Whether the model has the mark behind its reasoning.</summary>
+    internal bool MarksReasoning => _vocabulary.ReasoningEnd >= 0;
+
     /// <summary>What the model runs on, which a loss can change.</summary>
     internal ComputeDevice Device => _device;
 

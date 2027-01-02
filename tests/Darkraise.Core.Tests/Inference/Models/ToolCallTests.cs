@@ -819,6 +819,27 @@ public sealed class ToolCallTests
         Assert.True(SchemaCheck.Fits(JsonElement.Parse(call.Arguments), schema, schema), call.Arguments);
     }
 
+    [Theory]
+    [InlineData("<tool_call> </tool_call>")]
+    [InlineData("</think>")]
+    public void A_mark_without_a_row_in_the_model_is_none(string marks)
+    {
+        TextTokenizer tokenizer = TinyLanguage.CreateTokenizer(
+            LeadingSpaces.AreKept,
+            endsReasoning: false,
+            [.. marks.Split(' ').Select((mark, i) => new SpecialToken(mark, 96 + i, IsControl: true))]
+        );
+        using LanguageModel model = new(
+            Runner(TinyLanguage.Mixes(), tokenizer, context: 128),
+            tokenizer,
+            Writer(Tagged),
+            hasOwnTemplate: true
+        );
+
+        Assert.Null(model.ToolForm);
+        Assert.False(model.MarksReasoning);
+    }
+
     private static ConversationWriter Writer(string template) =>
         new(ChatTemplate.Parse(template, InferenceLimits.Default, Token), new Dictionary<string, string>(), TimeProvider.System);
 
