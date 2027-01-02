@@ -103,10 +103,10 @@ internal static partial class Vp8EncDsp
     )
     {
         Span<int> distribution = stackalloc int[MaxCoeffThresh + 1];
-        Span<short> output = stackalloc short[16];
-        for (int j = startBlock; j < endBlock; ++j)
+        Span<short> output = stackalloc short[32];
+        for (int j = startBlock; j < endBlock; j += 2)
         {
-            FTransform(reference[DspScan[j]..], pred[DspScan[j]..], output);
+            FTransform2(reference[DspScan[j]..], pred[DspScan[j]..], output);
             if (Vp8Dsp.Vectors)
                 ClippedLevelsV128(output);
             else
@@ -114,6 +114,7 @@ internal static partial class Vp8EncDsp
             foreach (short level in output)
                 ++distribution[level];
         }
+
         return SetHistogramData(distribution);
     }
 
@@ -167,6 +168,12 @@ internal static partial class Vp8EncDsp
 
     public static void ITransform(ReadOnlySpan<byte> reference, ReadOnlySpan<short> input, Span<byte> dst, bool doTwo)
     {
+        if (doTwo && Vp8Dsp.Vectors)
+        {
+            ITransform2V128(reference, input, dst);
+            return;
+        }
+
         ITransformOne(reference, input, dst);
         if (doTwo)
         {
@@ -216,6 +223,12 @@ internal static partial class Vp8EncDsp
 
     public static void FTransform2(ReadOnlySpan<byte> src, ReadOnlySpan<byte> reference, Span<short> output)
     {
+        if (Vp8Dsp.Vectors)
+        {
+            FTransform2V128(src, reference, output);
+            return;
+        }
+
         FTransform(src, reference, output);
         FTransform(src[4..], reference[4..], output[16..]);
     }

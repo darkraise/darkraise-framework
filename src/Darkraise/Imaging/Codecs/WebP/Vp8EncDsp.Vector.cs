@@ -247,7 +247,7 @@ internal static partial class Vp8EncDsp
 
     internal static void ClippedLevelsV128(Span<short> levels)
     {
-        for (int at = 0; at < 16; at += 8)
+        for (int at = 0; at < levels.Length; at += 8)
         {
             Vector128<short> value = Vector128.Create((ReadOnlySpan<short>)levels.Slice(at, 8));
             Vector128<short> sign = value >> 15;

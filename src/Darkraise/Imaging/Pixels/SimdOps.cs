@@ -188,6 +188,29 @@ internal static class SimdOps
         return MultiplyHighPortable(a, b);
     }
 
+    // pmulhw: the same of signed values.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> MultiplyHigh(Vector128<short> a, Vector128<short> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> MultiplyHighIsa(Vector128<short> a, Vector128<short> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.MultiplyHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.UnzipOdd(
+                AdvSimd.MultiplyWideningLower(a.GetLower(), b.GetLower()).AsInt16(),
+                AdvSimd.MultiplyWideningUpper(a, b).AsInt16()
+            );
+        return MultiplyHighPortable(a, b);
+    }
+
+    internal static Vector128<short> MultiplyHighPortable(Vector128<short> a, Vector128<short> b) =>
+        Vector128.Narrow(
+            (Vector128.WidenLower(a) * Vector128.WidenLower(b)) >> 16,
+            (Vector128.WidenUpper(a) * Vector128.WidenUpper(b)) >> 16
+        );
+
     internal static Vector128<ushort> MultiplyHighPortable(Vector128<ushort> a, Vector128<ushort> b) =>
         Vector128.Narrow(
             (Vector128.WidenLower(a) * Vector128.WidenLower(b)) >>> 16,
