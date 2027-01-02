@@ -46,7 +46,8 @@ internal static class Program
         options of embed:
                --input KIND        query or document: what the texts are for, when the model tells them apart
                --query-prompt TEXT, --document-prompt TEXT
-                                   what stands before them, when the files of the model do not say it
+                                   what stands before them, when the files of the model do not say it;
+                                   each goes with its --input
                --dimensions N      shorter vectors
         options of a MODEL that is the folder of a translator:
                --beams N           the translations that are followed at the same time, 4 without it

@@ -18,6 +18,7 @@ internal static class EmbedCommand
             var other => throw new UsageException($"--input is query or document, not {other}"),
         };
         IReadOnlyList<string> arguments = line.TakeArguments(1, file is null ? int.MaxValue : 1);
+        options.RequireUseOfPrompts(input);
         List<string> texts =
             file is not null ? TextFile.ReadTexts(file)
             : arguments.Count > 1 ? [.. arguments.Skip(1)]

@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Llm;
 
 namespace Darkraise.Inference.Cli;
 
@@ -8,6 +9,15 @@ internal sealed class EmbedderOptions(CommandLine line)
     private readonly DeviceOptions _device = new(line);
     private readonly string? _queryPrompt = line.TakeValue("--query-prompt");
     private readonly string? _documentPrompt = line.TakeValue("--document-prompt");
+
+    /// <summary>Refuses what would stand before other texts than those of the command.</summary>
+    internal void RequireUseOfPrompts(EmbeddingInput? input)
+    {
+        if (_queryPrompt is not null && input != EmbeddingInput.Query)
+            throw new UsageException("--query-prompt is for --input query");
+        if (_documentPrompt is not null && input != EmbeddingInput.Document)
+            throw new UsageException("--document-prompt is for --input document");
+    }
 
     /// <summary>Whether a path is that of a model which makes vectors, a folder of sentence-transformers or a <c>.gguf</c> file.</summary>
     internal static bool IsEmbedder(string path)
