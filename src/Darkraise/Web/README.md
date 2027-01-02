@@ -283,6 +283,9 @@ is held to: a redirect is followed that one of them allows, and each has the fil
 `ContentGuard` of the page's identity knows which policies stand before an element, and holds what it names to them through a `LoadGate`. What a
 policy refuses is as a file that could not be read: the element hears `error`, a request fails with a `TypeError`. A script, style or
 handler of the markup that is refused is left out without an event. The report tells of each address once, with the directive.
+A policy changes nothing of what stands before it: a style, a link and a handler stay as they were decided, whenever the handler's event comes.
+A module script with a `src` has to be allowed itself, also when a preload or an import brought the module before; one that is refused to an
+element or an import is asked for again when another names it. The hash of a `javascript:` address is that of the whole address, escapes included.
 A list with more than 1,000 sources, and each policy of a page after the 63rd or beyond 64 Ki characters of all, lets nothing through.
 
 Left out: `securitypolicyviolation` events, `report-uri` and `report-to`, and `upgrade-insecure-requests`.

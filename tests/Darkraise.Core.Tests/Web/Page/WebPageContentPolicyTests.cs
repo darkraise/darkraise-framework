@@ -215,6 +215,46 @@ public sealed class WebPageContentPolicyTests
         Assert.Equal(ran, string.Join(' ', page.Log));
     }
 
+    [Fact]
+    public void A_handler_is_held_to_the_policies_before_it_whenever_it_runs()
+    {
+        using NetworkPage page = _network.OpenHtml(
+            """
+            <!doctype html><head><link rel=stylesheet href=/s onerror="console.log('link')">
+            <meta http-equiv=Content-Security-Policy content="script-src 'nonce-n1'">
+            <script nonce=n1 src=/none></script></head><body><p onclick="console.log('p')">a
+            """,
+            FrameSites.Top
+        );
+        page.Run("document.querySelector('p').click()");
+        page.Rest();
+
+        Assert.Equal(["link"], page.Log);
+    }
+
+    [Fact]
+    public void A_policy_of_a_script_leaves_the_handlers_that_are_there()
+    {
+        using NetworkPage page = _network.OpenHtml(
+            """
+            <!doctype html><head></head><body><p onclick="console.log('old')">a</p><i onclick="console.log('markup')">b</i>
+            <script>
+              const m = document.createElement('meta');
+              m.httpEquiv = 'Content-Security-Policy';
+              m.content = "script-src 'none'";
+              document.head.append(m);
+              document.querySelector('i').setAttribute('onclick', "console.log('new')");
+            </script>
+            <b onclick="console.log('later')">c</b>
+            """,
+            FrameSites.Top
+        );
+        page.Run("for (const name of ['p', 'i', 'b']) document.querySelector(name).click()");
+        page.Rest();
+
+        Assert.Equal(["old"], page.Log);
+    }
+
     private static string Hash(string text) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     [Fact]
@@ -230,6 +270,21 @@ public sealed class WebPageContentPolicyTests
         page.Rest();
 
         Assert.Equal(["1"], page.Log);
+    }
+
+    [Theory]
+    [InlineData("javascript:console.log(%22a%22)", true)]
+    [InlineData("javascript:console.log(\"a\")", false)]
+    public void The_hash_of_an_address_is_of_its_text_before_it_is_decoded(string hashed, bool runs)
+    {
+        using NetworkPage page = Open(
+            $"script-src 'unsafe-hashes' 'sha256-{Hash(hashed)}'",
+            "<a href='javascript:console.log(%22a%22)'>a</a>"
+        );
+        page.Run("document.querySelector('a').click()");
+        page.Rest();
+
+        Assert.Equal(runs ? ["a"] : [], page.Log);
     }
 
     [Fact]
@@ -447,6 +502,15 @@ public sealed class WebPageContentPolicyTests
 
         Assert.Empty(page.Log);
         Assert.Equal(["https://site.test/b"], Loaded.Distinct());
+    }
+
+    [Fact]
+    public void The_page_around_a_text_keeps_its_own_style()
+    {
+        using NetworkPage page = Open("default-src 'self'; frame-src data:", "<iframe src='data:text/plain,a'></iframe>");
+
+        WebPage frame = Assert.Single(page.View.FramePages);
+        Assert.Empty(frame.Report.Items);
     }
 
     [Fact]

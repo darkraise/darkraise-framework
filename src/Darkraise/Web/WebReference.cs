@@ -159,6 +159,8 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 
     private static WebReference Refuse(string reason) => new(WebReferenceKind.Refused, "", reason);
 
+    private const string ScriptScheme = "javascript:";
+
     private static string StripQuery(string path)
     {
         int end = path.IndexOfAny(['?', '#']);
@@ -167,11 +169,10 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 
     private static string Decode(string path) => path.Contains('%') ? Uri.UnescapeDataString(path) : path;
 
-    // The code of a javascript: address, or null for any other. As a browser reads it (URL §4.4), the spaces and controls
+    // A javascript: address, or null for any other. As a browser reads it (URL §4.4), the spaces and controls
     // around it and the tabs and line breaks in it do not count.
     internal static string? ScriptOf(string reference)
     {
-        const string Scheme = "javascript:";
         int start = 0;
         int end = reference.Length;
         while (start < end && reference[start] <= ' ')
@@ -182,8 +183,11 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         if (start == end || (reference[start] | 0x20) != 'j')
             return null;
         string address = WebAddress.Unbroken(reference[start..end]);
-        return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
+        return address.StartsWith(ScriptScheme, StringComparison.OrdinalIgnoreCase) ? address : null;
     }
+
+    // The code of an address that ScriptOf gave.
+    internal static string CodeOf(string address) => Decode(address[ScriptScheme.Length..]);
 
     // The blob: address a reference is, as createObjectURL writes it and without its fragment unless that is asked for;
     // null for any other reference.

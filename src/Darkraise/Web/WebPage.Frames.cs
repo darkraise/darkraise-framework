@@ -533,11 +533,19 @@ public sealed partial class WebPage
         if (!MediaTypes.IsMarkup(type) && !MediaTypes.IsText(type))
             return Task.FromResult(WebLoadResult.Failed(ResourceFailure.Refused, $"A frame does not show {type} from there."));
         IdentityPlace place = PlaceOf(AllowsOf(navigation));
-        return LoadGiven(
-            navigation,
-            isOwn ? PageIdentity.OfInherited(around, address, place) : PageIdentity.OfData(address, around, place),
-            options => WebDocumentReader.Parse(read, MediaTypes.IsMarkup(type) ? DocumentKind.Markup : DocumentKind.Text, options)
-        );
+        PageIdentity identity = isOwn
+            ? PageIdentity.OfInherited(around, address, place)
+            : PageIdentity.OfData(address, around, place);
+        return LoadGiven(navigation, identity, Parse);
+
+        HtmlDocument Parse(Text.Html.Parsing.HtmlParserOptions options)
+        {
+            if (MediaTypes.IsMarkup(type))
+                return WebDocumentReader.Parse(read, DocumentKind.Markup, options);
+            HtmlDocument document = WebDocumentReader.Parse(read, DocumentKind.Text, options);
+            identity.Guard?.TakeOwnStyles(document);
+            return document;
+        }
     }
 
     private Task<WebLoadResult> LoadGiven(

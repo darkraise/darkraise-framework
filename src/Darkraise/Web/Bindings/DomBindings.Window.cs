@@ -525,8 +525,8 @@ internal sealed partial class DomBindings
         bool worked = false;
         for (int links = _linkTasks.Count; links > 0 && IsRunnable && !(worked && Page.Now >= until); links--)
         {
-            (string code, HtmlElement? link) = _linkTasks.Dequeue();
-            Page.RunLink(code, link);
+            (string address, HtmlElement? link) = _linkTasks.Dequeue();
+            Page.RunLink(address, link);
             worked = true;
         }
         return worked;

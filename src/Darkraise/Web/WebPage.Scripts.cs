@@ -664,10 +664,11 @@ public sealed partial class WebPage
             return false;
         }
 
-        public void RunLink(string code, HtmlElement? link)
+        public void RunLink(string address, HtmlElement? link)
         {
-            if (_load.Identity.Guard?.AllowsAddress(code, link) == false)
+            if (_load.Identity.Guard?.AllowsAddress(address, link) == false)
                 return;
+            string code = WebReference.CodeOf(address);
             ScriptOrigin origin = link is null
                 ? new ScriptOrigin(_load.FileName, 1, 1, IsAttribute: true)
                 : (ScriptOrigin)OriginOf(link);

@@ -19,6 +19,7 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
     private readonly ConditionalWeakTable<HtmlElement, Decision> _styles = [];
     private readonly ConditionalWeakTable<HtmlElement, Decision> _attributes = [];
     private readonly ConditionalWeakTable<HtmlElement, LinkDecision> _links = [];
+    private readonly ConditionalWeakTable<HtmlElement, Dictionary<string, Decision>> _handlers = [];
     private readonly ConditionalWeakTable<HtmlElement, object> _written = [];
     private (HtmlElement Element, string Href, bool IsAllowed)? _base;
 
@@ -100,16 +101,58 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
         || Refuse(InlineKind.Script, script);
 
     /// <summary>Whether the text of an event handler attribute runs.</summary>
-    public bool AllowsHandler(HtmlElement element, string text) =>
-        RulesOf(element) is not { } rules
-        || rules.AllowsInline(InlineKind.Handler, text, "", isByParser: false)
-        || Refuse(InlineKind.Handler, element);
+    /// <param name="element">The element.</param>
+    /// <param name="attribute">The attribute's name in lower case.</param>
+    /// <param name="text">The text.</param>
+    public bool AllowsHandler(HtmlElement element, string attribute, string text)
+    {
+        if (!IsActive)
+            return true;
+        bool isAllowed =
+            _handlers.TryGetValue(element, out Dictionary<string, Decision>? known)
+            && known.TryGetValue(attribute, out Decision? decided)
+            && decided.Text == text
+                ? decided.IsAllowed
+                : IsHandlerAllowed(element, text);
+        return isAllowed || Refuse(InlineKind.Handler, element);
+    }
+
+    /// <summary>A script gave an element an event handler attribute, which the policies of now decide on.</summary>
+    public void TakeHandler(HtmlElement element, string attribute, string? text)
+    {
+        if (IsActive && text is not null)
+            _handlers.GetOrCreateValue(element)[attribute] = new Decision(
+                text,
+                Now?.AllowsInline(InlineKind.Handler, text, "", isByParser: false) != false
+            );
+    }
+
+    // It counts as it stands in the markup, whenever its event comes.
+    private bool IsHandlerAllowed(HtmlElement element, string text) =>
+        (PlaceOf(element) is { } order ? policy.RulesAt(order) : RulesOf(element))?.AllowsInline(
+            InlineKind.Handler,
+            text,
+            "",
+            isByParser: false
+        ) != false;
+
+    private void KeepHandlers(HtmlElement element)
+    {
+        foreach (HtmlAttribute attribute in element.Attributes)
+            if (attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
+                _handlers
+                    .GetOrCreateValue(element)
+                    .TryAdd(
+                        attribute.Name.ToLowerInvariant(),
+                        new Decision(attribute.Value, IsHandlerAllowed(element, attribute.Value))
+                    );
+    }
 
     /// <summary>Whether the code of a <c>javascript:</c> address runs.</summary>
-    public bool AllowsAddress(string code, HtmlElement? link) =>
+    public bool AllowsAddress(string address, HtmlElement? link) =>
         Now is not { } rules
-        // CSP 3 §4.2.4: its hash is that of the whole address.
-        || rules.AllowsInline(InlineKind.Address, "javascript:" + code, "", isByParser: false)
+        // CSP 3 §4.2.4: its hash is that of the whole address, as the URL standard writes it.
+        || rules.AllowsInline(InlineKind.Address, WebAddress.Parse(address, null)?.ToString() ?? address, "", isByParser: false)
         || Refuse(InlineKind.Address, link);
 
     /// <summary>Whether a base element moves the base.</summary>
@@ -154,6 +197,14 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
             _attributes.AddOrUpdate(element, new Decision(text, true));
     }
 
+    /// <summary>The page around a file is the engine's own, and its styles are of no policy.</summary>
+    public void TakeOwnStyles(HtmlDocument document)
+    {
+        foreach (HtmlElement element in document.DescendantElements())
+            if (element.GetAttributeValue("style") is { } text)
+                TakeOwnStyle(element, text);
+    }
+
     /// <summary>A copy of an element has the style that the element has.</summary>
     public void CopyStyles(HtmlNode from, HtmlNode to)
     {
@@ -177,7 +228,10 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
         if (!CodePolicy.IsPolicy(meta))
             return;
         for (HtmlElement? around = meta.ParentElement; around is not null; around = around.ParentElement)
+        {
             KeepStyle(around, "style", _attributes, InlineKind.StyleAttribute);
+            KeepHandlers(around);
+        }
         policy.AddAhead(meta, order);
         // What was asked for before the base came does not see it.
         _base = null;
@@ -206,10 +260,12 @@ internal sealed class ContentGuard(CodePolicy policy) : IStyleRules
                 _attributes.Remove(element);
                 _styles.Remove(element);
                 _links.Remove(element);
+                _handlers.Remove(element);
                 continue;
             }
             isBehind |= PlaceOf(element) is { } order && order >= policy.Reached;
             KeepStyle(element, "style", _attributes, InlineKind.StyleAttribute);
+            KeepHandlers(element);
             if (element.LocalName == "style" && !_styles.TryGetValue(element, out _))
                 Keep(element, string.Concat(StyleEngine.ChildTexts(element)), _styles, InlineKind.Style);
             else if (

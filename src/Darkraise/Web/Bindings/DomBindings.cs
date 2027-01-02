@@ -1166,8 +1166,8 @@ internal interface IScriptPage
     // The bytes of the code that was read ahead of the scripts' turns.
     long CodeAhead { get; }
 
-    // Runs a javascript: link's code.
-    void RunLink(string code, HtmlElement? link);
+    // Runs the code of a javascript: link's address.
+    void RunLink(string address, HtmlElement? link);
 
     // When the script arrived that would run next, among what NextArrival numbers; null without one.
     long? ReadScriptArrival { get; }
