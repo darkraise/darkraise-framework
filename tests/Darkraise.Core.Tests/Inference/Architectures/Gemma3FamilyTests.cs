@@ -113,17 +113,51 @@ public sealed class Gemma3FamilyTests : IDisposable
         );
     }
 
+    [Fact]
+    public void A_scaling_beside_an_entry_for_each_kind_of_layer_is_for_the_full_ones()
+    {
+        string settings = With(
+            OfGoogle,
+            "rope_parameters",
+            """{"full_attention":{"rope_type":"default","rope_theta":100},"sliding_attention":{"rope_type":"default","rope_theta":10}}"""
+        );
+        using StoredModel model = OpenFolder(Wrap(settings));
+
+        IReadOnlyList<LayerSpec> layers = model.Spec.Language!.Layers;
+        Assert.Equal((1f / 8, 1f), (layers[5].Frequencies[0], layers[0].Frequencies[0]));
+        Assert.Equal(Math.Pow(100, -1 / 128.0) / 8, layers[5].Frequencies[1], 1e-6);
+        Assert.Equal(Math.Pow(10, -1 / 128.0), layers[0].Frequencies[1], 1e-6);
+    }
+
+    [Fact]
+    public void A_window_is_needed_only_by_a_layer_that_has_one()
+    {
+        string settings = With(OfGoogle, "sliding_window", "null");
+        Assert.Contains("has no sliding_window", Assert.Throws<MalformedFileException>(() => OpenFolder(Wrap(settings))).Message);
+
+        string kinds = $"[{string.Join(',', Enumerable.Repeat("\"full_attention\"", 34))}]";
+        using StoredModel model = OpenFolder(Wrap(With(settings, "layer_types", kinds)));
+
+        Assert.All(model.Spec.Language!.Layers, layer => Assert.Equal((0, 1f / 8), (layer.Window, layer.Frequencies[0])));
+    }
+
     [Theory]
     [InlineData("final_logit_softcapping", "30", "a final_logit_softcapping")]
     [InlineData("attn_logit_softcapping", "50", "a attn_logit_softcapping")]
     [InlineData("hidden_activation", "\"tanh\"", "the activation 'tanh'")]
     [InlineData("layer_types", "[\"full_attention\"]", "has 34 layers and the kinds of 1")]
+    [InlineData("layer_types", "[\"full_attention\",null]", "layer_types that is no list of texts")]
+    [InlineData("layer_types", "[0,0]", "layer_types that is no list of texts")]
+    [InlineData("layer_types", "{\"0\":1}", "layer_types that is no list of texts")]
     [InlineData("sliding_window", "0", "sliding_window")]
+    [InlineData("sliding_window", "[512]", "sliding_window")]
     [InlineData("sliding_window_pattern", "0", "sliding_window_pattern")]
     [InlineData("query_pre_attn_scalar", "0", "query_pre_attn_scalar")]
     [InlineData("rope_scaling", "{\"type\":\"linear\"}", "the type 'linear' without a factor")]
     [InlineData("rope_scaling", "{\"type\":\"linear\",\"factor\":0}", "factor")]
     [InlineData("rope_scaling", "{\"rope_type\":\"yarn\",\"factor\":8}", "the type 'yarn'")]
+    [InlineData("rope_scaling", "{\"rope_type\":\"linear\",\"factor\":8,\"extra\":{}}", "rotary positions for 'extra'")]
+    [InlineData("rope_parameters", "{\"global\":{\"rope_type\":\"linear\",\"factor\":8}}", "rotary positions for 'global'")]
     [InlineData("rope_parameters", "{\"full_attention\":{\"rope_type\":{}}}", "an object in the entry of a layer")]
     public void A_setting_that_does_not_fit_is_named(string name, string value, string message) =>
         Assert.Contains(
@@ -157,6 +191,16 @@ public sealed class Gemma3FamilyTests : IDisposable
             "has no text_config",
             Assert.Throws<MalformedFileException>(() => OpenFolder("""{"model_type":"gemma3","text_config":7}""")).Message
         );
+
+    [Fact]
+    public void A_name_in_a_file_does_not_make_the_layers_differ()
+    {
+        using StoredModel model = OpenFolder(
+            Wrap(With(OfGoogle, "rope_scaling", """{"rope_type":"linear","factor":8,"differ":true}"""))
+        );
+
+        Assert.Equal(1f / 8, model.Spec.Language!.Layers[5].Frequencies[0]);
+    }
 
     private static string With(string settings, string name, string value)
     {

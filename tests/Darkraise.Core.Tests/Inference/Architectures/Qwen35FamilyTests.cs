@@ -68,6 +68,7 @@ public sealed class Qwen35FamilyTests : IDisposable
 
     [Theory]
     [InlineData("layer_types", """["full_attention"]""", "has 4 layers and the kinds of 1")]
+    [InlineData("layer_types", "[1,1,1,1]", "layer_types that is no list of texts")]
     [InlineData("layer_types", """["full_attention","full_attention","full_attention","mamba"]""", "a layer of the kind 'mamba'")]
     [InlineData(
         "layer_types",
@@ -102,7 +103,6 @@ public sealed class Qwen35FamilyTests : IDisposable
         );
     }
 
-    [Theory]
     [Fact]
     public void A_convolution_has_a_row_for_each_channel()
     {
@@ -133,6 +133,7 @@ public sealed class Qwen35FamilyTests : IDisposable
         );
     }
 
+    [Theory]
     [InlineData("""{"linear_key_head_dim":6,"linear_value_head_dim":6}""", "of 6 columns each")]
     [InlineData(
         """{"linear_key_head_dim":256,"linear_value_head_dim":256,"linear_num_key_heads":1,"linear_num_value_heads":250}""",

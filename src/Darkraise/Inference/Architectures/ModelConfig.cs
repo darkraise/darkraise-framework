@@ -48,7 +48,11 @@ internal sealed partial class ModelConfig
     internal const string Rotary = "rope_scaling.";
 
     /// <summary>Whether the rotary positions have an entry for each kind of layer.</summary>
-    internal const string RotaryOfLayers = Rotary + "differ";
+    /// <remarks>It does not begin with <see cref="Rotary"/>, as every name does that a file gives to such a setting.</remarks>
+    internal const string RotaryOfLayers = "rope_scaling:differ";
+
+    /// <summary>The name of an entry of the rotary positions that is for none of the two kinds of layers.</summary>
+    internal const string RotaryOfAnother = "rope_scaling:another";
 
     /// <summary>What the settings of the layers that see the whole text begin with, where the kinds of layers differ.</summary>
     internal const string RotaryOfFull = Rotary + DecoderFamily.FullLayer + ".";
@@ -57,6 +61,9 @@ internal sealed partial class ModelConfig
     internal const string RotaryOfWindowed = Rotary + DecoderFamily.WindowedLayer + ".";
 
     private const string FileName = "config.json";
+
+    // Stands for a value of a form that no setting has, so that a family that asks for it refuses it.
+    private static readonly object Strange = new();
 
     // The models with images, whose part for texts has settings of its own.
     private static readonly HashSet<string> WithTextPart = ["gemma3", "qwen3_5"];
@@ -70,7 +77,7 @@ internal sealed partial class ModelConfig
         "decoder/scale_alibi",
     ];
 
-    // Numbers, flags, texts, and lists and maps of texts.
+    // Numbers, flags, texts, lists and maps of texts, and what is strange.
     private readonly Dictionary<string, object> _settings;
     private readonly InferenceLimits _limits;
 
@@ -111,15 +118,6 @@ internal sealed partial class ModelConfig
         // Some translators say that their output is not tied and have no matrix for it, because it was the same.
         if (architecture == MarianFamily.Name && !folder.Weights.Weights.ContainsKey(OutputMatrix + ".weight"))
             file[TiesOutput] = true;
-        IReadOnlyDictionary<string, object>? defaults = architecture switch
-        {
-            DecoderFamily.Gemma3 => DecoderFamily.Gemma3Defaults,
-            DecoderFamily.Qwen35 => DecoderFamily.Qwen35Defaults,
-            _ => null,
-        };
-        foreach ((string name, object value) in defaults ?? ReadOnlyDictionary<string, object>.Empty)
-            file.TryAdd(name, value);
-
         return new ModelConfig(architecture, WeightNaming.Transformers, file, limits);
     }
 
@@ -216,7 +214,7 @@ internal sealed partial class ModelConfig
                 throw Wrong("is no JSON object");
             Dictionary<string, object> settings = ReadSettings(document.RootElement);
             if (settings.GetValueOrDefault("model_type") is not string whole || !WithTextPart.Contains(whole))
-                return settings;
+                return WithDefaults(settings, document.RootElement);
             Dictionary<string, object> text =
                 document.RootElement.TryGetProperty("text_config", out JsonElement part) && part.ValueKind == JsonValueKind.Object
                     ? ReadSettings(part)
@@ -228,13 +226,27 @@ internal sealed partial class ModelConfig
                     text.TryAdd(name, value);
             }
 
-            return text;
+            return WithDefaults(text, part);
         }
         // The last one is for a text with half of a surrogate pair.
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new MalformedFileException($"The {FileName} of the model is damaged: {e.Message}", e);
         }
+    }
+
+    private static Dictionary<string, object> WithDefaults(Dictionary<string, object> settings, JsonElement config)
+    {
+        IReadOnlyDictionary<string, object>? defaults = settings.GetValueOrDefault("model_type") switch
+        {
+            DecoderFamily.Gemma3 => DecoderFamily.Gemma3Defaults,
+            DecoderFamily.Qwen35 => DecoderFamily.Qwen35Defaults,
+            _ => null,
+        };
+        // They are for what a file leaves out, which a null is not.
+        foreach ((string name, object value) in defaults ?? ReadOnlyDictionary<string, object>.Empty)
+            settings.TryAdd(name, config.TryGetProperty(name, out _) ? Strange : value);
+        return settings;
     }
 
     private static Dictionary<string, object> ReadSettings(JsonElement config)
@@ -248,10 +260,24 @@ internal sealed partial class ModelConfig
                 ReadRotary(property.Value, settings, Rotary);
         }
 
+        // The older form is for the full layers, also beside the newer one with an entry for each kind.
+        if (
+            settings.ContainsKey(RotaryOfLayers)
+            && config.TryGetProperty("rope_scaling", out JsonElement scaling)
+            && scaling.ValueKind == JsonValueKind.Object
+        )
+        {
+            foreach (JsonProperty property in scaling.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.Object && ReadValue(property) is { } value)
+                    settings[RotaryOfFull + property.Name] = value;
+            }
+        }
+
         return settings;
     }
 
-    // Null for what no family asks for.
+    // Null for a null, which is the same as no setting.
     private static object? ReadValue(JsonProperty property)
     {
         JsonElement value = property.Value;
@@ -268,7 +294,8 @@ internal sealed partial class ModelConfig
             JsonValueKind.Object
                 when property.Name is LabelNames or DetectionLabels
                     || value.EnumerateObject().All(entry => IsText(entry.Value)) => ReadMap(property),
-            _ => null,
+            JsonValueKind.Null => null,
+            _ => Strange,
         };
 
         static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
@@ -284,6 +311,8 @@ internal sealed partial class ModelConfig
                 if (prefix != Rotary)
                     throw Wrong("has rotary positions with an object in the entry of a layer");
                 settings[RotaryOfLayers] = true;
+                if (property.Name is not (DecoderFamily.FullLayer or DecoderFamily.WindowedLayer))
+                    settings[RotaryOfAnother] = property.Name;
                 ReadRotary(property.Value, settings, $"{Rotary}{property.Name}.");
             }
             else if (ReadValue(property) is { } value)

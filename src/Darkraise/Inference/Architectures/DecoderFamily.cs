@@ -550,6 +550,10 @@ internal static class DecoderFamily
     // The older settings have a base for each kind of layer and a scaling that is for the full ones alone.
     private static LayerSpec[] ReadGemma3Layers(ModelConfig config, int layers, int headWidth)
     {
+        if (config.Has(ModelConfig.RotaryOfAnother))
+            throw new UnsupportedFormatException(
+                $"The model has rotary positions for {FileCursor.Quote(config.Text(ModelConfig.RotaryOfAnother))}, which is no kind of its layers."
+            );
         bool differ = config.Has(ModelConfig.RotaryOfLayers);
         string ofFull = differ ? ModelConfig.RotaryOfFull : ModelConfig.Rotary;
         const string ofWindowed = ModelConfig.RotaryOfWindowed;
@@ -562,7 +566,8 @@ internal static class DecoderFamily
             ),
             0
         );
-        int window = config.Has(Window) ? config.Count(Window, int.MaxValue) : 0;
+        bool needsWindow = !config.Has(LayerTypes) || config.Texts(LayerTypes).Contains(WindowedLayer);
+        int window = needsWindow && config.Has(Window) ? config.Count(Window, int.MaxValue) : 0;
         // A model that sees both sides is given the tokens of both together, and half of them on each side beside its own.
         if (window > 0 && config.Flag(BothSides, false))
             window = window / 2 * 2 + 1;
