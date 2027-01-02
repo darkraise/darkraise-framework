@@ -12,6 +12,8 @@ public sealed partial class WebView
     private IPageNetwork? _pageNetwork;
     private WebStorage? _storage;
     private WebStorage? _pageStorage;
+    private string? _temporaryFolder;
+    private string? _pageTemporaryFolder;
 
     // The page shown, or the load under way, came by Navigate or through the history and not by Source or LoadHtml.
     private bool _isNavigated;
@@ -61,6 +63,17 @@ public sealed partial class WebView
     {
         get => _storage;
         set => _storage = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the full path of the folder for the large images and fonts of web pages while a page uses them, used from the
+    /// next load (<see cref="WebPageOptions.TemporaryFolder"/>). Defaults to null: the system's temporary folder. Another folder begins
+    /// another <see cref="History"/>.
+    /// </summary>
+    public string? TemporaryFolder
+    {
+        get => _temporaryFolder;
+        set => _temporaryFolder = value;
     }
 
     /// <summary>
