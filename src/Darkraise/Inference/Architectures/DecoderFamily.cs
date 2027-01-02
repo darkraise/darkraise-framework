@@ -436,7 +436,11 @@ internal static class DecoderFamily
             Mistral => config.Has(Window),
             Qwen2 or Qwen3 => config.Flag("use_sliding_window", false)
                 && config.Has(Window)
-                && config.Number("max_window_layers", 28) < config.Layers("num_hidden_layers"),
+                && (
+                    config.Has(LayerTypes)
+                        ? config.Texts(LayerTypes).Contains(WindowedLayer)
+                        : config.Number("max_window_layers", 28) < config.Layers("num_hidden_layers")
+                ),
             _ => false,
         };
         return isUsed ? config.Count(Window, int.MaxValue) : int.MaxValue;

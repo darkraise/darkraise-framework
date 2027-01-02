@@ -261,14 +261,21 @@ public sealed class DecoderFamilyTests : IDisposable
     [InlineData("mistral", "{\"sliding_window\":64}", 64)]
     [InlineData("mistral", "{\"sliding_window\":4096}", 128)]
     [InlineData("qwen2", "{\"sliding_window\":64}", 128)]
-    [InlineData("qwen2", "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":2}", 64)]
-    [InlineData("qwen2", "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":3}", 128)]
+    [InlineData("qwen2", "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":2,\"layer_types\":null}", 64)]
+    [InlineData("qwen2", "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":3,\"layer_types\":null}", 128)]
+    [InlineData(
+        "qwen3",
+        "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":3,\"layer_types\":[\"full_attention\",\"sliding_attention\",\"full_attention\"]}",
+        64
+    )]
+    [InlineData(
+        "qwen3",
+        "{\"sliding_window\":64,\"use_sliding_window\":true,\"max_window_layers\":0,\"layer_types\":[\"full_attention\",\"full_attention\",\"full_attention\"]}",
+        128
+    )]
     public void A_text_is_no_longer_than_the_window_of_a_token(string id, string settings, int expected)
     {
-        CopyWith(
-            id,
-            [.. JsonNode.Parse(settings)!.AsObject().Select(entry => (entry.Key, (string?)entry.Value!.ToJsonString()))]
-        );
+        CopyWith(id, [.. JsonNode.Parse(settings)!.AsObject().Select(entry => (entry.Key, entry.Value?.ToJsonString()))]);
 
         using StoredModel model = DecoderCorpus.Open(_folder);
 
