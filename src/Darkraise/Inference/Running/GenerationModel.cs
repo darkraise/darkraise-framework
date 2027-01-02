@@ -225,6 +225,7 @@ internal sealed class GenerationModel : IDisposable
     {
         _last = PlanFor(rows);
         (LanguageGraph graph, IComputePlan plan) = _last;
+        graph.FillWindows(plan, rows);
         plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, chosen)], cancellationToken);
     }
 

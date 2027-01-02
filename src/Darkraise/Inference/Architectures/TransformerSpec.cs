@@ -67,14 +67,28 @@ internal enum HeadNorm
 /// <param name="HeadWidth">The columns of a head. All heads together can have more or less than a row between two layers.</param>
 /// <param name="HeadNorm">Where the queries and keys are normalized.</param>
 /// <param name="HasBiases">Whether the products that make queries, keys and values add something.</param>
-/// <param name="Frequencies">How far each pair of columns of a head is turned from one position to the next.</param>
+/// <param name="AttentionScale">What the products of queries and keys are multiplied with.</param>
+/// <param name="Layers">The layers, as many as the <see cref="StackSpec"/> has.</param>
 internal sealed record LanguageSpec(
     int KeyValueHeads,
     int HeadWidth,
     HeadNorm HeadNorm,
     bool HasBiases,
-    IReadOnlyList<float> Frequencies
-);
+    float AttentionScale,
+    IReadOnlyList<LayerSpec> Layers
+)
+{
+    /// <summary>Whether what the attention and the feed-forward part give is normalized before it is added.</summary>
+    internal bool NormsAfterParts { get; init; }
+
+    /// <summary>Whether a token sees what follows it too. Such a model cannot continue a text.</summary>
+    internal bool SeesBothSides { get; init; }
+}
+
+/// <summary>What a layer of a language model has for itself.</summary>
+/// <param name="Frequencies">How far each pair of columns of a head is turned from one position to the next.</param>
+/// <param name="Window">The most tokens that one sees, its own included; 0 for the whole text.</param>
+internal sealed record LayerSpec(IReadOnlyList<float> Frequencies, int Window);
 
 /// <summary>What the rows behind an encoder are turned into.</summary>
 internal enum HeadKind

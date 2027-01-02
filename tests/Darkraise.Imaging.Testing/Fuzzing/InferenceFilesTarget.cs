@@ -251,7 +251,7 @@ public static class InferenceFilesTarget
             using StoredModel model = StoredModel.Open(folder.FullName, InferenceInput.Limits, default);
             NameMap names = model.Spec.Head is { } head
                 ? EncoderFamily.Names(model.Config, head.Kind, model.Folder.Weights.Weights)
-                : DecoderFamily.Names(model.Config, model.Spec);
+                : DecoderFamily.Names(model.Config, model.Spec, model.Folder.Weights.Weights);
             return
             [
                 .. model

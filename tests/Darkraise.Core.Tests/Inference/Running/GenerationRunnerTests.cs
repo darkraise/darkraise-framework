@@ -29,6 +29,8 @@ public sealed class GenerationRunnerTests
     [InlineData("llama3", 8, 3)]
     [InlineData("qwen3", 9, 7)]
     [InlineData("hunyuan", 512, 128)]
+    [InlineData("gemma3-wrapped", 512, 1)]
+    [InlineData("gemma3-wrapped", 9, 7)]
     public async Task A_text_has_the_same_answer_alone_and_among_seven_others(string id, int stepRows, int promptRows)
     {
         GenerationPrompt[] prompts = [.. Enumerable.Range(0, 8).Select(i => Prompt(seed: i, length: 3 + 11 * i))];
@@ -62,6 +64,7 @@ public sealed class GenerationRunnerTests
     [InlineData("llama")]
     [InlineData("mistral")]
     [InlineData("qwen2")]
+    [InlineData("gemma3-wrapped")]
     public async Task The_next_token_is_that_of_the_reference(string id)
     {
         int[] tokens = DecoderCorpus.Model(id).List("cases").First().Tokens();
@@ -114,6 +117,7 @@ public sealed class GenerationRunnerTests
     [Theory]
     [InlineData("script")]
     [InlineData("qwen3")]
+    [InlineData("gemma3-wrapped")]
     public async Task Beginnings_are_used_again_and_change_nothing(string id)
     {
         int[] text = Prompt(3, 60).Tokens;
@@ -154,6 +158,7 @@ public sealed class GenerationRunnerTests
     [Theory]
     [InlineData("script")]
     [InlineData("llama3")]
+    [InlineData("gemma3-wrapped")]
     public async Task A_beginning_of_a_text_that_runs_is_copied(string id)
     {
         string network = id == "script" ? "llama3" : id;
@@ -443,8 +448,8 @@ public sealed class GenerationRunnerTests
     {
         GenerationSettings settings = new()
         {
-            Sampling = new SamplingSettings { Temperature = 5 },
-            EndText = "</s>",
+            Sampling = new SamplingChoice { Temperature = 5 },
+            EndTexts = ["</s>"],
         };
         ScriptedBackend backend = TinyLanguage.Mixes();
         using GenerationRunner runner = TinyLanguage.Runner(backend, settings: settings);
@@ -460,7 +465,7 @@ public sealed class GenerationRunnerTests
         // The end of the tokenizer's file counts too.
         using GenerationRunner ending = TinyLanguage.Runner(
             TinyLanguage.Writes(3, "ab$"),
-            settings: new GenerationSettings { EndText = "</s>" }
+            settings: new GenerationSettings { EndTexts = ["</s>"] }
         );
         Assert.Equal(GenerationEnd.Complete, (await ending.AnswerAsync(Abc)).Result.End);
     }

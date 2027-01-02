@@ -125,7 +125,7 @@ public sealed class StoredModelTests : IDisposable
     [InlineData(
         "model_type",
         "\"t5\"",
-        "The model is a 't5'. Supported are 'bert', 'hunyuan_v1_dense', 'llama', 'marian', 'mistral', 'qwen2', 'qwen3', 'roberta' and 'xlm-roberta'."
+        "The model is a 't5'. Supported are 'bert', 'gemma3_text', 'hunyuan_v1_dense', 'llama', 'marian', 'mistral', 'qwen2', 'qwen3', 'roberta' and 'xlm-roberta'."
     )]
     [InlineData("activation_function", "\"tanh\"", "The model has the activation 'tanh', which is not supported.")]
     [InlineData("normalize_before", "true", "The Marian model has norms before its layers, which is not supported.")]

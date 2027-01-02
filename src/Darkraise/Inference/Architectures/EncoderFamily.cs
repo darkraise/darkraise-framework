@@ -52,7 +52,7 @@ internal static class EncoderFamily
             Encoder = new StackSpec(config.Layers("num_hidden_layers"), heads, config.Columns("intermediate_size")),
             Head = head,
             Activation = config.Activation("hidden_act"),
-            Epsilon = config.Epsilon("layer_norm_eps", 1e-12f),
+            Epsilon = config.Positive("layer_norm_eps", 1e-12f),
             TokenRows = config.Count("vocab_size", limits.MaxVocabulary),
             EmbeddingScale = 1,
             Positions = Math.Min(rows - first, MostPositions),

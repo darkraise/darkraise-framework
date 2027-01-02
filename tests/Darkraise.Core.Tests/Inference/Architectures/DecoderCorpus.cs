@@ -119,6 +119,7 @@ internal sealed class DecoderRunner : IDisposable
             }
         }
 
+        _graph.FillWindows(_plan, row);
         _plan.Run([new AxisCount(_graph.Rows, row), new AxisCount(_graph.Chosen, row)], TestContext.Current.CancellationToken);
         row = 0;
         var results = new (float[][], float[])[pieces.Length];

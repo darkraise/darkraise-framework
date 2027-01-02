@@ -46,7 +46,19 @@ internal sealed partial class ModelConfig
     /// </summary>
     internal const string Rotary = "rope_scaling.";
 
+    /// <summary>Whether the rotary positions have an entry for each kind of layer.</summary>
+    internal const string RotaryOfLayers = Rotary + "differ";
+
+    /// <summary>What the settings of the layers that see the whole text begin with, where the kinds of layers differ.</summary>
+    internal const string RotaryOfFull = Rotary + DecoderFamily.FullLayer + ".";
+
+    /// <summary>The same for the layers that see the last tokens alone.</summary>
+    internal const string RotaryOfWindowed = Rotary + DecoderFamily.WindowedLayer + ".";
+
     private const string FileName = "config.json";
+
+    // The models with images, whose part for texts has settings of its own.
+    private static readonly HashSet<string> WithTextPart = ["gemma3"];
 
     // The settings of CTranslate2 that change nothing for one encoder and one decoder.
     private static readonly HashSet<string> Ignored =
@@ -98,6 +110,12 @@ internal sealed partial class ModelConfig
         // Some translators say that their output is not tied and have no matrix for it, because it was the same.
         if (architecture == MarianFamily.Name && !folder.Weights.Weights.ContainsKey(OutputMatrix + ".weight"))
             file[TiesOutput] = true;
+        if (architecture == DecoderFamily.Gemma3)
+        {
+            foreach ((string name, object value) in DecoderFamily.Gemma3Defaults)
+                file.TryAdd(name, value);
+        }
+
         return new ModelConfig(architecture, WeightNaming.Transformers, file, limits);
     }
 
@@ -143,14 +161,15 @@ internal sealed partial class ModelConfig
             "relu" => Compute.Activation.Relu,
             "swish" or "silu" => Compute.Activation.Swish,
             "gelu" => Compute.Activation.Gelu,
+            "gelu_pytorch_tanh" => Compute.Activation.GeluTanh,
             string other => throw new UnsupportedFormatException(
                 $"The model has the activation {FileCursor.Quote(other)}, which is not supported."
             ),
         };
 
-    /// <summary>What a layer norm adds to the variance.</summary>
-    internal float Epsilon(string name, float otherwise) =>
-        Number(name, otherwise) is > 0 and float epsilon ? epsilon : throw WrongSetting($"has a {name} that is not above zero");
+    /// <summary>A number above zero.</summary>
+    internal float Positive(string name, float otherwise) =>
+        Number(name, otherwise) is > 0 and float number ? number : throw WrongSetting($"has a {name} that is not above zero");
 
     /// <summary>A list of texts; empty when there is none.</summary>
     internal IReadOnlyList<string> Texts(string name) =>
@@ -191,22 +210,41 @@ internal sealed partial class ModelConfig
             using JsonDocument document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 throw Wrong("is no JSON object");
-            Dictionary<string, object> settings = new(StringComparer.Ordinal);
-            foreach (JsonProperty property in document.RootElement.EnumerateObject())
+            Dictionary<string, object> settings = ReadSettings(document.RootElement);
+            if (settings.GetValueOrDefault("model_type") is not string whole || !WithTextPart.Contains(whole))
+                return settings;
+            Dictionary<string, object> text =
+                document.RootElement.TryGetProperty("text_config", out JsonElement part) && part.ValueKind == JsonValueKind.Object
+                    ? ReadSettings(part)
+                    : throw Wrong("has no text_config");
+            text.TryAdd("model_type", whole + "_text");
+            foreach (string name in new[] { "architectures", TiesOutput })
             {
-                if (ReadValue(property) is { } value)
-                    settings[property.Name] = value;
-                if (property.Name is "rope_scaling" or "rope_parameters" && property.Value.ValueKind == JsonValueKind.Object)
-                    ReadRotary(property.Value, settings);
+                if (settings.TryGetValue(name, out object? value))
+                    text.TryAdd(name, value);
             }
 
-            return settings;
+            return text;
         }
         // The last one is for a text with half of a surrogate pair.
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new MalformedFileException($"The {FileName} of the model is damaged: {e.Message}", e);
         }
+    }
+
+    private static Dictionary<string, object> ReadSettings(JsonElement config)
+    {
+        Dictionary<string, object> settings = new(StringComparer.Ordinal);
+        foreach (JsonProperty property in config.EnumerateObject())
+        {
+            if (ReadValue(property) is { } value)
+                settings[property.Name] = value;
+            if (property.Name is "rope_scaling" or "rope_parameters" && property.Value.ValueKind == JsonValueKind.Object)
+                ReadRotary(property.Value, settings, Rotary);
+        }
+
+        return settings;
     }
 
     // Null for what no family asks for.
@@ -232,16 +270,20 @@ internal sealed partial class ModelConfig
         static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String;
     }
 
-    private static void ReadRotary(JsonElement rotary, Dictionary<string, object> settings)
+    // The newer form can have one entry for each kind of layer.
+    private static void ReadRotary(JsonElement rotary, Dictionary<string, object> settings, string prefix)
     {
         foreach (JsonProperty property in rotary.EnumerateObject())
         {
             if (property.Value.ValueKind == JsonValueKind.Object)
-                throw new UnsupportedFormatException(
-                    "The model has rotary positions that differ from layer to layer, which is not supported."
-                );
-            if (ReadValue(property) is { } value)
-                settings[Rotary + property.Name] = value;
+            {
+                if (prefix != Rotary)
+                    throw Wrong("has rotary positions with an object in the entry of a layer");
+                settings[RotaryOfLayers] = true;
+                ReadRotary(property.Value, settings, $"{Rotary}{property.Name}.");
+            }
+            else if (ReadValue(property) is { } value)
+                settings[prefix + property.Name] = value;
         }
     }
 

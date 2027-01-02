@@ -9,7 +9,12 @@ namespace Darkraise.Inference.Architectures;
 /// The weights whose rows lie in pairs in the file, with the heads that the rows are shared by; null for none. In each head row
 /// <c>2i</c> of the file is row <c>i</c> of the network, and row <c>2i + 1</c> the one half a head behind it.
 /// </param>
-internal sealed class NameMap(IReadOnlyDictionary<string, string[]> lines, IReadOnlyDictionary<string, int>? paired = null)
+/// <param name="lessOne">The weights that the file stores less 1; null for none.</param>
+internal sealed class NameMap(
+    IReadOnlyDictionary<string, string[]> lines,
+    IReadOnlyDictionary<string, int>? paired = null,
+    IReadOnlySet<string>? lessOne = null
+)
 {
     private const string Block = ".blk.";
 
@@ -19,6 +24,9 @@ internal sealed class NameMap(IReadOnlyDictionary<string, string[]> lines, IRead
         (string line, string layer) = LineOf(name);
         return Array.ConvertAll(lines[line], stored => stored.Replace("{N}", layer, StringComparison.Ordinal));
     }
+
+    /// <summary>Whether the file stores the numbers of a weight less 1.</summary>
+    internal bool IsLessOne(string name) => lessOne is not null && lessOne.Contains(LineOf(name).Line);
 
     /// <summary>The places that the rows of a weight have in the file; null when they lie in their order.</summary>
     /// <param name="name">The engine's name.</param>

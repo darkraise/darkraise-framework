@@ -36,6 +36,9 @@ public sealed class DecoderFamilyTests : IDisposable
             { "qwen3", true },
             { "hunyuan", false },
             { "hunyuan", true },
+            { "gemma3", false },
+            { "gemma3-wrapped", false },
+            { "gemma3-wrapped", true },
         };
 
     [Theory]
@@ -70,6 +73,7 @@ public sealed class DecoderFamilyTests : IDisposable
     [Theory]
     [InlineData("llama3")]
     [InlineData("qwen3")]
+    [InlineData("gemma3-wrapped")]
     public void Pieces_of_a_sequence_give_what_all_of_it_gives(string id)
     {
         JsonElement[] cases = [.. DecoderCorpus.Model(id).List("cases")];
@@ -145,10 +149,16 @@ public sealed class DecoderFamilyTests : IDisposable
             other = gguf.Spec.Language!;
         Assert.Equal((2, headWidth, norm), (language.KeyValueHeads, language.HeadWidth, language.HeadNorm.ToString()));
         Assert.Equal(hasBiases, language.HasBiases);
-        Assert.Equal(headWidth / 2, language.Frequencies.Count);
-        for (int i = 0; i < language.Frequencies.Count; i++)
-            Assert.Equal(1, other.Frequencies[i] / language.Frequencies[i], 1e-6f);
-        Assert.Equal(folder.Spec with { Language = language with { Frequencies = other.Frequencies } }, gguf.Spec);
+        foreach ((LayerSpec layer, LayerSpec same) in language.Layers.Zip(other.Layers, (layer, same) => (layer, same)))
+        {
+            Assert.Equal((0, 0, headWidth / 2), (layer.Window, same.Window, layer.Frequencies.Count));
+            for (int i = 0; i < layer.Frequencies.Count; i++)
+                Assert.Equal(1, same.Frequencies[i] / layer.Frequencies[i], 1e-6f);
+        }
+
+        Assert.Equal((3, 3), (language.Layers.Count, other.Layers.Count));
+        Assert.Equal(1 / MathF.Sqrt(headWidth), language.AttentionScale);
+        Assert.Equal(folder.Spec with { Language = language with { Layers = other.Layers } }, gguf.Spec);
 
         Assert.Null(folder.Spec.Encoder);
         Assert.Equal(new StackSpec(3, 6, 64), folder.Spec.Decoder);
@@ -230,7 +240,7 @@ public sealed class DecoderFamilyTests : IDisposable
 
         LanguageSpec language = model.Spec.Language!;
         Assert.Equal((6, 8, 1e-6f), (language.KeyValueHeads, language.HeadWidth, model.Spec.Epsilon));
-        Assert.Equal([1f, 0.1f, 0.01f, 0.001f], language.Frequencies);
+        Assert.Equal([1f, 0.1f, 0.01f, 0.001f], language.Layers[0].Frequencies);
     }
 
     [Theory]
@@ -257,8 +267,8 @@ public sealed class DecoderFamilyTests : IDisposable
             { "no architecture", "does not say what its model is", items => items.RemoveAt(0) },
             {
                 "another family",
-                "is a 'gemma3'. Supported in this form are 'hunyuan-dense', 'llama', 'qwen2' and 'qwen3'.",
-                items => items[0] = GgufFile.Item("general.architecture", "gemma3")
+                "is a 'gemma2'. Supported in this form are 'gemma3', 'hunyuan-dense', 'llama', 'qwen2' and 'qwen3'.",
+                items => items[0] = GgufFile.Item("general.architecture", "gemma2")
             },
             { "experts", "mixture of experts", items => items.Add(GgufFile.Item("llama.expert_count", 8)) },
             {
@@ -309,7 +319,7 @@ public sealed class DecoderFamilyTests : IDisposable
 
         Assert.Equal((4, 8, 32), (model.Spec.Language!.HeadWidth, model.Spec.TokenRows, model.Spec.Positions));
         Assert.Equal(2, model.Spec.Language.KeyValueHeads);
-        Assert.Equal([1f, 0.01f], model.Spec.Language.Frequencies);
+        Assert.Equal([1f, 0.01f], model.Spec.Language.Layers[0].Frequencies);
     }
 
     [Fact]

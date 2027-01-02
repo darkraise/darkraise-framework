@@ -13,7 +13,7 @@ internal sealed class StoredModel : IDisposable
 {
     private static readonly Family Decoders = new(
         (config, vectors, limits) => DecoderFamily.Read(config, limits) with { Head = vectors },
-        (config, spec, _) => DecoderFamily.Names(config, spec)
+        DecoderFamily.Names
     );
 
     private static readonly Family Encoders = new(EncoderFamily.Read, (config, spec, weights) =>
@@ -22,6 +22,7 @@ internal sealed class StoredModel : IDisposable
 
     private static readonly SortedDictionary<string, Family> Families = new(StringComparer.Ordinal)
     {
+        [DecoderFamily.Gemma3] = Decoders,
         [DecoderFamily.HunYuan] = Decoders,
         [DecoderFamily.Llama] = Decoders,
         [DecoderFamily.Mistral] = Decoders,
@@ -144,10 +145,14 @@ internal sealed class StoredModel : IDisposable
     {
         if (Spec.Language is null || Spec.Head is not null)
             throw MadeForOther();
+        if (Spec.Language.SeesBothSides)
+            throw new UnsupportedFormatException(
+                $"The model '{Info.Name}' sees in each token also what follows it, so it cannot continue a text."
+            );
     }
 
     /// <exception cref="FileFormatException">A file is damaged or over a limit, or a setting cannot be.</exception>
-    internal GenerationSettings ReadGenerationSettings() => GenerationSettings.Read(Folder);
+    internal GenerationSettings ReadGenerationSettings() => GenerationSettings.Read(Folder, Config.Architecture);
 
     /// <summary>Reads a small file of the model; null when it is not there.</summary>
     /// <param name="name">A plain name that the engine knows, never one that a file gave.</param>

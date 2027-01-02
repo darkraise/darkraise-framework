@@ -89,7 +89,7 @@ internal sealed class WeightSet
                 continue;
             }
 
-            (WeightRequest request, IWeightSource source) = Convert(container, need, parts, form, chosen);
+            (WeightRequest request, IWeightSource source) = Convert(container, names, need, parts, form, chosen);
             known.TryAdd(places, request);
             _requests.Add(need.Name, request);
             _sources.Add((request, source));
@@ -154,6 +154,7 @@ internal sealed class WeightSet
 
     private static (WeightRequest Request, IWeightSource Source) Convert(
         IWeightContainer container,
+        NameMap names,
         WeightNeed need,
         WeightEntry[] parts,
         WeightForm form,
@@ -167,6 +168,12 @@ internal sealed class WeightSet
         if (need.Use == WeightUse.Vector)
         {
             float[] numbers = ReadVector(container, need, parts);
+            if (names.IsLessOne(need.Name))
+            {
+                for (int i = 0; i < numbers.Length; i++)
+                    numbers[i]++;
+            }
+
             if (chosen is not null)
                 numbers = [.. chosen.Select(token => numbers[token])];
             return (new WeightRequest(need.Name, TensorType.F32, 1, numbers.Length), new NumberRows(numbers, numbers.Length));

@@ -42,9 +42,13 @@ internal sealed class GenerationRunner : IDisposable
         _columns = model.Columns;
         _device = model.Device;
         _settings = settings;
-        IEnumerable<int> ends = settings.EndTokens;
-        if (settings.EndText is { } text && tokenizer.SpecialTokens.TryGetValue(text, out int end))
-            ends = ends.Append(end);
+        List<int> ends = [.. settings.EndTokens];
+        foreach (string text in settings.EndTexts)
+        {
+            if (tokenizer.SpecialTokens.TryGetValue(text, out int end))
+                ends.Add(end);
+        }
+
         _vocabulary = new GenerationVocabulary(tokenizer, ends);
         _model = new ReloadingModel<LoadedGeneration>(
             new LoadedGeneration(model, new GenerationScheduler(model, _vocabulary)),
@@ -60,7 +64,7 @@ internal sealed class GenerationRunner : IDisposable
     internal ComputeDevice Device => _device;
 
     /// <summary>Whether the model's own temperature is above 0.</summary>
-    internal bool SamplesByDefault => _settings.Sampling.Temperature > 0;
+    internal bool SamplesByDefault => _settings.SamplingFor(new SamplingChoice()).Temperature > 0;
 
     /// <summary>The most tokens of a prompt and its answer together.</summary>
     internal int ContextLength { get; }
@@ -238,18 +242,17 @@ internal sealed class GenerationRunner : IDisposable
         return Combine(options);
     }
 
-    private SamplingSettings Combine(GenerationOptions options)
-    {
-        SamplingSettings usual = _settings.Sampling;
-        return new SamplingSettings
-        {
-            Temperature = options.Temperature ?? usual.Temperature,
-            TopP = options.TopP ?? usual.TopP,
-            TopK = options.TopK ?? usual.TopK,
-            MinP = options.MinP ?? usual.MinP,
-            RepetitionPenalty = options.RepetitionPenalty ?? usual.RepetitionPenalty,
-        };
-    }
+    private SamplingSettings Combine(GenerationOptions options) =>
+        _settings.SamplingFor(
+            new SamplingChoice
+            {
+                Temperature = options.Temperature,
+                TopP = options.TopP,
+                TopK = options.TopK,
+                MinP = options.MinP,
+                RepetitionPenalty = options.RepetitionPenalty,
+            }
+        );
 
     private LoadedGeneration LoadAgain(Func<CancellationToken, GenerationModel> load, CancellationToken cancellationToken)
     {

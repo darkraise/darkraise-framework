@@ -32,26 +32,75 @@ internal sealed record SamplingSettings
         string.Create(CultureInfo.InvariantCulture, $"The {name} is {value} and has to be {wanted}.");
 }
 
+/// <summary>What a caller, a file or a family of models says about the choice of the next token; null where it says nothing.</summary>
+internal sealed record SamplingChoice
+{
+    internal float? Temperature { get; init; }
+
+    internal float? TopP { get; init; }
+
+    internal int? TopK { get; init; }
+
+    internal float? MinP { get; init; }
+
+    internal float? RepetitionPenalty { get; init; }
+}
+
 /// <summary>What the files of a language model say about the making of an answer.</summary>
 internal sealed record GenerationSettings
 {
     private const string GenerationFile = "generation_config.json";
     private const string ModelFile = "config.json";
 
-    /// <summary>What a caller gets who asks for nothing else.</summary>
-    internal SamplingSettings Sampling { get; init; } = new();
+    internal SamplingChoice Sampling { get; init; } = new();
+
+    /// <summary>What the makers of the family recommend; null when nothing is known.</summary>
+    internal SamplingChoice? OfFamily { get; init; }
+
+    /// <summary>Whether the files ask for chance, with or without a temperature.</summary>
+    internal bool Samples { get; init; }
 
     /// <summary>The tokens that end an answer. A file can name some that the vocabulary does not have.</summary>
     internal IReadOnlyList<int> EndTokens { get; init; } = [];
 
-    /// <summary>The text of one more; null for none.</summary>
-    internal string? EndText { get; init; }
+    /// <summary>The texts of more. The vocabulary can lack them too.</summary>
+    internal IReadOnlyList<string> EndTexts { get; init; } = [];
 
+    /// <summary>
+    /// How tokens are chosen for a caller. The family's choice belongs to its temperature, so it counts only when neither the
+    /// caller nor a file names one.
+    /// </summary>
+    internal SamplingSettings SamplingFor(SamplingChoice caller)
+    {
+        SamplingChoice? family = (caller.Temperature ?? Sampling.Temperature) is null ? OfFamily : null;
+        SamplingSettings plain = new();
+        return new SamplingSettings
+        {
+            Temperature = caller.Temperature ?? Sampling.Temperature ?? family?.Temperature ?? (Samples ? 1 : plain.Temperature),
+            TopP = caller.TopP ?? Sampling.TopP ?? family?.TopP ?? plain.TopP,
+            TopK = caller.TopK ?? Sampling.TopK ?? family?.TopK ?? plain.TopK,
+            MinP = caller.MinP ?? Sampling.MinP ?? family?.MinP ?? plain.MinP,
+            RepetitionPenalty = caller.RepetitionPenalty
+                ?? Sampling.RepetitionPenalty
+                ?? family?.RepetitionPenalty
+                ?? plain.RepetitionPenalty,
+        };
+    }
+
+    /// <param name="folder">The files of the model.</param>
+    /// <param name="architecture">Its network, as <see cref="ModelConfig.Architecture"/> has it.</param>
     /// <exception cref="FileFormatException">A file is damaged or over a limit, or a setting cannot be.</exception>
-    internal static GenerationSettings Read(ModelFolder folder)
+    internal static GenerationSettings Read(ModelFolder folder, string architecture)
     {
         GenerationSettings settings = folder.Weights is GgufContainer gguf ? FromGguf(gguf.Metadata) : FromFiles(folder);
-        return settings.Sampling.FindMistake() is { } mistake
+        if (architecture == DecoderFamily.Gemma3)
+            settings = settings with
+            {
+                OfFamily = DecoderFamily.Gemma3Sampling,
+                // Many files name only the end of a text.
+                EndTexts = [.. settings.EndTexts, DecoderFamily.Gemma3End],
+            };
+        return settings.SamplingFor(new SamplingChoice()).FindMistake() is { } mistake
             ? throw new MalformedFileException($"The settings of the model for its answers are wrong. {mistake}")
             : settings;
     }
@@ -68,21 +117,18 @@ internal sealed record GenerationSettings
 
     private static GenerationSettings FromFiles(ModelFolder folder)
     {
-        SamplingSettings sampling = new();
+        SamplingChoice sampling = new();
+        bool samples = false;
         List<int> ends = [];
         ModelJson.Read(folder, GenerationFile, root =>
         {
             ends.AddRange(ReadEnds(root));
             sampling = MakeSampling(name => ReadNumber(root, name), "temperature", "repetition_penalty");
-            bool samples = root.TryGetProperty("do_sample", out JsonElement flag) && flag.ValueKind == JsonValueKind.True;
-            // A temperature that the file does not name is 1 there.
-            sampling = sampling with
-            {
-                Temperature =
-                    !samples ? 0
-                    : ReadNumber(root, "temperature") is null ? 1
-                    : sampling.Temperature,
-            };
+            JsonValueKind flag = root.TryGetProperty("do_sample", out JsonElement value) ? value.ValueKind : JsonValueKind.Null;
+            samples = flag == JsonValueKind.True;
+            // Without the flag transformers does not look at the temperature.
+            if (!samples)
+                sampling = sampling with { Temperature = flag == JsonValueKind.Null ? null : 0 };
         });
         ModelJson.Read(folder, ModelFile, root => ends.AddRange(ReadEnds(root)));
         string? text = null;
@@ -90,20 +136,21 @@ internal sealed record GenerationSettings
         return new GenerationSettings
         {
             Sampling = sampling,
+            Samples = samples,
             EndTokens = [.. ends.Distinct()],
-            EndText = text,
+            EndTexts = text is null ? [] : [text],
         };
     }
 
-    private static SamplingSettings MakeSampling(Func<string, double?> read, string temperature, string penalty) =>
+    private static SamplingChoice MakeSampling(Func<string, double?> read, string temperature, string penalty) =>
         new()
         {
-            Temperature = (float)(read(temperature) ?? 0),
-            TopP = (float)(read("top_p") ?? 1),
+            Temperature = (float?)read(temperature),
+            TopP = (float?)read("top_p"),
             // Files write -1 too for all tokens.
-            TopK = (int)Math.Clamp(read("top_k") ?? 0, 0, int.MaxValue),
-            MinP = (float)(read("min_p") ?? 0),
-            RepetitionPenalty = (float)(read(penalty) ?? 1),
+            TopK = read("top_k") is { } count ? (int)Math.Clamp(count, 0, int.MaxValue) : null,
+            MinP = (float?)read("min_p"),
+            RepetitionPenalty = (float?)read(penalty),
         };
 
     private static IEnumerable<int> ReadEnds(JsonElement root)

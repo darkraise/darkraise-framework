@@ -64,6 +64,11 @@ internal sealed partial class ModelConfig
         if (scaling != "none" && (scaling != "linear" || factor is not (0 or 1)))
             settings[Rotary + "rope_type"] = scaling;
 
+        if (settings.ContainsKey(Rotary + "rope_type"))
+            settings[Rotary + "factor"] = factor;
+        if (architecture == DecoderFamily.Gemma3)
+            ReadGemma3();
+
         // The file says with the weights that it has which products add a bias and whether the token table is used twice.
         settings["attention_bias"] =
             Has("blk.0.attn_output.bias") || (architecture != DecoderFamily.Qwen2 && Has("blk.0.attn_q.bias"));
@@ -74,6 +79,42 @@ internal sealed partial class ModelConfig
         return new ModelConfig(architecture, WeightNaming.Gguf, settings, limits) { RotaryDivisors = ReadDivisors(gguf, limits) };
 
         bool Has(string weight) => gguf.Weights.ContainsKey(weight);
+
+        void ReadGemma3()
+        {
+            foreach (
+                (string name, string key) in new[]
+                {
+                    (DecoderFamily.Window, "attention.sliding_window"),
+                    ("rope_local_base_freq", "rope.freq_base_swa"),
+                    ("attn_logit_softcapping", "attn_logit_softcapping"),
+                    ("final_logit_softcapping", "final_logit_softcapping"),
+                }
+            )
+            {
+                // A window of 0 is none.
+                if (Number(key) is { } value and not 0)
+                    settings[name] = value;
+            }
+
+            const string pattern = "attention.sliding_window_pattern";
+            if (metadata.IsList($"{kind}.{pattern}"))
+                settings[DecoderFamily.LayerTypes] = metadata
+                    .Flags($"{kind}.{pattern}", limits.MaxLayers, CancellationToken.None)!
+                    .Select(isWindowed => isWindowed ? DecoderFamily.WindowedLayer : DecoderFamily.FullLayer)
+                    .ToArray();
+            else if (Number(pattern) is { } period)
+                settings[DecoderFamily.WindowPattern] = period;
+
+            // The file has no note for the scale of the attention, which is that of a head but for the model with 27 billion
+            // weights. That one is told by its layers, as llama.cpp does it.
+            if (
+                settings.GetValueOrDefault("num_hidden_layers") is 62.0
+                && settings.GetValueOrDefault("hidden_size") is double columns
+                && settings.GetValueOrDefault("num_attention_heads") is double count
+            )
+                settings[DecoderFamily.ScaledWidth] = Math.Floor(columns / count);
+        }
 
         // Some settings can be a list with a number for each layer.
         double? Number(string key)

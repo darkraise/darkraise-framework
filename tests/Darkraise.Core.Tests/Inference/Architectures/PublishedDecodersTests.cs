@@ -90,6 +90,8 @@ public sealed class PublishedDecodersTests
     [InlineData("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf")]
     [InlineData("SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q4_K_M.gguf")]
     [InlineData("SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q5_K_M.gguf")]
+    [InlineData("gemma-3-270m-it")]
+    [InlineData("gemma-3-270m-it-GGUF/gemma-3-270m-it-Q8_0.gguf")]
     public void A_graphics_card_writes_what_the_processor_writes(string model)
     {
         string path = PathOf(model);
@@ -110,6 +112,7 @@ public sealed class PublishedDecodersTests
     [InlineData("Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf")]
     [InlineData("SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q4_K_M.gguf")]
     [InlineData("SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q5_K_M.gguf")]
+    [InlineData("gemma-3-270m-it-GGUF/gemma-3-270m-it-Q8_0.gguf")]
     public void With_integers_a_graphics_card_is_as_near_as_another_processor(string model)
     {
         string path = PathOf(model);

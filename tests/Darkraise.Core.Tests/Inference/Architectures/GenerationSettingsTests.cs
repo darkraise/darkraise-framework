@@ -29,10 +29,10 @@ public sealed class GenerationSettingsTests : IDisposable
                 TopP = 0.8f,
                 RepetitionPenalty = 1.05f,
             },
-            settings.Sampling
+            Usual(settings)
         );
         Assert.Equal([7, 9], settings.EndTokens);
-        Assert.Equal("<end>", settings.EndText);
+        Assert.Equal(["<end>"], settings.EndTexts);
     }
 
     [Theory]
@@ -45,9 +45,9 @@ public sealed class GenerationSettingsTests : IDisposable
     {
         GenerationSettings settings = ReadFolder(generation, """{"eos_token_id":3}""", """{"eos_token":"</s>"}""");
 
-        Assert.Equal(new SamplingSettings { Temperature = temperature }, settings.Sampling);
+        Assert.Equal(new SamplingSettings { Temperature = temperature }, Usual(settings));
         Assert.Equal([3], settings.EndTokens);
-        Assert.Equal("</s>", settings.EndText);
+        Assert.Equal(["</s>"], settings.EndTexts);
     }
 
     [Fact]
@@ -55,9 +55,65 @@ public sealed class GenerationSettingsTests : IDisposable
     {
         GenerationSettings settings = ReadFolder(null, null, null);
 
-        Assert.Equal(new SamplingSettings(), settings.Sampling);
+        Assert.Equal(new SamplingSettings(), Usual(settings));
         Assert.Empty(settings.EndTokens);
-        Assert.Null(settings.EndText);
+        Assert.Empty(settings.EndTexts);
+    }
+
+    [Theory]
+    [InlineData(null, 1, 64, 0.95f)]
+    [InlineData("""{"do_sample":true}""", 1, 64, 0.95f)]
+    [InlineData("""{"do_sample":true,"top_k":20}""", 1, 20, 0.95f)]
+    [InlineData("""{"do_sample":true,"temperature":0.5}""", 0.5f, 0, 1)]
+    [InlineData("""{"do_sample":false,"top_k":20}""", 0, 20, 1)]
+    public void A_family_says_what_its_files_leave_open(string? generation, float temperature, int topK, float topP)
+    {
+        GenerationSettings settings = ReadFolder(generation, null, null, DecoderFamily.Gemma3);
+
+        Assert.Equal(
+            new SamplingSettings
+            {
+                Temperature = temperature,
+                TopK = topK,
+                TopP = topP,
+            },
+            Usual(settings)
+        );
+        Assert.Equal(["<end_of_turn>"], settings.EndTexts);
+    }
+
+    [Fact]
+    public void The_choice_of_a_family_goes_with_its_temperature()
+    {
+        GenerationSettings settings = ReadGguf(
+            DecoderFamily.Gemma3,
+            GgufFile.Item("general.sampling.top_k", GgufFile.I32, BitConverter.GetBytes(20)),
+            GgufFile.Item("general.sampling.top_p", GgufFile.Fp32, BitConverter.GetBytes(0.5f))
+        );
+
+        Assert.Equal(
+            new SamplingSettings
+            {
+                Temperature = 1,
+                TopK = 20,
+                TopP = 0.5f,
+            },
+            Usual(settings)
+        );
+        Assert.Equal(
+            new SamplingSettings
+            {
+                Temperature = 1,
+                TopK = 3,
+                TopP = 0.5f,
+            },
+            settings.SamplingFor(new SamplingChoice { TopK = 3 })
+        );
+        Assert.Equal(0, settings.SamplingFor(new SamplingChoice { Temperature = 0 }).Temperature);
+        Assert.Equal(
+            new SamplingSettings { Temperature = 0.3f },
+            ReadGguf(DecoderFamily.Gemma3).SamplingFor(new SamplingChoice { Temperature = 0.3f })
+        );
     }
 
     [Theory]
@@ -75,6 +131,7 @@ public sealed class GenerationSettingsTests : IDisposable
     public void A_gguf_file_says_the_same_in_its_notes()
     {
         GenerationSettings settings = ReadGguf(
+            "llama",
             GgufFile.Item("general.sampling.temp", GgufFile.Fp32, BitConverter.GetBytes(0.7f)),
             GgufFile.Item("general.sampling.top_k", GgufFile.I32, BitConverter.GetBytes(20)),
             GgufFile.Item("general.sampling.top_p", GgufFile.Fp32, BitConverter.GetBytes(0.8f)),
@@ -94,16 +151,18 @@ public sealed class GenerationSettingsTests : IDisposable
                 MinP = 0.1f,
                 RepetitionPenalty = 1.05f,
             },
-            settings.Sampling
+            Usual(settings)
         );
         Assert.Equal([7, 8], settings.EndTokens);
-        Assert.Equal(new SamplingSettings(), ReadGguf().Sampling);
+        Assert.Equal(new SamplingSettings(), Usual(ReadGguf("llama")));
         Assert.Throws<MalformedFileException>(() =>
-            ReadGguf(GgufFile.Item("general.sampling.temp", GgufFile.Fp32, BitConverter.GetBytes(float.NaN)))
+            ReadGguf("llama", GgufFile.Item("general.sampling.temp", GgufFile.Fp32, BitConverter.GetBytes(float.NaN)))
         );
     }
 
-    private GenerationSettings ReadFolder(string? generation, string? model, string? tokenizer)
+    private static SamplingSettings Usual(GenerationSettings settings) => settings.SamplingFor(new SamplingChoice());
+
+    private GenerationSettings ReadFolder(string? generation, string? model, string? tokenizer, string architecture = "llama")
     {
         File.WriteAllBytes(
             Path.Combine(_folder, "model.safetensors"),
@@ -122,19 +181,19 @@ public sealed class GenerationSettingsTests : IDisposable
                 File.WriteAllText(Path.Combine(_folder, name), json);
         }
 
-        return Read(_folder);
+        return Read(_folder, architecture);
     }
 
-    private GenerationSettings ReadGguf(params byte[][] items)
+    private GenerationSettings ReadGguf(string architecture, params byte[][] items)
     {
         string path = Path.Combine(_folder, "model.gguf");
         File.WriteAllBytes(path, GgufFile.Write(items, ("a", GgufFile.F32, [1], BitConverter.GetBytes(1f))));
-        return Read(path);
+        return Read(path, architecture);
     }
 
-    private static GenerationSettings Read(string path)
+    private static GenerationSettings Read(string path, string architecture)
     {
         using ModelFolder folder = ModelFolder.Open(path, InferenceLimits.Default, TestContext.Current.CancellationToken);
-        return GenerationSettings.Read(folder);
+        return GenerationSettings.Read(folder, architecture);
     }
 }

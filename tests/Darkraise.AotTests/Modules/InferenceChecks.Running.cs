@@ -17,6 +17,7 @@ internal static partial class InferenceChecks
             new("Inference/Architectures", "a Marian model gives the translation and the score of CTranslate2", FindScore)
         );
         checks.Add(new("Inference/Architectures", "a GGUF language model gives the tokens of transformers", ReadOn));
+        checks.Add(new("Inference/Architectures", "layers with a window give the tokens of transformers", ReadOnWithWindows));
         checks.Add(new("Inference/Running", "a translation has its markers, and is the same alone and in a batch", Translate));
         checks.Add(new("Inference/Running", "a language model gives the same answers alone, together and again", Answer));
     }
@@ -50,13 +51,113 @@ internal static partial class InferenceChecks
         );
     }
 
-    private static void ReadOn(CheckContext context)
-    {
-        using StoredModel stored = StoredModel.Open(WriteLanguageModel(context), InferenceLimits.Default, CancellationToken.None);
+    // The tokens, the likeliest next ones and the largest logit of the last row are from the corpus.
+    private static void ReadOn(CheckContext context) =>
+        ReadOn(
+            context,
+            "llama3.gguf",
+            [67, 89, 73, 93, 23, 82, 8, 66, 68, 15, 91, 87, 28, 48, 12, 67, 32],
+            [49, 71, 12, 69, 87, 53, 3, 18, 5, 50, 66, 41, 74, 49, 16, 71, 62],
+            6.701205f
+        );
 
-        // The tokens, the likeliest next ones and the largest logit of the last row are from the corpus.
-        int[] tokens = [67, 89, 73, 93, 23, 82, 8, 66, 68, 15, 91, 87, 28, 48, 12, 67, 32],
-            expected = [49, 71, 12, 69, 87, 53, 3, 18, 5, 50, 66, 41, 74, 49, 16, 71, 62];
+    // The window has six tokens.
+    private static void ReadOnWithWindows(CheckContext context) =>
+        ReadOn(
+            context,
+            "gemma3-wrapped.gguf",
+            [
+                75,
+                39,
+                53,
+                12,
+                42,
+                49,
+                59,
+                28,
+                69,
+                57,
+                65,
+                41,
+                82,
+                29,
+                10,
+                34,
+                41,
+                8,
+                15,
+                87,
+                51,
+                21,
+                33,
+                1,
+                72,
+                78,
+                73,
+                81,
+                64,
+                92,
+                41,
+                68,
+                43,
+                32,
+                79,
+                36,
+                76,
+                21,
+                40,
+                32,
+            ],
+            [
+                10,
+                67,
+                53,
+                76,
+                4,
+                85,
+                83,
+                64,
+                64,
+                71,
+                7,
+                41,
+                0,
+                52,
+                39,
+                34,
+                64,
+                39,
+                15,
+                80,
+                51,
+                91,
+                11,
+                39,
+                72,
+                29,
+                57,
+                85,
+                64,
+                91,
+                13,
+                68,
+                52,
+                26,
+                79,
+                52,
+                85,
+                25,
+                25,
+                80,
+            ],
+            9.0398588f
+        );
+
+    private static void ReadOn(CheckContext context, string name, int[] tokens, int[] expected, float expectedLargest)
+    {
+        string path = WriteLanguageModel(context, ReadLanguageModel(name));
+        using StoredModel stored = StoredModel.Open(path, InferenceLimits.Default, CancellationToken.None);
+
         int rows = tokens.Length;
         WeightSet weights = stored.Weights(WeightForm.AsStored, outputTokens: null);
         LanguageGraph graph = stored.Graphs.Language(weights.Requests, rows, rows, rows, TensorType.F32);
@@ -79,6 +180,7 @@ internal static partial class InferenceChecks
             plan.Integers(graph.Choice)[row] = row;
         }
 
+        graph.FillWindows(plan, rows);
         plan.Run([new AxisCount(graph.Rows, rows), new AxisCount(graph.Chosen, rows)], CancellationToken.None);
         float[] logits = plan.Read(graph.Logits).ToArray();
         int columns = stored.Spec.TokenRows;
@@ -88,7 +190,7 @@ internal static partial class InferenceChecks
         ];
         float largest = logits[^columns..].Max();
         context.Require(
-            next.SequenceEqual(expected) && Math.Abs(largest - 6.701205f) < 1e-3f,
+            next.SequenceEqual(expected) && Math.Abs(largest - expectedLargest) < 1e-3f,
             $"the next tokens are {string.Join(' ', next)}, the last with the logit {largest}"
         );
     }
@@ -209,9 +311,8 @@ internal static partial class InferenceChecks
         return Path.Combine(directory, name);
     }
 
-    private static byte[] ReadLanguageModel()
+    private static byte[] ReadLanguageModel(string name = "llama3.gguf")
     {
-        const string name = "llama3.gguf";
         using Stream stream = typeof(InferenceChecks).Assembly.GetManifestResourceStream("decoders." + name)
             ?? throw new CheckFailedException($"{name} is not built in");
         byte[] file = new byte[stream.Length];

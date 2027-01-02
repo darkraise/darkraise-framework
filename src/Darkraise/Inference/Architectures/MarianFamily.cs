@@ -46,7 +46,7 @@ internal static class MarianFamily
             Encoder = ReadStack("encoder"),
             Decoder = ReadStack("decoder"),
             Activation = config.Activation("activation_function"),
-            Epsilon = config.Epsilon("layer_norm_epsilon", 1e-5f),
+            Epsilon = config.Positive("layer_norm_epsilon", 1e-5f),
             TokenRows = tokens,
             EmbeddingScale = config.Number(
                 ModelConfig.EmbeddingFactor,
