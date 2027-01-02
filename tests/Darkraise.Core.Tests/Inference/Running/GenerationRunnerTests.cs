@@ -660,12 +660,13 @@ public sealed class GenerationRunnerTests
         // What was written before stays.
         Assert.Equal(("The model failed: The card is lost.", expected[..3]), (lost.Error, lost.Text));
         Assert.Equal((GenerationEnd.Failed, GenerationFailure.Model, 3), (lost.End, lost.Failure, lost.AnswerTokens));
-        Assert.True(backends[0].IsDisposed);
 
         clock.Advance(TimeSpan.FromSeconds(30));
         GenerationResult again = (await runner.AnswerAsync(Prompt(1, 30), options)).Result;
         // Nothing of the old cache is used.
         Assert.Equal((expected, 0, 2), (again.Text, again.CachedTokens, backends.Count));
+        // The answer of a lost device can be there before its model is given back, but that of the next model cannot.
+        Assert.True(backends[0].IsDisposed);
 
         LoseAt(backends[1], step: 1);
         GenerationResult[] gone =

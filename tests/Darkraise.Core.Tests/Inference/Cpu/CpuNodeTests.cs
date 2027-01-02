@@ -49,7 +49,8 @@ public sealed class CpuNodeTests
 
         model.RunBoth(new AxisCount(axis, rows));
         model.Set(x, model.Numbers(inputs, 40));
-        model.RunBoth(new AxisCount(axis, 1));
+        // The sums reach 400 and round by up to 1e-4, of which a sigmoid, never above 1 itself, passes on a quarter.
+        model.RunBoth(4, new AxisCount(axis, 1));
     }
 
     [Theory]

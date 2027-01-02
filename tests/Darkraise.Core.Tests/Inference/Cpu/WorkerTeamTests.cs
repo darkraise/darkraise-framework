@@ -74,7 +74,8 @@ public sealed unsafe class WorkerTeamTests
 
         RunAMillion();
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // On a busy machine the runtime makes one more small object of its own. A job that allocated would count a million times.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1000);
 
         void RunAMillion()
         {

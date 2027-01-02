@@ -207,22 +207,34 @@ public sealed class TextPipelineTests
     [Fact]
     public void A_long_text_is_prepared_on_another_thread()
     {
-        ScriptedModel model = new(_ => "house");
-        int thread = 0;
-        TextPipeline pipeline = model.Pipeline(requests =>
+        long shortOne = AllocatedByCaller(150);
+        long longOne = AllocatedByCaller(1000);
+
+        Assert.InRange(longOne, 0, shortOne / 4);
+
+        // What the caller's thread allocates before the search. The search itself may run there after either text.
+        static long AllocatedByCaller(int sentences)
         {
-            thread = Environment.CurrentManagedThreadId;
-            return [.. requests.Select(request => Task.FromResult(model.Answer(request)))];
-        });
-        Thread caller = new(() =>
-            pipeline.TranslateAsync(string.Concat(Enumerable.Repeat("Дом. ", 1000)), Token).GetAwaiter().GetResult()
-        );
+            ScriptedModel model = new(_ => "house");
+            Thread? caller = null;
+            long before = 0,
+                allocated = -1;
+            TextPipeline pipeline = model.Pipeline(requests =>
+            {
+                allocated = Thread.CurrentThread == caller ? GC.GetAllocatedBytesForCurrentThread() - before : 0;
+                return [.. requests.Select(request => Task.FromResult(model.Answer(request)))];
+            });
+            string text = string.Concat(Enumerable.Repeat("Дом. ", sentences));
+            caller = new Thread(() =>
+            {
+                before = GC.GetAllocatedBytesForCurrentThread();
+                pipeline.TranslateAsync(text, Token).GetAwaiter().GetResult();
+            });
 
-        caller.Start();
-        caller.Join();
-
-        Assert.NotEqual(0, thread);
-        Assert.NotEqual(caller.ManagedThreadId, thread);
+            caller.Start();
+            caller.Join();
+            return allocated;
+        }
     }
 
     [Fact]

@@ -66,18 +66,21 @@ internal sealed class CpuModel(int threads = 3, CpuKernels? kernels = null) : ID
     }
 
     /// <summary>Runs both and compares every output.</summary>
-    internal void RunBoth(params AxisCount[] rows)
+    internal void RunBoth(params AxisCount[] rows) => RunBoth(1, rows);
+
+    /// <summary>Runs both and compares every output, as if each had a number of the size <paramref name="least"/>.</summary>
+    internal void RunBoth(float least, params AxisCount[] rows)
     {
         Plain.Run(Graph!);
         Plan!.Run(rows, CancellationToken.None);
         foreach (GraphValue output in Graph!.Outputs)
-            AssertNear(Plain.Read(output), Plan.Read(output), output.Name);
+            AssertNear(Plain.Read(output), Plan.Read(output), output.Name, least);
     }
 
-    internal static void AssertNear(float[] expected, ReadOnlySpan<float> actual, string name)
+    internal static void AssertNear(float[] expected, ReadOnlySpan<float> actual, string name, float least = 1)
     {
         Assert.Equal(expected.Length, actual.Length);
-        float tolerance = 1e-5f * Math.Max(1, expected.Max(Math.Abs));
+        float tolerance = 1e-5f * Math.Max(least, expected.Max(Math.Abs));
         for (int i = 0; i < expected.Length; i++)
         {
             if (!(Math.Abs(expected[i] - actual[i]) <= tolerance))

@@ -276,9 +276,15 @@ internal sealed class RecurrentTexts : IDisposable
     internal void RequireNoAllocation()
     {
         Run(false, new RecurrentPiece(0, 0, 40, -1, 0), new RecurrentPiece(1, 0, 1, -1, 1));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 3; i++)
+        long before = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            // In a native program the runtime makes an object of its own at the first call from here.
+            if (i == 1)
+                before = GC.GetAllocatedBytesForCurrentThread();
             Plan.Run([new(_rows, 41), new(_runCount, 2)], default);
+        }
+
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
