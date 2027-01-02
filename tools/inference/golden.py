@@ -38,6 +38,7 @@ PACKAGES = {
         "transformers": "5.27.1",
     },
     "embedders": {
+        "gguf": "0.19.0",
         "numpy": "2.6.0",
         "safetensors": "0.8.0",
         "sentence-transformers": "6.3.0",
@@ -1189,6 +1190,10 @@ def write_encoders(folder, neutral):
 
 EMBEDDER_LENGTH = 60
 EMBEDDER_DIMENSIONS = 12
+DECODER_HEAD = 12
+QWEN_PATTERN = (
+    r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"
+)
 # The flags of older files, and the name of newer ones.
 EMBEDDERS = {
     "bert-mean": (
@@ -1202,22 +1207,34 @@ EMBEDDERS = {
 }
 
 
-def write_embedder_files(folder, tokenizer, pooling, prompts):
+def write_embedder_files(folder, tokenizer, pooling, prompts, marks, dense=(), has_length=True):
     """What sentence-transformers wants beside a model of transformers."""
+    kinds = ["Transformer", "Pooling", *["Dense"] * len(dense), "Normalize"]
     modules = []
-    for i, (kind, path) in enumerate((("Transformer", ""), ("Pooling", "1_Pooling"), ("Normalize", "2_Normalize"))):
+    for i, (kind, path) in enumerate((kind, f"{i}_{kind}" if i else "") for i, kind in enumerate(kinds)):
         modules.append({"idx": i, "name": str(i), "path": path, "type": f"sentence_transformers.models.{kind}"})
     os.makedirs(os.path.join(folder, "1_Pooling"))
     tokenizer.save(os.path.join(folder, "tokenizer.json"))
-    marks = {"bos_token": "<s>", "cls_token": "<s>", "eos_token": "</s>", "sep_token": "</s>", "pad_token": "<pad>"}
     files = {
         "modules.json": modules,
         "1_Pooling/config.json": {"word_embedding_dimension": ENCODER_SHAPE["hidden_size"], **pooling},
-        "sentence_bert_config.json": {"max_seq_length": EMBEDDER_LENGTH, "do_lower_case": False},
         "tokenizer_config.json": {"tokenizer_class": "PreTrainedTokenizerFast", **marks},
     }
+    if has_length:
+        files["sentence_bert_config.json"] = {"max_seq_length": EMBEDDER_LENGTH, "do_lower_case": False}
     if prompts is not None:
         files["config_sentence_transformers.json"] = {"prompts": prompts, "default_prompt_name": None}
+    for i, rows in enumerate(dense, 2):
+        import safetensors.torch
+
+        os.makedirs(os.path.join(folder, f"{i}_Dense"))
+        safetensors.torch.save_file({"linear.weight": rows}, os.path.join(folder, f"{i}_Dense", "model.safetensors"))
+        files[f"{i}_Dense/config.json"] = {
+            "in_features": rows.shape[1],
+            "out_features": rows.shape[0],
+            "bias": False,
+            "activation_function": "torch.nn.modules.linear.Identity",
+        }
     for name, content in files.items():
         write_json(os.path.join(folder, name), content, indent=2)
 
@@ -1238,9 +1255,6 @@ def text_vector(model, text, **options):
 
 
 def write_embedder(folder, tokenizer, kind, pooling, prompts, texts, seed, floats):
-    import copy
-
-    import sentence_transformers
     import transformers
 
     start_torch(seed)
@@ -1254,17 +1268,26 @@ def write_embedder(folder, tokenizer, kind, pooling, prompts, texts, seed, float
         layer_norm_eps=1e-5 if offset else 1e-12,
     )
     scatter(getattr(transformers, kind + "Model")(config)).save_pretrained(folder)
-    write_embedder_files(folder, tokenizer, pooling, prompts)
+    marks = {"bos_token": "<s>", "cls_token": "<s>", "eos_token": "</s>", "sep_token": "</s>", "pad_token": "<pad>"}
+    write_embedder_files(folder, tokenizer, pooling, prompts, marks)
+    return embedder_cases(folder, tokenizer, prompts, texts, floats, lambda network: encoder_controls(network, offset))
+
+
+def embedder_cases(folder, tokenizer, prompts, texts, floats, network_controls):
+    """What sentence-transformers makes of texts with the files of a model."""
+    import copy
+
+    import sentence_transformers
+
     model = sentence_transformers.SentenceTransformer(
-        folder, device="cpu", local_files_only=True, model_kwargs={"attn_implementation": "eager"}
+        folder, device="cpu", local_files_only=True, model_kwargs={"attn_implementation": "eager", "dtype": "float32"}
     )
 
-    jobs = [(None, text) for text in texts]
-    jobs += [(purpose, texts[0]) for purpose in ("query", "document") if prompts]
+    jobs = [(None, text, "") for text in texts]
+    for purpose, names in (("query", ("query", "web_search_query")), ("document", ("document", "passage", "corpus"))):
+        jobs += [(purpose, texts[0], prompts[name]) for name in names if name in (prompts or {})][:1]
     cases = []
-    for purpose, text in jobs:
-        names = {"query": ("query", "web_search_query"), "document": ("document", "passage", "corpus")}.get(purpose, ())
-        prompt = next((prompts[name] for name in names if name in prompts), "")
+    for purpose, text, prompt in jobs:
         ids = tokenizer.encode(prompt + text).ids
         if model.preprocess([prompt + text])["input_ids"][0].tolist() != ids:
             raise SystemExit("the reference reads other tokens")
@@ -1277,17 +1300,26 @@ def write_embedder(folder, tokenizer, kind, pooling, prompts, texts, seed, float
 
     first = text_vector(model, texts[0])
     others = []
-    for term, network in encoder_controls(model[0].model, offset):
+    for term, network in network_controls(model[0].model):
         other = copy.deepcopy(model)
         other[0].model = network
         others.append((term, other))
     for mode in ("cls", "mean", "lasttoken"):
         if mode != model[1].pooling_mode:
             other = copy.deepcopy(model)
-            other[1] = sentence_transformers.sentence_transformer.modules.Pooling(config.hidden_size, pooling_mode=mode)
+            other[1] = sentence_transformers.sentence_transformer.modules.Pooling(
+                model[0].model.config.hidden_size, pooling_mode=mode
+            )
             others.append((f"the pooling {mode}", other))
+    if len(model) > 3:
+        # Without them the vector would be longer, and is cut here.
+        other = copy.deepcopy(model)
+        for i in range(len(model) - 2, 1, -1):
+            del other[i]
+        other.insert(2, first_numbers(first.shape[1]))
+        others.append(("the dense layers", other))
     other = copy.deepcopy(model)
-    del other[2]
+    del other[len(model) - 1]
     others.append(("the length of the vector", other))
     controls = []
     for term, other in others:
@@ -1300,6 +1332,239 @@ def write_embedder(folder, tokenizer, kind, pooling, prompts, texts, seed, float
     return {"id": os.path.basename(folder), "cases": cases, "controls": controls}
 
 
+def first_numbers(count):
+    """A part of a model that keeps the first numbers of a vector."""
+    import torch
+
+    class Kept(torch.nn.Module):
+        def forward(self, features):
+            return {**features, "sentence_embedding": features["sentence_embedding"][:, :count]}
+
+    return Kept()
+
+
+# Decoders without their output. The positions are more than are ever read, as in the published models.
+POOLED_SHAPE = {"hidden_size": 32, "num_attention_heads": 4, "num_key_value_heads": 1, "max_position_embeddings": 32768}
+POOLED_DENSE = (48, 24)
+POOLED_MODELS = {
+    "qwen3-last": (
+        "Qwen3",
+        {"rope_parameters": {"rope_type": "default", "rope_theta": 1e6}, "tie_word_embeddings": True},
+        "bfloat16",
+        {"query": "Find the answer\nText:", "document": ""},
+    ),
+    "gemma3-mean": (
+        "Gemma3",
+        {
+            "num_hidden_layers": 7,
+            "sliding_window": 6,
+            "use_bidirectional_attention": True,
+            "query_pre_attn_scalar": DECODER_HEAD,
+            "max_position_embeddings": 128,
+        },
+        "float32",
+        {"query": "task: find | query: ", "document": "title: none | text: "},
+    ),
+    # Every layer sees the whole text, and the settings still name a window and its base.
+    "gemma3-last": (
+        "Gemma3",
+        {"layer_types": ["full_attention"] * 3, "sliding_window": 6, "query_pre_attn_scalar": DECODER_HEAD},
+        "bfloat16",
+        {"web_search_query": "Find the answer\nText: "},
+    ),
+}
+
+
+def frequent_pairs(words, count):
+    """The pairs of neighbours that are most frequent in words, each of which is a list of pieces."""
+    import collections
+
+    pairs = collections.Counter(pair for word in words for pair in zip(word, word[1:]))
+    return [pair for pair, _ in sorted(pairs.items(), key=lambda entry: (-entry[1], entry[0]))[:count]]
+
+
+def byte_tokenizer(lines):
+    """A tokenizer.json as that of Qwen3-Embedding, with a token for each byte and for some pairs."""
+    import tokenizers
+
+    cutter = tokenizers.pre_tokenizers.Sequence(
+        [
+            tokenizers.pre_tokenizers.Split(tokenizers.Regex(QWEN_PATTERN), "isolated"),
+            tokenizers.pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False),
+        ]
+    )
+    merges = frequent_pairs([list(word) for line in lines for word, _ in cutter.pre_tokenize_str(line)], 40)
+    pieces = [*sorted(tokenizers.pre_tokenizers.ByteLevel.alphabet()), *("".join(pair) for pair in merges)]
+    tokenizer = tokenizers.Tokenizer(tokenizers.models.BPE({piece: i for i, piece in enumerate(pieces)}, merges))
+    tokenizer.normalizer = tokenizers.normalizers.NFC()
+    tokenizer.pre_tokenizer = cutter
+    tokenizer.add_special_tokens(["<|endoftext|>", "<|im_end|>"])
+    # The end that the template names is not that of a chat.
+    tokenizer.post_processor = tokenizers.processors.Sequence(
+        [
+            tokenizers.processors.ByteLevel(trim_offsets=False),
+            tokenizers.processors.TemplateProcessing(
+                single="$A <|endoftext|>", special_tokens=[("<|endoftext|>", tokenizer.token_to_id("<|endoftext|>"))]
+            ),
+        ]
+    )
+    tokenizer.decoder = tokenizers.decoders.ByteLevel()
+    return tokenizer
+
+
+def gemma_tokenizer(lines):
+    """A tokenizer.json as that of Gemma 3, with a token for each character and for some pairs."""
+    import tokenizers
+
+    lines = [line.replace(" ", "\u2581") for line in lines]
+    merges = frequent_pairs([list(line) for line in lines], 40)
+    signs = ["<pad>", "<eos>", "<bos>", "<unk>"]
+    runs = ["\n", "\n\n", "\u2581\u2581"]
+    pieces = [*signs, *runs, *(f"<0x{value:02X}>" for value in range(256))]
+    pieces += [*sorted({"\u2581", *(c for line in lines for c in line)}), *("".join(pair) for pair in merges)]
+    # The runs come before every other pair, as in the published files.
+    merges = [("\n", "\n"), ("\u2581", "\u2581"), *merges]
+    tokenizer = tokenizers.Tokenizer(
+        tokenizers.models.BPE(
+            {piece: i for i, piece in enumerate(pieces)}, merges, unk_token="<unk>", fuse_unk=True, byte_fallback=True
+        )
+    )
+    tokenizer.normalizer = tokenizers.normalizers.Replace(" ", "\u2581")
+    tokenizer.pre_tokenizer = tokenizers.pre_tokenizers.Split(" ", "merged_with_previous")
+    tokenizer.post_processor = tokenizers.processors.TemplateProcessing(
+        single="<bos> $A <eos>", special_tokens=[("<bos>", 2), ("<eos>", 1)]
+    )
+    tokenizer.decoder = tokenizers.decoders.Sequence(
+        [
+            tokenizers.decoders.Replace("\u2581", " "),
+            tokenizers.decoders.ByteFallback(),
+            tokenizers.decoders.Fuse(),
+        ]
+    )
+    tokenizer.add_special_tokens(signs)
+    tokenizer.add_tokens([tokenizers.AddedToken(run, normalized=False) for run in runs])
+    return tokenizer
+
+
+def add_gguf_tokenizer(writer, tokenizer, kind):
+    """The notes that llama.cpp's converter makes of a tokenizer.json."""
+    import gguf
+
+    parts = json.loads(tokenizer.to_str())
+    added = {token["id"]: token["special"] for token in parts["added_tokens"]}
+    pieces = [tokenizer.id_to_token(i) for i in range(tokenizer.get_vocab_size())]
+    merges = parts["model"]["merges"]
+    types = [gguf.TokenType.NORMAL] * len(pieces)
+    for i, is_special in added.items():
+        types[i] = gguf.TokenType.CONTROL if is_special else gguf.TokenType.USER_DEFINED
+    if kind == "Qwen3":
+        writer.add_tokenizer_model("gpt2")
+        writer.add_tokenizer_pre("qwen2")
+        writer.add_token_merges([" ".join(pair) for pair in merges])
+        writer.add_eos_token_id(tokenizer.token_to_id("<|endoftext|>"))
+        writer.add_add_bos_token(False)
+    else:
+        for i, piece in enumerate(pieces):
+            if re.fullmatch("<0x[0-9A-F]{2}>", piece):
+                types[i] = gguf.TokenType.BYTE
+            elif i in added:
+                pieces[i] = piece.replace("\u2581", " ")
+        writer.add_tokenizer_model("llama")
+        writer.add_add_space_prefix(False)
+        ranks = {"".join(pair): rank for rank, pair in enumerate(merges, 1)}
+        writer.add_token_scores([-float(ranks.get(piece, 0)) for piece in pieces])
+        writer.add_bos_token_id(tokenizer.token_to_id("<bos>"))
+        writer.add_eos_token_id(tokenizer.token_to_id("<eos>"))
+        writer.add_unk_token_id(tokenizer.token_to_id("<unk>"))
+        writer.add_add_bos_token(True)
+    writer.add_add_eos_token(True)
+    writer.add_token_list(pieces)
+    writer.add_token_types(types)
+
+
+def pooled_controls(causal, kind, settings, network):
+    """Copies of a decoder with one term changed that only matters for vectors, or that they alone have."""
+    import copy
+
+    import torch
+
+    def with_settings(**others):
+        import transformers
+
+        other = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, {**settings, **others}))
+        other.load_state_dict(causal.state_dict())
+        return other.model.eval()
+
+    other = copy.deepcopy(network)
+    other.norm = torch.nn.Identity()
+    yield "the norm behind the layers", other
+    if settings.get("use_bidirectional_attention"):
+        yield "the tokens that follow", with_settings(use_bidirectional_attention=False)
+        yield "the half of the window", with_settings(sliding_window=2 * settings["sliding_window"])
+        yield "the last token of the window", with_settings(sliding_window=settings["sliding_window"] - 2)
+        return
+    other = copy.deepcopy(network)
+    if kind == "Gemma3":
+        other.config.use_bidirectional_attention = True
+        layers = {"layer_types": ["sliding_attention"] * 3}
+        yield "the layers without a window", with_settings(**layers)
+        yield "the base of the layers without a window", with_settings(**layers, sliding_window=4096)
+    else:
+        other.config.is_causal = False
+    yield "the tokens that follow, which are not seen", other
+
+
+def write_pooled(folder, name, tokenizer, texts, seed, floats):
+    """A decoder that makes vectors, as a folder and, where there are such files, as a GGUF."""
+    import copy
+
+    import gguf
+    import torch
+    import transformers
+
+    kind, settings, dtype, prompts = POOLED_MODELS[name]
+    rotary = {"full_attention": plain_rotary(1e6), "sliding_attention": plain_rotary(10000.0)}
+    settings = {
+        **POOLED_SHAPE,
+        "vocab_size": tokenizer.get_vocab_size(),
+        **({"rope_parameters": rotary, "hidden_activation": "gelu_pytorch_tanh"} if kind == "Gemma3" else {}),
+        **settings,
+    }
+    start_torch(seed)
+    causal = getattr(transformers, kind + "ForCausalLM")(decoder_config(kind, settings))
+    causal = scatter_decoder(causal, kind, dtype)
+    target = os.path.join(folder, name)
+    copy.deepcopy(causal.model).to(getattr(torch, dtype)).save_pretrained(target)
+    write_older_config(os.path.join(target, "config.json"), settings["rope_parameters"], keeps_layers="layer_types" in settings)
+    dense = []
+    if name == "gemma3-mean":
+        for columns, rows in zip((POOLED_SHAPE["hidden_size"], *POOLED_DENSE), POOLED_DENSE):
+            dense.append(torch.empty(rows, columns).normal_(0.0, 0.25))
+    mode = name.rpartition("-")[2]
+    pooling = {"pooling_mode_mean_tokens": mode == "mean", "pooling_mode_lasttoken": mode == "last", "include_prompt": True}
+    marks = {"eos_token": "<|im_end|>", "pad_token": "<|endoftext|>"}
+    if kind == "Gemma3":
+        marks = {"bos_token": "<bos>", "eos_token": "<eos>", "pad_token": "<pad>", "unk_token": "<unk>"}
+    write_embedder_files(target, tokenizer, pooling, prompts, marks, dense, has_length=False)
+
+    def add_notes(writer):
+        add_gguf_tokenizer(writer, tokenizer, kind)
+        writer.add_pooling_type(gguf.PoolingType.MEAN if mode == "mean" else gguf.PoolingType.LAST)
+        if kind == "Gemma3":
+            writer.add_rope_freq_base_swa(10000.0)
+        for i, rows in enumerate(dense, 2):
+            writer.add_dense_features_dims(f"dense_{i}", rows.shape[1], rows.shape[0])
+            writer.add_tensor(f"dense_{i}.weight", rows.numpy())
+
+    if name != "gemma3-last":
+        full = settings["rope_parameters"].get("full_attention", settings["rope_parameters"])
+        architecture = "gemma-embedding" if kind == "Gemma3" else None
+        write_decoder_gguf(target + ".gguf", causal, kind, full, dtype, architecture, add_notes)
+    return embedder_cases(
+        target, tokenizer, prompts, texts, floats, lambda network: pooled_controls(causal, kind, settings, network)
+    )
+
+
 def write_embedders(folder, neutral):
     texts = [neutral["russian"][4], neutral["russian"][21], neutral["english"][3], "Я.", ""]
     tokenizer = unigram_tokenizer(neutral["russian"] + neutral["english"], 320)
@@ -1308,6 +1573,13 @@ def write_embedders(folder, neutral):
     for seed, (name, (kind, pooling, prompts)) in enumerate(EMBEDDERS.items()):
         print(name, flush=True)
         models.append(write_embedder(os.path.join(folder, name), tokenizer, kind, pooling, prompts, texts, 70 + seed, floats))
+    lines = neutral["russian"] + neutral["english"]
+    tokenizers = {"Qwen3": byte_tokenizer(lines), "Gemma3": gemma_tokenizer(lines)}
+    # The line breaks and spaces of a caller are tokens of their own in the one, and words in the other.
+    texts.append(f"{texts[1]}\n\n{texts[2]}  {texts[3]}")
+    for seed, (name, (kind, *_)) in enumerate(POOLED_MODELS.items(), 80):
+        print(name, flush=True)
+        models.append(write_pooled(folder, name, tokenizers[kind], texts, seed, floats))
     write_json(os.path.join(folder, "expected.json"), {"models": models})
     write_bytes(os.path.join(folder, "expected.f32"), floats.data)
 
@@ -1322,7 +1594,7 @@ DECODER_SHAPE = {
     "num_hidden_layers": 3,
     "num_attention_heads": 6,
     "num_key_value_heads": 2,
-    "head_dim": 12,
+    "head_dim": DECODER_HEAD,
     "max_position_embeddings": 128,
 }
 DECODER_LENGTHS = (40, 17, 1)
@@ -1586,14 +1858,14 @@ def gguf_pairs(rows, heads):
     return rows.reshape(heads, 2, rows.shape[0] // heads // 2, *rows.shape[1:]).swapaxes(1, 2).reshape(rows.shape)
 
 
-def write_decoder_gguf(path, model, kind, rotary, dtype):
-    """The file that llama.cpp's convert_hf_to_gguf.py makes of a model, without a tokenizer."""
+def write_decoder_gguf(path, model, kind, rotary, dtype, architecture=None, add_notes=None):
+    """The file that llama.cpp's convert_hf_to_gguf.py makes of a model, without a tokenizer but for what is added here."""
     import gguf
     import numpy as np
     import torch
 
     config = model.config
-    architecture = {"Mistral": "llama", "HunYuanDenseV1": "hunyuan-dense"}.get(kind, kind.lower())
+    architecture = architecture or {"Mistral": "llama", "HunYuanDenseV1": "hunyuan-dense"}.get(kind, kind.lower())
     dim = head_width(config)
     writer = gguf.GGUFWriter(path, architecture)
     writer.add_block_count(config.num_hidden_layers)
@@ -1613,9 +1885,11 @@ def write_decoder_gguf(path, model, kind, rotary, dtype):
         writer.add_rope_scaling_factor(1)
         writer.add_rope_scaling_orig_ctx_len(config.max_position_embeddings)
     if kind == "Gemma3":
-        writer.add_rope_scaling_type(gguf.RopeScalingType.LINEAR)
-        writer.add_rope_scaling_factor(rotary["factor"])
-        writer.add_sliding_window(config.sliding_window)
+        if "factor" in rotary:
+            writer.add_rope_scaling_type(gguf.RopeScalingType.LINEAR)
+            writer.add_rope_scaling_factor(rotary["factor"])
+        # A model that sees both sides holds half of what its settings say.
+        writer.add_sliding_window(config.to_dict()["sliding_window"])
     writer.add_rope_freq_base(theta)
     if architecture == "llama":
         writer.add_vocab_size(config.vocab_size)
@@ -1641,21 +1915,24 @@ def write_decoder_gguf(path, model, kind, rotary, dtype):
             writer.add_tensor(stored, data, raw_dtype=half)
         else:
             writer.add_tensor(stored, rows.contiguous().numpy())
+    if add_notes is not None:
+        add_notes(writer)
     writer.write_header_to_file()
     writer.write_kv_data_to_file()
     writer.write_tensors_to_file()
     writer.close()
 
 
-def write_older_config(path, rotary):
+def write_older_config(path, rotary, keeps_layers=False):
     """Moves the rotary positions to where transformers 4 had them."""
     with open(path, encoding="utf-8") as file:
         config = json.load(file)
     del config["rope_parameters"]
     if "full_attention" in rotary:
         config["rope_local_base_freq"] = rotary["sliding_attention"]["rope_theta"]
-        config["sliding_window_pattern"] = 6
-        del config["layer_types"]
+        if not keeps_layers:
+            config["sliding_window_pattern"] = 6
+            del config["layer_types"]
         rotary = rotary["full_attention"]
     config["rope_theta"] = rotary["rope_theta"]
     rest = {name: value for name, value in rotary.items() if name != "rope_theta"}

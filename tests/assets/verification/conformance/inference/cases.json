@@ -142,6 +142,7 @@
     },
     "embedders": {
       "packages": {
+        "gguf": "0.19.0",
         "numpy": "2.6.0",
         "safetensors": "0.8.0",
         "sentence-transformers": "6.3.0",
@@ -196,13 +197,148 @@
         },
         {
           "path": "cases/embedders/expected.f32",
-          "bytes": 7808,
-          "sha256": "d0602a092c386935bb5da2cff49c2ca76bef6b33fdbb5b0872f8c30d56d3bc3a"
+          "bytes": 13904,
+          "sha256": "b0f6a8f050809abe50549dc0ea0cf3bd3f4c62567b127cd676af81c5afdaf3c4"
         },
         {
           "path": "cases/embedders/expected.json",
-          "bytes": 9604,
-          "sha256": "db2cf1a1d46885213edfd99f034aa9c4b0db7663a0684aed5b960276e18e165d"
+          "bytes": 21326,
+          "sha256": "5711436cf3bcf07ec84b0a57cdc3285b7b98cb4c2f7ff9054583d7828a663e6e"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/1_Pooling/config.json",
+          "bytes": 134,
+          "sha256": "f8c513f53c4d340d5689f0a1fb82185f2a90a1817cd3e610e556a1e0c0ab4c26"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/config.json",
+          "bytes": 993,
+          "sha256": "12e6d2d831217cb447305af82311cdbc5b9a097ebdcea768a31c60df9c28211e"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/config_sentence_transformers.json",
+          "bytes": 104,
+          "sha256": "c6cb31e806897c8f69a16a571abb8a271a50f19b3477ee004e227f0c444c1b36"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/model.safetensors",
+          "bytes": 90960,
+          "sha256": "767d9c1e33fe9de76747acd2da1665c7ebe4028d38c3c6c9625c95335adaed66"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/tokenizer.json",
+          "bytes": 12797,
+          "sha256": "c2b84fbaabc2798b36670acb9586add31bb13d23f3c16822356495ac9bb6672f"
+        },
+        {
+          "path": "cases/embedders/gemma3-last/tokenizer_config.json",
+          "bytes": 147,
+          "sha256": "a874a7eb849ffd27d85ef015dce4ab1f1cf7494471ae35bcf8294dbf0612a172"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean.gguf",
+          "bytes": 362496,
+          "sha256": "98e410c587d716f898ce9f1705a12e1d8d696122c9b8e3f1ab373870fc8caebb"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/1_Pooling/config.json",
+          "bytes": 134,
+          "sha256": "d7690798d3c0871d9e66e839dc67f8af7997b4f308e4200524e7e5accc384e8a"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/2_Dense/config.json",
+          "bytes": 124,
+          "sha256": "91454259192954feb3f69aff0405be38fafd317a1ca56051c5310de85386dec1"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/2_Dense/model.safetensors",
+          "bytes": 6232,
+          "sha256": "d803e3230a1b471298a37a352da747c94aee07c6987e27ce4be7683edbb73b03"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/3_Dense/config.json",
+          "bytes": 124,
+          "sha256": "0f91117e74e24011a7db28d92814019cdf99a8ac2600d81cadc771a476cda9ee"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/3_Dense/model.safetensors",
+          "bytes": 4696,
+          "sha256": "046241e436ad985d9c29d40835aae80ab3173788c186c4edbedadccf5d6837c6"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/config.json",
+          "bytes": 931,
+          "sha256": "9ef550a71d78849a63d13fa1083b03ccdfe5140886b469d8730ffed3b0c6f3fb"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/config_sentence_transformers.json",
+          "bytes": 130,
+          "sha256": "380b861bda74fac1ad6c929ade60be614c1d1757fd2560f0525921950e83933f"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/model.safetensors",
+          "bytes": 345224,
+          "sha256": "57be338e955f47f59f251dca7d50e25070c05ce0ff058914a08018c1daa75f39"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/modules.json",
+          "bytes": 574,
+          "sha256": "9f00b27129bc079099d3321ab00ee5dfbefd1c9b0eca1120272ed62a4cf313f8"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/tokenizer.json",
+          "bytes": 12797,
+          "sha256": "c2b84fbaabc2798b36670acb9586add31bb13d23f3c16822356495ac9bb6672f"
+        },
+        {
+          "path": "cases/embedders/gemma3-mean/tokenizer_config.json",
+          "bytes": 147,
+          "sha256": "a874a7eb849ffd27d85ef015dce4ab1f1cf7494471ae35bcf8294dbf0612a172"
+        },
+        {
+          "path": "cases/embedders/qwen3-last.gguf",
+          "bytes": 87872,
+          "sha256": "b9c590261a5ea28914882f3db9be6ce28ab70dbeaa7a26acc6d0be82e4c88505"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/1_Pooling/config.json",
+          "bytes": 134,
+          "sha256": "f8c513f53c4d340d5689f0a1fb82185f2a90a1817cd3e610e556a1e0c0ab4c26"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/config.json",
+          "bytes": 816,
+          "sha256": "60a254ba6f97555f07c4c76e135d990632475d4b261b6b810d36fb9f9dba37f5"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/config_sentence_transformers.json",
+          "bytes": 112,
+          "sha256": "284d742478ae1c0d35504e203150a5b1e46e1ad94826b971fcbc03285d930a82"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/model.safetensors",
+          "bytes": 82920,
+          "sha256": "edc7ec8ca4afb1523ab173e91c71b371b41e3ea592eae3e829675509db936216"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/tokenizer.json",
+          "bytes": 9106,
+          "sha256": "2a0c292075d863e8a5475e453aec865b6626cf910dadb14146534cc522e7d9d2"
+        },
+        {
+          "path": "cases/embedders/qwen3-last/tokenizer_config.json",
+          "bytes": 112,
+          "sha256": "4eaf1e389014675861b2d12d86a58b1e829a4c619421b0002b046ac5bf7d2836"
         },
         {
           "path": "cases/embedders/xlm-roberta-first/1_Pooling/config.json",

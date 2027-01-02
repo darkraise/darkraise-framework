@@ -227,15 +227,20 @@ class GoldenTests(unittest.TestCase):
         self.require_fetched()
         family = self.families["embedders"]
         models = {model["id"]: model for model in load(family["expected"])["models"]}
-        self.assertEqual({"bert-mean", "xlm-roberta-first", "xlm-roberta-last", "xlm-roberta-mean"}, set(models))
+        encoders = {"bert-mean", "xlm-roberta-first", "xlm-roberta-last", "xlm-roberta-mean"}
+        self.assertEqual(encoders | {"qwen3-last", "gemma3-mean", "gemma3-last"}, set(models))
+        for name in ("qwen3-last", "gemma3-mean"):
+            self.assertIn(f"cases/embedders/{name}.gguf", {file["path"] for file in family["files"]})
         for name, model in models.items():
-            self.assertEqual(7, len({control["term"] for control in model["controls"]}))
+            columns = 24 if name == "gemma3-mean" else 32
+            self.assertEqual({"qwen3-last": 5, "gemma3-mean": 8}.get(name, 7), len({control["term"] for control in model["controls"]}))
             has_prompts = f"cases/embedders/{name}/config_sentence_transformers.json" in {file["path"] for file in family["files"]}
-            self.assertEqual({None, "query", "document"} if has_prompts else {None}, {case["input"] for case in model["cases"]})
+            inputs = {"query"} if name == "gemma3-last" else {"query", "document"} if has_prompts else set()
+            self.assertEqual({None} | inputs, {case["input"] for case in model["cases"]})
             self.assertIn("", [case["text"] for case in model["cases"]])
             for case in model["cases"]:
-                self.assertEqual((1, 32), (case["vector"]["rows"], case["vector"]["columns"]))
-                self.assertLess(case["shortened"]["columns"], 32)
+                self.assertEqual((1, columns), (case["vector"]["rows"], case["vector"]["columns"]))
+                self.assertLess(case["shortened"]["columns"], columns)
 
     def test_decoders_cover_every_network_in_both_files(self):
         self.require_fetched()
