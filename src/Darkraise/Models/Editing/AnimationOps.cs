@@ -197,7 +197,12 @@ public static class AnimationOps
             channels.Add(With(channel, to, channel.Interpolation, channel.Times, values));
         }
 
-        return new ModelAnimation { Name = options.Name ?? clip.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = options.Name ?? clip.Name,
+            Channels = channels,
+            Rate = clip.Rate,
+        };
     }
 
     private static string Strip(string name, IReadOnlyList<string> prefixes)
@@ -327,7 +332,12 @@ public static class AnimationOps
             channels.Add(With(channel, channel.Node, channel.Interpolation, newTimes.ToArray(), newValues.ToArray()));
         }
 
-        return new ModelAnimation { Name = clip.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = clip.Name,
+            Channels = channels,
+            Rate = clip.Rate,
+        };
     }
 
     /// <summary>
@@ -387,7 +397,12 @@ public static class AnimationOps
             channels.Add(With(channel, channel.Node, interpolation, times, values));
         }
 
-        return new ModelAnimation { Name = clip.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = clip.Name,
+            Channels = channels,
+            Rate = framesPerSecond,
+        };
     }
 
     /// <summary>The clip under another name.</summary>
@@ -397,7 +412,12 @@ public static class AnimationOps
     public static ModelAnimation Rename(ModelAnimation clip, string? name)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        return new ModelAnimation { Name = name, Channels = clip.Channels };
+        return new ModelAnimation
+        {
+            Name = name,
+            Channels = clip.Channels,
+            Rate = clip.Rate,
+        };
     }
 
     /// <summary>The model with other animation clips.</summary>
@@ -493,7 +513,12 @@ public static class AnimationOps
             channels.Add(With(channel, channel.Node, channel.Interpolation, times, channel.Values));
         }
 
-        return new ModelAnimation { Name = name ?? first.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = name ?? first.Name,
+            Channels = channels,
+            Rate = first.Rate == second.Rate ? first.Rate : null,
+        };
     }
 
     // A channel as linear keys: a cubic channel's tangents are dropped.

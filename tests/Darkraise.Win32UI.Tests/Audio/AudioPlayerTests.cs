@@ -218,6 +218,77 @@ public sealed class AudioPlayerTests : IDisposable
     }
 
     [Fact]
+    public void ALostDevice_WhoseSuccessorDoesNotOpen_FailsThePlayer()
+    {
+        using AudioPlayer player = Player(new RampStream(1000));
+        player.IsPlaying = true;
+        Step(player);
+
+        _output.Lost = true;
+        _output.RefusesOpen = new InvalidOperationException("in use");
+        Step(player);
+
+        Assert.Equal(AudioPlayerState.Failed, player.State);
+        Assert.Equal("in use", player.Error);
+        Assert.False(player.IsPlaying);
+    }
+
+    [Fact]
+    public void ADeviceLostAgainWhileItIsReopened_IsReopenedByTheNextStep_AndPlaysOn()
+    {
+        using AudioPlayer player = Player(new RampStream(1000));
+        player.IsPlaying = true;
+        Step(player);
+        _output.Consume(10);
+        Step(player);
+
+        _output.Lost = true;
+        _output.LostWhenOpened = 1;
+        Step(player);
+
+        Assert.True(_output.Closed);
+        Assert.True(player.IsPlaying);
+        Assert.Equal(10, player.Position);
+
+        Step(player);
+
+        Assert.Equal(AudioPlayerState.Playing, player.State);
+        Assert.Equal(RampStream.Sample(10), _output.Queued[0]);
+        Assert.True(_output.Started);
+    }
+
+    [Fact]
+    public void ALostDevice_WhoseStreamCannotGoBack_FailsThePlayer_WithItsReason()
+    {
+        var stream = new RampStream(1000);
+        using AudioPlayer player = Player(stream);
+        player.IsPlaying = true;
+        Step(player);
+
+        stream.SeekFails = true;
+        _output.Lost = true;
+        Step(player);
+
+        Assert.Equal(AudioPlayerState.Failed, player.State);
+        Assert.Equal("bad seek", player.Error);
+    }
+
+    [Fact]
+    public void AFailure_KeepsItsReason_WhenTheDeviceDoesNotStopEither()
+    {
+        using AudioPlayer player = Player(new RampStream(1000, failAt: 50));
+        Step(player);
+
+        player.IsPlaying = true;
+        _output.RefusesStop = new InvalidOperationException("no stop");
+
+        Step(player);
+
+        Assert.Equal(AudioPlayerState.Failed, player.State);
+        Assert.Equal("bad packet", player.Error);
+    }
+
+    [Fact]
     public void MalformedData_FailsThePlayer_WithItsReason()
     {
         using AudioPlayer player = Player(new RampStream(1000, failAt: 50));

@@ -214,7 +214,7 @@ internal sealed partial class ContentReader
                 break;
             case [(byte)'d']:
                 if (GetOperand(1) is PdfArray dashes)
-                    _state.Drawing = state with { Dashes = DrawingState.GetNumbers(dashes), DashStart = GetNumber(0) };
+                    _state.Drawing = state.WithDashes(dashes, GetNumber(0), _page.Work);
                 break;
             case [(byte)'d', (byte)'1']:
                 _hasColor = false;

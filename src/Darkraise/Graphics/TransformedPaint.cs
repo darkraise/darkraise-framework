@@ -18,11 +18,17 @@ internal sealed class TransformedPaint : Paint
 
     internal Matrix3x2D Matrix { get; }
 
-    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
+    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels) =>
+        Fill(toPaint, x, y, pixels, CancellationToken.None);
+
+    internal override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels, CancellationToken cancellationToken)
     {
         if (_paints)
-            Inner.Fill(_inverse * toPaint, x, y, pixels);
+            Inner.Fill(_inverse * toPaint, x, y, pixels, cancellationToken);
         else
             pixels.Clear();
     }
+
+    internal override long CountWork(in Matrix3x2D toPaint, RectI area) =>
+        _paints ? Inner.CountWork(_inverse * toPaint, area) : 0;
 }

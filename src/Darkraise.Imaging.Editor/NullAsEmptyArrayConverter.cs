@@ -23,7 +23,7 @@ public sealed class NullAsEmptyArrayConverter<T> : JsonConverter<ImmutableArray<
             return [];
         if (reader.TokenType != JsonTokenType.StartArray)
             throw new JsonException($"Expected an array or null, not {reader.TokenType}.");
-        var element = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+        var element = options.GetTypeInfo<T>();
         var items = ImmutableArray.CreateBuilder<T>();
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             items.Add(JsonSerializer.Deserialize(ref reader, element)!);
@@ -32,7 +32,7 @@ public sealed class NullAsEmptyArrayConverter<T> : JsonConverter<ImmutableArray<
 
     public override void Write(Utf8JsonWriter writer, ImmutableArray<T> value, JsonSerializerOptions options)
     {
-        var element = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+        var element = options.GetTypeInfo<T>();
         writer.WriteStartArray();
         if (!value.IsDefault)
             foreach (var item in value)

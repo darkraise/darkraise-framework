@@ -151,19 +151,10 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        RefuseRegionWithTargetSize(request);
+        request.RefuseRegionWithTargetSize();
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
         RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
         return Invoke(codec, () => codec.Decode(source, request, sink, cancellationToken));
-    }
-
-    private static void RefuseRegionWithTargetSize(DecodeRequest request)
-    {
-        if (request.Region is not null && request.TargetSize is not null)
-            throw new ArgumentException(
-                $"A request cannot carry both {nameof(DecodeRequest.Region)} and {nameof(DecodeRequest.TargetSize)}.",
-                nameof(request)
-            );
     }
 
     /// <summary>
@@ -199,7 +190,7 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        RefuseRegionWithTargetSize(request);
+        request.RefuseRegionWithTargetSize();
         IImageCodec codec = ResolveDecoder(source, request.Limits, request.Frame, extensionHint);
         RefusePastCount(codec, source, request.Limits, request.Frame, nameof(request), cancellationToken);
         return Invoke(codec, () => codec.DecodeFrames(source, request, sink, cancellationToken));

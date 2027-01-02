@@ -53,6 +53,16 @@ internal static class PolygonMeshRules
             Names("armature", [skin.Armature]);
         }
 
+        Count("clips", mesh.Clips.Count, 0, limits.MaxClips);
+        Names("clips", mesh.Clips.Select(clip => clip.Name));
+        foreach (PolygonClip clip in mesh.Clips)
+            Need(
+                clip.Frames <= limits.MaxFrames,
+                "clips",
+                $"'{clip.Name}' has {clip.Frames} frames, allowed are {limits.MaxFrames}"
+            );
+        limits.CheckBoneFrames(mesh.Clips.Sum(clip => clip.BoneFrames), "clips");
+
         int[] lastFace = new int[mesh.Points.Length];
         int corner = 0;
         for (int face = 0; face < mesh.Sizes.Length; face++)

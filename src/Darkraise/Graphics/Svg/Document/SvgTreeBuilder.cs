@@ -30,6 +30,10 @@ internal sealed class SvgTreeBuilder
     private readonly Dictionary<string, SvgNode> _ids = [];
     private readonly HashSet<SvgXmlElement> _open = [];
 
+    // What style attributes and font properties say, so that the copies of an element share the values.
+    private readonly Dictionary<string, List<SvgDeclaration>> _declarations = [];
+    private readonly Dictionary<string, List<(string Name, string Value)>?> _fonts = [];
+
     private SvgTreeBuilder(SvgXmlElement root, SvgWork work)
     {
         _work = work;
@@ -192,8 +196,10 @@ internal sealed class SvgTreeBuilder
             Apply(node, declaration);
         if (source.Get("style") is { } style)
         {
-            _work.Charge(style.Length * 8L);
-            foreach (SvgDeclaration declaration in SvgStyleSheet.ParseDeclarations(style))
+            _work.ChargeReading(style);
+            if (!_declarations.TryGetValue(style, out List<SvgDeclaration>? declarations))
+                _declarations[style] = declarations = SvgStyleSheet.ParseDeclarations(style);
+            foreach (SvgDeclaration declaration in declarations)
                 Apply(node, declaration);
         }
 
@@ -204,7 +210,7 @@ internal sealed class SvgTreeBuilder
         return node;
     }
 
-    private static void Apply(SvgNode node, SvgDeclaration declaration)
+    private void Apply(SvgNode node, SvgDeclaration declaration)
     {
         (string name, string value, bool isImportant) = declaration;
         if (name == "marker")
@@ -215,7 +221,9 @@ internal sealed class SvgTreeBuilder
         }
         else if (name == "font")
         {
-            if (SvgFontShorthand.Parse(value) is not { } font)
+            if (!_fonts.TryGetValue(value, out List<(string Name, string Value)>? font))
+                _fonts[value] = font = SvgFontShorthand.Parse(value);
+            if (font is null)
                 return;
             foreach ((string property, string initial) in FontDefaults)
                 Set(property, initial);

@@ -9,6 +9,12 @@ public sealed class HyphenatorTests
     [InlineData("en", "hyphenation", "hy-phen-ation")]
     [InlineData("en-US", "associate", "as-so-ciate")]
     [InlineData("en", "table", "ta-ble")]
+    [InlineData("en-US", "photography", "pho-tog-ra-phy")]
+    [InlineData("en-GB", "photography", "pho-to-graphy")]
+    [InlineData("en-GB-oxendict", "photography", "pho-to-graphy")]
+    [InlineData("en-Latn-AU-x-notes", "photography", "pho-to-graphy")]
+    // What follows the x is private and names no country.
+    [InlineData("en-x-gb", "photography", "pho-tog-ra-phy")]
     [InlineData("de-AT", "Silbentrennung", "Sil-ben-tren-nung")]
     [InlineData("fr", "l\u2019information", "l\u2019in-for-ma-tion")]
     [InlineData("es", "ferrocarril", "fe-rro-ca-rril")]

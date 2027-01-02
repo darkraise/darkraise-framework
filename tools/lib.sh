@@ -3,7 +3,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_DIR="$ROOT/.superpowers/run"
 mkdir -p "$RUN_DIR"
 DEMO_PROJ="$ROOT/samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj"
-DEMO_EXE="$ROOT/samples/Darkraise.Win32UIDemo/bin/Debug/net10.0-windows/Darkraise.Win32UIDemo.exe"
+DEMO_EXE="$ROOT/samples/Darkraise.Win32UIDemo/bin/Debug/net11.0-windows/Darkraise.Win32UIDemo.exe"
 SHOWCASE_PROJ="$ROOT/samples/Darkraise.Win32UIShowcase/Darkraise.Win32UIShowcase.csproj"
 MODDER_ROOT="$(cd "$ROOT/.." && pwd)/darkraise-modder"
 MODDER_PROJ="$MODDER_ROOT/src/DarkraiseModder/DarkraiseModder.csproj"
@@ -11,7 +11,7 @@ MODDER_EXE="$MODDER_ROOT/src/DarkraiseModder/bin/Debug/net10.0-windows/Darkraise
 # The modder runs on Windows only; elsewhere LOCALAPPDATA is unset and nothing reads this path.
 MODDER_LOG="${LOCALAPPDATA:-}/Temp/darkraise-modder.log"
 
-# Off Windows a .NET apphost has no suffix, and the desktop suites (net10.0-windows) cannot run.
+# Off Windows a .NET apphost has no suffix, and the desktop suites (net11.0-windows) cannot run.
 case "${OSTYPE:-}" in
   msys* | cygwin* | win32) ON_WINDOWS=1; EXE_SUFFIX=.exe ;;
   *) ON_WINDOWS=""; EXE_SUFFIX="" ;;
@@ -32,6 +32,10 @@ if [ -n "$GIT_DIR_ABS" ] && [ "$GIT_DIR_ABS" != "$GIT_COMMON_ABS" ]; then
 else
   LINKED_WORKTREE=""; BUILD_FLAGS=()
 fi
+
+# The .NET 11 command line keeps an MSBuild server running after a build. A later build would run inside it, outside
+# its own memory cap and with the first build's environment.
+export DOTNET_CLI_USE_MSBUILD_SERVER=false
 
 # Kill every process created after $2 (a `date +%s` stamp) whose image matches $1 (a PowerShell -match pattern)
 # and whose executable lies under this checkout's tests\ or samples\ folder. The path, not the word darkraise,
@@ -119,9 +123,9 @@ build_server_shutdown() {
 # namespace. Returns 1 for a name that is not a suite.
 suite_info() {
   case "$1" in
-    core) SUITE_ASM=Darkraise.Tests; SUITE_TFM=net10.0; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
-    win32ui) SUITE_ASM=Darkraise.Win32UI.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
-    editor) SUITE_ASM=Darkraise.Imaging.Editor.Tests; SUITE_TFM=net10.0-windows; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
+    core) SUITE_ASM=Darkraise.Tests; SUITE_TFM=net11.0; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
+    win32ui) SUITE_ASM=Darkraise.Win32UI.Tests; SUITE_TFM=net11.0-windows; SUITE_CONFIG=Debug; SUITE_MODE=whole ;;
+    editor) SUITE_ASM=Darkraise.Imaging.Editor.Tests; SUITE_TFM=net11.0-windows; SUITE_CONFIG=Release; SUITE_MODE=sharded ;;
     *) return 1 ;;
   esac
 }

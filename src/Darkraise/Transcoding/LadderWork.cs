@@ -23,7 +23,7 @@ internal static class LadderWork
         IReadOnlyList<MediaTrack> tracks;
         SourceTimes times;
         using (MediaReader reader = MediaReader.Open(source, null, crew.Token))
-            (tracks, times) = (reader.Tracks, SourceTimes.Find(reader, crew.Token));
+            (tracks, times) = (reader.Tracks, SourceTimes.Find(reader, reader.Tracks, crew.Token));
         MediaTrack[] sounds = MediaTranscoder.Of(tracks, MediaKind.Audio);
         MediaTrack[] texts =
         [
@@ -104,18 +104,21 @@ internal static class LadderWork
                     readers.Add(MediaReader.Open(part.Finish(), null, crew.Token));
 
                 StreamPackage package = StreamPackager.Write(readers, create, options.Package, crew.Token);
-                // What players cannot take of the sound is known only now.
+                // What players cannot take of the sound is known only now, and what has nothing.
                 HashSet<int> used =
                 [
                     pictures.Track.Index,
                     .. sounds.Select(track => track.Index),
                     .. texts.Select(track => track.Index),
                 ];
-                int soundPart = parts.Count - (texts.Length > 0 ? 2 : 1);
+                int soundPart = parts.Count - (texts.Length > 0 ? 2 : 1),
+                    textPart = parts.Count - 1;
                 foreach ((int part, MediaTrack track) in package.LeftOut)
                 {
                     if (sounds.Length > 0 && part == soundPart)
                         used.Remove(sounds[track.Index].Index);
+                    else if (texts.Length > 0 && part == textPart)
+                        used.Remove(texts[track.Index].Index);
                 }
 
                 return package with

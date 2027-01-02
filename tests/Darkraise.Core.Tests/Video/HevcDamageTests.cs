@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Heic.Hevc.Encoding;
 using Darkraise.Media;
 using Darkraise.Media.Codecs;
 using Darkraise.Video;
@@ -14,6 +15,9 @@ public sealed class HevcDamageTests
 
     // The unit that ends a sequence.
     private static readonly byte[] End = [36 << 1, 1];
+
+    // The message that all is right from the next picture on.
+    private static readonly byte[] RecoveryPoint = [39 << 1, 1, 6, 1, 0xD0, 0x80];
 
     [Fact]
     public void Behind_a_picture_that_is_missing_it_goes_on_with_the_next_key()
@@ -127,6 +131,137 @@ public sealed class HevcDamageTests
             bits = bits[..^2] + "1" + "1111" + "0001" + "1011011" + "1";
             bits = bits.PadRight((bits.Length + 7) / 8 * 8, '0');
             return [.. bits.Chunk(8).Select(part => Convert.ToByte(new string(part), 2))];
+        }
+    }
+
+    // Gray pictures stand for those from before the place where decoding begins.
+    [Fact]
+    public void Decoding_can_begin_at_a_picture_that_is_no_key()
+    {
+        VideoSample sample = VideoSample.Hevc;
+        (MediaTrack track, List<MediaPacket> packets) = sample.Read();
+        packets.RemoveAt(0);
+        packets[0] = packets[0] with { Data = Join(4, [RecoveryPoint, .. UnitsOf(packets[0])]) };
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
+
+        Assert.All(packets, packet => Assert.True(decoder.TryDecode(packet)));
+        decoder.Finish();
+
+        Assert.Equal(sample.Sums[GroupLength..], Take(decoder)[^(sample.Sums.Length - GroupLength)..]);
+    }
+
+    // A player holds 12 pictures of such a size, and the packet of some hundred bytes names 15.
+    [Fact]
+    public void No_more_pictures_are_made_up_than_a_player_holds()
+    {
+        const int Width = 3072,
+            Height = 2944,
+            References = 15;
+        byte[] data = Join(
+            0,
+            [Unit(32, WriteVideoSet), Unit(33, WriteSequenceSet), Unit(34, WritePictureSet), RecoveryPoint, Unit(1, WriteSlice)]
+        );
+        var track = new MediaTrack
+        {
+            Kind = MediaKind.Video,
+            Codec = MediaCodecs.Hevc,
+            TimeBase = MediaTimeBase.PerSecond(25),
+        };
+        using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(track, VideoSample.Options)!;
+        long before = GC.GetTotalAllocatedBytes(true);
+
+        Assert.False(decoder.TryDecode(new MediaPacket(0, 0, 0, 1, true, data)));
+
+        Assert.InRange(GC.GetTotalAllocatedBytes(true) - before, 0, 2L * Width * Height * 3 / 2);
+
+        static byte[] Unit(int kind, Action<HevcBitWriter> write)
+        {
+            var bits = new HevcBitWriter();
+            write(bits);
+            bits.WriteTrailingBits();
+            return bits.ToNalUnit(kind);
+        }
+
+        static void WriteZeros(HevcBitWriter bits, int count)
+        {
+            for (int i = 0; i < count; i++)
+                bits.WriteUnsignedExpGolomb(0);
+        }
+
+        // Main profile of level 6.2.
+        static void WriteLevel(HevcBitWriter bits)
+        {
+            bits.WriteBits(1, 8);
+            bits.WriteBits(0x6000_0000, 32);
+            bits.WriteBits(0b1001, 4);
+            bits.WriteBits(0, 32);
+            bits.WriteBits(0, 12);
+            bits.WriteBits(186, 8);
+        }
+
+        static void WriteVideoSet(HevcBitWriter bits)
+        {
+            bits.WriteBits(0b11, 6);
+            bits.WriteBits(0, 9);
+            bits.WriteBits(0x1FFFF, 17);
+            WriteLevel(bits);
+            bits.WriteBits(1, 1);
+            bits.WriteUnsignedExpGolomb(References);
+            WriteZeros(bits, 2);
+            bits.WriteBits(0, 6);
+            bits.WriteUnsignedExpGolomb(0);
+            bits.WriteBits(0, 2);
+        }
+
+        static void WriteSequenceSet(HevcBitWriter bits)
+        {
+            bits.WriteBits(1, 8);
+            WriteLevel(bits);
+            foreach (int value in (int[])[0, 1, Width, Height])
+                bits.WriteUnsignedExpGolomb((uint)value);
+            bits.WriteBits(0, 1);
+            foreach (int value in (int[])[0, 0, 4])
+                bits.WriteUnsignedExpGolomb((uint)value);
+            bits.WriteBits(1, 1);
+            foreach (int value in (int[])[References, 0, 0, 0, 3, 0, 3, 0, 0])
+                bits.WriteUnsignedExpGolomb((uint)value);
+            bits.WriteBits(0, 4);
+            bits.WriteUnsignedExpGolomb(0);
+            bits.WriteBits(0, 5);
+        }
+
+        static void WritePictureSet(HevcBitWriter bits)
+        {
+            WriteZeros(bits, 2);
+            bits.WriteBits(0, 7);
+            WriteZeros(bits, 3);
+            bits.WriteBits(0, 3);
+            WriteZeros(bits, 2);
+            bits.WriteBits(0, 10);
+            bits.WriteUnsignedExpGolomb(0);
+            bits.WriteBits(0, 2);
+        }
+
+        // A picture that is made from all that may be held.
+        static void WriteSlice(HevcBitWriter bits)
+        {
+            bits.WriteBits(1, 1);
+            bits.WriteUnsignedExpGolomb(0);
+            bits.WriteUnsignedExpGolomb(1);
+            bits.WriteBits(100, 8);
+            bits.WriteBits(0, 1);
+            bits.WriteUnsignedExpGolomb(References);
+            bits.WriteUnsignedExpGolomb(0);
+            for (int i = 0; i < References; i++)
+            {
+                bits.WriteUnsignedExpGolomb(0);
+                bits.WriteBits(1, 1);
+            }
+
+            bits.WriteBits(0, 1);
+            WriteZeros(bits, 2);
+            bits.WriteTrailingBits();
+            bits.WriteBits(0x5555, 16);
         }
     }
 

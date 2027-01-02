@@ -132,6 +132,7 @@ internal sealed class GifContainer : IMetadataContainer
             "89a"u8.CopyTo(header.AsSpan(3));
         }
 
+        var read = scan.ReadOffsets();
         output.Write(header);
         for (int i = 0; i <= blocks.Count; i++)
         {
@@ -144,7 +145,7 @@ internal sealed class GifContainer : IMetadataContainer
                 }
             }
 
-            if (i < blocks.Count && !replacements.ContainsKey(kinds[i]))
+            if (i < blocks.Count && !replacements.ContainsKey(kinds[i]) && !edit.DropsUnread(kinds[i], blocks[i].Offset, read))
             {
                 RewriteCopy.Copy(source, blocks[i].Offset, blocks[i].End - blocks[i].Offset, output, cancellationToken);
             }

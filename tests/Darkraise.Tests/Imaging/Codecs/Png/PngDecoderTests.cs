@@ -470,4 +470,54 @@ public sealed class PngDecoderTests
 
         public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) => RowsWritten += rowCount;
     }
+
+    // 256 rows of this width are exactly the 2 GiB no buffer holds. The first band is all the test needs, so the sink
+    // stops the decode there and the rest of the image data is filler that is never inflated.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_too_wide_for_a_full_band_arrive_in_smaller_ones(bool interlaced)
+    {
+        const int Width = 1 << 20;
+        int height = interlaced ? 2 : 256;
+        long rowBytes = (Width * 8L) + 1;
+        byte[] compressed;
+        using (var packed = new MemoryStream())
+        {
+            using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, true))
+            {
+                byte[] row = new byte[rowBytes];
+                for (int i = 0; i < 20; i++)
+                    zlib.Write(row);
+            }
+            packed.Write(new byte[rowBytes * height / 1000]);
+            compressed = packed.ToArray();
+        }
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(Width, height, 16, 6, interlaced),
+            PngFixture.Chunk("IDAT", compressed),
+            PngFixture.Iend()
+        );
+        var limits = new DecodeLimits { MaxWidth = Width, MaxDecompressedBytes = 1L << 33 };
+        var sink = new StoppingSink();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            Decode(file, sink, CancellationToken.None, new DecodeRequest { Limits = limits })
+        );
+
+        Assert.InRange(sink.Rows, 1, interlaced ? 2 : 255);
+    }
+
+    private sealed class StoppingSink : IPixelSink
+    {
+        public int Rows { get; private set; }
+
+        public void Begin(ImageHeader header) { }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+        {
+            Rows = rowCount;
+            throw new OperationCanceledException();
+        }
+    }
 }

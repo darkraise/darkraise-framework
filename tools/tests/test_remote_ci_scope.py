@@ -207,7 +207,7 @@ class RemoteGuardTests(unittest.TestCase):
         # The guards in these namespaces, without the namespaces below them.
         self.assertEqual(["Darkraise.Tests", "Darkraise.Tests.Testing", "Darkraise.Acceptance.Tests"], self.alone)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
-            self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", self.script)
+            self.assertIn(f"dotnet tests/{assembly}/bin/Release/net11.0/{assembly}.dll", self.script)
         self.assertEqual(2, self.script.count('"${filters[@]}"'))
         self.assertEqual(["ACCEPTANCE_MINIMUM", "CORE_MINIMUM"], re.findall(r'--minimum-expected-tests "\$(\w+)" ', self.script))
         # The two parts together ask for at least what the one job asked for before it was split.
@@ -283,7 +283,7 @@ class RemoteGuardTests(unittest.TestCase):
 class RemoteWindowsTests(unittest.TestCase):
     """The job of the module's Windows half: the quick check with both halves, the real programs, and the half natively."""
 
-    HOST = "tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll"
+    HOST = "tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll"
     BUILT_IF = "${{ !cancelled() && matrix.leg == 'check' && hashFiles('" + HOST + "') != '' }}"
 
     def setUp(self):

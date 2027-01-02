@@ -1,8 +1,9 @@
 namespace Darkraise.Imaging;
 
 /// <summary>
-/// Thrown by a <see cref="Formats.Dfp.DfpSaveOptions.WriteFlattened"/> callback to refuse the save with a
-/// message a person can act on (modder-adoption spec §3.2). The save point does not move and the .dfp is
-/// not written.
+/// Refuses a save with a message a person can act on. A <see cref="Formats.Dfp.DfpSaveOptions.WriteFlattened"/> callback
+/// throws it, and the engine does for a document whose <c>.dfp</c> would be over a limit that its reader holds a file to
+/// (<see cref="Formats.Hardening.FormatCaps"/>), so that it could not be opened again. The save point does not move and
+/// the file at the path stays as it was.
 /// </summary>
 public sealed class SaveRefusedException(string reason) : ImagingException(reason);

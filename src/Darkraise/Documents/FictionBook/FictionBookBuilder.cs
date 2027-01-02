@@ -329,6 +329,7 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
 
     private void ResolveLinks()
     {
+        var changes = new Dictionary<XElement, XNode[]>();
         foreach ((XElement link, string key) in _links)
         {
             if (link.Parent is null)
@@ -345,10 +346,8 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
                 holder = around;
             if (holder?.Document is null && holder?.Parent is null && holder is not { Name.LocalName: "section" })
             {
-                XNode[] nodes = [.. link.Nodes()];
+                changes.Add(link, [.. link.Nodes()]);
                 link.RemoveNodes();
-                link.AddBeforeSelf(nodes);
-                link.Remove();
                 continue;
             }
 
@@ -364,6 +363,8 @@ internal sealed partial class FictionBookBuilder(IBook book, CancellationToken c
             if (_noteSet.Contains(holder))
                 link.SetAttributeValue("type", "note");
         }
+
+        TreeChanges.Apply(changes);
     }
 
     private string? PictureOf(string path)

@@ -27,6 +27,7 @@ internal readonly record struct PathPoint(Vector2 Position, PathStep Step, bool 
 internal sealed class ContentPath
 {
     private readonly PathPoint[] _points;
+    private PathPoint[]? _corners;
 
     /// <param name="points">Its points, of which the first is a move and curves have three each.</param>
     internal ContentPath(PathPoint[] points)
@@ -67,9 +68,8 @@ internal sealed class ContentPath
     /// <summary>The rectangle it is once a matrix has moved it; null when it is none, or lies aslant.</summary>
     internal ContentBox? GetRectangle(in Matrix3x2 matrix)
     {
-        ReadOnlySpan<PathPoint> points = _points;
-        if (points.Length > 5 || (points.Length == 5 && !AreEqual(points[0].Position, points[4].Position)))
-            points = Simplify();
+        // A long path may be asked about once for each clip after it.
+        PathPoint[] points = _corners ??= GetCorners();
         if (
             points.Length is not (4 or 5)
             || (points.Length == 4 && !points[3].Closes)
@@ -136,11 +136,13 @@ internal sealed class ContentPath
     }
 
     // Leaves out points that say nothing about a rectangle: those that repeat one, and those on a side.
-    private ReadOnlySpan<PathPoint> Simplify()
+    private PathPoint[] GetCorners()
     {
+        if (_points.Length < 5 || (_points.Length == 5 && AreEqual(_points[0].Position, _points[4].Position)))
+            return _points;
         int wanted = AreEqual(_points[0].Position, _points[^1].Position) ? 5 : 4;
         if (wanted == 4 && !_points[^1].Closes)
-            return default;
+            return [];
         var left = new List<PathPoint>(wanted) { _points[0] };
         for (int i = 1; i < _points.Length; i++)
         {
@@ -174,11 +176,11 @@ internal sealed class ContentPath
             }
 
             if (left.Count >= wanted)
-                return default;
+                return [];
             left.Add(point);
         }
 
-        return left.ToArray();
+        return [.. left];
     }
 
     private static bool AreEqual(float a, float b) => Math.Abs(a - b) < 0.0001f;

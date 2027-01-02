@@ -279,93 +279,120 @@ internal static class CellRasterizer
 }
 
 // Separable Gaussian over a mask (doc 04 §Modify — Feather): sigma from the caller, kernel truncated at
-// 3-sigma, fixed-point ushort accumulators (no quantization drift), row pass then column pass over the
-// radius-inflated bounds. Shared: S4 shape feather and S6 Feather both call this.
+// 3-sigma, row pass then column pass over the radius-inflated bounds, each rounded to a byte. Shared: S4 shape
+// feather and S6 Feather both call this.
 internal static class SelectionKernels
 {
+    // How many lines are read, blurred and written at a time: a divisor of the tile size.
+    private const int Block = 64;
+
     public static MaskSurface GaussianBlurMask(
         MaskSurface m,
         double sigma,
         RectI bounds,
         TileStore store,
-        Action<TileDeltaSet> recordDelta
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct = default
     )
     {
-        if (sigma <= 0 || bounds.IsEmpty)
+        // Below a tenth of a pixel a neighbour's weight is e^-50, and the square of a tiny sigma is 0.
+        if (!(sigma > 0.1) || bounds.IsEmpty)
             return m;
-        int radius = (int)Math.Ceiling(3 * sigma);
-        if (radius < 1)
-            return m;
-        var kernel = BuildKernel(sigma, radius);
-        var work = RectI.Intersect(Inflate(bounds, radius), new RectI(0, 0, m.Size.Width, m.Size.Height));
+        ct.ThrowIfCancellationRequested();
+        var blur = new GaussianLine(sigma);
+        var work = RectI.Intersect(Inflate(bounds, blur.Radius), new RectI(0, 0, m.Size.Width, m.Size.Height));
         // Both separable passes surface their delta: the intermediate row pass is an interior product
         // the caller must still release, and the final column pass is the returned mask.
-        var horizontal = SeparablePass(m, kernel, radius, work, store, vertical: false, recordDelta);
-        return SeparablePass(horizontal, kernel, radius, work, store, vertical: true, recordDelta);
-    }
-
-    private static int[] BuildKernel(double sigma, int radius)
-    {
-        var w = new double[(2 * radius) + 1];
-        double sum = 0;
-        for (int i = -radius; i <= radius; i++)
-        {
-            double v = Math.Exp(-(i * i) / (2 * sigma * sigma));
-            w[i + radius] = v;
-            sum += v;
-        }
-        var k = new int[w.Length];
-        int acc = 0;
-        for (int i = 0; i < w.Length; i++)
-        {
-            k[i] = (int)Math.Round(w[i] / sum * 65536);
-            acc += k[i];
-        }
-        // Fold rounding drift into the center tap so the taps sum to exactly 65536 — a uniform region
-        // then blurs to itself with no droop.
-        k[radius] += 65536 - acc;
-        return k;
+        var horizontal = SeparablePass(m, blur, work, store, vertical: false, recordDelta, ct);
+        return SeparablePass(horizontal, blur, work, store, vertical: true, recordDelta, ct);
     }
 
     private static MaskSurface SeparablePass(
         MaskSurface src,
-        int[] kernel,
-        int radius,
+        GaussianLine blur,
         RectI work,
         TileStore store,
         bool vertical,
-        Action<TileDeltaSet> recordDelta
+        Action<TileDeltaSet> recordDelta,
+        CancellationToken ct
     )
     {
-        using var writer = new SurfaceWriter(src.Surface, store);
-        int width = src.Size.Width,
-            height = src.Size.Height;
         const int T = TileFormat.TileSize;
-        foreach (var tile in TileMath.TilesCovering(work))
+        using var writer = new SurfaceWriter(src.Surface, store);
+        var (alongStart, alongEnd, alongSize) = vertical
+            ? (work.Y, work.Bottom, src.Size.Height)
+            : (work.X, work.Right, src.Size.Width);
+        var (acrossStart, acrossEnd, acrossSize) = vertical
+            ? (work.X, work.Right, src.Size.Width)
+            : (work.Y, work.Bottom, src.Size.Height);
+        // Whole tiles, so that each one is written once and in full.
+        (alongStart, acrossStart) = (alongStart / T * T, acrossStart / T * T);
+        alongEnd = Math.Min((alongEnd + T - 1) / T * T, alongSize);
+        acrossEnd = Math.Min((acrossEnd + T - 1) / T * T, acrossSize);
+
+        int from = Math.Max(0, alongStart - blur.Radius),
+            read = Math.Min(alongSize, alongEnd + blur.Radius + 1) - from,
+            write = alongEnd - alongStart;
+        var lines = new byte[Block * read];
+        var blurred = new byte[Block * write];
+        for (int across = acrossStart; across < acrossEnd; across += Block)
         {
-            int tileX0 = tile.X * T,
-                tileY0 = tile.Y * T;
-            int cols = Math.Min(T, width - tileX0),
-                rows = Math.Min(T, height - tileY0);
-            var dst = writer.GetTileSpan(tile);
-            for (int ty = 0; ty < rows; ty++)
-            for (int tx = 0; tx < cols; tx++)
+            ct.ThrowIfCancellationRequested();
+            int count = Math.Min(Block, acrossEnd - across);
+            for (int i = 0; i < count && !vertical; i++)
+                MaskReads.CopyRow(src, from, across + i, lines.AsSpan(i * read, read));
+            if (vertical)
+                ReadColumns(src, across, count, from, read, lines);
+
+            for (int i = 0; i < count; i++)
+                blur.Blur(lines.AsSpan(i * read, read), alongStart - from, blurred.AsSpan(i * write, write));
+
+            for (int at = alongStart; at < alongEnd; at += T)
             {
-                int gx = tileX0 + tx,
-                    gy = tileY0 + ty;
-                long acc = 0;
-                for (int t = -radius; t <= radius; t++)
+                int length = Math.Min(T, alongEnd - at);
+                var tile = writer.GetTileSpan(vertical ? new TileIndex(across / T, at / T) : new TileIndex(at / T, across / T));
+                for (int i = 0; i < count; i++)
                 {
-                    int sx = vertical ? gx : gx + t;
-                    int sy = vertical ? gy + t : gy;
-                    acc += (long)kernel[t + radius] * MaskReads.Clamped(src, sx, sy);
+                    var line = blurred.AsSpan((i * write) + at - alongStart, length);
+                    int inTile = (across % T) + i;
+                    if (!vertical)
+                        line.CopyTo(tile[(inTile * T)..]);
+                    else
+                        for (int y = 0; y < line.Length; y++)
+                            tile[(y * T) + inTile] = line[y];
                 }
-                dst[(ty * T) + tx] = (byte)((acc + 32768) >> 16);
             }
         }
         var mask = MaskSurface.FromSurface(writer.Complete(out var delta));
         recordDelta(delta);
         return mask;
+    }
+
+    // Columns x to x + count of one tile column as lines of length samples, one after the other.
+    private static void ReadColumns(MaskSurface src, int x, int count, int from, int length, Span<byte> lines)
+    {
+        const int T = TileFormat.TileSize;
+        for (int y = from; y < from + length; )
+        {
+            int rows = Math.Min(T - (y % T), from + length - y);
+            var index = new TileIndex(x / T, y / T);
+            if (src.Surface.TryGetUniform(index, out ulong uniform))
+            {
+                for (int i = 0; i < count; i++)
+                    lines.Slice((i * length) + y - from, rows).Fill((byte)uniform);
+            }
+            else
+            {
+                using var lease = src.Surface.ReadTile(index);
+                for (int r = 0; r < rows; r++)
+                {
+                    var row = lease.Pixels.Slice((((y % T) + r) * T) + (x % T), count);
+                    for (int i = 0; i < row.Length; i++)
+                        lines[(i * length) + y - from + r] = row[i];
+                }
+            }
+            y += rows;
+        }
     }
 
     private static RectI Inflate(RectI r, int d) => new(r.X - d, r.Y - d, r.Width + (2 * d), r.Height + (2 * d));
@@ -375,6 +402,7 @@ internal static class MaskReads
 {
     // Read mask coverage at (x,y), clamping the coordinate to the canvas edge (doc 04 boundary handling).
     // Tiles are 256-stride buffers regardless of canvas edge, so the row offset is (y%256)*256.
+    // It leases a tile for each call: a loop over an area reads by CopyRow.
     public static byte Clamped(MaskSurface m, int x, int y)
     {
         x = Math.Clamp(x, 0, m.Size.Width - 1);
@@ -385,5 +413,33 @@ internal static class MaskReads
             return (byte)v;
         using var lease = m.Surface.ReadTile(tile);
         return lease.Pixels[((y % T) * T) + (x % T)];
+    }
+
+    // The coverage of row y from x on, each sample as Clamped reads it.
+    public static void CopyRow(MaskSurface m, int x, int y, Span<byte> row)
+    {
+        const int T = TileFormat.TileSize;
+        int width = m.Size.Width;
+        y = Math.Clamp(y, 0, m.Size.Height - 1);
+        int first = Math.Clamp(-x, 0, row.Length),
+            end = Math.Clamp(width - x, first, row.Length);
+        for (int i = first; i < end; )
+        {
+            int at = x + i,
+                run = Math.Min(T - (at % T), end - i);
+            var tile = new TileIndex(at / T, y / T);
+            if (m.Surface.TryGetUniform(tile, out ulong uniform))
+                row.Slice(i, run).Fill((byte)uniform);
+            else
+            {
+                using var lease = m.Surface.ReadTile(tile);
+                lease.Pixels.Slice(((y % T) * T) + (at % T), run).CopyTo(row[i..]);
+            }
+            i += run;
+        }
+        if (first > 0)
+            row[..first].Fill(Clamped(m, 0, y));
+        if (end < row.Length)
+            row[end..].Fill(Clamped(m, width - 1, y));
     }
 }

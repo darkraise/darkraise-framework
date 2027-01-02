@@ -231,14 +231,21 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
     private static RasterLayer TrimRaster(RasterLayer r, RectI canvasRect, CommandContext ctx)
     {
         var layerRect = new RectI(r.Offset.X, r.Offset.Y, r.Surface.Size.Width, r.Surface.Size.Height);
-        var (surface, offset, layerChanged) = TrimSurface(r.Surface, r.Offset, layerRect, canvasRect, ctx);
+        var (surface, offset, layerChanged) = TrimSurface(r.Surface, r.Offset, layerRect, canvasRect, 0, ctx);
 
         var mask = r.Common.Mask;
         bool maskChanged = false;
         if (mask is not null)
         {
             var maskRect = new RectI(mask.Offset.X, mask.Offset.Y, mask.Surface.Size.Width, mask.Surface.Size.Height);
-            var (maskSurface, maskOffset, changed) = TrimSurface(mask.Surface.Surface, mask.Offset, maskRect, canvasRect, ctx);
+            var (maskSurface, maskOffset, changed) = TrimSurface(
+                mask.Surface.Surface,
+                mask.Offset,
+                maskRect,
+                canvasRect,
+                mask.DefaultValue,
+                ctx
+            );
             maskChanged = changed;
             if (changed)
                 mask = mask.With(surface: MaskSurface.FromSurface(maskSurface), offset: maskOffset);
@@ -256,6 +263,7 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
         PointI srcOffset,
         RectI srcRect,
         RectI canvasRect,
+        byte outside,
         CommandContext ctx
     )
     {
@@ -265,14 +273,14 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
 
         if (overlap.IsEmpty)
         {
-            // Wholly outside the trimmed canvas: collapse to a single cleared pixel clamped on-canvas,
+            // Wholly outside the trimmed canvas: collapse to a single pixel of what lies outside the surface, clamped on-canvas,
             // so a content-bounds query (RevealAllCommand) never sees stray off-canvas content that
             // deletePixelsOutside was meant to remove.
             var clamped = new PointI(
                 Math.Clamp(srcRect.X, 0, Math.Max(0, canvasRect.Width - 1)),
                 Math.Clamp(srcRect.Y, 0, Math.Max(0, canvasRect.Height - 1))
             );
-            return (TileSurface.CreateUniform(new SizeI(1, 1), src.Format, 0ul, ctx.Store), clamped, true);
+            return (TileSurface.CreateUniform(new SizeI(1, 1), src.Format, outside, ctx.Store), clamped, true);
         }
 
         int dx = srcOffset.X - overlap.X;

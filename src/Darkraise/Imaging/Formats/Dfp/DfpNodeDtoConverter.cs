@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -7,37 +6,42 @@ namespace Darkraise.Imaging.Formats.Dfp;
 
 // Owns the "kind" discriminator for the DfpNodeDto hierarchy. STJ's built-in [JsonPolymorphic] handles known
 // discriminators but cannot map an *unknown* one to a chosen type; doc 10 requires an unrecognized node kind
-// to import as DfpUnknownDto carrying verbatim JSON. So dispatch is manual: known kinds strip the discriminator
-// and (de)serialize the concrete DTO via its own source-gen metadata (reflection-free, AOT-safe); any other
+// to import as DfpUnknownDto carrying verbatim JSON. So dispatch is manual: known kinds (de)serialize the concrete DTO via its own source-gen metadata (reflection-free, AOT-safe); any other
 // kind becomes a DfpUnknownDto. Nested DfpNodeDto members (group children) recurse back through this converter.
 internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
 {
     private const string Discriminator = "kind";
 
-    public override DfpNodeDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        using var doc = JsonDocument.ParseValue(ref reader);
-        var root = doc.RootElement;
-        string kind =
-            root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty(Discriminator, out var k)
-            && k.ValueKind == JsonValueKind.String
-                ? k.GetString()!
-                : "";
-
-        return kind switch
+    public override DfpNodeDto Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        KindOf(reader) switch
         {
-            "raster" => ReadConcrete<DfpRasterDto>(root, options),
-            "group" => ReadConcrete<DfpGroupDto>(root, options),
-            "adjustment" => ReadConcrete<DfpAdjustmentDto>(root, options),
-            "liveFilter" => ReadConcrete<DfpLiveFilterDto>(root, options),
-            "fill" => ReadConcrete<DfpFillDto>(root, options),
-            "text" => ReadConcrete<DfpTextDto>(root, options),
-            "shape" => ReadConcrete<DfpShapeDto>(root, options),
-            "placed" => ReadConcrete<DfpPlacedDto>(root, options),
-            "linked" => ReadConcrete<DfpLinkedDto>(root, options),
-            _ => ReadUnknown(root),
+            "raster" => ReadConcrete<DfpRasterDto>(ref reader, options),
+            "group" => ReadConcrete<DfpGroupDto>(ref reader, options),
+            "adjustment" => ReadConcrete<DfpAdjustmentDto>(ref reader, options),
+            "liveFilter" => ReadConcrete<DfpLiveFilterDto>(ref reader, options),
+            "fill" => ReadConcrete<DfpFillDto>(ref reader, options),
+            "text" => ReadConcrete<DfpTextDto>(ref reader, options),
+            "shape" => ReadConcrete<DfpShapeDto>(ref reader, options),
+            "placed" => ReadConcrete<DfpPlacedDto>(ref reader, options),
+            "linked" => ReadConcrete<DfpLinkedDto>(ref reader, options),
+            _ => ReadUnknown(ref reader),
         };
+
+    // Looks ahead on a copy of the reader, so a node is read from the manifest's own bytes: a copy of a node for each
+    // group above it would grow with the size times the depth.
+    private static string? KindOf(Utf8JsonReader node)
+    {
+        if (node.TokenType != JsonTokenType.StartObject)
+            return null;
+        while (node.Read() && node.TokenType == JsonTokenType.PropertyName)
+        {
+            bool isKind = node.ValueTextEquals(Discriminator);
+            node.Read();
+            if (isKind)
+                return node.TokenType == JsonTokenType.String ? node.GetString() : null;
+            node.Skip();
+        }
+        return null;
     }
 
     public override void Write(Utf8JsonWriter writer, DfpNodeDto value, JsonSerializerOptions options)
@@ -79,31 +83,20 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
         }
     }
 
-    private static T ReadConcrete<T>(JsonElement root, JsonSerializerOptions options)
+    private static T ReadConcrete<T>(ref Utf8JsonReader reader, JsonSerializerOptions options)
         where T : DfpNodeDto
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (prop.NameEquals(Discriminator))
-                    continue;
-                prop.WriteTo(writer);
-            }
-            writer.WriteEndObject();
-        }
-
-        var typeInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
-        var reader = new Utf8JsonReader(buffer.WrittenSpan);
-        return JsonSerializer.Deserialize(ref reader, typeInfo)!;
+        T node = JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<T>())!;
+        // No DTO has a member for the discriminator, so it lands among the unknown fields, and the write would repeat it.
+        if (node.Unknown is { } unknown && unknown.Remove(Discriminator) && unknown.Count == 0)
+            node.Unknown = null;
+        return node;
     }
 
     private static void WriteConcrete<T>(Utf8JsonWriter writer, T value, string kind, JsonSerializerOptions options)
         where T : DfpNodeDto
     {
-        var typeInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+        var typeInfo = options.GetTypeInfo<T>();
         var element = JsonSerializer.SerializeToElement(value, typeInfo);
 
         writer.WriteStartObject();
@@ -113,8 +106,9 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
         writer.WriteEndObject();
     }
 
-    private static DfpUnknownDto ReadUnknown(JsonElement root)
+    private static DfpUnknownDto ReadUnknown(ref Utf8JsonReader reader)
     {
+        JsonElement root = JsonElement.ParseValue(ref reader);
         uint id = 0;
         if (
             root.ValueKind == JsonValueKind.Object
@@ -125,7 +119,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
         {
             id = parsed;
         }
-        return new DfpUnknownDto { Id = id, Raw = root.Clone() };
+        return new DfpUnknownDto { Id = id, Raw = root };
     }
 
     private static void WriteUnknown(Utf8JsonWriter writer, DfpUnknownDto u)

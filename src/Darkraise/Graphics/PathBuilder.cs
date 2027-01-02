@@ -13,6 +13,9 @@ public sealed class PathBuilder
     // The control distance of a cubic that follows a quarter circle: 4/3 (sqrt(2) - 1).
     private const double QuarterCircle = 0.5522847498307936;
 
+    // An arc of less, in radians, is nearer to its chord than its points are to where they should be.
+    private const double ShortestSweep = 1e-8;
+
     private readonly List<PathVerb> _verbs = [];
     private readonly List<PointD> _points = [];
     private PointD _start;
@@ -22,6 +25,8 @@ public sealed class PathBuilder
 
     /// <summary>The end of the last segment, or null before the first contour.</summary>
     public PointD? CurrentPoint => _hasStart ? _current : null;
+
+    internal int PointCount => _points.Count;
 
     /// <summary>Starts a contour. A contour with no segment is dropped when the next one starts.</summary>
     /// <param name="x">The x coordinate of its first point.</param>
@@ -135,6 +140,12 @@ public sealed class PathBuilder
             sweep += 2 * Math.PI;
         else if (!clockwise && sweep >= 0)
             sweep -= 2 * Math.PI;
+        // On a huge ellipse the two angles are one but for their rounding, which can put them in the wrong order.
+        double turn = Math.Abs(sweep);
+        if (!largeArc && (turn < ShortestSweep || turn > 1.5 * Math.PI))
+            return LineTo(x, y);
+        if (largeArc && turn < Math.PI / 2)
+            sweep += Math.CopySign(2 * Math.PI, sweep);
 
         var toEllipse = new Matrix3x2D(
             cos * rx,

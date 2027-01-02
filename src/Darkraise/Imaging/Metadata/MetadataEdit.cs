@@ -104,7 +104,8 @@ public sealed class MetadataEdit
     /// In a TIFF-family file the EXIF block is IFD0's Exif, GPS and Interop directories (a maker note stays) and its
     /// descriptive text tags. Where the pointer to the Exif or the GPS directory is 0, or another page or a SubIFD has an
     /// Exif or a GPS directory too, the rewrite is refused with <see cref="MalformedFileException"/>; the text tags of another
-    /// page stay.
+    /// page stay. In a file of several pictures (a JPEG with further JPEGs behind the first, HEIF and AVIF) the EXIF, XMP and
+    /// IPTC blocks of every picture go; an ICC profile and a thumbnail go from the first or primary picture alone.
     /// </remarks>
     public MetadataEdit Remove(MetadataKinds kinds) => Add(new RemoveOperation(kinds));
 
@@ -236,11 +237,22 @@ public sealed class MetadataEdit
         return Typed(MwgSlots.Gps, new GpsPosition(latitude, longitude, altitude));
     }
 
-    /// <summary>Removes <see cref="MetadataProperties.Gps"/> from every block that holds it.</summary>
+    /// <summary>Removes <see cref="MetadataProperties.Gps"/> from every block of every picture that holds it.</summary>
     /// <returns>This edit.</returns>
     /// <remarks>
-    /// In a TIFF-family file the EXIF position is IFD0's GPS directory. Where another page or a SubIFD has one too, the
-    /// rewrite is refused with <see cref="MalformedFileException"/>; where only they have one, it is neither read nor removed.
+    /// <para>
+    /// The position goes from each picture of a JPEG that holds several (a Multi-Picture Format file, or further JPEGs right
+    /// behind the first), whose sizes and offsets stay right, and from the EXIF and XMP of every item of a HEIF or AVIF file.
+    /// A block of another picture that cannot be read refuses the rewrite, as one of the first picture does.
+    /// </para>
+    /// <para>
+    /// In a TIFF-family file the EXIF position is IFD0's GPS directory. Where another page or a SubIFD has one, or an XMP
+    /// packet with a position, the rewrite is refused with <see cref="MalformedFileException"/>.
+    /// </para>
+    /// <para>
+    /// What is not a picture of the file is copied as it is: a video behind the picture (a motion photo), the metadata inside
+    /// a preview or thumbnail JPEG, and a maker note.
+    /// </para>
     /// </remarks>
     public MetadataEdit RemoveGps() => Typed(MwgSlots.Gps, null);
 

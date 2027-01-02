@@ -1,6 +1,6 @@
 # Start a Darkraise test project
 
-Install the local template once from the root of this checkout. The generated project uses the standalone runner, targets .NET 10 and enables NativeAOT publishing. Point `--framework-root` at the checkout, relative to the generated project or as an absolute path. This example creates a project under `tests`.
+Install the local template once from the root of this checkout. The generated project uses the standalone runner, targets .NET 11 and enables NativeAOT publishing. Point `--framework-root` at the checkout, relative to the generated project or as an absolute path. This example creates a project under `tests`.
 
 ```sh
 dotnet new install ./tools/testing/templates/darkraise-tests

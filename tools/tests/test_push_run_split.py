@@ -142,7 +142,7 @@ class PushRunSplitTests(unittest.TestCase):
             self.assertGreaterEqual(int(entry["core-minimum"]), 1, entry)
         for assembly, key in (("Darkraise.Tests", "core-minimum"), ("Darkraise.Acceptance.Tests", "acceptance-minimum")):
             with self.subTest(assembly=assembly):
-                run = re.search(rf"dotnet tests/{re.escape(assembly)}/bin/Release/net10\.0/{re.escape(assembly)}\.dll(?:[^\n]*\\\n)*[^\n]*", text)
+                run = re.search(rf"dotnet tests/{re.escape(assembly)}/bin/Release/net11\.0/{re.escape(assembly)}\.dll(?:[^\n]*\\\n)*[^\n]*", text)
                 self.assertIsNotNone(run, text)
                 self.assertIn(f"--minimum-expected-tests ${{{{ matrix.{key} }}}}", run.group(0))
         self.assertRegex(text, r'if \[ "\$\{\{ matrix\.acceptance-minimum \}\}" != 0 \]')

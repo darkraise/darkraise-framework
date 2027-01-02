@@ -79,6 +79,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, new OneFrameSink(sink), request.Frame, cancellationToken);
     }
@@ -89,6 +90,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
+        request.RefuseRegionWithTargetSize();
         GifFile gif = Open(source, request, cancellationToken);
         return DecodeFrames(source, gif, request, sink, gif.Frames.Count - 1, cancellationToken);
     }
@@ -191,6 +193,7 @@ public sealed class GifCodec : IImageCodec, IPushEncodingCodec
     /// next one is pulled, so in <see cref="GifPaletteMode.Local"/> mode a frame refused with
     /// <see cref="ArgumentException"/> leaves the frames before the one preceding it in <paramref name="output"/>
     /// (only the header when frame 1 is refused), ending on a block boundary: discard the output after any exception.
+    /// GIF has no place for <see cref="PixelBuffer.Orientation"/>: the pixels are stored as they are held.
     /// </summary>
     /// <param name="frames">The frames, <see cref="PixelFormat.Bgra8"/> or <see cref="PixelFormat.Rgba8"/>, all of frame 0's size.</param>
     /// <param name="output">The stream written to.</param>

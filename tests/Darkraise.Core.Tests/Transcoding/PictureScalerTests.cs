@@ -141,6 +141,34 @@ public sealed class PictureScalerTests
         Assert.All(scaled.ReadPlane(1), sample => Assert.Equal(128, sample));
     }
 
+    // One that tells only which numbers are black and white leaves the rest to the video.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    public void Pictures_that_tell_no_colours_have_those_of_the_video(int? matrix)
+    {
+        var small = new CicpColour(6, 6, 6, false);
+        using VideoFrame told = Make(small),
+            untold = Make(matrix is { } own ? new CicpColour(2, 2, own, false) : null);
+        var scaler = new PictureScaler(48, 32, 0, s_color, 1) { Source = small };
+
+        using VideoFrame expected = scaler.Scale(told, TimeSpan.Zero),
+            scaled = scaler.Scale(untold, TimeSpan.Zero);
+
+        Assert.NotEqual(told.ReadPlane(0)[0], expected.ReadPlane(0)[0]);
+        for (int plane = 0; plane < 3; plane++)
+            Assert.Equal(expected.ReadPlane(plane), scaled.ReadPlane(plane));
+
+        static VideoFrame Make(CicpColour? color)
+        {
+            var picture = new Picture<ushort>((96, 64), (48, 32), (48, 32));
+            picture.Planes[0].AsSpan().Fill(100);
+            picture.Planes[1].AsSpan().Fill(90);
+            picture.Planes[2].AsSpan().Fill(200);
+            return new VideoFrame(picture, 96, 64, 8, ChromaFormat.Yuv420, color);
+        }
+    }
+
     [Fact]
     public void Grey_pictures_get_colours_without_any()
     {

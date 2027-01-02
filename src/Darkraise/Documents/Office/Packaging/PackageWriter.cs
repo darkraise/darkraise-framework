@@ -14,7 +14,23 @@ internal sealed class PackageWriter : IDisposable
     private readonly Dictionary<(string From, string Type, string Target), string> _known = [];
     private readonly Dictionary<OfficeImage, string> _images = [];
 
-    internal PackageWriter(Stream stream) => _archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+    private readonly CancellationToken _cancellationToken;
+
+    internal PackageWriter(Stream stream, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        _cancellationToken = cancellationToken;
+    }
+
+    /// <summary>Begins a part of XML. Only one can be written at a time.</summary>
+    internal PartWriter OpenXml(
+        string path,
+        string mediaType,
+        string root,
+        string space,
+        params ReadOnlySpan<(string Prefix, string Space)> others
+    ) => new(Open(path, mediaType), root, space, _cancellationToken, others);
 
     /// <summary>Begins a part. Only one can be written at a time.</summary>
     internal Stream Open(string path, string mediaType)
@@ -84,6 +100,7 @@ internal sealed class PackageWriter : IDisposable
         OfficePropertiesWriter.Write(this, properties);
         foreach ((OfficeImage image, string path) in _images)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             using Stream stream = OpenEntry(path, CompressionLevel.Optimal);
             stream.Write(image.Read());
         }
@@ -94,7 +111,8 @@ internal sealed class PackageWriter : IDisposable
             using var xml = new PartWriter(
                 OpenEntry($"{part[..(slash + 1)]}_rels/{part[(slash + 1)..]}.rels", CompressionLevel.Optimal),
                 "Relationships",
-                OfficeNamespaces.PackageRelations
+                OfficeNamespaces.PackageRelations,
+                _cancellationToken
             );
             foreach (Relationship one in all)
                 xml.Start("Relationship")
@@ -108,7 +126,8 @@ internal sealed class PackageWriter : IDisposable
         using var types = new PartWriter(
             OpenEntry("[Content_Types].xml", CompressionLevel.Optimal),
             "Types",
-            "http://schemas.openxmlformats.org/package/2006/content-types"
+            "http://schemas.openxmlformats.org/package/2006/content-types",
+            _cancellationToken
         );
         types
             .Start("Default")

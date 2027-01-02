@@ -494,7 +494,12 @@ public static class ModelGeometry
             };
         }
 
-        return new ModelAnimation { Name = clip.Name, Channels = channels };
+        return new ModelAnimation
+        {
+            Name = clip.Name,
+            Channels = channels,
+            Rate = clip.Rate,
+        };
     }
 
     private static MeshPrimitive BakePrimitive(

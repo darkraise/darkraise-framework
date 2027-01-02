@@ -37,7 +37,7 @@ internal static class SubtreeRasterizer
             {
                 var idx = new TileIndex(x, y);
                 var span = writer.GetTileSpan(idx);
-                bool any = comp.CompositeRootTile(scratchRev, idx, span);
+                bool any = comp.CompositeRootTile(scratchRev, idx, span, ctx.Cancellation);
                 if (opaqueWhite)
                     OverWhite(span, template.Format); // a fully-transparent tile still turns white
                 else if (!any)

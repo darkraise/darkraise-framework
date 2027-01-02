@@ -85,4 +85,29 @@ public sealed class ChannelPackingTests
         Assert.InRange(TextureImages.Bytes(luminance)[3], 93, 94);
         Assert.Throws<ArgumentOutOfRangeException>(() => ChannelPacking.Unpack(colour, (TextureChannel)9, Ct));
     }
+
+    [Fact]
+    public void A_stretched_map_keeps_the_colour_of_transparent_pixels()
+    {
+        using PixelBuffer metallic = TextureImages.Solid(4, 4, 200, 0, 0, 0);
+        using PixelBuffer roughness = TextureImages.Gray(8, 8, (_, _) => 55);
+
+        using PixelBuffer packed = ChannelPacking.PackUnityMetallicSmoothness(metallic, roughness, Ct);
+
+        Assert.Equal((200, 200, 200, 200), TextureImages.At(packed, 0, 0));
+        Assert.Equal((200, 200, 200, 200), TextureImages.At(packed, 7, 7));
+    }
+
+    [Fact]
+    public void A_stretched_channel_does_not_depend_on_the_alpha()
+    {
+        using PixelBuffer opaque = TextureImages.Make(4, 4, (x, y) => ((byte)(x * 60), (byte)(y * 60), 9, 255));
+        using PixelBuffer varied = TextureImages.Make(4, 4, (x, y) => ((byte)(x * 60), (byte)(y * 60), 9, (byte)(x * y * 28)));
+        using PixelBuffer size = TextureImages.Gray(9, 9, (_, _) => 0);
+
+        using PixelBuffer expected = ChannelPacking.Pack(opaque, size, null, null, cancellationToken: Ct);
+        using PixelBuffer actual = ChannelPacking.Pack(varied, size, null, null, cancellationToken: Ct);
+
+        Assert.Equal(TextureImages.Bytes(expected), TextureImages.Bytes(actual));
+    }
 }

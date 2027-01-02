@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Models.Rendering;
@@ -65,27 +66,62 @@ public sealed record PolygonView(string Name)
     /// <summary>Whether the bones are drawn over the picture, those inside the mesh too.</summary>
     public bool Bones { get; init; }
 
+    /// <summary>The clip of the mesh whose <see cref="Moments"/> are shown, each in a picture of its own; none when null.</summary>
+    public string? Clip { get; init; }
+
+    /// <summary>The moments of the clip.</summary>
+    public IReadOnlyList<PolygonMoment> Moments { get; init; } = [];
+
+    /// <summary>The name of each picture: the view's, and behind it the number of the moment where there are some.</summary>
+    public IReadOnlyList<string> ShotNames =>
+        Clip is null
+            ? [Name]
+            : [.. Enumerable.Range(0, Moments.Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{Name}-{i}"))];
+
     /// <summary>The mesh in the view's pose.</summary>
     /// <param name="mesh">The mesh at rest.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public PolygonMesh Posed(PolygonMesh mesh, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        return Pose.Count == 0 ? mesh : new PoseStep([], Pose).Run(mesh, null, cancellationToken);
+        return Pose.Count == 0 ? mesh : new PoseStep([], Pose).Run(mesh.With(clips: []), null, cancellationToken);
     }
 
-    /// <summary>What is drawn for the view: the mesh in its pose, with or without the backs of its faces.</summary>
+    /// <summary>
+    /// What is drawn for the view: the mesh in its pose, with or without the backs of its faces. For the moments of a clip it is the
+    /// mesh at rest, and each <see cref="PolygonShot"/> says how it stands.
+    /// </summary>
     /// <param name="mesh">The mesh at rest.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public Model ModelOf(PolygonMesh mesh, CancellationToken cancellationToken = default) =>
-        PolygonToModel.Of(Posed(mesh, cancellationToken), false, cancellationToken, Backs);
+        PolygonToModel.Of(
+            Clip is null ? Posed(mesh, cancellationToken) : mesh.With(clips: [ClipShots.ClipOf(this, mesh)]),
+            false,
+            cancellationToken,
+            Backs,
+            clips: Clip is not null
+        );
+
+    /// <summary>Its pictures, one after the other.</summary>
+    /// <param name="mesh">The mesh at rest.</param>
+    /// <param name="model">What <see cref="ModelOf"/> gives for it, or for another view that <see cref="ShowsTheSameAs"/> this one.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <exception cref="MalformedFileException">There is no such clip or bone, or a moment lies past the end of the clip.</exception>
+    public IEnumerable<PolygonShot> Shots(PolygonMesh mesh, Model model, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(model);
+        return Clip is null
+            ? [new PolygonShot(Name, CameraOf(mesh), Bones ? Posed(mesh, cancellationToken).Skin : null, default)]
+            : new ClipShots(this, mesh, model).All(cancellationToken);
+    }
 
     /// <summary>Whether another view shows the same model, only from elsewhere.</summary>
     /// <param name="other">The other view.</param>
     public bool ShowsTheSameAs(PolygonView other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return Backs == other.Backs && Pose.SequenceEqual(other.Pose);
+        return Backs == other.Backs && Clip == other.Clip && Pose.SequenceEqual(other.Pose);
     }
 
     /// <summary>The camera that sees a mesh so, for <see cref="ModelOf"/>.</summary>
@@ -96,12 +132,28 @@ public sealed record PolygonView(string Name)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         mesh.Check();
-        PolygonMesh posed = Posed(mesh);
+        return CameraOf(mesh, Posed(mesh), null, null);
+    }
+
+    /// <summary>The camera that sees a mesh in some pose.</summary>
+    /// <param name="mesh">The mesh at rest.</param>
+    /// <param name="posed">The mesh as it stands.</param>
+    /// <param name="all">What fills the picture when nothing else says it; the mesh as it stands when null.</param>
+    /// <param name="look">Where the camera looks in place of all that.</param>
+    internal ModelCamera CameraOf(PolygonMesh mesh, PolygonMesh posed, (Vector3 From, Vector3 To)? all, PolygonLook? look)
+    {
         (Vector3 low, Vector3 high) = posed.Points.Length > 0 ? posed.Bounds() : default;
+        if (look is PolygonLook own)
+        {
+            float width = (float)own.Across / 2;
+            float far = MathF.Max(Vector3.Max(Vector3.Abs(low - own.Centre), Vector3.Abs(high - own.Centre)).Length(), width);
+            return Camera(own.Centre, own.Turn, own.Up, width, Parallel ? far * 3 : width / MathF.Tan(FieldOfView / 2), far);
+        }
+
         (Vector3 from, Vector3 to) =
             Box is PolygonBox part ? part.In(mesh.Bounds())
             : On.Count > 0 ? BoundsOn(posed)
-            : (low, high);
+            : all ?? (low, high);
         Vector3 box = to - from;
         float radius = MathF.Max(box.Length() / 2, 1e-6f);
         // All of the mesh is drawn, however little of it fills the picture.
@@ -118,12 +170,17 @@ public sealed record PolygonView(string Name)
             Parallel ? reach * 3
             : Fit == PolygonFit.Front ? (half / MathF.Tan(FieldOfView / 2)) + (box.Y / 2)
             : half / MathF.Sin(FieldOfView / 2);
+        return Camera((from + to) / 2, Turn, Up, half, distance, reach);
+    }
+
+    private ModelCamera Camera(Vector3 centre, double turn, double up, float half, float distance, float reach)
+    {
         ((float sin, float cos), (float rise, float level)) = (
-            MathF.SinCos((float)double.DegreesToRadians(Turn)),
-            MathF.SinCos((float)double.DegreesToRadians(Up))
+            MathF.SinCos((float)double.DegreesToRadians(turn)),
+            MathF.SinCos((float)double.DegreesToRadians(up))
         );
         var towards = new Vector3(sin * level, -cos * level, rise);
-        Vector3 middle = PolygonMesh.YUp((from + to) / 2);
+        Vector3 middle = PolygonMesh.YUp(centre);
         return new ModelCamera
         {
             Target = middle,

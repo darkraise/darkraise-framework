@@ -188,7 +188,7 @@ internal sealed partial class PageRenderer
     private static RectD ToRectangle(RectI pixels) => new(pixels.X, pixels.Y, pixels.Width, pixels.Height);
 
     // No line is thinner than a pixel.
-    private static Stroke GetPen(DrawingState state, float width, in Matrix3x2 matrix)
+    private Stroke GetPen(DrawingState state, float width, in Matrix3x2 matrix)
     {
         const float LeastCycle = 0.1f,
             LeastDash = 0.000001f;
@@ -198,6 +198,7 @@ internal sealed partial class PageRenderer
         if (state.Dashes.Length > 0)
         {
             // A list of odd length is gone through twice, dashes and gaps changing places.
+            _work.Charge(state.Dashes.Length);
             dashes = new double[state.Dashes.Length % 2 == 0 ? state.Dashes.Length : state.Dashes.Length * 2];
             for (int i = 0; i < dashes.Length; i++)
             {

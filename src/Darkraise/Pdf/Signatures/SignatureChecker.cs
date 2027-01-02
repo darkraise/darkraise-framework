@@ -123,7 +123,7 @@ internal sealed class SignatureChecker(
         {
             Status = ToStatus(result),
             Signer = message.Signer,
-            Certificates = message.Certificates,
+            Certificates = message.Certificates.AsReadOnly(),
             Digest = message.WeakestDigest,
             Timestamp = stamp,
             ChainStatus = CheckChain(message.Signer, message.Certificates, GetTime(stamp), null),
@@ -191,7 +191,9 @@ internal sealed class SignatureChecker(
         policy.RevocationMode = check.IsOnline ? X509RevocationMode.Online : X509RevocationMode.NoCheck;
         policy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
         policy.DisableCertificateDownloads = !check.IsOnline;
-        policy.VerificationTime = time.LocalDateTime;
+        // Windows counts its times from the year 1601, and throws for an earlier one.
+        var earliest = new DateTimeOffset(1601, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        policy.VerificationTime = (time < earliest ? earliest : time).LocalDateTime;
         policy.VerificationTimeIgnored = false;
         foreach (X509Certificate2 other in others)
             policy.ExtraStore.Add(other);

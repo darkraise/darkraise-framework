@@ -15,7 +15,14 @@ internal static class PolygonToModel
     /// </param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <param name="backs">Whether its faces are seen from behind too.</param>
-    public static Model Of(PolygonMesh mesh, bool shared, CancellationToken cancellationToken, bool backs = true)
+    /// <param name="clips">Whether its clips come along.</param>
+    public static Model Of(
+        PolygonMesh mesh,
+        bool shared,
+        CancellationToken cancellationToken,
+        bool backs = true,
+        bool clips = true
+    )
     {
         mesh.Check();
         ReadOnlyMemory<Vector3> own =
@@ -70,6 +77,7 @@ internal static class PolygonToModel
             ],
             Images = images,
             Textures = textures,
+            Animations = clips ? [.. mesh.Clips.Select(clip => AnimationOf(mesh, clip, cancellationToken))] : [],
         };
 
         TextureSlot? Slot(PolygonPicture? picture, int material)
@@ -137,6 +145,78 @@ internal static class PolygonToModel
                 new NodeTransform(place.ToSingle(), turn.ToSingle(), Vector3.One)
             );
         }
+    }
+
+    /// <summary>A clip as each bone sees it from the one it hangs on, a key in every frame.</summary>
+    private static ModelAnimation AnimationOf(PolygonMesh mesh, PolygonClip clip, CancellationToken cancellationToken)
+    {
+        PolygonSkin skin = mesh.Skin!;
+        int first = 2 + mesh.Nodes.Count;
+        // A clip in which nothing moves still has its length, which only a key can tell.
+        int[] moved = clip.Motions.Count > 0 ? [.. clip.Motions.Select(motion => motion.Bone)] : [0];
+        bool[] grows = new bool[skin.Bones.Count];
+        foreach (PolygonMotion motion in clip.Motions)
+            grows[motion.Bone] = !motion.Scales.IsEmpty;
+        foreach (int bone in PolygonSkin.ParentsFirst(skin.Bones))
+            grows[bone] |= skin.Bones[bone].Parent >= 0 && grows[skin.Bones[bone].Parent];
+        float[] times = [.. Enumerable.Range(0, clip.Frames).Select(frame => (float)(frame / clip.Rate))];
+        float[][] places = [.. moved.Select(_ => new float[3 * times.Length])];
+        float[][] turns = [.. moved.Select(_ => new float[4 * times.Length])];
+        float[]?[] sizes = [.. moved.Select(bone => grows[bone] ? new float[3 * times.Length] : null)];
+        var frames = new ClipFrames(skin, clip);
+        for (int frame = 0; frame < times.Length; frame++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            frames.Take(frame);
+            for (int i = 0; i < moved.Length; i++)
+            {
+                (Double3 place, DoubleTurn turn, Double3 size) = frames.OnParent(moved[i]);
+                if (skin.Bones[moved[i]].Parent < 0)
+                    (place, turn) = (DoubleTurn.Upright.Turned(place), DoubleTurn.Upright * turn);
+                place.ToSingle().CopyTo(places[i], 3 * frame);
+                Quaternion single = turn.ToSingle();
+                if (frame > 0 && Quaternion.Dot(single, Before(turns[i], frame)) < 0)
+                    single = Quaternion.Negate(single);
+                (turns[i][4 * frame], turns[i][(4 * frame) + 1], turns[i][(4 * frame) + 2], turns[i][(4 * frame) + 3]) = (
+                    single.X,
+                    single.Y,
+                    single.Z,
+                    single.W
+                );
+                if (sizes[i] is float[] own)
+                    size.ToSingle().CopyTo(own, 3 * frame);
+            }
+        }
+
+        var channels = new List<AnimationChannel>();
+        for (int i = 0; i < moved.Length; i++)
+        {
+            Add(i, AnimationPath.Translation, places[i]);
+            Add(i, AnimationPath.Rotation, turns[i]);
+            if (sizes[i] is float[] own)
+                Add(i, AnimationPath.Scale, own);
+        }
+
+        return new ModelAnimation
+        {
+            Name = clip.Name,
+            Channels = channels,
+            Rate = clip.Rate,
+        };
+
+        void Add(int i, AnimationPath path, float[] values) =>
+            channels.Add(
+                new AnimationChannel
+                {
+                    Node = first + moved[i],
+                    Path = path,
+                    Times = times,
+                    Values = values,
+                }
+            );
+
+        static Quaternion Before(float[] turns, int frame) =>
+            new(turns[(4 * frame) - 4], turns[(4 * frame) - 3], turns[(4 * frame) - 2], turns[(4 * frame) - 1]);
     }
 
     /// <summary>

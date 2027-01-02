@@ -116,17 +116,20 @@ internal sealed class Mp4Writer : MediaWriter
     {
         if (_isFragmented)
         {
-            if (IsFull(packet) && !IsWaiting())
-                WriteFragment();
-            track.Add(packet, data.Length);
+            if (!track.TryAdd(packet, data.Length))
+                return;
+            bool isFull = IsFull(packet) && !IsWaiting();
             _data[packet.Track].Add(data);
             _waitingBytes += PacketBytes + data.Length;
+            if (isFull)
+                WriteFragment(false);
             return;
         }
 
         if (_dataStart < 0)
             BeginData();
-        track.Add(packet, data.Length);
+        if (!track.TryAdd(packet, data.Length))
+            return;
         if (_chunkTrack != packet.Track)
         {
             EndChunk();
@@ -141,7 +144,7 @@ internal sealed class Mp4Writer : MediaWriter
     {
         if (_isFragmented)
         {
-            WriteFragment();
+            WriteFragment(true);
             return;
         }
 
@@ -260,10 +263,9 @@ internal sealed class Mp4Writer : MediaWriter
         Mp4TrackWriter lead = _tracks[_lead];
         return packet.Track == _lead
             && packet.IsKey
-            && lead.Samples.Count > 0
-            && MediaTimeBase
-                .PerSecond(lead.Scale)
-                .ToTimeSpan(lead.Samples[^1].DecodeTime - lead.Samples[0].DecodeTime + lead.LastDuration) >= _fragmentDuration;
+            && lead.Samples.Count > 1
+            && MediaTimeBase.PerSecond(lead.Scale).ToTimeSpan(lead.Samples[^1].DecodeTime - lead.Samples[0].DecodeTime)
+                >= _fragmentDuration;
     }
 
     // The head tells what a decoder of each track needs, which can be known only from its first packet. Only so many others wait.
@@ -287,12 +289,16 @@ internal sealed class Mp4Writer : MediaWriter
     }
 
     /// <summary>Writes the packets that wait as a fragment.</summary>
-    internal void WriteFragment()
+    /// <param name="isLast">
+    /// Whether no others follow. Otherwise the newest picture of a video and the newest packet of the track that fragments go by wait
+    /// on, because only the next one tells how long it is until that is decoded, which has to add up to the start of its fragment.
+    /// </param>
+    internal void WriteFragment(bool isLast)
     {
         _waitingBytes = 0;
         WriteHead();
 
-        Mp4TrackWriter[] tracks = [.. _tracks.Where(track => track.Samples.Count > 0)];
+        Mp4TrackWriter[] tracks = [.. _tracks.Where(track => CountOf(track) > 0)];
         if (tracks.Length == 0)
             return;
         var box = new Mp4BoxWriter();
@@ -303,7 +309,7 @@ internal sealed class Mp4Writer : MediaWriter
             {
                 box.FullBox("mfhd", 0, 0, () => box.U32(++_sequence));
                 foreach (Mp4TrackWriter track in tracks)
-                    places.Add(track.WriteFragment(box));
+                    places.Add(track.WriteFragment(box, CountOf(track)));
             }
         );
         const int BoxHead = 8;
@@ -311,7 +317,7 @@ internal sealed class Mp4Writer : MediaWriter
         for (int i = 0; i < tracks.Length; i++)
         {
             box.Patch(places[i], checked((int)at));
-            at += _data[tracks[i].Track.Index].Sum(data => (long)data.Length);
+            at += _data[tracks[i].Track.Index].Take(CountOf(tracks[i])).Sum(data => (long)data.Length);
         }
 
         Put(box.ToArray());
@@ -322,10 +328,17 @@ internal sealed class Mp4Writer : MediaWriter
         foreach (Mp4TrackWriter track in tracks)
         {
             List<ReadOnlyMemory<byte>> all = _data[track.Track.Index];
-            foreach (ReadOnlyMemory<byte> data in all)
+            int count = CountOf(track);
+            foreach (ReadOnlyMemory<byte> data in all.Take(count))
                 Put(data.Span);
-            all.Clear();
-            track.Forget();
+            all.RemoveRange(0, count);
+            track.Forget(count);
         }
+
+        // Sound and texts last as long as they say, and the next can stand behind a pause, which a fragment may leave out.
+        int CountOf(Mp4TrackWriter track) =>
+            isLast || track.Track.Kind != MediaKind.Video && track.Track.Index != _lead
+                ? track.Samples.Count
+                : track.Samples.Count - 1;
     }
 }

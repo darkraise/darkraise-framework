@@ -207,7 +207,7 @@ public sealed class ImageCommandRegistrar(
         if (reason.Length == 0)
             return $"{label} could not be applied.";
         if (failure!.Code == nameof(DocumentLimitException))
-            return $"{label} isn't available: the result would be larger than the largest canvas allowed. {reason}.";
+            return $"{label} isn't available: the result would be over a limit of the document. {reason}.";
         return $"{label} isn't available: {char.ToLowerInvariant(reason[0])}{reason[1..]}.";
     }
 

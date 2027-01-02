@@ -473,7 +473,7 @@ internal sealed class LayoutReader
         double size = 0;
         for (int i = word.First; i < word.First + word.Count; i++)
         {
-            text.Append(_characters[i].Value.ToString());
+            text.Append(_characters[i].Value);
             boxes.Add(_characters[i].Bounds);
             size = Math.Max(size, _characters[i].FontSize);
         }

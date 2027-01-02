@@ -140,6 +140,11 @@ internal sealed class TiffContainer : IMetadataContainer
         }
 
         target = WithBlocks(target, file, edit, source, options, warnings);
+        if (edit.RemovesPosition)
+        {
+            TiffAppendWriter.RefuseOtherPositions(source, file, options.Limits, cancellationToken);
+        }
+
         TiffAppendWriter.Write(
             source,
             file,

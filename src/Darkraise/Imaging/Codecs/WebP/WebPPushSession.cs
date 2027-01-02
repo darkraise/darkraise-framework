@@ -138,13 +138,13 @@ internal sealed class WebPPushSession : IPushEncodeSession
     }
 
     // Frame 0's orientation is written into the EXIF (ExifOrientation.Stamp, as PngCodec writes it); ICC, EXIF or XMP
-    // sends the file through libwebpmux's assembly, IPTC has no WebP chunk.
+    // sends the file through libwebpmux's assembly, IPTC has no WebP chunk. An empty block counts as none.
     private static ImageMetadata? Chunks(ImageMetadata? metadata, int orientation)
     {
+        byte[]? icc = metadata?.IccProfile is { Length: > 0 } profile ? profile : null;
         byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, orientation) is { Length: > 0 } stamped ? stamped : null;
-        return metadata?.IccProfile is not null || metadata?.Xmp is not null || exif is not null
-            ? new ImageMetadata(metadata?.IccProfile, exif, metadata?.Xmp)
-            : null;
+        byte[]? xmp = metadata?.Xmp is { Length: > 0 } packet ? packet : null;
+        return icc is not null || exif is not null || xmp is not null ? new ImageMetadata(icc, exif, xmp) : null;
     }
 
     // A checked frame: an owned copy of its pixels as WebPPictureImportRGBA into use_argb gives them (one 0xAARRGGBB

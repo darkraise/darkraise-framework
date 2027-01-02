@@ -24,11 +24,12 @@ public sealed class PdfSignatureTests
     private static readonly TestCertificates s_certificates = new();
 
     private static readonly byte[] s_form = PdfFiles.Write(
-        "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R 5 0 R]>>>>",
+        "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R 5 0 R]>>/Metadata 6 0 R>>",
         PdfFiles.Pages,
         "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Rotate 90/Annots[4 0 R 5 0 R]>>",
         $"<<{Widget}/T(name)/FT/Tx/DA(/F 9 Tf)/Rect[10 10 90 30]>>",
-        $"<<{Widget}/T(sign)/FT/Sig/Rect[100 10 180 30]/MK<</R 90>>>>"
+        $"<<{Widget}/T(sign)/FT/Sig/Rect[100 10 180 30]/MK<</R 90>>>>",
+        PdfFiles.Stream("/Type/Metadata/Subtype/XML", "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'/>")
     );
 
     [Theory]
@@ -135,14 +136,27 @@ public sealed class PdfSignatureTests
                     .DrawOn(document.Pages[0])
                     .Fill(GraphicsPath.Rectangle(new RectD(0, 0, 9, 9)), new SolidPaint(new ColorRgba(0, 0, 0, 255)))
         );
+        // A title and the metadata that repeats it are not shown.
+        AssertChanges(
+            PdfLaterChanges.None,
+            "later-8",
+            (writer, _) => { },
+            new PdfWriterOptions { Title = "new", UsesObjectStreams = false }
+        );
         AssertChanges(PdfLaterChanges.Contents, "later-4", (writer, _) => writer.AddPage(10, 10).Dispose());
         AssertChanges(PdfLaterChanges.Contents, "later-5", (writer, _) => writer.TurnPage(0, 90));
         AssertChanges(PdfLaterChanges.Contents, "later-6", (writer, _) => writer.Attach("a", new byte[1]));
         AssertChanges(PdfLaterChanges.Contents, "later-7", (writer, _) => writer.FlattenForm());
 
-        void AssertChanges(PdfLaterChanges expected, string name, Action<PdfWriter, PdfDocument> change)
+        void AssertChanges(
+            PdfLaterChanges expected,
+            string name,
+            Action<PdfWriter, PdfDocument> change,
+            PdfWriterOptions? options = null
+        )
         {
-            byte[] changed = PdfWritten.Append(name, signed, change, new PdfWriterOptions { UsesObjectStreams = false });
+            options ??= new PdfWriterOptions { UsesObjectStreams = false };
+            byte[] changed = PdfWritten.Append(name, signed, change, options);
             using PdfDocument document = PdfDocument.Open(changed);
             // A form that was made flat has no signatures.
             if (name == "later-7")
@@ -283,6 +297,23 @@ public sealed class PdfSignatureTests
         Assert.Equal(kind == "sha1" ? "SHA1" : "SHA256", report.Digest!.Value.Name);
     }
 
+    [Theory]
+    [InlineData("0102030405060708", "0102030405060708")]
+    [InlineData("FF02030405060708", "00FF02030405060708")]
+    [InlineData("0002030405060708", "02030405060708")]
+    [InlineData("0080030405060708", "0080030405060708")]
+    [InlineData("0000000000000005", "05")]
+    [InlineData("0000000000000000", "00")]
+    public void An_authority_is_asked_with_any_random_number(string nonce, string expected)
+    {
+        byte[] request = TimestampMessage.WriteRequest(HashAlgorithmName.SHA256, new byte[32], Convert.FromHexString(nonce));
+
+        AsnReader reader = new AsnReader(request, AsnEncodingRules.DER).ReadSequence();
+        reader.ReadInteger();
+        reader.ReadSequence();
+        Assert.Equal(expected, Convert.ToHexString(reader.ReadIntegerBytes().Span));
+    }
+
     [Fact]
     public void An_authority_says_when_it_was_signed()
     {
@@ -312,6 +343,25 @@ public sealed class PdfSignatureTests
                     (report.Timestamp!.Status, report.Timestamp.ChainStatus)
                 )
         );
+    }
+
+    [Fact]
+    public void A_time_before_there_were_certificates_is_no_time_of_theirs()
+    {
+        byte[] signed = Sign(
+            "stamped-3",
+            null,
+            new PdfSigning
+            {
+                Signer = s_certificates.Signer,
+                TimeAuthority = request => s_certificates.Answer(request, DateTimeOffset.MinValue),
+            }
+        );
+
+        PdfTimestamp stamp = CheckOnly(signed).Timestamp!;
+
+        Assert.Equal((PdfSignatureStatus.Intact, DateTimeOffset.MinValue), (stamp.Status, stamp.Time));
+        Assert.True(stamp.ChainStatus.HasFlag(X509ChainStatusFlags.NotTimeValid));
     }
 
     [Fact]

@@ -53,12 +53,12 @@ internal static class GlyphList
                     return;
                 }
 
-                text.Append(rune.ToString());
+                text.Append(rune);
             }
         }
         else if (component.StartsWith('u') && component.Length is >= 5 and <= 7 && TryParse(component[1..], out Rune rune))
         {
-            text.Append(rune.ToString());
+            text.Append(rune);
         }
     }
 

@@ -90,7 +90,14 @@ internal sealed class FbxAnimations(
             }
 
             if (channels.Count > 0)
-                clips.Add(new ModelAnimation { Name = stack.Name.Length > 0 ? stack.Name : null, Channels = channels });
+                clips.Add(
+                    new ModelAnimation
+                    {
+                        Name = stack.Name.Length > 0 ? stack.Name : null,
+                        Channels = channels,
+                        Rate = document.Rate,
+                    }
+                );
         }
 
         return (clips, animated);

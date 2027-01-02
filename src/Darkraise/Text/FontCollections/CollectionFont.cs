@@ -59,8 +59,17 @@ public sealed class CollectionFont
             FaceIndex < file.Faces.Count
                 ? file.Faces[FaceIndex]
                 : throw new MalformedFileException($"The font file has changed: it no longer has a face {FaceIndex}.");
-        _loaded.SetTarget(face);
-        return face;
+        lock (_loaded)
+        {
+            // Another thread may have loaded it meanwhile.
+            if (_loaded.TryGetTarget(out FontFace? first))
+            {
+                return first;
+            }
+
+            _loaded.SetTarget(face);
+            return face;
+        }
     }
 
     internal FontAxis? Axis(string tag) => Info.Axes.FirstOrDefault(axis => axis.Tag == tag);

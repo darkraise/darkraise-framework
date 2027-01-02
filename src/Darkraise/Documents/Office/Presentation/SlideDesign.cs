@@ -79,8 +79,9 @@ internal sealed class SlideDesign(PackageWriter package, double width, double he
     }
 
     internal static PartWriter Open(PackageWriter package, string path, string root, string type) =>
-        new(
-            package.Open(path, $"{MediaType}{type}+xml"),
+        package.OpenXml(
+            path,
+            $"{MediaType}{type}+xml",
             root,
             OfficeNamespaces.Slides,
             ("a", OfficeNamespaces.Drawing),

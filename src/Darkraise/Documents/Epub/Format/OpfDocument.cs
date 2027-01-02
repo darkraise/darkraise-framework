@@ -76,13 +76,23 @@ public class OpfDocument
         if (path != null)
         {
             var item = Manifest.Items.FirstOrDefault(e => e.Href == path);
-            if (item != null)
+            // Some books name the page that shows the cover, and a page of the spine stays in the book.
+            if (item != null && Spine.ItemRefs.Any(reference => reference.IdRef == item.Id))
+            {
+                item.Properties.Remove(OpfManifest.ManifestItemCoverImageProperty);
+                path = null;
+            }
+            else if (item != null)
             {
                 Manifest.Items.Remove(item);
             }
         }
 
-        Metadata.FindAndDeleteCoverMeta();
+        while (Metadata.FindCoverMeta() is { } meta)
+        {
+            Metadata.Metas.Remove(meta);
+        }
+
         return path;
     }
 
@@ -149,18 +159,6 @@ public class OpfMetadata
     internal OpfMetadataMeta? FindCoverMeta()
     {
         return Metas.FirstOrDefault(metaItem => metaItem.Name == "cover");
-    }
-
-    internal OpfMetadataMeta? FindAndDeleteCoverMeta()
-    {
-        var meta = FindCoverMeta();
-        if (meta == null)
-        {
-            return null;
-        }
-
-        Metas.Remove(meta);
-        return meta;
     }
 }
 

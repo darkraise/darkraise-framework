@@ -39,8 +39,20 @@ public sealed record PolygonLimits
     /// <summary>The most bones of a <see cref="PolygonSkin"/>.</summary>
     public int MaxBones { get; init; } = 512;
 
+    /// <summary>The most clips of a mesh.</summary>
+    public int MaxClips { get; init; } = 64;
+
+    /// <summary>The most frames of one clip: twenty minutes at 30 a second.</summary>
+    public int MaxFrames { get; init; } = 36_000;
+
+    /// <summary>
+    /// The most turns and places that all clips of a mesh hold together, one of each for a bone in a frame, each 28 bytes, or 40
+    /// with a size.
+    /// </summary>
+    public int MaxBoneFrames { get; init; } = 4_000_000;
+
     /// <summary>The most steps of a file.</summary>
-    public int MaxSteps { get; init; } = 16;
+    public int MaxSteps { get; init; } = 64;
 
     /// <summary>The most levels of one <see cref="SoftenStep"/>; each makes about four faces of one.</summary>
     public int MaxLevels { get; init; } = 3;
@@ -56,6 +68,12 @@ public sealed record PolygonLimits
 
     /// <summary>The most pictures a file asks for.</summary>
     public int MaxViews { get; init; } = 16;
+
+    /// <summary>The most moments of clips that all views of a file show.</summary>
+    public int MaxMoments { get; init; } = 1_024;
+
+    /// <summary>The most dots that all pictures of a file have together.</summary>
+    public long MaxViewDots { get; init; } = 16L * 8_192 * 8_192;
 
     /// <summary>The most poses in a file, those of its steps and of its views together.</summary>
     public int MaxPoses { get; init; } = 64;
@@ -74,6 +92,29 @@ public sealed record PolygonLimits
     /// take two gigabytes.
     /// </summary>
     public long MaxPicturePixels { get; init; } = 268_435_456;
+
+    /// <summary>Refuses a number of clips past <see cref="MaxClips"/>.</summary>
+    internal void CheckClips(long count)
+    {
+        if (count > MaxClips)
+            throw new ModelLimitExceededException($"{count} clips are asked for, allowed are {MaxClips}");
+    }
+
+    /// <summary>Refuses a clip of more frames than <see cref="MaxFrames"/>.</summary>
+    internal void CheckFrames(long frames, string clip)
+    {
+        if (frames > MaxFrames)
+            throw new ModelLimitExceededException($"the clip '{clip}' has {frames} frames, allowed are {MaxFrames}");
+    }
+
+    /// <summary>Refuses more turns and places in all clips together than <see cref="MaxBoneFrames"/>.</summary>
+    internal void CheckBoneFrames(long count, string? place = null)
+    {
+        if (count > MaxBoneFrames)
+            throw new ModelLimitExceededException(
+                $"{(place is null ? "" : place + ": ")}the clips hold {count} turns and places or more, one for each bone in each frame, allowed are {MaxBoneFrames}"
+            );
+    }
 
     /// <summary>Refuses a number of points or corners past <see cref="MaxPoints"/>.</summary>
     internal void CheckPoints(long count, string what)

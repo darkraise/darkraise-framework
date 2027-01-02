@@ -66,11 +66,12 @@ public sealed class TextBlock
 
         ShapingBudget budget = ShapingBudget.For(fonts, text, cancellationToken);
         var paragraphs = new List<Paragraph>();
+        var features = new FeatureSelector();
         int style = 0;
         foreach (TextRange range in BidiParagraph.Split(text))
         {
             BidiParagraph bidi = BidiParagraph.Create(text.AsSpan(range.Start, range.Length), direction, cancellationToken);
-            paragraphs.Add(Paragraph.Create(text, range, bidi, styles, ref style, budget, cancellationToken));
+            paragraphs.Add(Paragraph.Create(text, range, bidi, styles, ref style, features, budget, cancellationToken));
         }
 
         return new TextBlock(text, [.. paragraphs], fonts);
@@ -241,6 +242,7 @@ public sealed class TextBlock
             BidiParagraph bidi,
             TextStyleRun[] styles,
             ref int style,
+            FeatureSelector features,
             ShapingBudget budget,
             CancellationToken cancellationToken
         )
@@ -293,6 +295,7 @@ public sealed class TextBlock
                     scripts[script].Script,
                     styles[style],
                     items,
+                    features,
                     budget,
                     cancellationToken
                 );
@@ -313,6 +316,7 @@ public sealed class TextBlock
             UnicodeScript script,
             TextStyleRun style,
             List<Item> items,
+            FeatureSelector features,
             ShapingBudget budget,
             CancellationToken cancellationToken
         )
@@ -339,6 +343,7 @@ public sealed class TextBlock
                             script,
                             style,
                             font,
+                            features,
                             budget,
                             cancellationToken
                         )
@@ -350,8 +355,62 @@ public sealed class TextBlock
             }
 
             items.Add(
-                Item.Create(text, paragraph, itemStart, end, level, script, style, Math.Max(font, 0), budget, cancellationToken)
+                Item.Create(
+                    text,
+                    paragraph,
+                    itemStart,
+                    end,
+                    level,
+                    script,
+                    style,
+                    Math.Max(font, 0),
+                    features,
+                    budget,
+                    cancellationToken
+                )
             );
+        }
+    }
+
+    // The features of a style run that touch an item, in the run's order. Items are asked for in the order of the text, so a
+    // run with a feature for each of its many items is walked once and not again for every item.
+    private sealed class FeatureSelector
+    {
+        // The indices of the features over part of the text, by their start, and the ones among them an item may touch.
+        private readonly List<int> _ranged = [];
+        private readonly List<int> _open = [];
+        private TextStyleRun? _style;
+        private int _next;
+
+        public IReadOnlyList<FontFeature> Select(TextStyleRun style, int start, int end)
+        {
+            IReadOnlyList<FontFeature> all = style.Features;
+            if (!ReferenceEquals(style, _style))
+            {
+                _style = style;
+                _next = 0;
+                _open.Clear();
+                _ranged.Clear();
+                _ranged.AddRange(Enumerable.Range(0, all.Count).Where(i => !all[i].IsGlobal).OrderBy(i => all[i].Start));
+                if (_ranged.Count > 0)
+                {
+                    _open.AddRange(Enumerable.Range(0, all.Count).Where(i => all[i].IsGlobal));
+                }
+            }
+
+            if (_ranged.Count == 0)
+            {
+                return all;
+            }
+
+            for (; _next < _ranged.Count && all[_ranged[_next]].Start < end; _next++)
+            {
+                _open.Add(_ranged[_next]);
+            }
+
+            _open.RemoveAll(i => all[i].End <= start);
+            _open.Sort();
+            return [.. _open.Select(i => all[i])];
         }
     }
 
@@ -424,6 +483,7 @@ public sealed class TextBlock
             UnicodeScript script,
             TextStyleRun style,
             int font,
+            FeatureSelector features,
             ShapingBudget budget,
             CancellationToken cancellationToken
         )
@@ -433,7 +493,7 @@ public sealed class TextBlock
                 Direction = (level & 1) != 0 ? ShapingDirection.RightToLeft : ShapingDirection.LeftToRight,
                 Script = script,
                 Language = style.Language,
-                Features = style.Features,
+                Features = features.Select(style, start, end),
             };
             ShapingFont shapingFont = style.Fonts.Fonts[font];
             GlyphRun run = ShapeRange(text, paragraph, shapingFont, options, start, end, budget, cancellationToken);
@@ -605,6 +665,13 @@ public sealed class TextBlock
                     }
 
                     line = Build(paragraph, start, end, emergency: true);
+                    if (line.Width > _limit && overflow == LineOverflow.BreakClusters)
+                    {
+                        // The clusters before the cut are wider without those after it.
+                        line = FitClusters(paragraph, start, end);
+                        end = line.Start + line.Length;
+                    }
+
                     if (end == opportunities[next].Index)
                     {
                         next++;

@@ -147,6 +147,39 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
         };
     }
 
+    // The average of straight-alpha pixels: a colour counts by its alpha, so transparent neighbours thin a
+    // pixel out and do not darken it.
+    internal struct StraightAverage
+    {
+        private long _b,
+            _g,
+            _r,
+            _a;
+        private int _count;
+
+        internal void Add(int b, int g, int r, int a)
+        {
+            _b += b * a;
+            _g += g * a;
+            _r += r * a;
+            _a += a;
+            _count++;
+        }
+
+        internal readonly void WriteTo(Span<byte> bgra)
+        {
+            if (_a == 0)
+            {
+                bgra[..4].Clear();
+                return;
+            }
+            bgra[0] = (byte)(_b / _a);
+            bgra[1] = (byte)(_g / _a);
+            bgra[2] = (byte)(_r / _a);
+            bgra[3] = (byte)(_a / _count);
+        }
+    }
+
     internal static ThumbnailBitmap Downsample(TileSurface s, int maxSize, CancellationToken ct)
     {
         int sw = s.Size.Width,
@@ -162,26 +195,14 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
             {
                 var (sx0, sx1) = SourceSpan(x, tw, sw);
                 var (sy0, sy1) = SourceSpan(y, th, sh);
-                long ab = 0,
-                    ag = 0,
-                    ar = 0,
-                    aa = 0;
-                int n = 0;
+                var average = new StraightAverage();
                 for (int yy = sy0; yy < sy1; yy++)
                 for (int xx = sx0; xx < sx1; xx++)
                 {
                     ReadPixel(s, leases, xx, yy, is16, out int b, out int g, out int rr, out int a);
-                    ab += b;
-                    ag += g;
-                    ar += rr;
-                    aa += a;
-                    n++;
+                    average.Add(b, g, rr, a);
                 }
-                int o = (y * tw + x) * 4;
-                outBuf[o] = (byte)(ab / n);
-                outBuf[o + 1] = (byte)(ag / n);
-                outBuf[o + 2] = (byte)(ar / n);
-                outBuf[o + 3] = (byte)(aa / n);
+                average.WriteTo(outBuf.AsSpan((y * tw + x) * 4, 4));
             }
         }
         return new ThumbnailBitmap

@@ -15,12 +15,12 @@ PRUNED=()
 for folder in "${FOLDERS[@]}"; do PRUNED+=(-o -path "src/Darkraise/$folder"); done
 OUT=artifacts/$MODULE-check
 DEV=tests/Darkraise.$NAME.Dev
-HOST=$DEV/bin/Release/net10.0/darkraise-core-tests.dll
+HOST=$DEV/bin/Release/net11.0/darkraise-core-tests.dll
 HALF=tests/Darkraise.Win32UI.Remote.Dev
-HALF_HOST=$HALF/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll
+HALF_HOST=$HALF/bin/Release/net11.0-windows/Darkraise.Win32UI.Remote.Dev.dll
 FLAGS=(-c Release -nologo -v q -nodeReuse:false -clp:NoSummary)
-LIBS=("src/Darkraise/bin/without-$MODULE/net10.0/Darkraise.dll"
-  src/Darkraise.Testing/bin/Release/net10.0/Darkraise.Testing.dll
+LIBS=("src/Darkraise/bin/without-$MODULE/net11.0/Darkraise.dll"
+  src/Darkraise.Testing/bin/Release/net11.0/Darkraise.Testing.dll
   src/Darkraise.Testing.Generators/bin/Release/netstandard2.0/Darkraise.Testing.Generators.dll)
 
 # The folder of the sources of a library: src/<its project>.

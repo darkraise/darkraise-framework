@@ -13,24 +13,21 @@ namespace Darkraise.Graphics.Svg.Scene;
 internal sealed partial class SvgConverter
 {
     // The clips and masks that are the same for every element that names them.
-    private readonly Dictionary<SvgNode, SvgClip> _clips = [];
-    private readonly Dictionary<SvgNode, SvgMask> _masks = [];
+    private readonly Shared<SvgClip> _clips = new();
+    private readonly Shared<SvgMask> _masks = new();
 
     private SvgClip? GetClip(SvgNode node, State state, RectD? box)
     {
         if (node.Name != "clipPath")
             return null;
-        Matrix3x2D transform = Matrix3x2D.Identity;
-        if (node.Get("transform") is { } text)
-        {
-            if (SvgTransforms.Parse(text) is not { } matrix || !SvgTransforms.IsValid(matrix))
-                return null;
-            transform = GetTransform(node, "transform", state);
-        }
-
         bool isRelative = IsBoxRelative(node.Get("clipPathUnits"), false);
-        if (!isRelative && _clips.TryGetValue(node, out SvgClip? known))
+        if (!isRelative && _clips.TryGet(node, state, out SvgClip? known))
             return known;
+        _work.Charge(node.Length);
+        state = state.ForShared();
+        if (node.Has("transform") && !(ParseTransform(node, "transform") is { } matrix && SvgTransforms.IsValid(matrix)))
+            return null;
+        Matrix3x2D transform = node.Has("transform") ? GetTransform(node, "transform", state) : Matrix3x2D.Identity;
         if (isRelative)
         {
             if (box is not { } bounds)
@@ -50,14 +47,14 @@ internal sealed partial class SvgConverter
             if (root.Children.Count > 0)
             {
                 root.Measure();
-                clip = new SvgClip(root, transform, inner);
+                clip = new SvgClip(root, transform, inner) { NeedsBox = isRelative || inner is { NeedsBox: true } };
             }
         }
 
         _open.Remove(node);
         _depth--;
-        if (clip is not null && !isRelative)
-            _clips[node] = clip;
+        if (clip is { NeedsBox: false })
+            _clips.Add(node, state, clip);
         return clip;
     }
 
@@ -67,9 +64,11 @@ internal sealed partial class SvgConverter
             return null;
         bool isRelative = IsBoxRelative(node.Get("maskUnits"), true),
             isContentRelative = IsBoxRelative(node.Get("maskContentUnits"), false),
-            isShared = !isRelative && !isContentRelative;
-        if (isShared && _masks.TryGetValue(node, out SvgMask? known))
+            needsBox = isRelative || isContentRelative;
+        if (!needsBox && _masks.TryGet(node, state, out SvgMask? known))
             return known;
+        _work.Charge(node.Length);
+        state = state.ForShared();
         SvgLength corner = SvgLength.Percent(-10),
             size = SvgLength.Percent(120);
         var area = new RectD(
@@ -84,7 +83,7 @@ internal sealed partial class SvgConverter
         {
             // Without a box the mask lets nothing through.
             if (box is not { } bounds)
-                return new SvgMask(new SvgGroup(), area, MaskKind.Luminosity, null);
+                return new SvgMask(new SvgGroup(), area, MaskKind.Luminosity, null) { NeedsBox = true };
             area = WithinUnit(area, bounds);
         }
 
@@ -108,14 +107,15 @@ internal sealed partial class SvgConverter
             if (root.Children.Count > 0)
             {
                 root.Measure();
-                mask = new SvgMask(root, area, node.Get("mask-type") == "alpha" ? MaskKind.Alpha : MaskKind.Luminosity, inner);
+                MaskKind kind = node.Get("mask-type") == "alpha" ? MaskKind.Alpha : MaskKind.Luminosity;
+                mask = new SvgMask(root, area, kind, inner) { NeedsBox = needsBox || inner is { NeedsBox: true } };
             }
         }
 
         _open.Remove(node);
         _depth--;
-        if (mask is not null && isShared)
-            _masks[node] = mask;
+        if (mask is { NeedsBox: false })
+            _masks.Add(node, state, mask);
         return mask;
     }
 }

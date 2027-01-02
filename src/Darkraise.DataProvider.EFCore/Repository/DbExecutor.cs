@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Reflection;
 using Darkraise.DataProvider.Repository;
 
@@ -281,6 +282,22 @@ public class DbExecutor : IDbExecutor, IDisposable
             propertyType.IsConstructedGenericType && propertyType.GetGenericTypeDefinition().Equals(typeof(Nullable<>));
 
         propertyType = isNullable ? Nullable.GetUnderlyingType(propertyType)! : propertyType;
+
+        // The runtime converts a binary number to the decimal nearest its exact value, so a stored 19.99 would arrive as
+        // 19.989999999999998436805981328. The digits a float or a double is sure to hold are the number that was stored.
+        if (propertyType == typeof(decimal))
+        {
+            string? digits = val switch
+            {
+                double number when double.IsFinite(number) => number.ToString("G15", CultureInfo.InvariantCulture),
+                float number when float.IsFinite(number) => number.ToString("G7", CultureInfo.InvariantCulture),
+                _ => null,
+            };
+            if (digits is not null)
+            {
+                return decimal.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture);
+            }
+        }
 
         return Convert.ChangeType(val, propertyType);
     }

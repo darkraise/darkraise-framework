@@ -116,7 +116,7 @@ other programme names a branch that way.
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
-3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
+3. **Target Framework** - .NET 11 (`net11.0`), WPF projects use `net11.0-windows`; source generators target `netstandard2.0` (Roslyn requirement). The SDK version stands only in `global.json`, which the CI jobs install from; EF Core stays on version 10 until `MySql.EntityFrameworkCore` has a stable version 11
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions
 5. **Repository Pattern** - `IRepository<TEntity>` extends `IQueryable<TEntity>`
 6. **Business<TContext> Pattern** - Business services inherit from `Business<TContext>` for bounded context access
@@ -134,7 +134,7 @@ In full, with the names to look at: `src/Darkraise/CLAUDE.md`. Read it before yo
 
 ## Project Architecture
 
-Modular .NET 10 framework. Zero third-party dependencies in core library, which is cross-platform (`net10.0`): CA1416 is an error there and `CorePortabilityTests` fails on any native import.
+Modular .NET 11 framework. Zero third-party dependencies in core library, which is cross-platform (`net11.0`): CA1416 is an error there and `CorePortabilityTests` fails on any native import.
 
 More on most projects: `docs/guides/projects.md` and the guides of the folders; the others have only their line here.
 

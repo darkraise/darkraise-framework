@@ -312,7 +312,10 @@ internal sealed class TsReader : MediaReader
             }
 
             _lastDecoded[track] = decoded;
-            var packet = new MediaPacket(track, one.Time - _start, decoded - _start, one.Duration, one.IsKey, one.Data);
+            var packet = new MediaPacket(track, one.Time - _start, decoded - _start, one.Duration, one.IsKey, one.Data)
+            {
+                Cut = one.Cut,
+            };
             if (_filter.Passes(packet))
                 _waiting.Enqueue(packet);
         }

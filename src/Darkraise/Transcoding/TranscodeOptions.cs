@@ -10,7 +10,8 @@ namespace Darkraise.Transcoding;
 /// <param name="Encoder">The codec and how it encodes.</param>
 /// <remarks>
 /// Pictures keep their shape, are turned as the file says that they should be, and are never made larger. Their sizes are even numbers.
-/// When <see cref="VideoEncoderOptions.Color"/> is not set, the colours mean what those of the source do.
+/// When <see cref="VideoEncoderOptions.Color"/> is not set, the colours mean what those of the source do, and else they are converted to
+/// that. Colours of which the source tells nothing are taken to be those of BT.709 for 720 rows or more, and else those of BT.601.
 /// </remarks>
 public sealed record VideoConversion(VideoEncoderOptions Encoder)
 {
@@ -64,8 +65,8 @@ public abstract record TranscodeSettings
     public AudioDecodeOptions AudioDecoding { get; init; } = new();
 
     /// <summary>
-    /// How many pictures a second there are at most; of more some are left out. Null keeps all. It does not count for video that is
-    /// copied.
+    /// How many pictures a second there are at most; of more some are left out, and those before them are shown for longer. Null keeps
+    /// all. It does not count for video that is copied.
     /// </summary>
     public double? MaxFrameRate { get; init; }
 
@@ -75,6 +76,7 @@ public abstract record TranscodeSettings
     private protected void CheckSettings()
     {
         ArgumentNullException.ThrowIfNull(VideoDecoding);
+        VideoDecoding.Check();
         ArgumentNullException.ThrowIfNull(AudioDecoders);
         ArgumentNullException.ThrowIfNull(AudioDecoding);
         if (MaxFrameRate is { } rate && !(rate > 0 && double.IsFinite(rate)))

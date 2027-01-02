@@ -111,6 +111,21 @@ public sealed class PdfSecurityTests
     }
 
     [Fact]
+    public void Aes_with_another_length_of_its_key_is_refused()
+    {
+        string key = new('0', 64);
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Create(
+                $"<</V 4/R 4/O<{key}>/U<{key}>/CF<</A<</CFM/V2/Length 5>>/B<</CFM/AESV2>>>>/StmF/A/StrF/B>>",
+                $"<</V 4/R 4/O<{key}>/U<{key}>/CF<</A<</CFM/V2/Length 16>>/B<</CFM/AESV2>>>>/StmF/A/StrF/B>>"
+            )
+        );
+
+        Assert.Throws<MalformedFileException>(() => EncryptionSettings.Read((PdfDictionary)document.File.Load(4), []));
+        Assert.Equal(16, EncryptionSettings.Read((PdfDictionary)document.File.Load(5), []).KeyLength);
+    }
+
+    [Fact]
     public void Aes_with_an_old_revision_has_a_key_of_its_length()
     {
         byte[] padding = Convert.FromHexString("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A");
