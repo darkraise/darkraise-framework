@@ -37,7 +37,7 @@ internal static class JxlStageBorders
     // The rows a filter that writes over its own input takes at a time.
     public const int BandRows = 32;
 
-    public static int BandSize(int width, int border) => (width + (2 * border)) * (BandRows + (2 * border));
+    public static long BandSize(int width, int height, int border) => PaddedSize(width, Math.Min(height, BandRows), border);
 
     // The input of the band that starts at row first, its border included, in a buffer of BandSize samples that the bands
     // share from the top one down. The rows above the band are written over by now, so they come from the buffer, which

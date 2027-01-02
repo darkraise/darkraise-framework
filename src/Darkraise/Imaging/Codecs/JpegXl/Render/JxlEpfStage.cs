@@ -50,7 +50,7 @@ internal static class JxlEpfStage
         }
 
         // One set of bands for every pass, as large as the first pass's border needs.
-        int size = JxlStageBorders.BandSize(width, filter.EpfIterations >= 3 ? 3 : 2);
+        long size = JxlStageBorders.BandSize(width, height, filter.EpfIterations >= 3 ? 3 : 2);
         var input = new float[3][];
         for (int c = 0; c < input.Length; c++)
         {

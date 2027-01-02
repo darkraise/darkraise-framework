@@ -24,7 +24,7 @@ internal static class JxlGaborishStage
         CancellationToken cancellationToken
     )
     {
-        float[] input = budget.Allocate<float>(JxlStageBorders.BandSize(width, 1), "filter band");
+        float[] input = budget.Allocate<float>(JxlStageBorders.BandSize(width, height, 1), "filter band");
         for (int c = 0; c < 3; c++)
         {
             float w0 = 1;
