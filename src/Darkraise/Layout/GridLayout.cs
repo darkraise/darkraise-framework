@@ -520,7 +520,9 @@ internal static partial class GridLayout
         private void KeepTracks()
         {
             int tracks = _axes[Columns].Tracks.Count + _axes[Rows].Tracks.Count;
-            context.Budget.TakeLines(sizeof(float) * (long)tracks);
+            long bytes = sizeof(float) * (long)tracks;
+            context.Budget.TakeLines(bytes - box.LineBytes);
+            box.LineBytes = bytes;
             box.Tracks = context.Budget.AreLinesCut
                 ? null
                 : (_axes[Columns].Used(_outerColumns is not null), _axes[Rows].Used(_outerRows is not null));

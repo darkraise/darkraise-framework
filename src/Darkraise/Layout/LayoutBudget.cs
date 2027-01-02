@@ -13,18 +13,25 @@ internal sealed class LayoutBudget
     private long _content;
     private long _lines;
     private readonly int _part;
+    private readonly long _room;
 
-    // Part: how many times less than a whole pass may keep.
-    internal LayoutBudget(ISelectorMeter? meter, int part = 1)
+    // Part: how many times less than a whole pass may keep. Room: what there is for the boxes, the lines and the display list, which
+    // share it as they share the limits.
+    internal LayoutBudget(ISelectorMeter? meter, int part = 1, long room = long.MaxValue)
     {
-        _meter = meter;
-        _part = part;
-        _content = LayoutLimits.MaxContentBytes / part;
-        _lines = LayoutLimits.MaxLineBytes / part;
+        (_meter, _part, _room) = (meter, part, room);
+        _content = MostContent;
+        _lines = MostLines;
     }
 
+    private long MostContent => Math.Min(LayoutLimits.MaxContentBytes / _part, _room / 2);
+
+    private long MostLines => Math.Min(LayoutLimits.MaxLineBytes / _part, _room / 4);
+
+    internal static long DisplayBytes(long room) => Math.Min(LayoutLimits.MaxDisplayBytes, room / 4);
+
     // For another layout in place of the one this was for.
-    internal LayoutBudget Renewed() => new(_meter, _part);
+    internal LayoutBudget Renewed() => new(_meter, _part, _room);
 
     // Boxes or text were left out.
     internal bool IsContentCut { get; private set; }
@@ -47,9 +54,9 @@ internal sealed class LayoutBudget
     }
 
     // How much was kept so far.
-    internal long ContentTaken => LayoutLimits.MaxContentBytes / _part - _content;
+    internal long ContentTaken => MostContent - _content;
 
-    internal long LinesTaken => LayoutLimits.MaxLineBytes / _part - _lines;
+    internal long LinesTaken => MostLines - _lines;
 
     // The characters of text that still fit.
     internal int TextRoom => (int)Math.Min(int.MaxValue - 1, _content / LayoutLimits.BytesPerCharacter);

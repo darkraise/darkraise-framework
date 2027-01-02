@@ -102,6 +102,7 @@ internal sealed partial class DisplayListBuilder
         DisplayItem[] items = [];
         HitRegion[] hits = [];
         var cut = DisplayListCut.None;
+        long held = 0;
         if (layout.Root is { } root && layout.Context is { } context)
         {
             var builder = new DisplayListBuilder(layout, context, most, whole);
@@ -110,6 +111,7 @@ internal sealed partial class DisplayListBuilder
                 LayerBounds.Measure(builder._items, builder.ReachOf);
             items = [.. builder._items];
             hits = [.. builder._hits];
+            held = most - Math.Max(builder._room, 0);
         }
         return new DisplayList(items, hits, layout.ViewportWidth, layout.ViewportHeight)
         {
@@ -119,6 +121,7 @@ internal sealed partial class DisplayListBuilder
             ScrollHeight = layout.ScrollHeight,
             UsesDarkScheme = layout.Root?.Style.UsesDarkScheme ?? false,
             Cut = cut,
+            HeldBytes = held,
         };
     }
 
