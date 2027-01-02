@@ -15,12 +15,15 @@ public sealed class VulkanDecoderTests
 {
     private const float Tolerance = 1e-3f;
 
+    // So few rows would not share their keys by themselves.
+    private static VulkanBackend SharingCard() => new(RealCard.Open(), fullGroups: 1);
+
     [Theory]
     [MemberData(nameof(DecoderFamilyTests.Models), MemberType = typeof(DecoderFamilyTests))]
     public void Every_network_gives_the_rows_of_the_reference(string id, bool isGguf)
     {
         JsonElement[] cases = [.. DecoderCorpus.Model(id).List("cases")];
-        using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf), backend: new VulkanBackend(RealCard.Open()));
+        using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf), backend: SharingCard());
 
         (float[][] Hidden, float[] Logits)[] results = model.Run([
             .. cases.Select((entry, slot) => new DecoderPiece(slot, 0, entry.Tokens())),
@@ -43,7 +46,7 @@ public sealed class VulkanDecoderTests
     {
         JsonElement entry = DecoderCorpus.Model(id).List("cases").First();
         int[] tokens = entry.Tokens();
-        using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf: true), backend: new VulkanBackend(RealCard.Open()));
+        using DecoderRunner model = new(DecoderCorpus.PathOf(id, isGguf: true), backend: SharingCard());
 
         List<float> logits = [.. model.Run(new DecoderPiece(1, 0, tokens[..15]))[0].Logits];
         for (int i = 15; i < tokens.Length; i++)

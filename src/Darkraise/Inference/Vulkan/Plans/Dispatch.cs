@@ -34,24 +34,44 @@ internal sealed record Dispatch(
 
 /// <summary>Attention has a shader for rows that share their keys and one for others, and the ranges of a run say which it is.</summary>
 /// <param name="Starts">For each row the number that rows with shared keys have in common, in the first column.</param>
-/// <param name="AreShared">Whether the call is the one for shared keys.</param>
-internal sealed record KeyChoice(GraphValue Starts, bool AreShared)
+/// <param name="RowsPerGroup">The rows of a group that shares its keys.</param>
+/// <param name="Heads">The groups for so many rows.</param>
+internal sealed record KeySharing(GraphValue Starts, int RowsPerGroup, int Heads)
 {
-    /// <summary>Whether the rows with the same start lie together in fours or more, on average.</summary>
-    /// <param name="starts">The starts of the rows.</param>
-    /// <param name="columns">How far they lie apart.</param>
-    internal static bool IsShared(ReadOnlySpan<int> starts, int columns)
+    /// <summary>
+    /// Whether sharing is the faster way. A group reads the keys of its texts one text after the other, and the run lasts as long
+    /// as the group with the most texts. That pays only when the card has enough groups to work on in the meantime.
+    /// </summary>
+    /// <param name="starts">The starts of the rows, those of each row as far apart as <see cref="Starts"/> has columns.</param>
+    /// <param name="fullGroups">The groups that the card needs for each text of a group.</param>
+    internal bool IsFaster(ReadOnlySpan<int> starts, int fullGroups)
     {
-        int changes = 0;
-        for (int i = columns; i < starts.Length; i += columns)
+        int columns = Starts.Columns,
+            rows = starts.Length / columns,
+            texts = 0,
+            textsInGroup = 0,
+            most = 0;
+        for (int row = 0; row < rows; row++)
         {
-            if (starts[i] != starts[i - columns])
-                changes++;
+            bool isNew = row == 0 || starts[row * columns] != starts[(row - 1) * columns];
+            if (isNew)
+                texts++;
+            if (row % RowsPerGroup == 0)
+                textsInGroup = 1;
+            else if (isNew)
+                textsInGroup++;
+            most = Math.Max(most, textsInGroup);
         }
 
-        return (changes + 1) * 4 <= starts.Length / columns;
+        long groups = ((long)rows + RowsPerGroup - 1) / RowsPerGroup * Heads;
+        return texts * 4 <= rows && groups >= (long)most * fullGroups;
     }
 }
+
+/// <summary>One of the two calls of an attention, of which a run makes one.</summary>
+/// <param name="Sharing">What they depend on.</param>
+/// <param name="AreShared">Whether the call is the one for shared keys.</param>
+internal sealed record KeyChoice(KeySharing Sharing, bool AreShared);
 
 /// <summary>A part of the memory that a dispatch reads or writes.</summary>
 internal readonly record struct Access(PlaceKind Kind, ulong Start, ulong End, bool IsWrite)

@@ -30,7 +30,7 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     private readonly GraphValue[] _given;
     private readonly Array?[] _inputs;
     private readonly int[] _counts;
-    private readonly Dictionary<GraphValue, bool> _areShared = [];
+    private readonly Dictionary<KeySharing, bool> _areShared = [];
     private readonly nint[] _commands;
     private readonly ulong[] _tickets;
     private readonly VulkanBuffer _parameters;
@@ -330,12 +330,12 @@ internal sealed unsafe class VulkanPlan : IComputePlan
     {
         if (call.Choice is not { } choice)
             return true;
-        GraphValue starts = choice.Starts;
-        if (!_areShared.TryGetValue(starts, out bool isShared))
+        if (!_areShared.TryGetValue(choice.Sharing, out bool isShared))
         {
+            GraphValue starts = choice.Sharing.Starts;
             int numbers = starts.RowsIn(_counts) * starts.Columns;
-            isShared = KeyChoice.IsShared(((int[])_inputs[starts.Index]!).AsSpan(0, numbers), starts.Columns);
-            _areShared.Add(starts, isShared);
+            isShared = choice.Sharing.IsFaster(((int[])_inputs[starts.Index]!).AsSpan(0, numbers), _backend.FullGroups);
+            _areShared.Add(choice.Sharing, isShared);
         }
 
         return choice.AreShared == isShared;

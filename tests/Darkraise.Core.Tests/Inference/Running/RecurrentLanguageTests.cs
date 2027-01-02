@@ -463,7 +463,7 @@ public sealed class RecurrentLanguageTests
         device switch
         {
             "script" => TinyLanguage.Mixes(),
-            "card" => new VulkanBackend(RealCard.Open()),
+            "card" => new VulkanBackend(RealCard.Open(), fullGroups: 1),
             _ => new CpuBackend(threads: 3),
         };
 

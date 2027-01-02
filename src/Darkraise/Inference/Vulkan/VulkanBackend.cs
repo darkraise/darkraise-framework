@@ -14,6 +14,10 @@ internal sealed class VulkanBackend : IComputeBackend
     // The products and sums of one submission. A longer one would delay a cancellation and what draws the screen.
     private const double MostWorkAtFirst = 20e9;
     private const double LeastWork = 0.5e9;
+
+    // Attention with and without shared keys was measured on an RTX 2060 for heads of 64, 128 and 256 columns, up to 2,048 keys
+    // and 455 rows. With this number the choice was at most a sixth slower than the better one.
+    private const int UsualFullGroups = 56;
     private const string ScratchPurpose = "the results of the nodes";
 
     private readonly HashSet<VulkanWeight> _weights = [];
@@ -29,14 +33,22 @@ internal sealed class VulkanBackend : IComputeBackend
     /// Whether products with weights of 8 bits round the rows too, as the processor does; null for what the card can do.
     /// </param>
     /// <param name="groupMemory">The bytes that the invocations of a group may share; null for what the card gives.</param>
+    /// <param name="fullGroups">What <see cref="FullGroups"/> is; null for the usual number.</param>
     /// <exception cref="ComputeDeviceException">The driver failed.</exception>
-    internal VulkanBackend(VulkanDevice card, bool? usesHalves = null, bool? usesIntegers = null, uint? groupMemory = null)
+    internal VulkanBackend(
+        VulkanDevice card,
+        bool? usesHalves = null,
+        bool? usesIntegers = null,
+        uint? groupMemory = null,
+        int? fullGroups = null
+    )
     {
         Card = card;
         VulkanPhysicalDevice physical = card.Physical;
         UsesHalves = physical.HasFloat16 && (usesHalves ?? true);
         UsesIntegers = physical.HasIntegerDots && (usesIntegers ?? true);
         GroupMemory = groupMemory ?? physical.Limits.maxComputeSharedMemorySize;
+        FullGroups = fullGroups ?? UsualFullGroups;
         Pipelines = new VulkanPipelines(card);
         Device = new ComputeDevice(
             physical.Name,
@@ -64,6 +76,9 @@ internal sealed class VulkanBackend : IComputeBackend
 
     /// <summary>The bytes that the invocations of a group may share, at least <see cref="PlanCompiler.LeastGroupMemory"/>.</summary>
     internal uint GroupMemory { get; }
+
+    /// <summary>The groups of attention with shared keys that keep the card busy while one of them reads the keys of a text.</summary>
+    internal int FullGroups { get; }
 
     /// <summary>The products and sums that one submission of a new plan may have.</summary>
     internal double MostWork { get; private set; } = MostWorkAtFirst;

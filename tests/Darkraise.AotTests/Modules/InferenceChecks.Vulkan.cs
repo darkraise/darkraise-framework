@@ -118,7 +118,8 @@ internal static partial class InferenceChecks
         GpuDevice? usable = GpuDevices.List().FirstOrDefault(card => card.WhyUnusable is null);
         if (usable is null)
             return;
-        const int most = 64,
+        // With fewer rows of four heads the card would not take the shader for shared keys.
+        const int most = 128,
             window = 20,
             width = 256,
             headWidth = 64;

@@ -729,8 +729,7 @@ internal sealed class PlanCompiler
         int most = Math.Min(node.Keys.Rows, node.Table?.Rows ?? int.MaxValue),
             step = StepFor([ReadOf(node.Q), ReadOf(node.Keys), ReadOf(node.Values), WriteTo(result)]);
         int sharedRows = node.Table is null && result.Rows > MostSharedRows ? SharedRowsFor(node.HeadWidth, isInHalves) : 0;
-        bool mayShare = sharedRows > 0;
-        GraphValue starts = node.Origins ?? node.Ranges;
+        KeySharing? sharing = sharedRows > 0 ? new(node.Origins ?? node.Ranges, sharedRows, node.Heads) : null;
         int parts = KeyPartsFor(node.HeadWidth);
         AddCalls(
             new ShaderVariant(
@@ -748,9 +747,9 @@ internal sealed class PlanCompiler
             workPerRow: 2L * most * result.Columns,
             step,
             Push,
-            mayShare ? new KeyChoice(starts, AreShared: false) : null
+            sharing is null ? null : new KeyChoice(sharing, AreShared: false)
         );
-        if (mayShare)
+        if (sharing is not null)
             AddCalls(
                 new ShaderVariant(
                     "attention_shared",
@@ -767,7 +766,7 @@ internal sealed class PlanCompiler
                 workPerRow: 2L * most * result.Columns,
                 step,
                 Push,
-                new KeyChoice(starts, AreShared: true)
+                new KeyChoice(sharing, AreShared: true)
             );
 
         PushConstants Push(uint first) =>

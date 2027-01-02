@@ -19,7 +19,8 @@ internal sealed class VulkanModel : IDisposable
     /// <param name="card">Null for the card of this machine.</param>
     internal VulkanModel(bool usesHalves = true, bool usesIntegers = true, VulkanDevice? card = null)
     {
-        Backend = new VulkanBackend(card ?? RealCard.Open(), usesHalves, usesIntegers);
+        // Graphs as small as these would not share their keys by themselves.
+        Backend = new VulkanBackend(card ?? RealCard.Open(), usesHalves, usesIntegers, fullGroups: 1);
         Plain = new PlainMachine { RoundsForBlocks = Backend.UsesIntegers };
     }
 
