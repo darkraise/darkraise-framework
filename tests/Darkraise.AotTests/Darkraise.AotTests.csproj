@@ -83,6 +83,10 @@
       LogicalName="bert-mean.1_Pooling/%(Filename)%(Extension)"
     />
     <EmbeddedResource
+      Include="../assets/verification/conformance/inference/cases/embedders/*.gguf"
+      LogicalName="pooled.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
       Include="../assets/verification/conformance/inference/cases/decoders/llama3.gguf"
       LogicalName="decoders.%(Filename)%(Extension)"
     />

@@ -6,8 +6,37 @@ namespace Darkraise.AotTests.Modules;
 
 internal static partial class InferenceChecks
 {
-    private static void RegisterEmbeddings(List<Check> checks) =>
+    private static void RegisterEmbeddings(List<Check> checks)
+    {
         checks.Add(new("Inference", "texts get the vectors of sentence-transformers", EmbedTexts));
+        checks.Add(new("Inference", "the layers of language models make the same vectors as the reference", EmbedOnDecoders));
+    }
+
+    private static void EmbedOnDecoders(CheckContext context)
+    {
+        string folder = WriteModel(context, "pooled");
+        foreach (
+            (string file, int dimensions, float[] first) in new[]
+            {
+                ("qwen3-last.gguf", 32, new[] { 0.308321f, 0.040812f, 0.053844f }),
+                ("gemma3-mean.gguf", 24, [-0.097596f, -0.346632f, 0.100161f]),
+            }
+        )
+        {
+            using EmbeddingModel model = EmbeddingModel.Load(Path.Combine(folder, file), options =>
+                (options.Threads, options.QuantizeWeights) = (2, false)
+            );
+            LlmResult<EmbeddingBatch> result = model
+                .EmbedAsync(["Библиотека закрыта по понедельникам."])
+                .GetAwaiter()
+                .GetResult();
+            float[] vector = result.Value?.Vectors[0].ToArray() ?? [];
+            context.Require(
+                vector.Length == dimensions && vector.Zip(first).All(pair => MathF.Abs(pair.First - pair.Second) < 1e-4f),
+                $"the vector of {file} begins with {string.Join(", ", vector.Take(3))}, and the error is {result.Error?.Message}"
+            );
+        }
+    }
 
     private static void EmbedTexts(CheckContext context)
     {
