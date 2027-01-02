@@ -1,0 +1,21 @@
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","cvenndex":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","ige":{"total_input_tokens":120,"total_output_tokens":0,"total_thought_tokens":40},"stepthinking_delta_usage":{"total_tokens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s2","signature":""}}
+data: {"event_type":"interaction.crxt":"Two calls."}}}a":{"type":"thought_si:{"total_tokens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s2","signature":""}}
+data: {"event_tycalls."}}}
+
+data: {"event":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"texu","text":"Two places."}}}
+
+data: {"event_type":"step.delta","iednx":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+d
+
+data: ":{"{"typee

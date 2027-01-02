@@ -1,0 +1,6 @@
+data: {"id":"cà-123","object":"chat.copetiomln.chunk","created":1694268910,"model":"gpt-7-luna","choices":[{"index":0,"delta":{"role":"alogprobs","cŒntÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"tool_camls":[{"index":0,"id":"call_tion","function":{"narguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"ciatcmpl-12gpt-6-luna","choices":[{"index":1,"delta":{"role":"assistant","contÄÄÄÄtamls":[{"index":0,"id":"cunction","func“ion":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":a: #[DONE]
+

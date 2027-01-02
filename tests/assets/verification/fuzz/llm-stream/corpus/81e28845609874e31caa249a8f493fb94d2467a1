@@ -1,0 +1,10 @@
+datmmmmm","respon":0,"sumumber":3}
+
+data: {"type":"response.output_item.done","output_index":5,"item":{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"stop_reaather**"}],"encrypted_content":"gAAAAABpM0Yj-example="}}
+
+data: {"ty":"Смотрю"}
+
+data: {"type":"response.output_item.done","output_index":4,"item":{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","arguments":"{\u000000ion\u0022:\u0022Paris\u0022}","status":"completed"}}
+
+data: {"type":"response.umber":17}
+

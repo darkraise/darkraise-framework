@@ -1,0 +1,1 @@
+{"id":"resp_1","object":"respostra","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":".","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_2","call_id":"call_a","name":"get_cuent_weather","arguments":"{\"lrog_1","code":"ueasoning_contentx"}],"usage":{"input_kttotal_tokens":180}}

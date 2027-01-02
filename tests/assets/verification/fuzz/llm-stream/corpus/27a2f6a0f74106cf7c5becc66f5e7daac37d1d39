@@ -1,4 +1,0 @@
-4,"it}
-
-data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":":msg_1","status":"completeentary","content":[{"type":"outqput_tex%","tase":"commentary","content":[{"":"Смотр.� погоду.","annotations":[],"logprobs":[]}]},{"type":"functiA\"}","status":"completed"},{"type":"function_call","id":"fc_t_wher","arguments":"{\"location\":\"Paris\"}","status":"completed"},{"type":"prog�am","id":"prog_2","code":"x"}],"usage":{"input_tokens":120,"input_tokens_detailsetails":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
-

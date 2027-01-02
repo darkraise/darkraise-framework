@@ -1,0 +1,5 @@
+data: {"id":"chtool_usl-123","obj~ect":"chaat.cmpletion.chgpt-6-luna","choices":[{"index":0,"delta":{"tool_calntgnt":null,"tool_calls":"indtext_delta","s":[{"index":2,"":{"namecontent_block_suart":"get_current_weather","arguments":""}}]},"logprobsreason":null}],"e":null}
+
+data: {"id":"kon.chunk","":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calntent":null,"tool_calls":"ind","s":[{"unction":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"fznish_reason":null}],"usage":null}
+
+data:"Ê:{"rt.addeda: {

@@ -1,4 +1,0 @@
-data: {"id":"3","object":"cuna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"indtype":"function","function":{"name":"get_current_weather","argumentÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿen%s":"{\"location\":"}}]},"logprobs":null,"freason":null}],"usage":null}
-
-data: {ata: [DONE]
-

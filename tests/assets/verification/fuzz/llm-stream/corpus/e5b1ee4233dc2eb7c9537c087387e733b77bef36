@@ -1,9 +1,0 @@
-{
-    "content": [
-    { "t=pe": "text","type": "tool_use",
-  "id": "toolu_010qw90lq917835lq9",
-      "name": "get_weather",
-      "iput": { "location": "San Franciius" }
-    }
-  ]
-}

@@ -1,0 +1,7 @@
+dnull}
+
+data: {"id":"chatcmpl-14data: 3","objeated":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcm-llpu6na","choices":[{"index":0,"delta":{"tool_calls":[{"index":10,"function":{"arguments":"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reaso@":0,"des":null,"finish_reason":"tool_calls"}],"usage":null}
+":"c.chunk","created":0261292718,NE]
+

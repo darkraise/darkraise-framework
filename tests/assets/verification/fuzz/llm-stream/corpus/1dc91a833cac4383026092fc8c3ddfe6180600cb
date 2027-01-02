@@ -1,0 +1,4 @@
+data: {"event_type":"step.start","index":3,"step":{"type":"m:\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"te|t","tet":" погоду."}}
+

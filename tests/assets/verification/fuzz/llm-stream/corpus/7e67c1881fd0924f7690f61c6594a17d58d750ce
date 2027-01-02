@@ -1,0 +1,4 @@
+data: {"ject":"cuna","choices":[{"index":0,"delta":{"role":"assistat","content":null,"tool_calls":[{"indtype":"function","function":{"name":"_weather","argumentÿÿÿÿÿÿÿÿÿen%s":"{\"location\":"}}]},"logprobs":null,"freason":null}],"u":null}
+
+data: {ata: [DONE]
+

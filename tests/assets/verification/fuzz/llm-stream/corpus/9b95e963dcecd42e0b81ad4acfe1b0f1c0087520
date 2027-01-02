@@ -1,4 +1,0 @@
-data:{"event":3}
-
-data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":{"totaotal_input_token_tokens":40}}}
-

@@ -1,0 +1,25 @@
+data: {"event_type":"inttion.created","interaction":{"id":"v1_t","statusG":"in_progress","object":"in*teraction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":nt":{"type}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+da}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+nts}
+
+data: {"event_type":"step.stop","index":0}
+
+data: {"event_ty:"interaction","m:{"total_toke120,"total_cach"l"total_output_tokens":20,"total_thought_tokens":40}}}
+

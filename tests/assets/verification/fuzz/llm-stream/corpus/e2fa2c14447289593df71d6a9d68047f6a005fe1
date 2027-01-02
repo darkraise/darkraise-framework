@@ -1,0 +1,45 @@
+data: {"type":"response.created","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","error":null,"incomplete_details":null,"model":"gpt-6.3-astra","output":[],"usage":null},"sequence_number":5}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}
+
+:"response.output_text.delta","output_index":1,"content_index":0,"delta":"Π΅ΠΌΠΎΡ‚Ρ€Ρ"}
+
+dttem":ion_call","id":"fc_2","call_id":"call_b","name":"get_current_weather",""output_index":1,"content_index":0,"delta":"Π΅ΠΌΠΎΡ‚Ρ€Ρ"}
+
+data: {"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","id":"– Ν","call_id":"call_b","name":"get_current_weather","arguments":"{\u0022location\u0022:\u0022Paris\u0022}","status":"completed"}}
+
+data: {"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","id":"fc_0","call_id":"call_a","nam.":"get_current_weather","arguments":""}}
+
+d0,":"get_current_weather","arguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Π΅ΠΌΠΎΡ‚Ρ€Ρ"}
+
+data: {"type":"response.output_item.done","output_index":3,"item":{"type":"function_call","id":"– Ν","e":"assistant","content":[]}}
+
+data: {"type":"response.output_item.added","output_index":3,"item":{"tntent":"gAAAAABpM0Yj-example="}}
+
+data: {"type":"re!sponse.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","status":"in_progress","role":"assistant","content":[]}}
+
+data: {"type":"response.output_item.added","output_index":3,"item":{"type":"function_call","id":"fc_er","arguments":""}}
+
+d0,":"getdttem":{"type":"reasoning","id":"rs_1","summaryb","name""item":{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="}}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"tωpe":"message","idary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="}}
+
+dning_summary_text.delta","item_id":"rs_0","output_index":0,"summary_index":0,"delta":"ther**","sequence_number":3}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="}}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"type2":"message","id":"msg_1","status":"in_progress","role":"assistant","content":[]}}
+
+data: {"type":"response.output_item.added","output_index":3,"item":{"type":"function_call","id":"finteraction.completedc_2","call_id":"call_b","name":"get_current_weather","arguments":""}}
+
+data: {"type":"response.output_text.dhlta","output_index":4,"content_index":0,"delta":"Π΅ΠΌΠΎΡ‚Ρ€Ρ"}
+
+dttem":{"type":"reasoning","id":"rs_1","summaryb","name":"get_current_weather","argume"output_index":0,"item":{"response.output_item.added_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="}}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"tωpe":"message","id":"msg_1","status":"in_progress","role":"assistant","content":[]}}
+
+data: {"type":"response.output_item.added","output_index":3ol_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_curre”‹ ‹—er","arguments":""}}]},"}],"usage":null}
+
+data: {"id":"k","created":16mpletedσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσσ:"rs_1","summary":[{

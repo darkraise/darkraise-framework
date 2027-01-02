@@ -1,0 +1,16 @@
+data: {"vent_vype":"step.st¼)ep.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Ð¡Ð¼Ð¾"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"Ñ‚Ñ€ÑŽ"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weŸ‹—”r","arguments":{}}}
+
+data: {"evtyresponse.incomplevent_type":"step.stop","index":6}
+
+data: {"event_type":"s.delta","index":3,"delta":{"typns":[{"type":"url_citation","start_index":0,"end_*ndex":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"eta: {"event_type":"step.st:40}}}
+

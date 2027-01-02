@@ -1,0 +1,8 @@
+
+{
+  "type": "error",
+  "error": {
+    "details": { "error_code": "enforced_spend_limit_reached" }
+  },
+ "request_id": "r"
+}

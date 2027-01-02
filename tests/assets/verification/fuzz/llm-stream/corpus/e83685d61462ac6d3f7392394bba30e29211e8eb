@@ -1,0 +1,6 @@
+data: {"gid":"chathatcmp","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"idõ":"call_abunctio","function":{"ments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-123","object":"chat.moplcon.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"inAex":0,"funcon":{"arguments":"{\"location\":"}}]},"logpron":null}],"usge":null}
+
+data: {":ata: [DONE]
+

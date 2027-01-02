@@ -1,0 +1,11 @@
+
+data: {"event_type":"step.start","index":3,"step":{"type":"modet","content":[{"type":"text","text":"Смо"}]}}
+_type"":"index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotaziothinkingns":[{"type":"url_tion","starindex":0,"end_ex":4}]}}
+
+:5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotati":[{"type":"url_citation","start_index":0,"end_index":4}]}}
+
+data: _token

@@ -1,0 +1,7 @@
+ds0}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s2","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","is_t":{"":"text","text":"Two calls."}}}
+
+data:"so

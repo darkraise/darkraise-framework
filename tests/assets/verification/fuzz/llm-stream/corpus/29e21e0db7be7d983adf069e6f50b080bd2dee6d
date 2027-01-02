@@ -1,0 +1,5 @@
+data: {"id":"cha|cmpl-123","objecdel":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calntent":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"nÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿrguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"iH":"k","created":1694268189,"model":"gpompletion.chunk","coDel":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calntent":"assistant","content":null,"tool_calls":[{"index":0,"id":"ÿÿÿÿtion_callcall_abc124","type":"function","funcrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrtion":{"name":"get_current_wmather","arguments":""}}]},"logprÿÿobs":null,"fInish_reason":null}],"usage":null}
+
+arr":nultrequire3_actionion_callca

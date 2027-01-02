@@ -1,0 +1,9 @@
+datcreated","in
+
+data: {"event_type":"step.start","index":2,"stedex":3,"step":{"type":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"fun_ll","id":"call_3","name":"get_weather","arguments":{}}}
+
+a"done_reason:":"fc� ��,"t

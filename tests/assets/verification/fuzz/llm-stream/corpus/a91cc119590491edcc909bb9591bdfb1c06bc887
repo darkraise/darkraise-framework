@@ -1,6 +1,0 @@
-data: {"id":"cmpletion.chunk","cre":"gpt-6-luna","choices":[{"index":0,"delta":{"rol(":"assistant","conl_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_current_wateher","arguments":""}}]},"logpr_reason":null}],"usage":null}
-
-data: {"id":1694268190,"model":"gpt-6-luna1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logpro":null}],"usage":null}
-
-data: {"bdata: [DONE]
-

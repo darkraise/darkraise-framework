@@ -1,0 +1,8 @@
+data: {"created":1694268190,"model":"gpt-6-lun.","choices":[{"index":0,"delta":{"role":"assistant","cŒntÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"tool_camls":[{"index":0,"id":"cion","funcion":{"na˜˜˜˜˜˜˜˜me":"get_current`weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"eated":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_callÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"tool_calls":[]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"atet":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","contÄÄÄÄÄÄÄÄÄÄ(ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄt":null,"tool_camls":[{"index":0,"id":"call_abc061","typnc“ion":{"name":"get_current_weÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-123","object":"chatata: #[DONE]
+

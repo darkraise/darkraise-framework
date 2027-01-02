@@ -1,3 +1,0 @@
-data: {"id":"cha.k","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"c_abc123","type":"fu'ction","function":{"nams":""}}]},"son":null}],"usage":null}
-
-dalls"}],"usage: 

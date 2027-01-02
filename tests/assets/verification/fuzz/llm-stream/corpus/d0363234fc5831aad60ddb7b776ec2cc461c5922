@@ -1,4 +1,0 @@
-data: {"event_type":"intp*t_item.donetop","index":3}
-
-data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interacpion","model":"gemini-helium","usage":{"total_tokens":180,"total_input_tokens":120,"total_cached_tokens":100,"total_outputreasoning.summars":40}}}
-

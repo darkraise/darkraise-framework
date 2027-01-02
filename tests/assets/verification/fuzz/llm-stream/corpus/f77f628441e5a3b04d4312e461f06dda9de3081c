@@ -1,0 +1,16 @@
+dampl-1ull}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"rocontent":null,"tool_calls":[{"index":0,"id":"function_callcall_abc123","type":"f¹unction","function":{"name":"get_current_wmather","argum÷ents":""}}]},"logprobs":null,"fInish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-121","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calnuent":null,"tool_calls":[{"index":0,"id":"Âcall_abc123","type":"function","function":{"name":"get_currten_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1694618920,"model":"gpt-2-luna","choices":[{"inresponse.content_part.addeddex":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc123ú","type":"=function","function":{"name":"get_ent_wmather"}}]},"logprb(":null,"finisrh_aeson":null}],"usage":null}
+:"\"Bost":n:null}
+
+data: {"id":"chatcmplC123","object":"chat.comgpt-6-luna","choices":[{"inde:":0,"delta":{"tool_calntent":null,"tool_calls":[{"index":0,"id":"calì~abc122","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+dat:i" {odenull}
+
+data: {"id":"chÿÿÿÿÿÿÿÿÿÿÿÿÿpletion.chunk","created":1694268190,"model":"gpt-6-lula","choices":[{"index":0,"deltrobs":null,"finish_reason":"toolcalls"}]}
+
+data: A[DONool_In

@@ -1,0 +1,5 @@
+daex":0,"delta":" погоду."}
+arog_1","code":"x"}}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_2","status":"comssistant","phase":"commentary","content":[{"tt":[{"type":"output_text","text":"Смотр.� погоду.","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weather","arg�uments":"{\"location\":\"Boston, MA\"}ompleted"},{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_cur`ent_wher","as":"completed"},{"type":"progr{\"location\"\"}","status":"completed"},{"type":"program","idype":"output_tex%","tase":"commentary","contentool_callst":[{"type":"output_tmessage_delt�ду.","annotations":[],"logprobs":[]}]},{"type":"unction\":\"Boston, MA\"}","sta":"completed,"},{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_wher","arguments":"{\"location\":\"Paris\"}","atstus":"completed"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"i�nput_tokens":120,"input_tokensetails":{"cached_tokens":100,"cache_write_tokens":7},"output_tos":180}},"sequence_number":17}
+

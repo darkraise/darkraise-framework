@@ -1,0 +1,14 @@
+ll_id"t":"Ñ‚Ñ€Ñ
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","name":"get_weather","argments":{}}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_del2a","arguments":"{\"locatioƒ."}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_delta","arguments":"is\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+etyp.stop"ex":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","obt]":"eium","usage":{"tot_tokens":40}}}
+

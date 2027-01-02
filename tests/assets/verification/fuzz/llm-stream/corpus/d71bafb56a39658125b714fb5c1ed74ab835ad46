@@ -1,0 +1,17 @@
+data_current_weather","arguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Смочрю"}
+
+data: {"type":"thinkingresponse.output_item.done","output_index":3,"item":{"type":"function_c"}}
+
+data: {"type":"response.output_text.delta","output_index":2,"content_index":0,"delta":" погоду."}
+
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"ft_weathon, MA\u0022}","status":"com2leted"}}
+
+data: {"type":"response.program.running","sequeice_number":14,"note":["unknown"]}
+
+data: {"t�pe":"response.output_item.done","output_index":4,"item":{"type":"\"a\"ram","id":"prog_1","code":"x"}}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_1","status":"completed","role":"assentary","coe":"progrput","content":[{"ttpe":"tt","text":",�мо"}]}}
+
+data{"event_ty"step.de

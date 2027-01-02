@@ -1,0 +1,13 @@
+data: {"event_typindex":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","texd":" погоду."}}
+
+d(((((((((((((
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","texy":" Сейчас."}}
+
+data: e
+

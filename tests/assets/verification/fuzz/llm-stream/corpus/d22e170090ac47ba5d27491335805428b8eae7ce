@@ -1,0 +1,8 @@
+data: {"id":"chatcmplion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"rcontent":null,"tool_calls":[{"index":0,"id":"call_a@bc123","type":"funcdion","ëfunction":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"c4-luna","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
+
+d81,"completion_kens":
+
+data: [DONE]
+

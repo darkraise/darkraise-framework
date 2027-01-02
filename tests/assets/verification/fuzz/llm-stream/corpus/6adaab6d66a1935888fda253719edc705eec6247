@@ -1,6 +1,0 @@
-data: {"id":"chattion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","cont컴컴컴컴컴컴컴컴컴훒nt":null,"tool_calls":[{"index":0,"id":"call_abunction","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"c.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":5,"delta":{"tool_call컴컴컴컴컴컴컴컴훒nt":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_currenther","arguments":""}}]},"logpeason":null}],"usage":null}
-
-data:[DONE]
-

@@ -1,7 +1,0 @@
-data: {"id":"chatcmpl-q23","object":"chat.completion.chunk","cred":1694268190,"model":"gpt-","choices":[{"index":0,"delta":{"rt":null,"tool_calls":[{"andex":0,"id":"call_abc123","type":"fuon","function":{"name":"get_current_weather"}}]},"logpdelta:sh_reas™‘":null}],"usage":null}
-
-dat"delta":":[]}}
-
-data: {"type":"respta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"**Wea","wequence_number":2,"obtion":"x7"}
-
-datmple"tyini-heliuype"ss","error":nm

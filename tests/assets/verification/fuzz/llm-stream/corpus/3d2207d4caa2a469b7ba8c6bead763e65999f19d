@@ -1,9 +1,0 @@
-daretryDe
-
-data: {"event_type":"step.start","index":3,"step":{"type":"mod1el_output","c�ntent":[{"type":"text","text":"Смо"}]}}
-
-data: {"event_type":"step.delta","index":3,"delta":{"text":"тр"}}
-
-data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" погоду."}}
-
-data: {\\\\\\\\\\\\\\\\\\"index":1\\\\\\\\\\\16

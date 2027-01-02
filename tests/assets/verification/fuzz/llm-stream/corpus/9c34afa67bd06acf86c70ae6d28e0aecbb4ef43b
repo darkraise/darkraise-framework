@@ -1,0 +1,6 @@
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_calÎ","signature":""}}
+h_cye":"step.stop","index":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","modelsage":{"ttokens":100,"total_ouhtmessa":40}}}
+

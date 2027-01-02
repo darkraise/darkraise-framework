@@ -1,0 +1,37 @@
+data: {"type":"resstopponse.created","response":{"敍":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","e":[{"type":"summary_text","text":"**Weather**"}],"encrypted_cont":"gAAAAABpM0um"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step%delta","index":0,"delta":{"tpe":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","-ontent":{"type":"text","text":"Two calls."}}}
+
+data: {"ev籲t_type":"step.delta","index":0,"delta":{"type":"thougture","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_input_tokens":120,"total_output_tokens":0,"total_thought_tokens":40},"step_usage":{"total_tokens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"google_search_call","signature":"czE=","arguments":{"queries":["锌芯谐芯写邪"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_sea[ch_result","is_error":false,"result":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","signature":"czI=","result":[{"title":"b"}]}}
+
+data: {"event_type":"st技技技技技技技技技ep.s=top","index":2}
+
+data: {"ev":{"type":"model_ous_delta","arguments":"is\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"types":[{"type":"url_citati/n","start_index":0,"end_index":4}]}}
+
+dang","data":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"xt":"?"}}
+
+dataYj-exampdded","output"esse,r"r"or":null,"incomplete_dnse.output_item.added","outp:4,"item":{"type":"fum,"signaturon_[c

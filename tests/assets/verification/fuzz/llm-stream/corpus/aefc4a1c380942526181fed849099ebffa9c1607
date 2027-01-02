@@ -1,0 +1,28 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","status":"in_progress","object":"interaction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"tignature","sig4nature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total­­­­­­­­­­­­­­­­­­­­kens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"google^search_call","signature":"czE=","arguments":{"queries":["Ð¿Ð¾Ð³×Ð¾Ð´Ð°"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_seare_search_result","signature":"czI=","result":[{"tite":"b"}]}}
+
+data: {"event_type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Ð¡Ð¼Ð¾"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"Ñ‚Ñ€ÑŽ"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+data: {"event_typex":-1}
+
+datŸÅß„Ýš‰šnt_type":"step.start","index":4,"step":{":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","model":"gemini-helium","usage":{"total_tokens":20,"total_thought_tokens":40}}}
+

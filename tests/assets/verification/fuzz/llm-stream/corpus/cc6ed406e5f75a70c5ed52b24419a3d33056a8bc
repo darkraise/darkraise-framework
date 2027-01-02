@@ -1,8 +1,0 @@
-model_outputnt}}
-
-data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","ture":""}}
-
-data: {"event_type":"step.delta","index":1,"delta":{"type":"google_search_call","sign":[{"tÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ":2}]}}
-
-da_tokens":40}}}
-

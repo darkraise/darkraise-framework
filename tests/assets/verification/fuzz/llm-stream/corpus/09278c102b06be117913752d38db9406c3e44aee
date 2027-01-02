@@ -1,0 +1,35 @@
+20}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_s_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"google_search_call","signature":"czE=","arguments":{"queries":["погода"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"te":"google_search_result","call_id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result"}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","signature":"czI=","result":[{"title":"b"}]}}
+
+data: {"event_type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"трю"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"fun","arguments":{}}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"t{=e":"arguments_delta","arguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" погоду."}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_delta","arguments":"is\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotations":[{"type":"url_ci�tation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image/png","data":"iVBORw=="}}
+delta","i
+

@@ -1,3 +1,0 @@
-data: {"id":"chatcmpl-123","objdel":"gpt-6-luna","choices":[{"index":1,"delta":{"tool_calntent":null,"tool_calls":"ind","s":[{"index":0,"id":"call_abc123","t?ype":"funicton","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"k","o_ptuteuponsg.content_part.adeda: {

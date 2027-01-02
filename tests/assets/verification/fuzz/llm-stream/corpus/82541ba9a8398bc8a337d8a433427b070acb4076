@@ -1,0 +1,4 @@
+data: {"id":"chatR","cr“ated":1694268190,"model":"gpt-6-luna","choices":[{"retryDela%yin":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_current","arguments":""}}]},"lota":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
+
+data: {"id":"cjatcmpl[DONE]
+

@@ -1,0 +1,7 @@
+
+data: {"event_type":"step.start","index":1,"step":{"type":"goo__c","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"g\ud83d\ude00_call","signatments":{"queries":["погода"]}}}
+
+dent_t
+

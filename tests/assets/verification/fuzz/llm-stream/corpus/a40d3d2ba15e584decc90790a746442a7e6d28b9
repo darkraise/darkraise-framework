@@ -1,9 +1,0 @@
-data: {"id":"chatcmpl-123","object":"chatt-6-luna","choices":[{"index":0,"delta":{"role":"assis;tant","content":null,"tool_calls":[{"index":1,"id":"call_abc123","type":"function","functtion":{"arguments":"\"Bosn, MA\"}"}}]},"logprobs":null,"on":null}],"usage":null}
-
-data: {"id":"chatcmpl-123","object":"chachunk","created":1694268190,"modelel":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_ther","arguments":""}}]},"logprobsgprobs":null,"finish_reason":null}],"usage":null}
-
-dat
-
-datt_es":[{"index"(a":{"tooÆÆÆÆÆÆÆÆÆÆ"index":0,"funcll}
-
-data: {

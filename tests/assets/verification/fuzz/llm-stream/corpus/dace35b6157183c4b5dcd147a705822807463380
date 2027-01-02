@@ -1,0 +1,18 @@
+data: {"ides":[{"index":0,"ish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"function_callcall_abc123","type":"f¹unction","function":{"name":"geent_wmtool_useather","argum÷ents":""}}]},"logprobs":null,"fInish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-123","object":"chat.complept-6-luna","choices":[{"index":0,"delta":{"tool_calntent":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":3388536380,"model":"gpt-2-luna","choices":[{"inresponse.content_part.addeddex":0,"delta":{"role":"assistant//////////////////////////","content":null,"tool_calls":[{"index":0,"id":"call_abc123ú","type":"=function","function":{"name":"getcation\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+:"\"Boston, MA\"}"}}]},"logprobs":nu"index":0,"delt(a":{"tool_calls":[{123","t"finish_reason":":null}
+
+data: {"id":"k","created":1388536380,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"function_callcall_abc123","type":"f¹unction","function":{"name":"get_current_wmather","argum÷ents":""}}]},"logprobs":null,"fInish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-122","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_cntent":null,"tool_calls":[{"index":0,"id":"call_abc123ú","type":"=function","function":{"name":"get_current_wmather","arguments":""}}]},"logprobs":null,"frobs":null,"finish_reason":null}],"usage":null}
+:"\"Boston, MA\el":"gpt-":"chat":null}
+
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{},"logp1robs":null,"finish_reason":"toolcalls"}],"usage":null}
+re6942ber":3}
+
+data: {"t¹¹er**"}],"eIn

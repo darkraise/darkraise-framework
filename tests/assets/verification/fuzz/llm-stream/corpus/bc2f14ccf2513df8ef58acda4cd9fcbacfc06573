@@ -1,0 +1,8 @@
+dat
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","textt_index":0,"end_*nd¤x":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"eta: {:"step.st:40}}}
+

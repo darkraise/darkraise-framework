@@ -1,0 +1,9 @@
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","tessssssssssssssssssssssssssssssssssssssssssxt":"Two places."}}}
+
+data":"thought_signature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_0inputture":""}}
+
+daes_actyion",pe"":

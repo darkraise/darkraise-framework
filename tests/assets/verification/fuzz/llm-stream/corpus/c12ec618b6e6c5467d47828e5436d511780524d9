@@ -1,0 +1,18 @@
+datop","":"st¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼ep.stop","index":0}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"text":"Ð¡Ð¼Ð¾"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"Ñ‚Ñ€ÑŽ"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"t!ypÿ":"arguments_delta","arguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" Ð¿Ð¾Ð³Ð¾Ð´Ñƒ."}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"typments":"is\"}"}}
+
+ÿÿÿÿÿÿÿÿÿÿÿÿÿpindex":4}
+
+data: {"e}
+

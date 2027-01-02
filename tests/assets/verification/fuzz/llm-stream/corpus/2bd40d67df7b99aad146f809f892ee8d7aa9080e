@@ -1,0 +1,18 @@
+age":ns."}}}
+
+data: {"evznt_type":"stlpdee1ta","index":0,"delta":{"type":"tnature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_i�put_tokt_tokens":40},"step_usage":{"tota�_tokens":40}}
+
+data: {"event_ty":1,"step":{"type":"gogle_search_call","id":"s1","signature":""}}
+
+data: {"eventype":"step.delta","index":1,"delta":{"type":"goolge_search_call","signature":"czE=","arguments":{"queries":["погода"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","signature":""}}
+
+data: {"evdelta":{"tyesult":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","sequence_number":17}
+

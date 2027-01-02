@@ -1,0 +1,11 @@
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","cŒntÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"ool_calls":[{"index":0,"id":"call_abc123","uype":"function","function":{"naresponse.output_item..ddedme":"get_currentweather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"ciatcmpl-123","object":"chatÒcompletipletion.chunkgpt-6-luna","choices":[{"index":0,"delta":{"ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"tool_camls":[{"index":0,"id":"call_abc061","type":"function","func“ion":{"nreasoning.textame":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-123","jeect":"chat.compleinco.htunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_callÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"ool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"naresponse.output_item..ddedme":"urrentc_weather","arguments":""}}]},"logprobs":null,"finish_r":null}],"usage":null}
+
+data: {"id":"ciatcmpl-123","object":"chat.cetion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","contÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄent":null,"tool_camls":[{"index":0,"id":"call_abc061","type":"function","func“ion":{"name":"get_current_weather","argumelts":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+tokens":98}}
+
+data: #[DONE]
+

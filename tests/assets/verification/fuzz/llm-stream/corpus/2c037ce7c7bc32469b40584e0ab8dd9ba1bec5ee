@@ -1,0 +1,58 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","status":"in_progress","object":"interaction","model":"gemim"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_typea":{"type":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_input_tokens":120,"total_output_tokens":0,"total_thought_tokens":40},"step_usage":{"total_tokens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"google_search_call","signature":"czE=","arguments":{"queries":["погода"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_searchult","is_error":false,"result":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_se����_result","signature":"czI=","result":[{"title":"b"}]}}
+
+data: {"event_type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"трю"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_delta","arguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" погоду."}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_delta","arguments":"is\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotations":[{"type":"url_citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","sext":" Сейчас."}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"a_new_delta","text":"?"}}
+
+data: {"event_type":"a.new.event","index":-1}
+
+data: {"event_type":"step.start","index":4,"step":{"type":"function_call","id":"call_1","name":"get_weather","signature":"czM=","arguments":{"location":"Москва"}}}
+
+data: {"event_type":"step.stop","index":4}
+
+data: {"event_type":"step.stop","index":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","model":"gemini-helium","usage":{"total_tokens":180,"total_input_tokens":120,"total_cached_tokens":100,"total_output_tokens":20,"total_thought_tokens":40}}}
+

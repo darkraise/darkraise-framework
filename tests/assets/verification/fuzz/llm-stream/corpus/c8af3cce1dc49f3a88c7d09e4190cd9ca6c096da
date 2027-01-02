@@ -1,0 +1,14 @@
+data: {"id":"cgpt-6-luna","choices":[{"indeø":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"andex":0,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","arguments":"z"}}]},"logprobs":null,"finisn":null}],"usage":null}
+
+datadelt":{"role":"assist],"usage":null}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"ontent":null,"tool_calls":[{"index":0,"id":"ÿÿÿÿtion_callcall_abc123","type":"function","function":{"name":"get_current_wmather","arguments":""}}]},"logprÿÿobs":null,"fInish_reason":null}],"usage":null}
+
+arguments":"\,2""3"object":"chat.completion.chunk",
+
+data: {"id":"chatcmpln.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"di":"chatcmpl-061","object":"chatt.completion.chunk","cevent_typereated":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
+retryDelayd":"chat"total_tokens":80}adt}
+
+an"e:{etailse'

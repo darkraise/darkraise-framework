@@ -1,0 +1,20 @@
+d"v1_t"{"type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"�stop_reason�мо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"�"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"functiocn_all","id":"call_2","name":"get_weather","arguments":{}}}
+
+dat�: {"event_type":"step.delta","type":"argrguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":"otation_delta","annotations":[{"type":"url_citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":",image","mime_type":"image/png","ddata":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" Сейчас."}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"tyoe":"a_new_delta","text":"?"}}
+
+data: {"event_ty":{80,"total_input_tocontent_index}
+

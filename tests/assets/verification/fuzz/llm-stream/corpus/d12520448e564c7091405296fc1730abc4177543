@@ -1,3 +1,0 @@
-data: {"id":"chatcmpl-123","objectevent: ":"chat.completion.chunk","0reated":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"callabc123","oype":"function","y":[{"type":"talls."}]},{"type":"google_search_call","id":"s1","signature":"czE=","ction":{"name":"get_current_weather","arguments":""}}]},"logh_reason":null}],"usage":null}
-
-data: {"id":"{{{{{{{{{{{{cha

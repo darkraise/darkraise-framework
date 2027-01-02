@@ -1,0 +1,6 @@
+data: {"id":"chpt-6-lu","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"fun&t":{"ar":"{\"location\":"}}]},"lbs":null,"finiseason":null}],"usage":null}
+
+data: {"id":"hat.complpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":10,"functio[n":{"arguments":"\"Boston, MA\"}"}}]},"loeason":null}],"usage":null}
+
+data: {E]
+

@@ -1,0 +1,5 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","status":"in_progress","object":"interaction","model":"gemini-helium"}}
+","indx":6}
+
+data: {"event_type":"interaction.completed","interaction":{"refusalid":"v2_t","status":"requires_action","object":"interaction","model":"gemi","usage":{"tota_tokens":180,"to":40}}}
+

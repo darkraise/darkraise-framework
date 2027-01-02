@@ -1,0 +1,21 @@
+dex":2,"delta":{"type":"g_type":"step.stop","index":2}
+
+data: {"event":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+dat"step.start
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"IVBORw=="}}
+
+data: {"ev_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+dat"step.start
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"IVBORw=="}}
+
+data: {"event_type":"ction.status_updar{{t",{{

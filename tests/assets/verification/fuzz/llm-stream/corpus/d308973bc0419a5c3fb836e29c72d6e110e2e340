@@ -1,0 +1,15 @@
+_item.added","output_ole":"assistant","content":[]}}
+
+data: {"type":"response.output_item.added","output_index":3,"item":{"type":"function_call","id":"fc_3","name":"get_current_weather","arguments":""}}
+
+data: {"type":".delta","output_index":1,"content_index":0,"delta":"Смотрю"}
+
+data: {"type":"response.output_item.done","output_index":6,"item":{"type":"fuleted"}}
+
+data: {"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weather","arguments":""}}
+
+dal_usext.delta","output_index":0,"con�ent_index":0,"delta":" погоду."}
+
+dtem.done","out��t_index":2,
+data: {"type":"response.completed","response":{"id":"response","created_at":1741290958,"status":"completed","error":null,"incomplete_details":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encryptcontent":"gAAAAABpM0Yj-example="},{"type":"message","id":"msg_1","stLatus":"completed","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Смотрю погоду.","annotadions":[],"logprobs":[]}]},{"typeguments":"{\"locatiis\"}","status":"completed"},{"type":"p��prog_0","code":"x"}],"usage":{"input_tokens":10,"output_tokens_details":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
+

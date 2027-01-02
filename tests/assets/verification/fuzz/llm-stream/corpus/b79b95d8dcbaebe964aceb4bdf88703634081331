@@ -1,3 +1,0 @@
-data: {"id":"cpla","choices":[{"idex":0,"delta":{"role":"assistant","coent":null,"tool_calls":[{"and":{"name":"get_currenweather","nts":""}}]},"loson":null}],"usage":null}
-
-: "evesponse.inco"typee

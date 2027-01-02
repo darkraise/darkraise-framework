@@ -1,0 +1,10 @@
+data: {"id":"chatna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"inde":"function","function":{"name":"get_curent_ather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"-6-lun^","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"na","choices":[{"inden":null}],"usage":null}
+
+data: 2",%"object":"chat.t-6-luna","cÂhoi99}…
+
+data: [DONE]
+

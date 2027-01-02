@@ -1,4 +1,0 @@
-data: {"type":"response.created","response":{"id":"resp_1","object":"response","creat":"assistan:","phase":"commentary","content":[{"type":"output_text","text":"\u4229\u043C\u043E\u0440\u044E \\u043E\u0433\u043E\u0434\u0443.","annotations":[],"logprobs":[]}]}}
-
-data: {"type":"response.completed","response":{"id":"rted","error":null,"incomplete_details":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summt","text":"Смотрю погоду.","annotations":[],"logprobs":[]}]},{"type":"functifc_2","call_id":"call_a","name":"get_current_weather","arguments":"{\"location\":\"Boston, MA\"}","status":"completed"},{"type":"function_call","id":"fc_0","call_id":"call_b","name":"get_current_weather","arguments":"{\"location\":\"Paris\"}","status":"completed"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"inpe������tails":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
-

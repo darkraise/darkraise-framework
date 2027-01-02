@@ -1,0 +1,9 @@
+d.stop",ex":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","contet":[{"type":"text","text":"Смо"}]}}
+_type"tep":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotatiothinkingns":[{"type":"url_citation","standex":0,"end_x":4}]}}
+
+data: {"
+

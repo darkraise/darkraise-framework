@@ -1,0 +1,38 @@
+d"function","function":{"name":"g"usage":null}
+
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":5,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+{"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_input_tokens":120,"total_output_tokenens":40}}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"goolge_search_cill","signature":"czE=","arguments":{"queri":["погода"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"oggole_search_result","call_id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","is_error":false,"result":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_sealt","signature":"czI=","rusult":[{"title":"b"}]}}
+
+data: {"event_type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":6,"step":{"type":"mod1el_output","c�ntent":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"трю"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"arguments_del2a","arguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" �delta","arguments":"is\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+data: {"event_turl_citatiot_index,"t"9}}
+
+data: [DONE]
+

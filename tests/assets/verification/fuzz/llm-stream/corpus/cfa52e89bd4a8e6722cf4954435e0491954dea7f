@@ -1,0 +1,15 @@
+d}}
+
+data: {"event_type":"step.start","index":0,"step":{"pe":"thought"}}
+
+data: {"edelta":{"type":"thought_ature","signature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"dex":2}
+
+data: {"event_type":"step.start","index":2,"step":{"ult":[{"le":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_sthought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"typent":{"type":"text","text":"Two places."}}}
+
+data:so

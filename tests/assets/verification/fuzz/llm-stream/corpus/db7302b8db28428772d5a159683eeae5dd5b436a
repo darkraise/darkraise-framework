@@ -1,7 +1,0 @@
-duena
-data: {"type":"response.output_text.done","output_index":0}
-
-dctaquenc2
-data: {"type":"response.output_text.delta","output_index":0,"delta":" погоду."}
-
-d: {"typ"r":y

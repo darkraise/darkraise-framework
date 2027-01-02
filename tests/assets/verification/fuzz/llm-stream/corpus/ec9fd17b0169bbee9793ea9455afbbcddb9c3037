@@ -1,0 +1,13 @@
+d�"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"g�t_weather","arguments":{}}}
++doutp}}
+
+data: {"event_type":"step.delta","index":5,"delta":{"type":"text","text":" погоду."}}
+
+da"step.d\"}"}}
+
+data: {"event_type":"step.stop","index":5}
+
+data: {"eve40}}}
+

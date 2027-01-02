@@ -1,0 +1,11 @@
+"funct:io0,
+
+data: {"id":"chatccompletion.chunk","created":1694268190,"model":"ga","choices":[],"usage":{"prompt_tokens":82,"":82}}
+ata: {"type":"":null}
+
+data: {"id":"chatcmpl-123","object":"chat.cgpt-4-luna","choices":[],"usage":{"prompt_toenens":67}}
+a}
+
+data: {"id":"chatcmpl-123","ogjec-":"c.completion.chunk","createdmessage_stop":1699124860,"model":"gpt-6-luna","choices":[{"index":0,"delta":{},"logobs":null,"finish_reason":"tool_calls"}],"usage":null}
+
+data: {"id":"chatcmpl-123"

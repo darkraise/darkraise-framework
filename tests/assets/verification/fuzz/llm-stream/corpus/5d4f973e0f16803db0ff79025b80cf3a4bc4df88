@@ -1,0 +1,4 @@
+:"responsens":[],"logprobs":[]}]}}
+
+data: {"type":"response.completed","response":{"id":"rted","eromplete_details":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"A\"}","stat.s":"completed"},{"type":"function_call","id":"fc_0","call_id":"call_b","name":"get_current_weather","arguments":"{\"location\":\"Paris\"}","status":"completed"},{"type":"program","id":"prog"}],"usage":{"inpeéå›≈…œtails":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
+

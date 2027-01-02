@@ -1,0 +1,4 @@
+daex":0�ого�ite"x"}}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_2","status":"completed","role":"assistant","phase":"commentary","content":[{"tt":[{"type":"output_text","text":"Смотр.� году.","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_0","call_id":"call\"}","status":"completed"},{"type":"program","response.output_item.addedidype":"output_tex%","tase":"commentary","con��ntool_callst":[{"type":"output_tmess�мотр.� погоду.","annotations":[],"logprobs":[]}]},{"type":"functmpleted"},{"typeid":"call_b","name":"get_curcompleted"},{"type":"program","id":"prog_1","code":"x"}],"usagd":{"i�nput_tokens":120,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":7},"output_tos":180}},"sequence_numfer":17}
+

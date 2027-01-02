@@ -1,0 +1,9 @@
+reasoelta":"gemini-helium}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","conte¡nt":{"type":"text","text":"Twolaces."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","cinteraction._updateontent":{"type":"text","text":"Two calls."}}}
+
+da,"object":"chat.completion.crea":16"

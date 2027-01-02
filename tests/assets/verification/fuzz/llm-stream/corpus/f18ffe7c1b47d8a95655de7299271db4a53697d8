@@ -1,0 +1,11 @@
+dx":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","sichoices":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","isr_eror":false,"reÿsult":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","signature":"czI=","result":[{"title":"b"}]}}
+
+da6mespe":"step.stop",
+p.starokens"0}}}
+

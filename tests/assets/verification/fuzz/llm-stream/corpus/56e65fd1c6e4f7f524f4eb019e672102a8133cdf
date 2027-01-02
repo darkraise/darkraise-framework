@@ -1,0 +1,8 @@
+response.output_item.290958,"sABpM0Yj-exa"l=pme}}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","ste":"x"}}
+
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"message","id":"msg_1","status":"completed","role":"assistant","phase":"commentary","content":[{"annotaTions":[],"logprobs":[]}]}}
+
+data: {"type":"response.completed","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"coastra","output":[{"type":"reasoYj-example="},{"type":"message","id":"csg_1","status":"complet0d","role":"assistamentary","content":[{"ts":[],"logprobs":[]}]},{"type":"function_call","id":"fc_2","call_id":"call_og_2","code":"x"}],"usage":{"input_tokens":120,"input_toke":60,"output_tokens_details":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
+

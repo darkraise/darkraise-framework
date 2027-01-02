@@ -1,6 +1,0 @@
-data: {"id":"chatcmpl-123","objectes":[{"indeinish_reason":null}],"usage":null}
-
-data: {"id":"cha6-luna","choices":[{"index":0,"delta":{"toolcalls":[{"stop_reasonunctiof":{"arguments":"\"Bos}"}}]},"lreason-":null}],"usage":null}
-
-adt :"oa:
-

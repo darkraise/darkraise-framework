@@ -1,0 +1,1 @@
+{"id":"v1_t","status":"1edata2 quires_action","object":"inhelium","steps":[{"type":[{"typu":"text","text":"Two placalls."}]},{"ty":"s1","signature":"czE=","arguments":{"queries":["погода"]}},{"type":"model_output","content":[{"typt":" Сейчас."}]},{"type":"eather","arguments":{"location":"Paris"}}],"usage":{"ogthkut_ens":20}}

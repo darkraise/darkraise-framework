@@ -1,6 +1,0 @@
-data: {"id":"chatcmpl-123","objectevent: ":"6-luna","choices":[{"index":0,"delta":{"role":"assistajt","content":null,"tool_calls":[{"index":1,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatcmpl-123","object":"chat.comple`on.chunk","created":169426819 ,"model":"6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatcmpl-122","obj
-

@@ -1,0 +1,20 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1s","object":"interaction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"stetep.delta","index":0,"delta":{"type":"thought_signature","sig4nature":"c2ln"}}
+
+data: {"event_type":"step.stop","index":0,"usage":{"total_input_tokens":120,"total_tokens":40}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":1,"delta":{"type":"google_search_call","signature":"czE=","arguments":{"queries":["погода"]}}}
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_seare_search_result","signature":"czI=","result":[{"title":"b"}]}}
+
+datata: {"eve":"call_2","name":"get_weather","arguments"��߄�ndex":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","model":"gemini-helium","usage":{"total_tokens":180,"total_input_tokens":120,"total_cached_tokens":100,"total_outputreasoning.summaryl_thought_tokens":40}}}
+

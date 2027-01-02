@@ -1,0 +1,26 @@
+dstep.stop","index":0,"ndex":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":")axt","text":"Смо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"трю"}}
+
+data: {"event_type":"step.statop","index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotations":[{"type":"url_citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" Сейчас."}}
+
+datae":"step.stop","index":5}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text_annotation_delta","annotations":[{"type":"url_citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":" Сейчас."}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"a_new_delta","text":"?"}}
+
+data: {"event_type":"a.new.event","indexusage":{"total_toketput_tokens":20,"total_thought_tokens":40}}}
+

@@ -1,0 +1,14 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","status":"in_progress","object":"interaction","modl":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"ry","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","cinteraction.status_updateontent":{"type":"text","texl":"Two calls."}}}
+"index":0,"ste"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","conteNt":{"type":"teoooooooooooooooooooooooooooooooooxt","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","cinteraction.status_updateontent":{"type":"text","texl":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","sig":{"type":"text","text":"Two calls."}}}
+
+data":0,"delta":{"typge":{"etotnt_type":"astelp.s_

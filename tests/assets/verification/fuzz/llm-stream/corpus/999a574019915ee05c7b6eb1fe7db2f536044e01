@@ -1,0 +1,9 @@
+dex":2,"stop",}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"citation","start_index":0,"end_index":4}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"image","mime_type":"image/png","data":"iVBORw=="}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"tyte":"text","text":" Сейчас."}}
+
+data: {"eveft_type".delta","indexstar{{t",{{

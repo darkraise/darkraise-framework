@@ -1,0 +1,39 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v2_t","statusG":"in_proÿress","object":"in*teraction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"stepndelta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_typemary","content":{"typeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_sfgnature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop"te"{avee nt_typcalls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c2ln"}}
+
+data8 {"event_type":nt":{"type":"text","text":"Two plac":{"type":"text","tejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjxt":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+aces."}}}
+
+da."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":nt":{"type":"text","text":"type":"thought_summary","cooutput_textpeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+aces."}ata: {"event_type":"step.delta","index":0,"delta":{"type":t":{"typeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_sfgnature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop"te"{ave"indtyexpe":"

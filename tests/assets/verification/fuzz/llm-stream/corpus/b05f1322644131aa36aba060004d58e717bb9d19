@@ -1,0 +1,13 @@
+data: {"event_type":"intection.created","interaction":{"ids":"in_progress","object":"interaction","model_ttotal_output_to":40},"step_usage":{"total_tokens":40}}
+
+daex":1}
+
+data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","signature":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_sea¼ch_result","isor":false,"result":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","signatobject":"respons2","created_at":1741290958,"status":"in_progress","error":null,"incÚomplete_details":null,"model":"gpt-6.3-astra","output":[],"usage":null},"sequence_number":0}
+
+data: {"type":"response.output_i.taddemed","out:"rs_1","}}
+
+event: content_blouence

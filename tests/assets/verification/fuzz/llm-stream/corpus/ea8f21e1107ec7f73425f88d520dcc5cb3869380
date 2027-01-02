@@ -1,0 +1,61 @@
+data: {"event_type":"interaction.cre[ted","interaction":{"id":"v1_t","statusG":"in_progress","object":"in*teraction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summaryln"}}
+
+data4 {"eventtent":{"typfA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.dmlta","index":0,"delta":{"type":"thought_signature","signature":"","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_ndex":0,"delta":{"type":"thoughtŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data4a","index":0,"delta":{"type"content_block_delta"content":{"type":"tex)t","text":"Two calls."}}finish_reason}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+ÏÏt":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoughtŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data8 {"event_type":nt":{"type":"text","text":"Two"outpu:{"type":"reasoni"}}
+tad
+a4 {"event_type":nt":{"type"e","signature">"c2":"step.delta","index":0,"delta":{"type":"thoughtŠsummary","content":{"type":"tex?","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data4 {"event_uence_number":0}
+
+data: {"type":"response.output_ited","output_index":0,"item":{"type":"reasoni"}}
+
+data4 {"event_type":nt":{"type":"text"htŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data4 {"eve,"sequence_number":0}
+
+dÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa: {"eve_start","message":{"id":"msgUtLt","stop_reason":"tool_usŠsumm0,"delta":{"type":"thoughtŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data4 {"event_type":nt":{"type"event_type":"steghtŠsummary","content":{"type":"teincomplete_detailslls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+data4 {"event_uence_number":0}
+
+data: {"type":"response.output_item.added","o‹‰put_index":0,"item":{"type":"reasoni"}}
+
+data4 {"eveo placesdata: ."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typfA":"text","text":"function_callTwo calls."}}}
+
+data: {"event_type":"step.dmlta","vent_type":"step.delta","index":0,"delta":{"type":"thoughtŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoureasoni"}}
+
+dnu{"type":"text","text":"Two plac":

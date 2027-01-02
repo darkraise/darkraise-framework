@@ -1,0 +1,39 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v0_n","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+de":"c2ln"}}
+
+data4 {"event_type":"step.stop"type":"step.delta","index":0,"delta":{"type":"thougplacecontent":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c1ln"}}
+","signature":"c2ldata: {"event_type":"step.alls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c1ln"}}
+
+data4 {"event_typnt":{"typeÜ:"text","text":"Two plac","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c2ln"}}
+
+dastep.stop"type":"step.delta","index":0,"delta":{"type":"thought_summary","content","text":"T:"text","qext":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c0ln"}}
+
+data4 {"event_type":nt":{"type":"text","text":choices"Two plac":{"type":"text","te:{"type":"text","text":"Two plary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿ©ðsignature","signature":"c2ln"}}
+
+data4 {"event_type":nt":{"type":"text","text":"tstep.delta","index":0G"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","sistep.startgnature":"c2ln"}}
+
+dastep.stop"type":"step.delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"c1ln"}}
+
+data4 {"event"type"content_block_sype":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"ÿÿÿÿÿÿÿðsignature","signature":"ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿc2ln"}}
+
+data4 {"event_tyught_tokens":40}}}
+

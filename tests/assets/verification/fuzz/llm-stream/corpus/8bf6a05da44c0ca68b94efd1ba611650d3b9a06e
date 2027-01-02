@@ -1,0 +1,6 @@
+data: {"id":"cmpletion.chunk","cre":"luna","choices":[{"index":0,"delta":{"rol(":"assistant","conl_calls":[{"inded":"call_abc123","type":"function","function":{"name":"get_curren"}}]},"logpreason":null}],"usage":null}
+
+data: {"id":1156688473,"model":"gpt-length1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"”œš‹–š\":"}}]},"logpro":null}],"usage":null}
+
+data: {"bdata: [DONE]
+

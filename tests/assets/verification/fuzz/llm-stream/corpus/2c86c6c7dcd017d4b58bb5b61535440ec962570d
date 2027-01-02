@@ -1,0 +1,53 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","statusG":"in_progress","object":"in*teraction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"t"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summaryln"}}
+
+data4pe":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typfA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thoughtŠsummary","content":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":nt":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop"type":"step.delta","index":0,"delta":{"type":"t_type":"step.deltature":"c2ln"}}
+
+data4 {"event_type":nt":{"type":"text"laces."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop"type":"step.delta","index":0,"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typeA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"eve
+{is\uype":"ÿÿÿÿÿÿÿðsignature","signature":"c2ln"}}
+
+data4 {"event_type":nt":{"type":"text","text":"Two plac":{"type":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop","index":0,"usage":{"total_input_to.stop","p×e":"text"s."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+ places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"typfA":"text","text":"Two calls."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"c2ln"}}
+
+data4 {"event_type":"step.stop"type":"step.delta","i,"total_thought_tokens":40}}}
+

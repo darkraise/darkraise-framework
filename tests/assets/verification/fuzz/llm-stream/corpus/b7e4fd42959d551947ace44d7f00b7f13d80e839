@@ -1,1 +1,0 @@
-{"id":"resp_0t-6ra","output":[{"type":"rcommentary","content":[{"type":"outpmessage_ю погоду.","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_0ation\":\"Boston, MA\"}","status":"completed"},{"type":"function_call","":"t_curx"}],"usage":{"input_tokens":120,"ital_tokens":180}}

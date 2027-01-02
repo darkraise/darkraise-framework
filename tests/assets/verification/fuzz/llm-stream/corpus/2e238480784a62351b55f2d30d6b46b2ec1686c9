@@ -1,0 +1,13 @@
+datavent_type":"inter�cti�n.crehelium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+p","index":1}
+
+data: {"event_type":"step.start","index":3,"step":{"ty,pe":"model_output","content":[{"type":"text","text":"Смо"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"трю"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+dat","model":a: {"e"geminv

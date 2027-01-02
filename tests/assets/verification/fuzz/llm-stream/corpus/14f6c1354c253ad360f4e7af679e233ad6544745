@@ -1,0 +1,4 @@
+data: {"id":"chatcmpa","choices":[{"index":0,"delta":{"tool_calls":[{"index":5,"id":"call_ab","function":{"name":"choicesrent_weather","ght_summary":""}}]},"logpta":{},"logprobs":null,"finish_reason":"tool_cls"}],"usage":null}
+
+data: {"iion_deltaot_tokens":8E]
+

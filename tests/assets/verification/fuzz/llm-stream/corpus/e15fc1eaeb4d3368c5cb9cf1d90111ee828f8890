@@ -1,0 +1,14 @@
+ess","object":"interact"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"tExt","text":"Смо"}]}}
+
+data: {"eventex":-2}
+
+data: {"event_type":"step.start","index":4,"step":{"type":"function_call","id":"call_1","name":"get_weather","signature":"czM=","arcuments":{"location":"Москва"}}}
+
+data: {"event_type":"step.stop","index":4}
+
+data: {"event_type":"step.stop","index":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","obage":{"total_tokght_tokens":40}}}
+

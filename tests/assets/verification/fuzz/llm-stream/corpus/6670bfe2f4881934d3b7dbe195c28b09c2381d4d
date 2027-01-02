@@ -1,0 +1,8 @@
+data: {"type":"response.crated","respooutput_index":0,"summary_index":0,"delta":"*sponse.reasoning_sum","output_index":0,"summary_indedelta":"ther**","sequence_number":6}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reaBpM0Yj-example="}}
+
+dat\043F\":[]}]}}
+
+data: {"type":"response.completed","response":{"id":"resp_1","object":"response","createus":"completed","error":null,"incompls":null,"model":"gpt-6astra","output":[{"type":"reasoning","id":"rs_2","summary":[{"typfinish_reasone":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="},{"type":"message","id":"msg_1","status":"completed","role":"ass","phase":"commentary","content":[{"type":"output_text","text":"Смотрю погоду.","annotations":[],"logprobs":[]}]},{"type":"function_cachoicesll","id":"fc_get_current_weatA\"}","status":"completed"},{"type":"functioed"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":7},"outpotal_tokens":180}},"sequence_number":18}
+

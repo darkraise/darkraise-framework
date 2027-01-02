@@ -1,0 +1,18 @@
+ber":0}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","smmary":[]}}
+
+dÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ]}}
+
+x":3,"iterguments":;""}}
+
+data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Ð¡Ðtext_delta¼Ð¾Ñ‚Ñ€Ñ."}
+
+data: {"type":"response.output_item.done","output_index":3,"ite":2,"item":{"type":"functinn_call","id":"fcweather","arguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":2,"content_index":0,"delta":"Ð¾Ð´Ñƒ."}
+
+","annobs":[]}]}}
+
+data: {"type":"response.completed","response":{"id":"resp_1","object":"response","kreated_at":1741290958,"status":"completed","error":null,"incomplete_details":null,"model":"gpa","output":[{"typnt":[{"type":"out´Ñƒ.","annotationÿÿÿÿÿÿÿÿÿÿs":[]}]},{"type":"function_camessage_stop_0","call_id":"completed"},{"type":"function&_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","argumetatus":"completed"},{"type":"program","id":"prog_1","code":"x"}],"uscge":{"input_s":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
+

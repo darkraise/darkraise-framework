@@ -1,0 +1,4 @@
+data:{"event":3}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","sbject":{"totkens":40}}}
+

@@ -1,7 +1,0 @@
-data: {"event_type":"interaction.created","interaction":{"id":"v1_t","status":"in_progress","object":"interaction","model":"gemini-helium"}}
-
-data}
-daresponse.output_item.donetop","index":3}
-
-data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","model":"gemini-helium","usage":{"total_tokens":180,"total_input_tokens":120,"total_cached_tokens":100,"total_outputreasoning.summaryl_thought_tokens":40}}}
-

@@ -1,0 +1,8 @@
+data: {"ided":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_aunction","function":{"na":"ge","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpdelta3","objeotpel":"gpt-6-luna","choices":[{"index":5,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":}}
+
+data: [DONE]
+

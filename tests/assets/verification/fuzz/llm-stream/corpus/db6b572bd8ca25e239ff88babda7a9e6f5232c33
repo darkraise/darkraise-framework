@@ -1,6 +1,0 @@
-datacontent_block_stop: {"type":"response.created","respope":"reaBpM0Yj-example="}}
-
-dat\u0440\u044E \u043F\":[]}]}}
-
-data: {"type":"response.completed","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"completed","error":null,"incompls":null,"model":"gpt-6astra","output":[{"type":"ng","id":"rs_2","summary":[{"typfinish_rnotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weatA\"}","status":"completed"},{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","a‘guments":"{\"location\":\"Paris\"}","status":"completed"},{"tpye":"program","id":"prog_1","code":"x"}],"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":7},"outpotal_tokens":180}},"sequenceun_mber":17}
-

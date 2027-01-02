@@ -1,6 +1,0 @@
-
-data: {"event_type":"step.start","index":1,"step":{"type":"google_search_cals1","signature":""}}
-h_cye":"step.stop","index":3}
-
-data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"requires_action","object":"interaction","model":"gemini-helium","usage":{"ttokens":100,"total_output_tokens":20,"total_thought_tokens":40}}}
-

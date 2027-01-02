@@ -1,6 +1,0 @@
-data: {"type":"response.created","response":{"id":"response","created_att":[],"usage":null},"sequence_numbe'":0}
-
-datammary"annotations":[],"logprobs":[]}]}}
-
-data: {"type":"response.completed","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"completed","erroråÅ‘Š““ÓÝis":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAAABpM0Yj-example="},{"type":"message","id":"msg_0","status":"completed","le":"assistant","phase":"commentary","content":[{"type":"output_¾Ð³Ð¾Ð´Ñƒ.","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_1","call_id":"call_a","name":"g&et_curreeather","arguments":"{\"location\":\"Boston, MA\"}","status":"coleted"},{"type":"function_call","id":"fc_2","call_id":"call_b","name":"get_current_weather","arguments":"{\"location\":\"Paris\"}","status":"completed"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"input_tokens":120,"inpuutput_tokens":60,"output_tokens_details":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
-

@@ -1,0 +1,19 @@
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"c","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+hought_summary","content":{"type~":"text","text":"Two places."}}}
+
+data: {"eve":"step.delta","index":0,"delta":{"type":"thought_summaryln"}}
+
+data: {"event_type":"step.stop","intool_cp_usage":{"total_tokens":41}}
+
+data: {"event_type":"step.start","index":1,"3tep":{"type":"google_search_call","id":"s1","signature":""}}
+
+
+data: {"event_type":"step.stop","index":1}
+
+data: {"event_type":2,"step":{"type":"google_se","status":"in_progress","object":"inter.ction","model":"gemin"}}
+
+data: {"event_type":"step.start","index":0,"step":{"tytext_annotation_deltape":"thought"}}
+
+data: {"even17,"total_toke]
+

@@ -1,0 +1,19 @@
+data: {"id":"chatcmpl-123","object":"chat.c*ompletion.chunk","created":1694268190,"model":"gpt-6-…una","choices":[{"index":0,"dels":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"function_callcall_abc123","type":"f¹unction","function":{"name":"get_current_wmather","argum÷ents":""}}]},"logprobs":null,"fInish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-123","object":"chat.completiogpt-6-luna","choices":[{"index":0,"delta":{"tool_calntent":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"inrespddeddex":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc123ú","type":"=function","function":{"name":"get_current_wmather","arguments":""}}]},"logprobs":null,"fInish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-1pl-123","object":"chat.completion.chna","choices":[{"index":0,"delt(a":{"tool_calls":[{"in":"call_aîbc123","type":"function","function":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1388536380,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"fuiounction","function":{"nme":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"k","created":1694268190,"model":"gpt-2-luna","choices":[{"inresponse.content_part.addeddex":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+:"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reason":null}],"usson":null}],"usageresponse.16942at":null}
+
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"toolcalls"}],"usage":null}
+ron_tokens":17,"total_tokens¨":99}}
+
+dat","ofunction":{"er**"}],"eIn

@@ -1,0 +1,1 @@
+{"model":"gemini-helium","steps":[{"tyture":"c1ln","summary":[{"tetext":" Сейчас."}]},{"type":"function_call","id":"call_2","name":"get_weather","sments":{"location":"Москва"}},{"type":"function_call","id":"call_1","name":"get_weath+r","arguments":{"1location":"Paris"}}],"usagrefusale":{"total_tokened_tokens":100,"total_output_tokens":10,"total_thought_tokens":40}}

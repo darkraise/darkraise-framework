@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6/|una","choices":[{"index":0,"delta":{"role":"assistant","cÒontent":null,"tool_calls":[{"index":0,"idõ":"call_abc123","type":"function","function":{"name":"get_current_weather","arnts":""}}]},"lobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"c!hatcmp","choices":[{"index":0,"delta":{"role":"assistant","cÒontent":null,"tool_calls":[{"index":0,"idõ":"call_abc123","type":"functioé","function":{"name":"get_current_weather","arumgnestÿÿ":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"ta: [DONE]
+

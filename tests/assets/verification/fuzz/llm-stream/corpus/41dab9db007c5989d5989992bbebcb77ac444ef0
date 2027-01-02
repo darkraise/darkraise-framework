@@ -1,11 +1,0 @@
-data: {"event_type":"interaction.cr��eated","interaction":{"id":"v1_t","stctus":"in_pr","object":"intion","model":"gemini-helium"}}
-
-da_type":"step.stop�}
-
-data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"sczE=","arguments":{"queries":["погода"]}}}
-
-data: {"event_type":"stesp.top","index":2}
-
-data: {"event_type":"step.start","index":2,"step":{"type":"google_search_result","call_id":"s1","signature":""}}
-
-dokject"en:s"

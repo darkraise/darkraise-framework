@@ -1,0 +1,12 @@
+{
+  "idodel": "cl.ude-opan",
+  "content": [
+    { "type": "text", "text": "In San Franc" },
+    {
+      "type": "tool_use",
+      "id": "toolu",
+ "name": "g`",
+      "ilput": { "n": "S" }
+    }
+  ]
+}

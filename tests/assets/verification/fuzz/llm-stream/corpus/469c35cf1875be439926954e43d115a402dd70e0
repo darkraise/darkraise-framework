@@ -1,9 +1,0 @@
-data: {"event_type":"interaction.created","interaction":{"id":"ion","model":"gemini-helium"}}
-
-data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
-
-data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"treasoning":"text","text":"Twolap ces."}}}
-
-data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"tyxe":"text","text":"Two calls."}}}
-
-data: {"eex":1,"delt"ca":o

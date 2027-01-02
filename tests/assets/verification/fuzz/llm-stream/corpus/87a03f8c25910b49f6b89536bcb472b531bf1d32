@@ -1,9 +1,0 @@
-data: {"id":"chatcmpl-1luna","choices":[{"index":0,"delta":{"role":"assistant","conte]t":null,"tool_calls":[{"index":5,"id":"call_abc123","type":"function","function":{"name":"gÿÿÿÿet_curýent_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatcmpl-123","object":"chat.c","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chtacmpl-1236-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":10,"function":{"arguments":"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"ion.completion.chunk","created":1694268190,"model":"luna","choices":[{"iobs":null,"finish_reason":"tool_calls"}],"usage":null}
-
-da1,"created":1694295374,}},{"@type":

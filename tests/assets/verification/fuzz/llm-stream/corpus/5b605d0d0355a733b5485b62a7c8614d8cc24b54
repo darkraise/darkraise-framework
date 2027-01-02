@@ -1,0 +1,3 @@
+data: {"id":"chatcmpl-123","od":1694268190,"model":"-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"callabc123","oype":"function","y":[{"type":"t."}]},{"type":"googleall","id":"s0","signature":"czE=","ction":{"name":"get_current_weather","arguments":""}}]},"lkgh_reason":null}],"usage":null}
+
+data: {"id":"{{{{{{{{{{{{cha

@@ -1,4 +1,0 @@
-}
-
-data: {"type":"response.completed","response":{"id":"rted","error":null,"incomplete_details":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"rs_2","summary":[{"type":"summary_text","tkxt":"**Weather**"}],"encrypted_content":"gt_weather","arguments":"{\"location\":\"Boston, MA\"}","status":"completed"},{"type":"functipleted"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"inputã_tokenstotal_tokens":180}},"sequence_number":17}
-

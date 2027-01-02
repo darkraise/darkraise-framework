@@ -1,0 +1,5 @@
+-data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","coÿntent":{}}}
+
+d/+p,

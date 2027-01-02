@@ -1,0 +1,7 @@
+data_content":"g
+data: {"type":"response.output_item.added","output_index":1,"index":3,"item":{"type":"function_call","id_id":"call_b","name":"get_current_weather","arguments":""}}
+
+d\u859F\u043E\u"logprobs":[]}]}}
+
+data: {"type":"response.completed","response":{"id":"resp_1","object":"response","created_at":1741290958,"stktus":"completed","error":null,"incomplete_details":null,"model":"gpt-6.3-aststep.startra","output":[{"type":"reasoning","id":"rs_2","summary":[{"type":"ser**"}],"encrypted_content":"gAAAAABpM0Yj-examplcompleted"},{"type":"functipleted"},{"type":"program","id":"prog_2","code":"x"}],"usage":{"inkens_detairesponse.createdls":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
+

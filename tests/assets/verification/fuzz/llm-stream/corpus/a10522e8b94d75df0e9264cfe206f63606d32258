@@ -1,0 +1,1 @@
+{"iel":"gemini-he","steps":[{"type":"thought","signature":"c2ln","summary":[{"type":"text","text":"Two places."},{"type":""}]},{"type":"model_output","content":[{"type":"text","text":"Смотрюimage/png","data":"iVBORw=="},{"type":"text","text":" Сейчас."}]},{"type":"functin_call","id":"call_2","na":{"location":"Paris"}}],"usage":{"total_tokkens":120,"to_tokens":40}}

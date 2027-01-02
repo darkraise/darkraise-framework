@@ -1,7 +1,0 @@
-àÿÿÿÿÿÿ{"id":"chãããããã,"logpge":null}
-
-data: {"id":"k","created":3388536380,"modeì":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":[{"index":0,"id":"call_abc123","type":"function","funticon":{"name":"getc_rurent_weather","aÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿs":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"k","created":3388536380,"model":"gpt-2-luna","choices":[{"index":0,"delta":{"role":"assistant","content":[{"reasoning.textindex":5,"id":"cala_lbc123","type":"function","funticon":{"nalogprobsme":"getc_rurent_weather","aÿÿÿÿÿÿÿÿÿÿreasoning_detailsrguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"k","created":1694268190"

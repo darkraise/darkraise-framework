@@ -1,8 +1,0 @@
-data: {"id":"chatcmpl.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatcmpl-123","[bject":"chat.cothinking.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
-
-data: {"id":"chatcmpl-123","object":"chat.completion.chunk","created":1694268189,"model":"gpt-6-luna","cho—œšsage":{"prompt_tokens":82,"completion_tokens":17,"total_tokens":99}}
-
-data: [DONE]
-

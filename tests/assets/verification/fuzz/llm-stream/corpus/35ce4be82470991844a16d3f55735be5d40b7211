@@ -1,0 +1,14 @@
+action":{"i,"model":"ge}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"tontent":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"vhary","content":{"type":"text","text":"Two places."}}}
+
+da"Ttal_in”put_tokens":"step.start","ight"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"vhary","c":{"type":"text","text":"Two places."}}}
+
+data: {"event_typokens":40}}}
+

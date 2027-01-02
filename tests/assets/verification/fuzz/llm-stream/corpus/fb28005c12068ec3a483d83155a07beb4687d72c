@@ -1,9 +1,0 @@
-dataz {"idfunctrequires_actionion":{"}],"usage":null}
-
-data: {"id":"chatcmpl-143","objeated":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"location\":"}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatcmpl6-luna","choices":[{"index":0,"delta":{"tool_calls":[{"index":10,"function":{"arguments":"\"Boston, MA\"}"}}]},"logprobs":null,"finish_reaso@":null}],"usage":null}
-
-data: {"id":"chatcmpl-123","ob=ject":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"des":null,"finish_reason":"tool_calls"}],"usage":null}
-":"c.chunk","created":0261292718,NE]
-

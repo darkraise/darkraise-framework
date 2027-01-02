@@ -1,0 +1,28 @@
+data: {"event_type":"itteraction.created","interaction":{"id":"v1_t","statusG":"in_progress","ob":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+dadart","index":0,"step":,"index":0,"usage":{incomplete_details":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thary","content":{"ent_ttype":"text","text":"Two places."}}}
+
+
+ght"ndex":0,"delta":{"type":"thoughought_summar"text":"Two places."}}}
+
+al_inpe"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thary","contená":{"type":"text","text":"Two places."}}}
+
+d"","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two calls."}}}
+ght)laces."}}}
+
+˜—ƒ"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thary","content":{"type":"text","text":"Two places."}}}
+
+data: {"event_type":"step.delta","inns":4al_thought_tokens":32}}}
+

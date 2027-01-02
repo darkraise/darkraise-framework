@@ -1,0 +1,12 @@
+data: {"event_type":"interaction.created","interaction":{"atus":"in_progress","object":"interaction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+type":"text","text":"Two pla."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"tExtplaces."}}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"tExt","text":"Twos."}}}
+","sigsteÿÿ
+
+dat{"inutjsoGn_de0,

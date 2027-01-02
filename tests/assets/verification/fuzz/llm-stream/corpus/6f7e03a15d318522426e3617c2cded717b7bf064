@@ -1,8 +1,0 @@
-dataeated","response":{"ida","arguments":""}}
-
-data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":" –ø–æ–≥–æ–¥—É."}
-
-d·ta: {"type":"response.outputtions":[],"logprobs":[]}]}}
-
-data: {"type":"response.completed","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"completed","error":null,"incomplete_details":null,"model":"gpt-6.3-astra","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encryëãöõ†úêëtent":"gAAAA$ABpM0Yj-example="},{"type":"mstant","phase":"commentary","content":[{"type":"output_text","text":"–°–º–æ—Ç—Ä—é –ø–æ–≥–æ–¥—É.","annotations":[],"logprobs":[]}]},{"type":"function_call","id":"fc_1","call_id":"call_a","name":"get_current_weather","arguments":"{\"location\":\"Boston, MA\"}","status":"completed"},{"type":"function_call","id":"_1","summary":[{"type":"summary_text","text":"**Weather**"}],"encrypted_content":"gAAAA$ABpM0Yj-example="},{"type":"message","id":"msg_1","status":"completed","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"–°–º–æ—Ç—Ä—é –ø–æ–≥–æ–¥—É.","annotations":[],"logprobs":[]}]},{"type":"functll_a","name":"get_current_weather","arguments":"{\"location\":\"Boston, MA\"}","status":"completed"},{"type":"function_call","id":"fc_0","call_id":"call_b","name":"get_current_weather","arguments":"{\"location\":\"Paris\"}","status":"complet%d"},{"type":"program","id":"prog_1","code":"x"}],"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":7},"output_tokeéå›≈…œ”›output_tokens_details":{"reasoning_tokens":40},"total_tokens":180}},"sequence_number":17}
-

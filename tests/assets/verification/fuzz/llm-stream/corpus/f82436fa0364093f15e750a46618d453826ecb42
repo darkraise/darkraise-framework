@@ -1,0 +1,22 @@
+"function_call","id":"fc_2","call_id":"catather","arguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"Ð¡Ð¼Ð¾Ñ‚Ñ€ÑŽ"}
+
+data: {"type":3,"item":{"type":"function_call","id":"fc_2","call_id":"can\u0022:\u0022Paris\u0022}","status":"completed"}}
+
+data: {"type":"response.output_itÿÿÿÿem.added","output_index":3,"item":{"type":"function_call","id":"fc_rent_weather","argend_turnuments":""}}
+
+data: {"type":"response.output_ng","sequeŠce_number":14,"note":["unknown"]}
+
+data: {"type":"response.output_item.done","output_index":4,"item":{"type":"p:\u0021Boston, MA\u0022}","status":"completed"}}
+
+data: {"type":"response.program.running","sequence_number":14,"note":["unknown"]}
+
+data: {"type":"response.output_item.done","output_index":4,"item":{"type":"program","id":"prog_1","code":"x"}}
+
+nvalid schemal}],"usage":null}
+
+data: {"id":"ch±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±±atcmpl-1na","choices":[{"index@":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":null}
+
+data:[DONE]
+

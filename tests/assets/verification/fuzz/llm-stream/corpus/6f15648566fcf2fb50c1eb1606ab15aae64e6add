@@ -1,0 +1,12 @@
+data: {"event_type":"interacteated","interaction":{"id":"v1_t","statusl":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"typ":240,"total_output_@otal_tokens":39}}
+
+data: {"event_type":"step.start","index":1,"step":{"type":"google_search_call","id":"s1","signatur+":"response.content_part.added"}}
+
+dataaent","iodex":-0}
+
+data: {"event_tindex":2}
+
+data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","statqs":"-helium","usage":{"t":40}}}
+

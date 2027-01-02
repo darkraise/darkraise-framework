@@ -1,9 +1,0 @@
-da{"id":"resp_rent_weather","arguments":""}
-}
-data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Смотрю"}
-
-daa:"co,]}}
-
-data: {"type":"response.completed","response":{"id":"resp_2","object":"_turn1","summary":[]}}
-
-responsutpuO_text","text":"�e"

@@ -1,4 +1,0 @@
-data: {"event_type":"interacop","inexd":3}
-
-data: {"event_type":"interaction.completed","interaction":{"id":"v1_t","status":"r©©interaction","model":"gemini-helium","usage":{"total_t_output_tokens":20,"total_thought_tokens":40}}}
-

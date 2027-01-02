@@ -1,0 +1,30 @@
+data: {"event_type":"interaction.created","interaction":{"id":"v1_t","statusect":"interaction","model":"gemini-helium"}}
+
+data: {"event_type":"step.start","index":0,"step":{"type":"thought"}}
+
+data: {"event_type":"step.delta","index":0,"delta":{"type":"thought_summary","content":{"type":"text","text":"Two places."}}}
+
+data: {"even":0,"delta":{"type":"thought_summary","content":{"type":"taxt","text":"Two calls."}}}
+
+data: {"event_typepe":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":3,"step":{"type":"model_output","content":[{"type":"text","text":"–°–º–æ"}]}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"text":"—Ç—Ä—é"}}
+
+data: {"event_type":"step.start","index":5,"step":{"type":"function_call","id":"call_2","name":"get_weather","arguments":{}}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"arguments_delta","arguments":"{\"location\":\"Par"}}
+
+data: {"event_type":"step.delta","index":3,"delta":{"type":"text","text":""}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_search_result","is_error":false,"result":[{"title":"a"}]}}
+
+data: {"event_type":"step.delta","index":2,"delta":{"type":"google_seöçúó_result","signature":"czI=","result":[{"title":"b"}]}}
+
+data: {"event_type":"step.stop","index":2}
+
+data: {"event_type":"step.start","index":stop","index":3}
+
+data: {t_tokens":40}}}
+

@@ -1,0 +1,14 @@
+data: {"type":"response.creher**","sequence_number":3}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reale="}}
+
+dtem":{"tguments":""}}
+
+data: {"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":" погоду."}
+
+data: {"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","id":"fc","code":"x"}}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"ty[e":"message","id":"msg_1","status":"completed","role":"assistant","phase":"commentary","content":[{"type":"output_ext","text":"\u0421\u043C\u043E\u0434\u0443.","annotations":[],"logprobs":[]}]}}
+
+data: {"typeresponse.completed","r8}
+

@@ -1,6 +1,0 @@
-data: {"id":"chatcmpl-123","object":"chat.completio","choices":[{"index":0,"delta":{"role":"assistant","cont컴컴컴컴컴컴┙컴컴컴컴컴컴컴컴ent":null,"tool_calls":[{"index":0,"id":"call_abc061","type":"function","func밿on":{"name":"get_current_weather","arguments":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-data: {"id":"chatna","choices":[{"index":0,"delta":{"tool[call컴컴컴컴컴컴ent":null,"tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"naresponse.output_item.ats":""}}]},"logprobs":null,"finish_reason":null}],"usage":null}
-
-dat:{  ]
-}

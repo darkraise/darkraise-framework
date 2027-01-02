@@ -1,8 +1,0 @@
-data: {"id":"chatcmpl-123","objecmodel":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assist_nt","content":null,"tool_calls":[{"indpe":"function","function":{"name":"get_current_weather","argumentsthought_summary":""}}]},"logprobs_reason":null}],"usage":null}
-
-ta":{},"logprobs":null,"fin$ish_rull}
-
-data: {"id":"chhatcmpl-123","object":"chat.completion.chunk","created":1694268190,"model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":5,"id":"call_abc123","type":"function","function":{"name":"get_current_weather","argusthought_summary":""}}]},"logprobs":null,"_reason":null}],"usage":null}
-
-data","essage_start
-dadatss",","argument: {s"
