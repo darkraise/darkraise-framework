@@ -37,6 +37,15 @@ PACKAGES = {
         "torch": "2.16.0+cpu",
         "transformers": "5.27.1",
     },
+    "embedders": {
+        "numpy": "2.6.0",
+        "safetensors": "0.8.0",
+        "sentence-transformers": "6.3.0",
+        "sentencepiece": "0.2.3",
+        "tokenizers": "0.23.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1",
+    },
     "marian": {"ctranslate2": "4.9.5", "numpy": "2.6.0", "sentencepiece": "0.2.3", "torch": "2.16.0+cpu", "transformers": "5.27.1"},
     "encoders": {
         "numpy": "2.6.0",
@@ -1176,6 +1185,133 @@ def write_encoders(folder, neutral):
     write_bytes(os.path.join(folder, "expected.f32"), floats.data)
 
 
+# ---- models that make vectors of texts
+
+EMBEDDER_LENGTH = 60
+EMBEDDER_DIMENSIONS = 12
+# The flags of older files, and the name of newer ones.
+EMBEDDERS = {
+    "bert-mean": (
+        "Bert",
+        {"pooling_mode_cls_token": False, "pooling_mode_mean_tokens": True, "pooling_mode_max_tokens": False},
+        {"query": "query: ", "passage": "passage: "},
+    ),
+    "xlm-roberta-first": ("XLMRoberta", {"pooling_mode_cls_token": True, "pooling_mode_mean_tokens": False}, None),
+    "xlm-roberta-last": ("XLMRoberta", {"pooling_mode": "lasttoken"}, {"web_search_query": "find: ", "document": ""}),
+    "xlm-roberta-mean": ("XLMRoberta", {"pooling_mode": ["mean"]}, None),
+}
+
+
+def write_embedder_files(folder, tokenizer, pooling, prompts):
+    """What sentence-transformers wants beside a model of transformers."""
+    modules = []
+    for i, (kind, path) in enumerate((("Transformer", ""), ("Pooling", "1_Pooling"), ("Normalize", "2_Normalize"))):
+        modules.append({"idx": i, "name": str(i), "path": path, "type": f"sentence_transformers.models.{kind}"})
+    os.makedirs(os.path.join(folder, "1_Pooling"))
+    tokenizer.save(os.path.join(folder, "tokenizer.json"))
+    marks = {"bos_token": "<s>", "cls_token": "<s>", "eos_token": "</s>", "sep_token": "</s>", "pad_token": "<pad>"}
+    files = {
+        "modules.json": modules,
+        "1_Pooling/config.json": {"word_embedding_dimension": ENCODER_SHAPE["hidden_size"], **pooling},
+        "sentence_bert_config.json": {"max_seq_length": EMBEDDER_LENGTH, "do_lower_case": False},
+        "tokenizer_config.json": {"tokenizer_class": "PreTrainedTokenizerFast", **marks},
+    }
+    if prompts is not None:
+        files["config_sentence_transformers.json"] = {"prompts": prompts, "default_prompt_name": None}
+    for name, content in files.items():
+        write_json(os.path.join(folder, name), content, indent=2)
+
+
+def text_vector(model, text, **options):
+    """The vector of a text, which 64-bit numbers have to give as well."""
+    import copy
+
+    import numpy as np
+
+    found, exact = (
+        network.encode([text], convert_to_numpy=True, show_progress_bar=False, **options).astype(np.float32)
+        for network in (model, copy.deepcopy(model).double())
+    )
+    if distance(found, exact) > STABLE:
+        raise SystemExit("a vector hangs on rounding")
+    return found
+
+
+def write_embedder(folder, tokenizer, kind, pooling, prompts, texts, seed, floats):
+    import copy
+
+    import sentence_transformers
+    import transformers
+
+    start_torch(seed)
+    offset = 2 if kind == "XLMRoberta" else 0
+    config = getattr(transformers, kind + "Config")(
+        **ENCODER_SHAPE,
+        vocab_size=tokenizer.get_vocab_size(),
+        max_position_embeddings=64 + offset,
+        pad_token_id=1,
+        type_vocab_size=1 if offset else 2,
+        layer_norm_eps=1e-5 if offset else 1e-12,
+    )
+    scatter(getattr(transformers, kind + "Model")(config)).save_pretrained(folder)
+    write_embedder_files(folder, tokenizer, pooling, prompts)
+    model = sentence_transformers.SentenceTransformer(
+        folder, device="cpu", local_files_only=True, model_kwargs={"attn_implementation": "eager"}
+    )
+
+    jobs = [(None, text) for text in texts]
+    jobs += [(purpose, texts[0]) for purpose in ("query", "document") if prompts]
+    cases = []
+    for purpose, text in jobs:
+        names = {"query": ("query", "web_search_query"), "document": ("document", "passage", "corpus")}.get(purpose, ())
+        prompt = next((prompts[name] for name in names if name in prompts), "")
+        ids = tokenizer.encode(prompt + text).ids
+        if model.preprocess([prompt + text])["input_ids"][0].tolist() != ids:
+            raise SystemExit("the reference reads other tokens")
+        # Cutting a vector takes its length away, and the reference gives it again only when asked.
+        shortened = text_vector(model, text, prompt=prompt, truncate_dim=EMBEDDER_DIMENSIONS, normalize_embeddings=True)
+        vector = text_vector(model, text, prompt=prompt)
+        cases.append(
+            {"input": purpose, "text": text, "tokens": ids, "vector": floats.add(vector), "shortened": floats.add(shortened)}
+        )
+
+    first = text_vector(model, texts[0])
+    others = []
+    for term, network in encoder_controls(model[0].model, offset):
+        other = copy.deepcopy(model)
+        other[0].model = network
+        others.append((term, other))
+    for mode in ("cls", "mean", "lasttoken"):
+        if mode != model[1].pooling_mode:
+            other = copy.deepcopy(model)
+            other[1] = sentence_transformers.sentence_transformer.modules.Pooling(config.hidden_size, pooling_mode=mode)
+            others.append((f"the pooling {mode}", other))
+    other = copy.deepcopy(model)
+    del other[2]
+    others.append(("the length of the vector", other))
+    controls = []
+    for term, other in others:
+        vector = text_vector(other, texts[0])
+        moved = distance(vector, first)
+        print(f"  {term} moves the vector by {moved:.4f}", flush=True)
+        if moved < VISIBLE:
+            raise SystemExit("the changed term is not visible")
+        controls.append({"term": term, "vector": floats.add(vector)})
+    return {"id": os.path.basename(folder), "cases": cases, "controls": controls}
+
+
+def write_embedders(folder, neutral):
+    texts = [neutral["russian"][4], neutral["russian"][21], neutral["english"][3], "Я.", ""]
+    tokenizer = unigram_tokenizer(neutral["russian"] + neutral["english"], 320)
+    floats = Floats()
+    models = []
+    for seed, (name, (kind, pooling, prompts)) in enumerate(EMBEDDERS.items()):
+        print(name, flush=True)
+        models.append(write_embedder(os.path.join(folder, name), tokenizer, kind, pooling, prompts, texts, 70 + seed, floats))
+    write_json(os.path.join(folder, "expected.json"), {"models": models})
+    write_bytes(os.path.join(folder, "expected.f32"), floats.data)
+
+
 # ---- language models
 
 # The heads together are wider than a row between two layers, and keys and values have fewer of them.
@@ -1508,7 +1644,12 @@ def write_decoders(folder, neutral):
 
 # ---- the corpus
 
-FAMILIES = {"decoders": write_decoders, "encoders": write_encoders, "marian": write_marian}
+FAMILIES = {
+    "decoders": write_decoders,
+    "embedders": write_embedders,
+    "encoders": write_encoders,
+    "marian": write_marian,
+}
 
 
 def write_family(name, out):

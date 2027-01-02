@@ -115,6 +115,182 @@
         }
       ]
     },
+    "embedders": {
+      "packages": {
+        "numpy": "2.6.0",
+        "safetensors": "0.8.0",
+        "sentence-transformers": "6.3.0",
+        "sentencepiece": "0.2.3",
+        "tokenizers": "0.23.3",
+        "torch": "2.16.0+cpu",
+        "transformers": "5.27.1"
+      },
+      "logitsTolerance": 0.0001,
+      "expected": "cases/embedders/expected.json",
+      "floats": "cases/embedders/expected.f32",
+      "files": [
+        {
+          "path": "cases/embedders/bert-mean/1_Pooling/config.json",
+          "bytes": 144,
+          "sha256": "bae8bfb70b03e62d20b37eedf5b4aee7517d732b157a9b54687bfc30e8d07399"
+        },
+        {
+          "path": "cases/embedders/bert-mean/config.json",
+          "bytes": 662,
+          "sha256": "a408629abb58ee7d73f79c7e6d857894fa96f1e50715e4668a01e02ed1be51de"
+        },
+        {
+          "path": "cases/embedders/bert-mean/config_sentence_transformers.json",
+          "bytes": 105,
+          "sha256": "d186486bc035ef23388fdac94f147b6e5c2be001662d7b95660a79ad00cbdb6f"
+        },
+        {
+          "path": "cases/embedders/bert-mean/model.safetensors",
+          "bytes": 126480,
+          "sha256": "90c88007456985eba60d008d03bfaff31e77947f1bc416dc72d5844175daa712"
+        },
+        {
+          "path": "cases/embedders/bert-mean/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/bert-mean/sentence_bert_config.json",
+          "bytes": 53,
+          "sha256": "9604fa1d9ff2a8b7d5e4cc42b777558bbbead2b23e1e7bee8091e5535bfa44cd"
+        },
+        {
+          "path": "cases/embedders/bert-mean/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/embedders/bert-mean/tokenizer_config.json",
+          "bytes": 165,
+          "sha256": "f677416f1bc635315afac1dcfa4d7066b2dd4a4f0952a6c36359f5ca79ab2802"
+        },
+        {
+          "path": "cases/embedders/expected.f32",
+          "bytes": 7808,
+          "sha256": "d0602a092c386935bb5da2cff49c2ca76bef6b33fdbb5b0872f8c30d56d3bc3a"
+        },
+        {
+          "path": "cases/embedders/expected.json",
+          "bytes": 9604,
+          "sha256": "db2cf1a1d46885213edfd99f034aa9c4b0db7663a0684aed5b960276e18e165d"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/1_Pooling/config.json",
+          "bytes": 108,
+          "sha256": "c5c494cf9d1aa4b5cea028cb262d94d3eb01836e4ac71dae9fd6edf6a2a1b216"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/config.json",
+          "bytes": 669,
+          "sha256": "9f8cc96685742b63e686b833f75e050bcbdbf2ed338d40407cc889b7d5494ace"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/model.safetensors",
+          "bytes": 126608,
+          "sha256": "1de66d32f22439122b3aed490501b8108080b67542c9ab4f1708a42310397ea3"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/sentence_bert_config.json",
+          "bytes": 53,
+          "sha256": "9604fa1d9ff2a8b7d5e4cc42b777558bbbead2b23e1e7bee8091e5535bfa44cd"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-first/tokenizer_config.json",
+          "bytes": 165,
+          "sha256": "f677416f1bc635315afac1dcfa4d7066b2dd4a4f0952a6c36359f5ca79ab2802"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/1_Pooling/config.json",
+          "bytes": 68,
+          "sha256": "d5b2c6da0ef436d84602449c5632a043ee302f3d5d2771ec42486983ecb02de0"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/config.json",
+          "bytes": 669,
+          "sha256": "9f8cc96685742b63e686b833f75e050bcbdbf2ed338d40407cc889b7d5494ace"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/config_sentence_transformers.json",
+          "bytes": 107,
+          "sha256": "7fe2ae1cb9a5f949bb8ad4b96436e8e401fcad54921b152caeb8724a32063bf5"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/model.safetensors",
+          "bytes": 126608,
+          "sha256": "51df40ace6108ef71a9bec22cbf1f0e8bcc4c9372b194b5dd858faeac76a9321"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/sentence_bert_config.json",
+          "bytes": 53,
+          "sha256": "9604fa1d9ff2a8b7d5e4cc42b777558bbbead2b23e1e7bee8091e5535bfa44cd"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-last/tokenizer_config.json",
+          "bytes": 165,
+          "sha256": "f677416f1bc635315afac1dcfa4d7066b2dd4a4f0952a6c36359f5ca79ab2802"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/1_Pooling/config.json",
+          "bytes": 73,
+          "sha256": "528e921c569991aac5621ba6c2d461df7f4c93b77c589163371c1ad499278b90"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/config.json",
+          "bytes": 669,
+          "sha256": "9f8cc96685742b63e686b833f75e050bcbdbf2ed338d40407cc889b7d5494ace"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/model.safetensors",
+          "bytes": 126608,
+          "sha256": "75b80a36243578f343afbf5209fdff77649c32726dad597b2f83fc734163f6b4"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/modules.json",
+          "bytes": 350,
+          "sha256": "21ddb3037a55ebf4549eb5c1dc44c3f28f10b56ec7f1335c92fd90e5b30d88ac"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/sentence_bert_config.json",
+          "bytes": 53,
+          "sha256": "9604fa1d9ff2a8b7d5e4cc42b777558bbbead2b23e1e7bee8091e5535bfa44cd"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/tokenizer.json",
+          "bytes": 19140,
+          "sha256": "401923f5f7bf7e4b0c613d8c88f408634cbe2bf9f525235c26bbe8649d4090ee"
+        },
+        {
+          "path": "cases/embedders/xlm-roberta-mean/tokenizer_config.json",
+          "bytes": 165,
+          "sha256": "f677416f1bc635315afac1dcfa4d7066b2dd4a4f0952a6c36359f5ca79ab2802"
+        }
+      ]
+    },
     "encoders": {
       "packages": {
         "numpy": "2.6.0",

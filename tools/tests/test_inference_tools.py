@@ -93,6 +93,15 @@ class ModelsTests(unittest.TestCase):
         self.assertIn("MiB free", error)
         self.assertEqual([], self.urls)
 
+    def test_fetches_one_model_of_a_set(self):
+        other = models.SETS["tiny"][0]._replace(folder="other")
+        models.SETS["tiny"].append(other)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, models.main(["fetch", "tiny", "--only", "other", "--to", self.root]))
+            with self.assertRaises(SystemExit):
+                models.main(["fetch", "tiny", "--only", "none", "--to", self.root])
+        self.assertEqual(["other"], os.listdir(self.root))
+
     def test_every_model_is_pinned(self):
         for name, entries in models.SETS.items():
             for model in entries:
@@ -213,6 +222,20 @@ class GoldenTests(unittest.TestCase):
         for case in corrector["corrections"]:
             self.assertIn(case["corrected"], neutral["russian"])
         self.assertTrue(any(case["text"] == case["corrected"] for case in corrector["corrections"]))
+
+    def test_embedders_cover_every_pooling_and_prompt(self):
+        self.require_fetched()
+        family = self.families["embedders"]
+        models = {model["id"]: model for model in load(family["expected"])["models"]}
+        self.assertEqual({"bert-mean", "xlm-roberta-first", "xlm-roberta-last", "xlm-roberta-mean"}, set(models))
+        for name, model in models.items():
+            self.assertEqual(7, len({control["term"] for control in model["controls"]}))
+            has_prompts = f"cases/embedders/{name}/config_sentence_transformers.json" in {file["path"] for file in family["files"]}
+            self.assertEqual({None, "query", "document"} if has_prompts else {None}, {case["input"] for case in model["cases"]})
+            self.assertIn("", [case["text"] for case in model["cases"]])
+            for case in model["cases"]:
+                self.assertEqual((1, 32), (case["vector"]["rows"], case["vector"]["columns"]))
+                self.assertLess(case["shortened"]["columns"], 32)
 
     def test_decoders_cover_every_network_in_both_files(self):
         self.require_fetched()
