@@ -16,11 +16,13 @@ public sealed class CookieFile
     /// <param name="folder">The profile.</param>
     /// <param name="writer">What writes it.</param>
     /// <param name="box">What encrypts it.</param>
-    public CookieFile(IProfileFolder folder, ProfileWriter writer, ISecretBox box)
+    /// <param name="clock">The time.</param>
+    public CookieFile(IProfileFolder folder, ProfileWriter writer, ISecretBox box, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(clock);
         _list = new(
             FileName,
             folder,
@@ -28,7 +30,9 @@ public sealed class CookieFile
             box,
             ProfileJson.Files.ListWebCookie,
             static cookie => cookie is { Name: not null, Value: not null, Domain: not null, Path: not null },
-            static cookie => new(cookie.Domain, cookie.IsHostOnly, cookie.Path, cookie.Name)
+            static cookie => new(cookie.Domain, cookie.IsHostOnly, cookie.Path, cookie.Name),
+            static cookie => cookie.Expires,
+            clock
         );
     }
 

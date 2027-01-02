@@ -44,7 +44,8 @@ on it for the list of pages.
 
 Everything is in `%LOCALAPPDATA%\Darkraise\Browser`, on this computer alone: settings with the zoom of sites, bookmarks, 90 days of
 history, the lists of downloads and recent files, the open tabs, and, encrypted for the user, the cookies that sites want kept,
-what they store with scripts (`localStorage`) and which of them want https alone (`https.bin`).
+what they store with scripts (`localStorage`) and which of them want https alone (`https.bin`). Several browsers may share it: a
+cookie or a site that ends in one of them stays where another has renewed it.
 
 - A page is shown before all its files are there. Until they are, the tab and the progress line show that it loads and Stop ends
   the rest; the page can be used, and reloaded with the keys. Its icon is read at the end.

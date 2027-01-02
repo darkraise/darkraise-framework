@@ -225,18 +225,18 @@ public sealed class ProfileStoresTests
         profile.Cookies.Save([Cookie("sid", "secret", now.AddDays(1))]);
         await profile.Writer.FlushAsync();
         var writer = new ProfileWriter(_disk, _clock);
-        var other = new CookieFile(_disk, writer, _disk);
+        var other = new CookieFile(_disk, writer, _disk, _clock);
         other.Read();
         other.Save([Cookie("sid", "secret", now.AddDays(1)), Cookie("b", "2", now.AddDays(1))]);
         profile.Cookies.Save([]);
         await Task.WhenAll(profile.Writer.FlushAsync(), writer.FlushAsync());
-        Assert.Equal(["b"], new CookieFile(_disk, profile.Writer, _disk).Read().Select(cookie => cookie.Name));
+        Assert.Equal(["b"], new CookieFile(_disk, profile.Writer, _disk, _clock).Read().Select(cookie => cookie.Name));
 
         await profile.Cookies.ClearAsync();
         Assert.False(_disk.Files.ContainsKey("cookies.bin"));
         Assert.Empty(profile.Cookies.Read());
         _disk.Files["cookies.bin"] = [1, 2, 3];
-        Assert.Empty(new CookieFile(_disk, profile.Writer, _disk).Read());
+        Assert.Empty(new CookieFile(_disk, profile.Writer, _disk, _clock).Read());
         Assert.Equal([1, 2, 3], _disk.Files["cookies.bin.bad"]);
     }
 
@@ -348,7 +348,7 @@ public sealed class ProfileStoresTests
         Assert.DoesNotContain("bank", TextOf("https.bin"));
         Assert.Equal([bank, shop], profile.StrictHosts.Read());
         var writer = new ProfileWriter(_disk, _clock);
-        var other = new StrictHostFile(_disk, writer, _disk);
+        var other = new StrictHostFile(_disk, writer, _disk, _clock);
         other.Read();
 
         profile.StrictHosts.Save([shop]);
@@ -356,10 +356,33 @@ public sealed class ProfileStoresTests
         other.Save([bank, shop, wiki]);
         await writer.FlushAsync();
 
-        Assert.Equal([shop, wiki], new StrictHostFile(_disk, writer, _disk).Read());
+        Assert.Equal([shop, wiki], new StrictHostFile(_disk, writer, _disk, _clock).Read());
         Assert.True(await profile.ClearAsync(BrowsingData.Cookies));
         Assert.DoesNotContain("https.bin", _disk.Files.Keys);
         Assert.Empty(profile.StrictHosts.Read());
+    }
+
+    [Fact]
+    public async Task What_ends_in_one_browser_stays_where_another_has_renewed_it()
+    {
+        DateTimeOffset now = _clock.GetUtcNow();
+        StrictHost bank = new("bank.example", now.AddDays(1), false);
+        StrictHost shop = new("shop.example", now.AddDays(1), false);
+        StrictHost renewed = bank with { Ends = now.AddDays(2) };
+        BrowserProfile profile = Open();
+        profile.StrictHosts.Save([bank, shop]);
+        await profile.Writer.FlushAsync();
+        var writer = new ProfileWriter(_disk, _clock);
+        var other = new StrictHostFile(_disk, writer, _disk, _clock);
+        other.Read();
+        other.Save([renewed, shop]);
+        await writer.FlushAsync();
+
+        _clock.Advance(TimeSpan.FromDays(1));
+        profile.StrictHosts.Save([]);
+        await profile.Writer.FlushAsync();
+
+        Assert.Equal([renewed], new StrictHostFile(_disk, writer, _disk, _clock).Read());
     }
 
     [Fact]

@@ -48,8 +48,8 @@ public sealed class BrowserProfile
         History = new VisitHistory(folder, Writer, clock);
         Recent = new RecentFiles(folder, Writer, clock);
         Downloads = new Downloads(folder, Writer, clock, mark, post);
-        Cookies = new CookieFile(folder, Writer, box);
-        StrictHosts = new StrictHostFile(folder, Writer, box);
+        Cookies = new CookieFile(folder, Writer, box, clock);
+        StrictHosts = new StrictHostFile(folder, Writer, box, clock);
         _storage = new StorageFiles(folder, Writer, box, clock);
         Storage = new WebStorage(_storage);
         Session = new LastSession(folder, Writer, clock);

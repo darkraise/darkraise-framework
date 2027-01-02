@@ -16,11 +16,13 @@ public sealed class StrictHostFile
     /// <param name="folder">The profile.</param>
     /// <param name="writer">What writes it.</param>
     /// <param name="box">What encrypts it.</param>
-    public StrictHostFile(IProfileFolder folder, ProfileWriter writer, ISecretBox box)
+    /// <param name="clock">The time.</param>
+    public StrictHostFile(IProfileFolder folder, ProfileWriter writer, ISecretBox box, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(clock);
         _list = new(
             FileName,
             folder,
@@ -28,7 +30,9 @@ public sealed class StrictHostFile
             box,
             ProfileJson.Files.ListStrictHost,
             static host => host.Host is not null,
-            static host => host.Host
+            static host => host.Host,
+            static host => host.Ends,
+            clock
         );
     }
 

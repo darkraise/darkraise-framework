@@ -14,6 +14,8 @@ internal sealed class SecretList<TKey, T>
 {
     private readonly ProfileFile<IReadOnlyList<T>> _file;
     private readonly Func<T, TKey> _keyOf;
+    private readonly Func<T, DateTimeOffset?> _endOf;
+    private readonly TimeProvider _clock;
 
     // What the file has of this browser, as far as it knows. Another browser may keep others there.
     private Dictionary<TKey, T> _saved = [];
@@ -28,6 +30,8 @@ internal sealed class SecretList<TKey, T>
     /// <param name="type">How a list is written.</param>
     /// <param name="isWhole">Whether a thing that was read lacks nothing.</param>
     /// <param name="keyOf">Gets the key of a thing.</param>
+    /// <param name="endOf">Gets when a thing ends.</param>
+    /// <param name="clock">The time.</param>
     public SecretList(
         string name,
         IProfileFolder folder,
@@ -35,10 +39,12 @@ internal sealed class SecretList<TKey, T>
         ISecretBox box,
         JsonTypeInfo<List<T>> type,
         Func<T, bool> isWhole,
-        Func<T, TKey> keyOf
+        Func<T, TKey> keyOf,
+        Func<T, DateTimeOffset?> endOf,
+        TimeProvider clock
     )
     {
-        _keyOf = keyOf;
+        (_keyOf, _endOf, _clock) = (keyOf, endOf, clock);
         _file = new(
             name,
             folder,
@@ -70,11 +76,16 @@ internal sealed class SecretList<TKey, T>
         [
             .. now.Where(thing => !thing.Value.Equals(_saved.GetValueOrDefault(thing.Key))).Select(thing => thing.Value),
         ];
-        HashSet<TKey> replaced = [.. changed.Select(_keyOf), .. _saved.Keys.Where(key => !now.ContainsKey(key))];
-        if (replaced.Count == 0)
+        T[] gone = [.. _saved.Where(thing => !now.ContainsKey(thing.Key)).Select(thing => thing.Value)];
+        if (changed.Length + gone.Length == 0)
             return;
         _saved = now;
-        _file.Change(others => [.. others.Where(thing => !replaced.Contains(_keyOf(thing))), .. changed]);
+        DateTimeOffset time = _clock.GetUtcNow();
+        // One that ended by itself may have been renewed by another browser since.
+        HashSet<TKey> replaced = [.. changed.Concat(gone.Where(HasTime)).Select(_keyOf)];
+        _file.Change(others => [.. others.Where(thing => HasTime(thing) && !replaced.Contains(_keyOf(thing))), .. changed]);
+
+        bool HasTime(T thing) => _endOf(thing) > time;
     }
 
     /// <summary>Deletes the file at once. Those of the network are to be cleared before, or the next save brings them back.</summary>
