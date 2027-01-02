@@ -174,6 +174,12 @@ public sealed class NetworkRequest
     public NetworkRedirect Redirect { get; init; }
 
     /// <summary>
+    /// Gets what is asked, on any thread, with the address of each redirect before it is followed: false ends the request with
+    /// <see cref="NetworkFailure.RefusedRedirect"/>. Null where the page follows any.
+    /// </summary>
+    public Func<string, bool>? MayRedirectTo { get; init; }
+
+    /// <summary>
     /// Gets whether another origin is asked before the request in <see cref="NetworkMode.Cors"/>, though a form could have sent
     /// it too: an upload that is watched tells whether there is a server.
     /// </summary>

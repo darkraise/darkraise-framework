@@ -64,6 +64,35 @@ public sealed class HttpPageNetworkRedirectTests
         Assert.Null(sites.Asked.Last().Header("Authorization"));
     }
 
+    [Fact]
+    public async Task The_page_says_where_a_redirect_may_lead()
+    {
+        await using var sites = new PageSites();
+        var asked = new List<string>();
+        sites.Serve(
+            "wiki.example",
+            ask => PageSites.Reply(302, "", $"Location: {(ask.Target == "/a" ? "/b" : "http://other.example/c")}")
+        );
+        sites.Serve("other.example", _ => PageSites.Reply(200));
+
+        using NetworkResponse answer = await sites.Network.SendAsync(
+            new NetworkRequest
+            {
+                Address = "http://wiki.example/a",
+                Destination = NetworkDestination.Image,
+                MayRedirectTo = address =>
+                {
+                    asked.Add(address);
+                    return !address.StartsWith("http://other.example/", StringComparison.Ordinal);
+                },
+            }
+        );
+
+        Assert.Equal(NetworkFailure.RefusedRedirect, answer.Failure);
+        Assert.Equal(["http://wiki.example/b", "http://other.example/c"], asked);
+        Assert.Equal(["GET /a", "GET /b"], sites.Asked.Select(ask => ask.Line));
+    }
+
     [Theory]
     [InlineData("http://", NetworkFailure.BadAnswer)]
     [InlineData("http://a b.example:99999/", NetworkFailure.BadAnswer)]
