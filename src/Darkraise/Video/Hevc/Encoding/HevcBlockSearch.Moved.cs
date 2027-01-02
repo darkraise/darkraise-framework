@@ -12,6 +12,9 @@ internal sealed partial class HevcBlockSearch
     // The parameters of a vector's cost count 1/512 of a bit.
     private const double Fraction = 1 / 512.0;
 
+    // How much worse a way can be at first sight than the best one, and is still tried.
+    private const double MovedLimit = 1.1;
+
     private readonly ushort[] _made = new ushort[64 * VectorSearch.Stride];
     private readonly Way[] _ways = new Way[HevcStreamWriter.MergeCandidates + 7];
     private readonly Move[] _moves = new Move[2];
@@ -47,7 +50,7 @@ internal sealed partial class HevcBlockSearch
         _derivation.Begin(inter, references);
         _predictor = new HevcInterPredictor(_maps.Sps);
         _predictor.Begin(_picture, inter, references);
-        _search = new HevcVectorSearch(_shared.VectorCosts!, _bits) { MostSample = (1 << _bits) - 1 };
+        _search = new HevcVectorSearch(_shared.VectorCosts!, _bits) { MostSample = (1 << _bits) - 1, Rounds = 3 };
         _search.LookIn(_shared.Planes[0][0]);
         _references = inter.ActiveReferences;
         _patternPrice = 0.3 * 0.625 * Math.Pow(2, _quantizer / 6.0) * (1 << _bits - 8) * Fraction;
@@ -78,13 +81,12 @@ internal sealed partial class HevcBlockSearch
         _count = merged;
         _ways[_count++] = AddWhole(x, y, log2);
         double whole = _ways[_count - 1].Estimate;
-        if (_depth.HasHalves)
+        // Halves seldom help where the motion beside the block does, and not in the largest and smallest blocks.
+        if (_depth.HasHalves && log2 is > Smallest and < Largest && !isEmpty && (merged == 0 || whole < _ways[0].Estimate))
         {
             double rows = AddHalves(HevcPartMode.TwoRows, x, y, size),
                 columns = AddHalves(HevcPartMode.TwoColumns, x, y, size);
-            if (merged > 0)
-                whole = Math.Min(whole, _ways[0].Estimate);
-            if (_depth.HasUnevenHalves && log2 > Smallest)
+            if (_depth.HasUnevenHalves)
             {
                 if (rows < whole)
                 {
@@ -111,7 +113,7 @@ internal sealed partial class HevcBlockSearch
         }
 
         Sort(0);
-        for (int i = 0; i < _count && tried < _depth.Moved && _ways[i].Estimate <= 1.3 * least; i++, tried++)
+        for (int i = 0; i < _count && tried < _depth.Moved && _ways[i].Estimate <= MovedLimit * least; i++, tried++)
             Try(_ways[i], x, y, log2);
         PutMotion(HevcMotion.Intra, x, y, size, size);
         return Math.Max(least, double.Epsilon);
@@ -315,7 +317,7 @@ internal sealed partial class HevcBlockSearch
                     _depth.Reach
                 )
                 : _search.Find(plane, near, false, [near, Double(second), whole[index]], Math.Max(_depth.Reach / 4, 1));
-            double cost = _search.TryPart(vector);
+            double cost = _search.Least;
             foreach (HevcVector one in (ReadOnlySpan<HevcVector>)[first, second])
             {
                 if (IsAllowed(one) && Double(one) != vector && _search.TryPart(Double(one)) is var own && own < cost)

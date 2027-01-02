@@ -1,4 +1,9 @@
+using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
+using Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
+using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
+using Darkraise.Imaging.Codecs.Avif.Av1.Search;
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Pixels;
@@ -33,6 +38,12 @@ internal static partial class SimdChecks
         checks.Add(new(AvifModule, "simd DistortionSimd.Combine", AvifCombine));
         checks.Add(new(AvifModule, "simd CdefSimd.FindDirection", AvifCdefDirection));
         checks.Add(new(AvifModule, "simd CdefSimd.FilterBlock", AvifCdefFilter));
+        checks.Add(new(AvifModule, "simd Dequantizer.Scale", AvifDequantize));
+        checks.Add(new(AvifModule, "simd Quantizer.Quantize", AvifQuantize));
+        checks.Add(new(AvifModule, "simd CoefficientWriter.InitLevels", AvifInitLevels));
+        checks.Add(new(AvifModule, "simd DistortionSimd.Residual", AvifResidual));
+        checks.Add(new(AvifModule, "simd Distortion.Hadamard", AvifHadamard));
+        checks.Add(new(AvifModule, "simd IntraCnnPartition.Predict", AvifCnn));
         checks.Add(new(AvifModule, "simd LoopFilterSimd.Filter", AvifLoopFilter));
         checks.Add(new(AvifModule, "simd RestorationSimd.Wiener", AvifWiener));
         checks.Add(new(AvifModule, "simd RestorationSimd.SelfGuided", AvifSelfGuided));
@@ -42,6 +53,150 @@ internal static partial class SimdChecks
     }
 
     // Runs one trial at every width and requires the scalar fingerprint.
+    // Magnitudes around the least one a step keeps, and up to where 16 bits cap them, over every size and scan.
+    private static void AvifQuantize(CheckContext context)
+    {
+        Random random = context.Random(2606);
+        foreach ((TxSize size, TxType type) in AvifTransforms())
+        {
+            var quantizer = Quantizer.For(random.Next(1, 256), 8);
+            int[] coeffs = new int[TxSizes.CodedArea(size)];
+            int end = random.Next(coeffs.Length + 1);
+            ReadOnlySpan<short> scan = TxSizes.Scan(size, type);
+            for (int i = 0; i < end; i++)
+            {
+                int top = random.Next(8) == 0 ? 1 << 20 : 2 * quantizer.AcDequant;
+                coeffs[scan[i]] = random.Next(-top, top + 1);
+            }
+
+            AvifAgree(
+                context,
+                $"Quantizer.Quantize {size} {type}",
+                () =>
+                {
+                    int[] q = new int[coeffs.Length];
+                    int[] dq = new int[coeffs.Length];
+                    int eob = quantizer.Quantize(coeffs, q, dq, size, type, QuantizerKind.Fp);
+                    return Fingerprint((int[])[eob, .. q, .. dq]);
+                }
+            );
+        }
+    }
+
+    private static void AvifInitLevels(CheckContext context)
+    {
+        Random random = context.Random(2607);
+        foreach ((TxSize size, _) in AvifTransforms())
+        {
+            int width = TxSizes.CodedWidth(size);
+            int height = TxSizes.CodedHeight(size);
+            int[] coeffs = Array.ConvertAll(
+                new int[width * height],
+                _ => random.Next(6) == 0 ? random.Next(-(1 << 21), 1 << 21) : random.Next(-5, 6)
+            );
+            AvifAgree(
+                context,
+                $"CoefficientWriter.InitLevels {size}",
+                () =>
+                {
+                    ushort[] levels = new ushort[CoefficientWriter.LevelsSize];
+                    CoefficientWriter.InitLevels(coeffs, width, height, levels);
+                    return Fingerprint(levels);
+                }
+            );
+        }
+    }
+
+    private static void AvifResidual(CheckContext context)
+    {
+        Random random = context.Random(2608);
+        for (int trial = 0; trial < 60; trial++)
+        {
+            int width = 4 << (trial % 5);
+            int height = 4 << (trial / 5 % 5);
+            int stride = width + random.Next(9);
+            int top = 1 << (8 + (trial % 3 * 2));
+            ushort[] source = Array.ConvertAll(new ushort[stride * height], _ => (ushort)random.Next(top));
+            ushort[] prediction = Array.ConvertAll(new ushort[stride * height], _ => (ushort)random.Next(top));
+            AvifAgree(
+                context,
+                $"DistortionSimd.Residual {width}x{height}",
+                () =>
+                {
+                    short[] residual = new short[width * height];
+                    DistortionSimd.Residual(source, prediction, stride, width, height, residual);
+                    return Fingerprint(Array.ConvertAll(residual, value => (int)value));
+                }
+            );
+        }
+    }
+
+    // Residuals over all 16 bits, so that the 8-bit form's sums wrap.
+    private static void AvifHadamard(CheckContext context)
+    {
+        Random random = context.Random(2609);
+        for (int trial = 0; trial < 48; trial++)
+        {
+            TxSize size = (TxSize)((int)TxSize.Tx4x4 + (trial % 4));
+            int side = TxSizes.Width(size);
+            int stride = side + random.Next(5);
+            int top = trial % 3 == 0 ? short.MaxValue : 255;
+            short[] residual = Array.ConvertAll(new short[stride * side], _ => (short)random.Next(-top - 1, top + 1));
+            AvifAgree(
+                context,
+                $"Distortion.Hadamard {size}",
+                () =>
+                {
+                    int[] coeffs = new int[side * side];
+                    Distortion.Hadamard(size, residual, stride, coeffs, 8);
+                    return Fingerprint(coeffs);
+                }
+            );
+        }
+    }
+
+    private static void AvifCnn(CheckContext context)
+    {
+        Random random = context.Random(2610);
+        foreach (int bitDepth in (int[])[8, 10, 12])
+        {
+            ushort[] samples = Array.ConvertAll(new ushort[128 * 128], _ => (ushort)random.Next(1 << bitDepth));
+            AvifAgree(
+                context,
+                $"IntraCnnPartition.Predict at {bitDepth} bits",
+                () =>
+                {
+                    float[] output = new float[IntraCnnPartition.OutputSize];
+                    IntraCnnPartition.Predict(samples, 128, 128, 128, 0, 64, bitDepth, output);
+                    return Fingerprint(Array.ConvertAll(output, BitConverter.SingleToInt32Bits));
+                }
+            );
+        }
+    }
+
+    private static void AvifDequantize(CheckContext context)
+    {
+        Random random = context.Random(2605);
+        for (int trial = 0; trial < 60; trial++)
+        {
+            int[] levels = new int[16 << (trial % 7)];
+            for (int i = 0; i < levels.Length; i++)
+                levels[i] = random.Next(4) == 0 ? random.Next(-(1 << 21), 1 << 21) : random.Next(-3, 4);
+            int step = random.Next(4, 21388);
+            int top = 1 << (15 + (trial % 3 * 2));
+            AvifAgree(
+                context,
+                "Dequantizer.Scale",
+                () =>
+                {
+                    int[] output = new int[levels.Length];
+                    Dequantizer.Scale(levels, output, step, trial % 3, -top, top - 1);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
     private static void AvifAgree(CheckContext context, string label, Func<long[]> run)
     {
         long[]? scalar = null;

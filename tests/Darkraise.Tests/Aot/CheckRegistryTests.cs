@@ -47,10 +47,21 @@ public sealed class CheckRegistryTests
         ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Quantize"),
+        ("Imaging/Codecs/Dct", "simd JpegFdct.Transform"),
+        ("Imaging/Codecs/Jpeg", "simd HuffmanScanEncoder.NonZeroAc"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.Transform"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.SimpleVFilter16"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop26"),
         ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop24"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.ITransform"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.FTransform"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.TDisto4x4"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.GetSSE"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.NonZero"),
+        ("Imaging/Codecs/WebP", "simd Vp8EncDsp.QuantizeBlock"),
+        ("Imaging/Codecs/WebP", "simd Vp8LTransforms.PredictRun"),
+        ("Imaging/Codecs/WebP", "simd Vp8LTransforms.AddGreenToBlueAndRed"),
+        ("Imaging/Codecs/WebP", "simd Vp8LTransforms.ColorRun"),
         ("Imaging/Codecs/WebP", "simd Vp8Upsampler.UpsampleLinePair"),
         ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
         ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
@@ -61,6 +72,7 @@ public sealed class CheckRegistryTests
         ("Imaging/Pixels", "simd YCbCrMatrix.Convert"),
         ("Imaging/Pixels", "simd PixelConverter.ConvertRows"),
         ("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent"),
+        ("Imaging/Pixels", "simd SimdOps.MultiplyEvenShift"),
         ("Imaging/Pixels", "simd SimdOps.Shuffle"),
         ("Imaging/Kernels", "simd InvertKernel.ProcessRow"),
         ("Imaging/Develop/Pipeline", "simd ColorRows.Clamp"),
@@ -224,7 +236,7 @@ public sealed class CheckRegistryTests
         foreach (string name in KernelChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == "Remote/Cryptography" && c.Name == name), $"no check {name}");
 
-        Assert.Equal(453, CheckRegistry.All.Count);
+        Assert.Equal(479, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

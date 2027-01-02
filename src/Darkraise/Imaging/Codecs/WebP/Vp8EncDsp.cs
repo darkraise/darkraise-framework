@@ -10,7 +10,7 @@ internal readonly record struct Vp8Histogram(int MaxValue, int LastNonZero);
 
 // The C versions of the encoder's dsp/enc.c functions, plus TransformWHT_C of dsp/dec.c (the inverse WHT the encoder
 // reconstructs with) and the work-buffer layout of enc/vp8i_enc.h. Every block is addressed with libwebp's BPS stride.
-internal static class Vp8EncDsp
+internal static partial class Vp8EncDsp
 {
     public const int Bps = 32;
     public const int YuvSize = Bps * 16;
@@ -107,7 +107,8 @@ internal static class Vp8EncDsp
             FTransform(reference[DspScan[j]..], pred[DspScan[j]..], output);
             for (int k = 0; k < 16; ++k)
             {
-                int v = Math.Abs((int)output[k]) >> 3;
+                int sign = output[k] >> 31;
+                int v = ((output[k] ^ sign) - sign) >> 3;
                 int clippedValue = v > MaxCoeffThresh ? MaxCoeffThresh : v;
                 ++distribution[clippedValue];
             }
@@ -120,6 +121,14 @@ internal static class Vp8EncDsp
     private static int Mul2(int a) => (a * 35468) >> 16;
 
     private static void ITransformOne(ReadOnlySpan<byte> reference, ReadOnlySpan<short> input, Span<byte> dst)
+    {
+        if (Vp8Dsp.Vectors)
+            ITransformOneV128(reference, input, dst);
+        else
+            ITransformOneScalar(reference, input, dst);
+    }
+
+    internal static void ITransformOneScalar(ReadOnlySpan<byte> reference, ReadOnlySpan<short> input, Span<byte> dst)
     {
         Span<int> c = stackalloc int[16];
         for (int i = 0; i < 4; ++i)
@@ -158,6 +167,14 @@ internal static class Vp8EncDsp
     }
 
     public static void FTransform(ReadOnlySpan<byte> src, ReadOnlySpan<byte> reference, Span<short> output)
+    {
+        if (Vp8Dsp.Vectors)
+            FTransformV128(src, reference, output);
+        else
+            FTransformScalar(src, reference, output);
+    }
+
+    internal static void FTransformScalar(ReadOnlySpan<byte> src, ReadOnlySpan<byte> reference, Span<short> output)
     {
         Span<int> tmp = stackalloc int[16];
         for (int i = 0; i < 4; ++i)
@@ -596,7 +613,10 @@ internal static class Vp8EncDsp
         HU4(dst[I4HU4..], top, topOff);
     }
 
-    private static int GetSSE(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, int w, int h)
+    internal static int GetSSE(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, int w, int h) =>
+        Vp8Dsp.Vectors ? GetSSEV128(a, b, w, h) : GetSSEScalar(a, b, w, h);
+
+    internal static int GetSSEScalar(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, int w, int h)
     {
         int count = 0;
         for (int y = 0; y < h; ++y)
@@ -670,7 +690,10 @@ internal static class Vp8EncDsp
         return sum;
     }
 
-    public static int TDisto4x4(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<ushort> w)
+    public static int TDisto4x4(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<ushort> w) =>
+        Vp8Dsp.Vectors ? TDisto4x4V128(a, b, w) : TDisto4x4Scalar(a, b, w);
+
+    internal static int TDisto4x4Scalar(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<ushort> w)
     {
         int sum1 = TTransform(a, w);
         int sum2 = TTransform(b, w);
@@ -691,7 +714,10 @@ internal static class Vp8EncDsp
     }
 
     // VP8EncQuantizeBlock, also VP8EncQuantizeBlockWHT.
-    public static int QuantizeBlock(Span<short> input, Span<short> output, Vp8Matrix mtx)
+    public static int QuantizeBlock(Span<short> input, Span<short> output, Vp8Matrix mtx) =>
+        Vp8Dsp.Vectors ? QuantizeBlockV128(input, output, mtx) : QuantizeBlockScalar(input, output, mtx);
+
+    internal static int QuantizeBlockScalar(Span<short> input, Span<short> output, Vp8Matrix mtx)
     {
         ReadOnlySpan<byte> zigzag = Vp8Tables.Zigzag;
         int last = -1;

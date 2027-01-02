@@ -92,7 +92,7 @@ public sealed class HevcEncoderTests
     {
         HevcVideoLevel level = HevcVideoLevel.Find(136, 136, 60, 0, out bool isHigh)!.Value;
         var stream = new HevcStreamWriter(width, height, bits, new CicpColour(1, 1, 1, false), level, isHigh, 5, 3);
-        var encoder = new HevcPictureEncoder(stream, isFast ? HevcSearchDepth.Fast : new HevcSearchDepth(), 2);
+        var encoder = new HevcPictureEncoder(stream, isFast ? HevcSearchDepth.Fast : new HevcSearchDepth());
         using VideoPacketDecoder decoder = VideoPacketDecoder.TryCreate(
             new MediaTrack
             {
@@ -110,6 +110,7 @@ public sealed class HevcEncoderTests
         foreach (Plan plan in plans)
         {
             bool isKey = plan.First.Length == 0;
+            HevcKept own = encoder.Take(plan.Order);
             byte[] data = encoder.Encode(
                 make(plan.Order),
                 new HevcPicturePlan
@@ -139,7 +140,8 @@ public sealed class HevcEncoderTests
                     ],
                     Guesses = [new Vector[plan.First.Length][], new Vector[plan.Second.Length][]],
                 },
-                out HevcKept own
+                own,
+                2
             );
             made[plan.Order] = [.. own.Samples.Planes.Select(plane => plane.ToArray())];
             foreach (int one in plan.Dropped ?? [])

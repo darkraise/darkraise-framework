@@ -46,6 +46,19 @@ internal sealed class GroupSurface : Surface
     {
         int first = At(x, y);
         Drawn = RectI.Union(Drawn, new RectI(x, y, colors.Length, 1));
+        if (blend == PaintBlend.Normal && !KeepsShape && _alpha is null)
+        {
+            Span<Vector4> row = _colors.AsSpan(first, colors.Length);
+            for (int i = 0; i < colors.Length; i++)
+            {
+                Vector4 color = colors[i];
+                if (color != Vector4.Zero)
+                    row[i] = color + (row[i] * (1 - color.W));
+            }
+
+            return;
+        }
+
         for (int i = 0; i < colors.Length; i++)
         {
             int at = first + i;

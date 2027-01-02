@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.IO.Bits;
 
 // Bits come out least significant first. Past the end of the data the reader supplies zero bits and counts the ones
@@ -55,16 +58,40 @@ internal ref struct LsbBitReader(ReadOnlySpan<byte> data)
         _bits -= partial;
     }
 
-    private void Consume(int n)
+    // The next n bits, at most 32, when the caller knows n to be valid.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal uint PeekUnchecked(int n)
     {
-        int real = Math.Min(n, _bits);
-        OverrunBits += n - real;
+        if (_bits < n)
+            Refill();
+        return (uint)_accumulator;
+    }
+
+    // Takes n bits, at most 32, that a peek has loaded.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Consume(int n)
+    {
+        int real = n;
+        if (n > _bits)
+        {
+            real = _bits;
+            OverrunBits += n - real;
+        }
         _accumulator >>= real;
         _bits -= real;
     }
 
     private void Refill()
     {
+        if (_data.Length - _position >= 8)
+        {
+            int count = (63 - _bits) >> 3;
+            _accumulator |= BinaryPrimitives.ReadUInt64LittleEndian(_data[_position..]) << _bits;
+            _position += count;
+            _bits += 8 * count;
+            _accumulator &= (1UL << _bits) - 1;
+            return;
+        }
         while (_bits <= 56 && _position < _data.Length)
         {
             _accumulator |= (ulong)_data[_position++] << _bits;

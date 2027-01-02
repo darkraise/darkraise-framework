@@ -33,6 +33,12 @@ public abstract class Paint
     internal virtual void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels, CancellationToken cancellationToken) =>
         Fill(toPaint, x, y, pixels);
 
+    // Whether GetPixels gives the colours too, all of them opaque.
+    internal virtual bool HasPixels => false;
+
+    // The colours of pixels that lie side by side, as those of a PixelFormat.Rgba8 picture.
+    internal virtual ReadOnlySpan<uint> GetPixels(int x, int y, int count) => throw new NotSupportedException();
+
     // What painting an area takes beyond a step for each of its pixels, in pixels.
     internal virtual long CountWork(in Matrix3x2D toPaint, RectI area) => 0;
 

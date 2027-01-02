@@ -4,7 +4,10 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.WebP;
 
@@ -72,6 +75,7 @@ internal static partial class Vp8Upsampler
 
     // Pixels 2x - 1 to 2x + 6 of one output row: the top row takes diag12 + top-left beside diag03 + top, the bottom
     // row diag03 + left beside diag12 + current.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void FourPairs(
         ReadOnlySpan<byte> lumaRow,
         ReadOnlySpan<byte> topU,
@@ -86,27 +90,17 @@ internal static partial class Vp8Upsampler
         (Vector128<int> oddU, Vector128<int> evenU) = Chroma(topU, curU, x, top);
         (Vector128<int> oddV, Vector128<int> evenV) = Chroma(topV, curV, x, top);
         int first = 2 * x - 1;
-        Vector128<int> oddY = Vector128.Create(lumaRow[first], lumaRow[first + 2], lumaRow[first + 4], lumaRow[first + 6]);
-        Vector128<int> evenY = Vector128.Create(lumaRow[first + 1], lumaRow[first + 3], lumaRow[first + 5], lumaRow[first + 7]);
-        Vector128<int> odd = Rgba4(oddY, oddU, oddV);
-        Vector128<int> even = Rgba4(evenY, evenU, evenV);
-
-        Vector128<int> lanes13 = Vector128.Create(0, -1, 0, -1);
-        Vector128<int> low = Vector128.ConditionalSelect(
-            lanes13,
-            Vector128.Shuffle(even, Vector128.Create(0, 0, 1, 1)),
-            Vector128.Shuffle(odd, Vector128.Create(0, 0, 1, 1))
-        );
-        Vector128<int> high = Vector128.ConditionalSelect(
-            lanes13,
-            Vector128.Shuffle(even, Vector128.Create(2, 2, 3, 3)),
-            Vector128.Shuffle(odd, Vector128.Create(2, 2, 3, 3))
-        );
-        low.AsByte().CopyTo(dst.Slice(4 * first, 16));
-        high.AsByte().CopyTo(dst.Slice(4 * first + 16, 16));
+        Vector128<int> luma = Vector128
+            .WidenLower(Vector128.CreateScalar(MemoryMarshal.Read<ulong>(lumaRow.Slice(first, 8))).AsByte())
+            .AsInt32();
+        Vector128<int> odd = Rgba4(luma & Vector128.Create(0xFFFF), oddU, oddV);
+        Vector128<int> even = Rgba4(luma >>> 16, evenU, evenV);
+        SimdOps.ZipLower(odd, even).AsByte().CopyTo(dst.Slice(4 * first, 16));
+        SimdOps.ZipUpper(odd, even).AsByte().CopyTo(dst.Slice(4 * first + 16, 16));
     }
 
     // One chroma channel of pairs x to x + 3: the odd and even pixels' samples of the top or the bottom row.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static (Vector128<int> Odd, Vector128<int> Even) Chroma(
         ReadOnlySpan<byte> above,
         ReadOnlySpan<byte> current,
@@ -114,10 +108,10 @@ internal static partial class Vp8Upsampler
         bool top
     )
     {
-        Vector128<int> tl = Vector128.Create(above[x - 1], above[x], above[x + 1], above[x + 2]);
-        Vector128<int> t = Vector128.Create(above[x], above[x + 1], above[x + 2], above[x + 3]);
-        Vector128<int> l = Vector128.Create(current[x - 1], current[x], current[x + 1], current[x + 2]);
-        Vector128<int> c = Vector128.Create(current[x], current[x + 1], current[x + 2], current[x + 3]);
+        Vector128<int> tl = Vp8Dsp.LoadRow(above.Slice(x - 1, 4));
+        Vector128<int> t = Vp8Dsp.LoadRow(above.Slice(x, 4));
+        Vector128<int> l = Vp8Dsp.LoadRow(current.Slice(x - 1, 4));
+        Vector128<int> c = Vp8Dsp.LoadRow(current.Slice(x, 4));
         Vector128<int> avg = tl + t + l + c + Vector128.Create(8);
         Vector128<int> diag12 = Vector128.ShiftRightArithmetic(avg + Vector128.ShiftLeft(t + l, 1), 3);
         Vector128<int> diag03 = Vector128.ShiftRightArithmetic(avg + Vector128.ShiftLeft(tl + c, 1), 3);
@@ -127,6 +121,7 @@ internal static partial class Vp8Upsampler
     }
 
     // VP8YuvToRgba for four pixels: each lane one little-endian RGBA word, alpha 255.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<int> Rgba4(Vector128<int> y, Vector128<int> u, Vector128<int> v)
     {
         Vector128<int> luma = Vector128.ShiftRightArithmetic(y * Vector128.Create(19077), 8);
@@ -146,6 +141,7 @@ internal static partial class Vp8Upsampler
     }
 
     // VP8Clip8: clamp to 0 - 2^14 - 1, then drop the 6 fraction bits.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<int> Clip8Lanes(Vector128<int> v) =>
         Vector128.ShiftRightArithmetic(Vector128.Min(Vector128.Max(v, Vector128<int>.Zero), Vector128.Create(YuvMask2)), YuvFix2);
 }

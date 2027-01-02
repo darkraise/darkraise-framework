@@ -19,23 +19,20 @@ internal sealed class Av1VideoEncoder(
     // Whole orders of pictures are not written, and so they must not be further from one another.
     private const int Furthest = (1 << Av1StreamWriter.OrderBits - 1) - 1;
 
-    private readonly Av1VideoFrameEncoder _encoder = new(
-        width,
-        height,
-        depth,
-        color,
-        rate,
-        search,
-        settings.Threads,
-        (int)settings.BitsPerSecond
-    );
+    private readonly Av1VideoFrameEncoder _encoder = new(width, height, depth, color, rate, search, (int)settings.BitsPerSecond);
     private readonly short[] _steps = [.. Enumerable.Range(0, 256).Select(step => (short)Quantizer.AcStep(step, depth))];
 
     internal Av1StreamWriter Stream => _encoder.Stream;
 
     protected override ReadOnlySpan<short> Steps => _steps;
 
-    protected override byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int kept, int step)
+    protected override PlannedPicture Plan(
+        Picture<ushort> picture,
+        GroupPicture place,
+        PictureAnalysis analysis,
+        int kept,
+        int step
+    )
     {
         var plan = new Av1FramePlan
         {
@@ -47,7 +44,7 @@ internal sealed class Av1VideoEncoder(
         };
         if (!plan.IsKey)
         {
-            int[] references = ReferencesOf(place.Number);
+            int[] references = ReferencesOf(place);
             plan = plan with
             {
                 References = references,
@@ -56,19 +53,25 @@ internal sealed class Av1VideoEncoder(
             };
         }
 
-        return _encoder.Encode(picture, plan);
+        return new PlannedPicture(_encoder.Plan(picture, plan), plan.IsKey ? [] : plan.References);
     }
 
     // Up to four pictures from before and three from behind; where there are fewer, others stand twice.
-    private int[] ReferencesOf(long number)
+    private int[] ReferencesOf(GroupPicture picture)
     {
+        long number = picture.Number;
         List<int> before = [],
             behind = [];
         for (int i = 0; i < Places; i++)
         {
             long other = KeptIn(i);
             List<int> side = other < number ? before : behind;
-            if (other != Nothing && Math.Abs(other - number) <= Furthest && !side.Exists(place => KeptIn(place) == other))
+            if (
+                other != Nothing
+                && IsReady(i, picture)
+                && Math.Abs(other - number) <= Furthest
+                && !side.Exists(place => KeptIn(place) == other)
+            )
                 side.Add(i);
         }
 

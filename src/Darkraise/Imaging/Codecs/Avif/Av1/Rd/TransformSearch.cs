@@ -4,10 +4,12 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -286,13 +288,7 @@ internal sealed class TransformSearch(
                     && _inputs.BitDepth == 8
                 )
                 {
-                    for (int y = 0; y < 8; y++)
-                    {
-                        for (int x = 0; x < 8; x++)
-                            difference[y * 8 + x] = (short)(
-                                source[offset + y * stride + x] - reconstruction[offset + y * stride + x]
-                            );
-                    }
+                    DistortionSimd.Residual(source.AsSpan(offset), reconstruction.AsSpan(offset), stride, 8, 8, difference);
 
                     _depthPrune = IntraTxDepthPrune.Predict(difference, _inputs.SourceVariance, _inputs.Quantizer.DcDequant);
                     if (_depthPrune == TxDepthPrune.Largest)
@@ -349,6 +345,7 @@ internal sealed class TransformSearch(
 
     // search_tx_type for a transform block, with recon_intra (do_quant 0) at its end; fixedType is a chroma block's
     // derived type, the only one get_tx_mask allows there.
+    [SkipLocalsInit]
     private (int Rate, long Dist, long Sse, TxType Type, byte Context) SearchTxType(
         PredictionMode mode,
         FilterIntraMode? filter,
@@ -373,11 +370,7 @@ internal sealed class TransformSearch(
         int qstep = q.AcDequant >> (bd == 8 ? 3 : bd - 5);
         int offset = _origin + 4 * (row * stride + col);
         Span<short> residual = stackalloc short[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-                residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
-        }
+        DistortionSimd.Residual(source.AsSpan(offset), reconstruction.AsSpan(offset), stride, w, h, residual);
 
         int visibleCols = Math.Clamp(
             (((block.MiCols - ((block.MiCol >> block.SubX) << block.SubX)) * 4) >> block.SubX) - col * 4,
@@ -389,17 +382,17 @@ internal sealed class TransformSearch(
             0,
             h
         );
-        long sse = 0;
-        int sum = 0;
-        for (int y = 0; y < visibleRows; y++)
-        {
-            for (int x = 0; x < visibleCols; x++)
-            {
-                int v = residual[y * w + x];
-                sum += v;
-                sse += v * v;
-            }
-        }
+        long sse = (long)
+            DistortionSimd.Differences(
+                source.AsSpan(offset),
+                stride,
+                reconstruction.AsSpan(offset),
+                stride,
+                visibleCols,
+                visibleRows,
+                out long total
+            );
+        int sum = (int)total;
 
         uint mseQ8;
         int visible = visibleCols * visibleRows;

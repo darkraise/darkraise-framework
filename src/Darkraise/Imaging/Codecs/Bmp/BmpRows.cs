@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Bmp;
 
@@ -12,17 +13,20 @@ internal static class BmpRows
         switch (header.BitCount)
         {
             case 24:
-                for (int x = 0; x < width; x++)
-                {
-                    bgra[x * 4] = row[x * 3];
-                    bgra[(x * 4) + 1] = row[(x * 3) + 1];
-                    bgra[(x * 4) + 2] = row[(x * 3) + 2];
-                    bgra[(x * 4) + 3] = 255;
-                }
+                // The order of the colours is the same on both sides.
+                PixelConverter.ConvertRows(PixelFormat.Rgb8, row, width * 3, PixelFormat.Rgba8, bgra, width * 4, width, 1);
                 break;
             case 16:
                 for (int x = 0; x < width; x++)
                     WriteMasked(BinaryPrimitives.ReadUInt16LittleEndian(row[(x * 2)..]), bgra[(x * 4)..], header.Masks);
+                break;
+            case 32 when header.Masks.AreBgra:
+                uint opaque = header.Masks.Alpha.IsEmpty ? 0xFF000000 : 0;
+                for (int x = 0; x < width; x++)
+                {
+                    uint value = BinaryPrimitives.ReadUInt32LittleEndian(row.Slice(x * 4, 4));
+                    BinaryPrimitives.WriteUInt32LittleEndian(bgra.Slice(x * 4, 4), value | opaque);
+                }
                 break;
             case 32:
                 for (int x = 0; x < width; x++)

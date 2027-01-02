@@ -94,7 +94,7 @@ internal static class InverseTransform
 
         Span<int> buffer = stackalloc int[w * h];
         var coded = new Coded(codedWidth, codedHeight, halfRectangle, bitDepth + 8);
-        switch (ForwardTransform.LaneWidth(h))
+        switch (ForwardTransform.LaneWidth(Math.Min(w, h)))
         {
             case SimdWidth.V256:
                 Rows<Vector256Lane>(dqcoeffs, buffer, coded, rowType, w, h, rowRange, shift[0]);
@@ -174,7 +174,6 @@ internal static class InverseTransform
     {
         Span<T> tempIn = stackalloc T[64];
         Span<T> tempOut = stackalloc T[64];
-        Span<int> lanes = stackalloc int[T.Count];
         for (int r = 0; r < h; r += T.Count)
         {
             // Rows without coefficients stay zero.
@@ -195,11 +194,12 @@ internal static class InverseTransform
             TransformLanes.ClampBuffer(tempIn[..w], coded.ClampBits);
             Kernel(type, w, tempIn[..w], tempOut[..w], range);
             TransformLanes.RoundShiftArray(tempOut[..w], -shift);
-            for (int c = 0; c < w; c++)
+            for (int c = 0; c < w; c += T.Count)
             {
-                T.Store(tempOut[c], lanes);
-                for (int i = 0; i < lanes.Length; i++)
-                    buffer[(r + i) * w + c] = lanes[i];
+                Span<T> block = tempOut.Slice(c, T.Count);
+                T.Turn(block);
+                for (int i = 0; i < T.Count; i++)
+                    T.Store(block[i], buffer.Slice((r + i) * w + c, T.Count));
             }
         }
     }
@@ -234,20 +234,13 @@ internal static class InverseTransform
     {
         Span<T> tempIn = stackalloc T[64];
         Span<T> tempOut = stackalloc T[64];
-        Span<int> lanes = stackalloc int[T.Count];
         for (int c = 0; c < w; c += T.Count)
         {
             for (int r = 0; r < h; r++)
             {
-                if (!output.LeftRight)
-                {
-                    tempIn[r] = T.Load(buffer[(r * w + c)..]);
-                    continue;
-                }
-
-                for (int i = 0; i < lanes.Length; i++)
-                    lanes[i] = buffer[r * w + w - (c + i) - 1];
-                tempIn[r] = T.Load(lanes);
+                tempIn[r] = output.LeftRight
+                    ? T.Reverse(T.Load(buffer.Slice(r * w + w - c - T.Count, T.Count)))
+                    : T.Load(buffer.Slice(r * w + c, T.Count));
             }
             TransformLanes.ClampBuffer(tempIn[..h], output.ClampBits);
             Kernel(type, h, tempIn[..h], tempOut[..h], range);

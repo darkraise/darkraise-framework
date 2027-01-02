@@ -18,7 +18,7 @@ internal static partial class Vp8Dsp
 
     // Each kernel with a 128-bit twin runs it wherever 128-bit vectors are accelerated; the twins equal the scalar
     // bodies bit for bit (Vp8Dsp.Vector.cs).
-    private static readonly bool Vectors = SimdSupport.Detected != SimdWidth.Scalar;
+    internal static readonly bool Vectors = SimdSupport.Detected != SimdWidth.Scalar;
 
     private const int TransformC1 = 20091;
     private const int TransformC2 = 35468;
@@ -676,6 +676,8 @@ internal static partial class Vp8Dsp
     {
         if (Vectors && vstride == 1)
             FilterLoop26V128(p, at, hstride, size, thresh, ithresh, hevThresh);
+        else if (Vectors && hstride == 1)
+            FilterRowsV128(p, at, vstride, size, thresh, ithresh, hevThresh, six: true);
         else
             FilterLoop26Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
     }
@@ -718,6 +720,8 @@ internal static partial class Vp8Dsp
     {
         if (Vectors && vstride == 1)
             FilterLoop24V128(p, at, hstride, size, thresh, ithresh, hevThresh);
+        else if (Vectors && hstride == 1)
+            FilterRowsV128(p, at, vstride, size, thresh, ithresh, hevThresh, six: false);
         else
             FilterLoop24Scalar(p, at, hstride, vstride, size, thresh, ithresh, hevThresh);
     }

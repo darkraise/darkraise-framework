@@ -4,7 +4,10 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Search;
 
@@ -218,9 +221,22 @@ internal static class IntraCnnPartition
         Span<float> output
     )
     {
+        int i = 0;
+        if (Av1Simd.Width == SimdWidth.V256)
+        {
+            for (; i + 8 <= outChannels; i += 8)
+                ConvolveV256(input, side, inChannels, weights, bias, filter, stride, outChannels, i, output);
+        }
+
+        if (Av1Simd.Width != SimdWidth.Scalar)
+        {
+            for (; i + 4 <= outChannels; i += 4)
+                ConvolveV128(input, side, inChannels, weights, bias, filter, stride, outChannels, i, output);
+        }
+
         int outSide = (side - filter + stride) / stride;
         int channelStep = inChannels * outChannels;
-        for (int i = 0; i < outChannels; i++)
+        for (; i < outChannels; i++)
         {
             for (int h = 0, u = 0; h < side - filter + 1; h += stride, u++)
             {
@@ -243,6 +259,92 @@ internal static class IntraCnnPartition
 
                     output[i * outSide * outSide + u * outSide + v] = sum < 0 ? 0 : sum;
                 }
+            }
+        }
+    }
+
+    // Output channels first to first + 3, one in each lane, which adds its products in the scalar order.
+    private static void ConvolveV128(
+        ReadOnlySpan<float> input,
+        int side,
+        int inChannels,
+        ReadOnlySpan<float> weights,
+        ReadOnlySpan<float> bias,
+        int filter,
+        int stride,
+        int outChannels,
+        int first,
+        Span<float> output
+    )
+    {
+        int outSide = (side - filter + stride) / stride;
+        int channelStep = inChannels * outChannels;
+        for (int h = 0, u = 0; h < side - filter + 1; h += stride, u++)
+        {
+            for (int w = 0, v = 0; w < side - filter + 1; w += stride, v++)
+            {
+                Vector128<float> sum = Vector128.Create(bias.Slice(first, 4));
+                for (int k = 0; k < inChannels; k++)
+                {
+                    int offset = (k * outChannels) + first;
+                    ReadOnlySpan<float> channel = input.Slice(k * side * side, side * side);
+                    for (int ii = h; ii < h + filter; ii++)
+                    {
+                        foreach (float sample in channel.Slice((ii * side) + w, filter))
+                        {
+                            sum += Vector128.Create(weights.Slice(offset, 4)) * sample;
+                            offset += channelStep;
+                        }
+                    }
+                }
+
+                sum = Vector128.ConditionalSelect(Vector128.LessThan(sum, Vector128<float>.Zero), Vector128<float>.Zero, sum);
+                int at = (first * outSide * outSide) + (u * outSide) + v;
+                for (int i = 0; i < 4; i++)
+                    output[at + (i * outSide * outSide)] = sum[i];
+            }
+        }
+    }
+
+    // Output channels first to first + 7, one in each lane, which adds its products in the scalar order.
+    private static void ConvolveV256(
+        ReadOnlySpan<float> input,
+        int side,
+        int inChannels,
+        ReadOnlySpan<float> weights,
+        ReadOnlySpan<float> bias,
+        int filter,
+        int stride,
+        int outChannels,
+        int first,
+        Span<float> output
+    )
+    {
+        int outSide = (side - filter + stride) / stride;
+        int channelStep = inChannels * outChannels;
+        for (int h = 0, u = 0; h < side - filter + 1; h += stride, u++)
+        {
+            for (int w = 0, v = 0; w < side - filter + 1; w += stride, v++)
+            {
+                Vector256<float> sum = Vector256.Create(bias.Slice(first, 8));
+                for (int k = 0; k < inChannels; k++)
+                {
+                    int offset = (k * outChannels) + first;
+                    ReadOnlySpan<float> channel = input.Slice(k * side * side, side * side);
+                    for (int ii = h; ii < h + filter; ii++)
+                    {
+                        foreach (float sample in channel.Slice((ii * side) + w, filter))
+                        {
+                            sum += Vector256.Create(weights.Slice(offset, 8)) * sample;
+                            offset += channelStep;
+                        }
+                    }
+                }
+
+                sum = Vector256.ConditionalSelect(Vector256.LessThan(sum, Vector256<float>.Zero), Vector256<float>.Zero, sum);
+                int at = (first * outSide * outSide) + (u * outSide) + v;
+                for (int i = 0; i < 8; i++)
+                    output[at + (i * outSide * outSide)] = sum[i];
             }
         }
     }

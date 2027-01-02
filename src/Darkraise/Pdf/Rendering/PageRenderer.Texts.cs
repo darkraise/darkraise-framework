@@ -23,6 +23,7 @@ internal sealed partial class PageRenderer
 
     private readonly Dictionary<FontProgram, GlyphPainter> _painters = [];
     private readonly HashSet<DrawnFont> _openFonts = [];
+    private readonly GlyphCoverages _coverages = new();
 
     private void DrawText(TextObject text, DrawingState state, in Matrix3x2 toPixels, RectI place)
     {
@@ -58,8 +59,13 @@ internal sealed partial class PageRenderer
             else if (GetColor(state.Fill, state) is { } color)
             {
                 var paint = new SolidPaint(color);
+                bool isPlain = _canvas.Matrix == Matrix3x2D.Identity;
                 foreach ((GraphicsPath outline, Matrix3x2 matrix) in GetGlyphs(text))
-                    _canvas.Fill(outline, ToCanvas(Snap(matrix * toPixels)), paint);
+                {
+                    bool isSnapped = TrySnap(matrix * toPixels, out Matrix3x2 snapped);
+                    if (!isSnapped || !isPlain || !_coverages.TryDraw(_canvas, outline, snapped, paint))
+                        _canvas.Fill(outline, ToCanvas(snapped), paint);
+                }
             }
         }
 
@@ -92,14 +98,15 @@ internal sealed partial class PageRenderer
     }
 
     // Small upright glyphs stand on whole rows, so that those of a line look alike.
-    private static Matrix3x2 Snap(Matrix3x2 matrix)
+    private static bool TrySnap(Matrix3x2 matrix, out Matrix3x2 snapped)
     {
+        snapped = matrix;
         if (Math.Abs(matrix.M11) + Math.Abs(matrix.M12) > LargestSnapped || matrix.M12 != 0 || matrix.M21 != 0)
-            return matrix;
+            return false;
         const float Thirds = 3;
-        matrix.M31 = MathF.Floor(matrix.M31 * Thirds) / Thirds;
-        matrix.M32 = MathF.Round(matrix.M32, MidpointRounding.AwayFromZero);
-        return matrix;
+        snapped.M31 = MathF.Floor(matrix.M31 * Thirds) / Thirds;
+        snapped.M32 = MathF.Round(matrix.M32, MidpointRounding.AwayFromZero);
+        return true;
     }
 
     private GraphicsPath GetOutline(IReadOnlyList<TextObject> texts, in Matrix3x2 toPixels)

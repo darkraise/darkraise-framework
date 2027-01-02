@@ -4,7 +4,10 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Dct;
 
@@ -16,49 +19,85 @@ internal static partial class JpegFdct
     public static void Islow8x8V256(Span<int> block)
     {
         CheckBlock(block.Length);
-        Span<Vector256<int>> v = stackalloc Vector256<int>[8];
-        Span<int> transposed = stackalloc int[64];
-
-        Transpose(block, transposed);
-        for (int k = 0; k < 8; k++)
-            v[k] = Vector256.Create<int>(transposed.Slice(k * 8, 8));
-        Butterfly(v, rows: true);
-        for (int k = 0; k < 8; k++)
-            v[k].CopyTo(transposed.Slice(k * 8, 8));
-
-        Transpose(transposed, block);
+        LaneBlock256 v = default;
         for (int k = 0; k < 8; k++)
             v[k] = Vector256.Create<int>(block.Slice(k * 8, 8));
-        Butterfly(v, rows: false);
+        Islow8x8(ref v);
         for (int k = 0; k < 8; k++)
             v[k].CopyTo(block.Slice(k * 8, 8));
+    }
+
+    public static void TransformV256(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    {
+        CheckQuantize(64, divisors.Length, output.Length);
+        LaneBlock256 v = default;
+        for (int k = 0; k < 8; k++)
+        {
+            Vector128<byte> line = Vector128
+                .Create(BinaryPrimitives.ReadUInt64LittleEndian(samples.Slice(k * stride, 8)), 0)
+                .AsByte();
+            v[k] = Vector256.WidenLower(Vector128.WidenLower(line).ToVector256Unsafe()).AsInt32() - Vector256.Create(128);
+        }
+        Islow8x8(ref v);
+        for (int k = 0; k < 8; k += 2)
+            Vector256
+                .Narrow(Quantize256(v[k], divisors, k * 8), Quantize256(v[k + 1], divisors, (k + 1) * 8))
+                .CopyTo(output.Slice(k * 8, 16));
+    }
+
+    private static void Islow8x8(ref LaneBlock256 v)
+    {
+        LaneBlocks.Transpose(ref v);
+        Butterfly(ref v, rows: true);
+        LaneBlocks.Transpose(ref v);
+        Butterfly(ref v, rows: false);
     }
 
     public static void Islow8x8V128(Span<int> block)
     {
         CheckBlock(block.Length);
-        Span<Vector128<int>> v = stackalloc Vector128<int>[8];
-        Span<int> transposed = stackalloc int[64];
-
-        Transpose(block, transposed);
-        for (int half = 0; half < 8; half += 4)
+        LaneBlock128 left = default,
+            right = default;
+        for (int k = 0; k < 8; k++)
         {
-            for (int k = 0; k < 8; k++)
-                v[k] = Vector128.Create<int>(transposed.Slice((k * 8) + half, 4));
-            Butterfly(v, rows: true);
-            for (int k = 0; k < 8; k++)
-                v[k].CopyTo(transposed.Slice((k * 8) + half, 4));
+            left[k] = Vector128.Create<int>(block.Slice(k * 8, 4));
+            right[k] = Vector128.Create<int>(block.Slice((k * 8) + 4, 4));
         }
-
-        Transpose(transposed, block);
-        for (int half = 0; half < 8; half += 4)
+        Islow8x8(ref left, ref right);
+        for (int k = 0; k < 8; k++)
         {
-            for (int k = 0; k < 8; k++)
-                v[k] = Vector128.Create<int>(block.Slice((k * 8) + half, 4));
-            Butterfly(v, rows: false);
-            for (int k = 0; k < 8; k++)
-                v[k].CopyTo(block.Slice((k * 8) + half, 4));
+            left[k].CopyTo(block.Slice(k * 8, 4));
+            right[k].CopyTo(block.Slice((k * 8) + 4, 4));
         }
+    }
+
+    public static void TransformV128(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    {
+        CheckQuantize(64, divisors.Length, output.Length);
+        LaneBlock128 left = default,
+            right = default;
+        for (int k = 0; k < 8; k++)
+        {
+            ulong line = BinaryPrimitives.ReadUInt64LittleEndian(samples.Slice(k * stride, 8));
+            Vector128<ushort> row = Vector128.WidenLower(Vector128.CreateScalarUnsafe(line).AsByte());
+            left[k] = Vector128.WidenLower(row).AsInt32() - Vector128.Create(128);
+            right[k] = Vector128.WidenUpper(row).AsInt32() - Vector128.Create(128);
+        }
+        Islow8x8(ref left, ref right);
+        for (int k = 0; k < 8; k++)
+            Vector128
+                .Narrow(Quantize128(left[k], divisors, k * 8), Quantize128(right[k], divisors, (k * 8) + 4))
+                .CopyTo(output.Slice(k * 8, 8));
+    }
+
+    private static void Islow8x8(ref LaneBlock128 left, ref LaneBlock128 right)
+    {
+        LaneBlocks.Transpose(ref left, ref right);
+        Butterfly(ref left, rows: true);
+        Butterfly(ref right, rows: true);
+        LaneBlocks.Transpose(ref left, ref right);
+        Butterfly(ref left, rows: false);
+        Butterfly(ref right, rows: false);
     }
 
     public static void QuantizeV256(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, Span<short> output)
@@ -75,71 +114,62 @@ internal static partial class JpegFdct
             Vector128.Narrow(Quantize128(block, divisors, i), Quantize128(block, divisors, i + 4)).CopyTo(output.Slice(i, 8));
     }
 
-    private static Vector256<int> Quantize256(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, int i)
+    private static Vector256<int> Quantize256(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, int i) =>
+        Quantize256(Vector256.Create<int>(block.Slice(i, 8)), divisors, i);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<int> Quantize256(Vector256<int> temp, ReadOnlySpan<int> divisors, int i)
     {
-        Vector256<int> temp = Vector256.Create<int>(block.Slice(i, 8));
         Vector256<uint> reciprocal = Vector256.Create<int>(divisors.Slice(i, 8)).AsUInt32();
         Vector256<uint> correction = Vector256.Create<int>(divisors.Slice(64 + i, 8)).AsUInt32();
-        Vector256<uint> shift = (Vector256.Create<int>(divisors.Slice(192 + i, 8)) + Vector256.Create(32)).AsUInt32();
-        Vector256<int> negative = Vector256.LessThan(temp, Vector256<int>.Zero);
+        Vector256<uint> shift =
+            (Vector256.Create<int>(divisors.Slice(192 + i, 8)) + Vector256.Create(32)).AsUInt32() & Vector256.Create(63u);
+        Vector256<int> sign = temp >> 31;
 
-        Vector256<uint> sum = Vector256.ConditionalSelect(negative, -temp, temp).AsUInt32() + correction;
-        (Vector256<ulong> sumLower, Vector256<ulong> sumUpper) = Vector256.Widen(sum);
-        (Vector256<ulong> reciprocalLower, Vector256<ulong> reciprocalUpper) = Vector256.Widen(reciprocal);
-        (Vector256<ulong> shiftLower, Vector256<ulong> shiftUpper) = Vector256.Widen(shift);
-        Vector256<int> quotient = Vector256
-            .Narrow(ShiftRight(sumLower * reciprocalLower, shiftLower), ShiftRight(sumUpper * reciprocalUpper, shiftUpper))
-            .AsInt32();
-        return Vector256.ConditionalSelect(negative, -quotient, quotient);
+        Vector256<uint> sum = ((temp ^ sign) - sign).AsUInt32() + correction;
+        Vector256<ulong> even = SimdOps.MultiplyEvenShift(
+            sum,
+            reciprocal,
+            shift.AsUInt64() & Vector256.Create((ulong)uint.MaxValue)
+        );
+        Vector256<ulong> odd = SimdOps.MultiplyEvenShift(
+            (sum.AsUInt64() >> 32).AsUInt32(),
+            (reciprocal.AsUInt64() >> 32).AsUInt32(),
+            shift.AsUInt64() >> 32
+        );
+        Vector256<int> quotient = ((even & Vector256.Create((ulong)uint.MaxValue)) | (odd << 32)).AsInt32();
+        return (quotient ^ sign) - sign;
     }
 
-    private static Vector128<int> Quantize128(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, int i)
+    private static Vector128<int> Quantize128(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, int i) =>
+        Quantize128(Vector128.Create<int>(block.Slice(i, 4)), divisors, i);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> Quantize128(Vector128<int> temp, ReadOnlySpan<int> divisors, int i)
     {
-        Vector128<int> temp = Vector128.Create<int>(block.Slice(i, 4));
         Vector128<uint> reciprocal = Vector128.Create<int>(divisors.Slice(i, 4)).AsUInt32();
         Vector128<uint> correction = Vector128.Create<int>(divisors.Slice(64 + i, 4)).AsUInt32();
-        Vector128<uint> shift = (Vector128.Create<int>(divisors.Slice(192 + i, 4)) + Vector128.Create(32)).AsUInt32();
-        Vector128<int> negative = Vector128.LessThan(temp, Vector128<int>.Zero);
+        Vector128<uint> shift =
+            (Vector128.Create<int>(divisors.Slice(192 + i, 4)) + Vector128.Create(32)).AsUInt32() & Vector128.Create(63u);
+        Vector128<int> sign = temp >> 31;
 
-        Vector128<uint> sum = Vector128.ConditionalSelect(negative, -temp, temp).AsUInt32() + correction;
-        (Vector128<ulong> sumLower, Vector128<ulong> sumUpper) = Vector128.Widen(sum);
-        (Vector128<ulong> reciprocalLower, Vector128<ulong> reciprocalUpper) = Vector128.Widen(reciprocal);
-        (Vector128<ulong> shiftLower, Vector128<ulong> shiftUpper) = Vector128.Widen(shift);
-        Vector128<int> quotient = Vector128
-            .Narrow(ShiftRight(sumLower * reciprocalLower, shiftLower), ShiftRight(sumUpper * reciprocalUpper, shiftUpper))
-            .AsInt32();
-        return Vector128.ConditionalSelect(negative, -quotient, quotient);
-    }
-
-    private static Vector256<ulong> ShiftRight(Vector256<ulong> x, Vector256<ulong> count)
-    {
-        for (int bit = 0; bit < 6; bit++)
-        {
-            Vector256<ulong> mask = Vector256.Create(1UL << bit);
-            x = Vector256.ConditionalSelect(Vector256.Equals(count & mask, mask), Vector256.ShiftRightLogical(x, 1 << bit), x);
-        }
-        return x;
-    }
-
-    private static Vector128<ulong> ShiftRight(Vector128<ulong> x, Vector128<ulong> count)
-    {
-        for (int bit = 0; bit < 6; bit++)
-        {
-            Vector128<ulong> mask = Vector128.Create(1UL << bit);
-            x = Vector128.ConditionalSelect(Vector128.Equals(count & mask, mask), Vector128.ShiftRightLogical(x, 1 << bit), x);
-        }
-        return x;
-    }
-
-    private static void Transpose(ReadOnlySpan<int> source, Span<int> destination)
-    {
-        for (int r = 0; r < 8; r++)
-        for (int c = 0; c < 8; c++)
-            destination[(c * 8) + r] = source[(r * 8) + c];
+        Vector128<uint> sum = ((temp ^ sign) - sign).AsUInt32() + correction;
+        Vector128<ulong> even = SimdOps.MultiplyEvenShift(
+            sum,
+            reciprocal,
+            shift.AsUInt64() & Vector128.Create((ulong)uint.MaxValue)
+        );
+        Vector128<ulong> odd = SimdOps.MultiplyEvenShift(
+            (sum.AsUInt64() >> 32).AsUInt32(),
+            (reciprocal.AsUInt64() >> 32).AsUInt32(),
+            shift.AsUInt64() >> 32
+        );
+        Vector128<int> quotient = ((even & Vector128.Create((ulong)uint.MaxValue)) | (odd << 32)).AsInt32();
+        return (quotient ^ sign) - sign;
     }
 
     // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    private static void Butterfly(Span<Vector256<int>> x, bool rows)
+    private static void Butterfly(ref LaneBlock256 x, bool rows)
     {
         Vector256<int> tmp0 = x[0] + x[7],
             tmp7 = x[0] - x[7],
@@ -192,7 +222,7 @@ internal static partial class JpegFdct
     }
 
     // One islow pass in 32-bit lanes, the scalar arithmetic exactly; x holds inputs 0-7 and receives outputs 0-7.
-    private static void Butterfly(Span<Vector128<int>> x, bool rows)
+    private static void Butterfly(ref LaneBlock128 x, bool rows)
     {
         Vector128<int> tmp0 = x[0] + x[7],
             tmp7 = x[0] - x[7],

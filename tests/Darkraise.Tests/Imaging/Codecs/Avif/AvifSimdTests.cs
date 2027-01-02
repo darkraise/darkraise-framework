@@ -31,7 +31,7 @@ public sealed class AvifSimdTests
     {
         string[] names = KernelNames();
 
-        Assert.Equal(28, names.Length);
+        Assert.Equal(34, names.Length);
         Assert.Contains("simd TransformSimd.RoundShiftArray", names);
         Assert.Contains("simd IntraSimd.Paeth", names);
         Assert.Contains("simd IntraSimd.Interpolate", names);

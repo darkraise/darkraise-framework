@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers;
+using System.Numerics;
 
 namespace Darkraise.IO.Compression;
 
@@ -34,6 +35,16 @@ internal sealed partial class BoolEncoder(IBufferWriter<byte> output)
         else
         {
             _range = split;
+        }
+        int shift = BitOperations.LeadingZeroCount(_range) - 24;
+        if (shift == 0)
+            return;
+        if (shift < _bitCount && _bottom >> (32 - shift) == 0)
+        {
+            _range <<= shift;
+            _bottom <<= shift;
+            _bitCount -= shift;
+            return;
         }
         while (_range < 128)
         {

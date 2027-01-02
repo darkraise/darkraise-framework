@@ -4,8 +4,10 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.WebP;
 
@@ -13,7 +15,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // each equal to its scalar twin. The transform runs its first pass with one 32-bit lane per column and its second with
 // one lane per row, transposing between them with cross-platform shuffles; the filters run one 16-bit lane per column,
 // since every column of a vertical edge is filtered on its own (no intermediate leaves 16 bits; thresholds stay below
-// 2^15). Horizontal edges stay scalar.
+// 2^15); the rows of a horizontal edge are turned into columns first.
 internal static partial class Vp8Dsp
 {
     internal static void TransformV128(ReadOnlySpan<short> input, Span<byte> buffer, int dst)
@@ -57,14 +59,17 @@ internal static partial class Vp8Dsp
         AddToRow(buffer, dst + 3 * Bps, r3);
     }
 
-    private static Vector128<int> Mul1Lanes(Vector128<int> a) =>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<int> Mul1Lanes(Vector128<int> a) =>
         Vector128.ShiftRightArithmetic(a * Vector128.Create(TransformC1), 16) + a;
 
-    private static Vector128<int> Mul2Lanes(Vector128<int> a) =>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<int> Mul2Lanes(Vector128<int> a) =>
         Vector128.ShiftRightArithmetic(a * Vector128.Create(TransformC2), 16);
 
-    // r_j[i] = t_i[j], from one-source shuffles, lane selects and half swaps.
-    private static void Transpose(
+    // r_j[i] = t_i[j].
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Transpose(
         Vector128<int> t0,
         Vector128<int> t1,
         Vector128<int> t2,
@@ -75,29 +80,33 @@ internal static partial class Vp8Dsp
         out Vector128<int> r3
     )
     {
-        Vector128<int> odd = Vector128.Create(0, -1, 0, -1);
-        Vector128<int> swap = Vector128.Create(1, 0, 3, 2);
-        Vector128<int> x = Vector128.ConditionalSelect(odd, Vector128.Shuffle(t1, swap), t0);
-        Vector128<int> y = Vector128.ConditionalSelect(odd, t1, Vector128.Shuffle(t0, swap));
-        Vector128<int> z = Vector128.ConditionalSelect(odd, Vector128.Shuffle(t3, swap), t2);
-        Vector128<int> w = Vector128.ConditionalSelect(odd, t3, Vector128.Shuffle(t2, swap));
-        r0 = Vector128.Create(x.GetLower(), z.GetLower());
-        r1 = Vector128.Create(y.GetLower(), w.GetLower());
-        r2 = Vector128.Create(x.GetUpper(), z.GetUpper());
-        r3 = Vector128.Create(y.GetUpper(), w.GetUpper());
+        Vector128<int> x = SimdOps.ZipLower(t0, t2),
+            y = SimdOps.ZipUpper(t0, t2),
+            z = SimdOps.ZipLower(t1, t3),
+            w = SimdOps.ZipUpper(t1, t3);
+        r0 = SimdOps.ZipLower(x, z);
+        r1 = SimdOps.ZipUpper(x, z);
+        r2 = SimdOps.ZipLower(y, w);
+        r3 = SimdOps.ZipUpper(y, w);
     }
 
     // STORE: the four pixels at `at` plus each lane >> 3, clipped to 0-255.
-    private static void AddToRow(Span<byte> buffer, int at, Vector128<int> values)
+    private static void AddToRow(Span<byte> buffer, int at, Vector128<int> values) =>
+        StoreRow(buffer[at..], LoadRow(buffer[at..]) + Vector128.ShiftRightArithmetic(values, 3));
+
+    // Four pixels, a lane for each.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<int> LoadRow(ReadOnlySpan<byte> row)
     {
-        Span<byte> row = buffer.Slice(at, 4);
         Vector128<byte> packed = Vector128.CreateScalar(MemoryMarshal.Read<uint>(row)).AsByte();
-        Vector128<int> prediction = Vector128.WidenLower(Vector128.WidenLower(packed)).AsInt32();
-        Vector128<int> sum = Vector128.Min(
-            Vector128.Max(prediction + Vector128.ShiftRightArithmetic(values, 3), Vector128<int>.Zero),
-            Vector128.Create(255)
-        );
-        Vector128<ushort> words = Vector128.Narrow(sum.AsUInt32(), sum.AsUInt32());
+        return Vector128.WidenLower(Vector128.WidenLower(packed)).AsInt32();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void StoreRow(Span<byte> row, Vector128<int> values)
+    {
+        Vector128<int> clipped = Vector128.Min(Vector128.Max(values, Vector128<int>.Zero), Vector128.Create(255));
+        Vector128<ushort> words = Vector128.Narrow(clipped.AsUInt32(), clipped.AsUInt32());
         uint pixels = Vector128.Narrow(words, words).AsUInt32().ToScalar();
         MemoryMarshal.Write(row, in pixels);
     }
@@ -224,6 +233,67 @@ internal static partial class Vp8Dsp
 
     // One lane per column, rows p3, p2, p1, p0, q0, q1, q2, q3: NeedsFilter2_C, then Hev's lanes DoFilter2_C and the
     // others DoFilter6_C (six) or DoFilter4_C.
+    // The same over a horizontal edge: eight rows at a time, turned so that a vector holds a column of them.
+    internal static void FilterRowsV128(
+        Span<byte> p,
+        int at,
+        int stride,
+        int size,
+        int thresh,
+        int ithresh,
+        int hevThresh,
+        bool six
+    )
+    {
+        Span<Vector128<short>> lanes = stackalloc Vector128<short>[8];
+        for (int y = 0; y < size; y += 8)
+        {
+            Span<byte> block = p[(at - 4 + (y * stride))..];
+            for (int r = 0; r < 8; r++)
+            {
+                ulong row = MemoryMarshal.Read<ulong>(block[(r * stride)..]);
+                lanes[r] = Vector128.WidenLower(Vector128.CreateScalar(row).AsByte()).AsInt16();
+            }
+            Turn(lanes);
+            FilterLanes(lanes, (2 * thresh) + 1, ithresh, hevThresh, six);
+            Turn(lanes);
+            for (int r = 0; r < 8; r++)
+            {
+                ulong row = Vector128.Narrow(lanes[r].AsUInt16(), lanes[r].AsUInt16()).AsUInt64().ToScalar();
+                MemoryMarshal.Write(block[(r * stride)..], in row);
+            }
+        }
+    }
+
+    // Rows to columns of an 8x8 block.
+    private static void Turn(Span<Vector128<short>> x)
+    {
+        Vector128<short> a0 = SimdOps.ZipLower(x[0], x[4]),
+            a1 = SimdOps.ZipUpper(x[0], x[4]),
+            a2 = SimdOps.ZipLower(x[1], x[5]),
+            a3 = SimdOps.ZipUpper(x[1], x[5]),
+            a4 = SimdOps.ZipLower(x[2], x[6]),
+            a5 = SimdOps.ZipUpper(x[2], x[6]),
+            a6 = SimdOps.ZipLower(x[3], x[7]),
+            a7 = SimdOps.ZipUpper(x[3], x[7]);
+        Vector128<short> b0 = SimdOps.ZipLower(a0, a4),
+            b1 = SimdOps.ZipUpper(a0, a4),
+            b2 = SimdOps.ZipLower(a1, a5),
+            b3 = SimdOps.ZipUpper(a1, a5),
+            b4 = SimdOps.ZipLower(a2, a6),
+            b5 = SimdOps.ZipUpper(a2, a6),
+            b6 = SimdOps.ZipLower(a3, a7),
+            b7 = SimdOps.ZipUpper(a3, a7);
+        x[0] = SimdOps.ZipLower(b0, b4);
+        x[1] = SimdOps.ZipUpper(b0, b4);
+        x[2] = SimdOps.ZipLower(b1, b5);
+        x[3] = SimdOps.ZipUpper(b1, b5);
+        x[4] = SimdOps.ZipLower(b2, b6);
+        x[5] = SimdOps.ZipUpper(b2, b6);
+        x[6] = SimdOps.ZipLower(b3, b7);
+        x[7] = SimdOps.ZipUpper(b3, b7);
+    }
+
     private static void FilterLanes(Span<Vector128<short>> rows, int thresh2, int ithresh, int hevThresh, bool six)
     {
         Vector128<short> p3 = rows[0];

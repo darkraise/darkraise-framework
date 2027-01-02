@@ -65,6 +65,7 @@ public static class BmpDecodeTarget
                 "src/Darkraise/Imaging/Codecs/Png",
                 "src/Darkraise/Imaging/Codecs/Jpeg",
                 "src/Darkraise/Imaging/Codecs/Dct",
+                "src/Darkraise/Imaging/Pixels/LaneBlock.cs",
                 "src/Darkraise/Imaging/Codecs/AnimationInfo.cs",
                 "src/Darkraise/Imaging/Codecs/CanvasDelivery.cs",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",

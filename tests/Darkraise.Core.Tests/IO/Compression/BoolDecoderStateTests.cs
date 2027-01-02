@@ -53,4 +53,47 @@ public sealed class BoolDecoderStateTests
         Assert.True(ones.ReadBool(128));
         Assert.Equal(2, ones.BitsConsumed);
     }
+
+    [Fact]
+    public void A_value_over_the_range_wraps_as_the_rfc_has_it()
+    {
+        // No encoder writes a first byte of 0xFF. The value then grows past the range; the RFC's decoder keeps 32 bits.
+        var random = new Random(4);
+        byte[] data = new byte[200];
+        for (int trial = 0; trial < 200; trial++)
+        {
+            random.NextBytes(data);
+            data[0] = 0xFF;
+            uint value = ((uint)data[0] << 8) | data[1];
+            uint range = 255;
+            int next = 2,
+                shifts = 0;
+            var decoder = new BoolDecoder(data);
+            for (int i = 0; i < 400; i++)
+            {
+                int probability = random.Next(256);
+                uint split = 1 + (((range - 1) * (uint)probability) >> 8);
+                bool expected = value >= split << 8;
+                if (expected)
+                {
+                    range -= split;
+                    value -= split << 8;
+                }
+                else
+                {
+                    range = split;
+                }
+                while (range < 128)
+                {
+                    range <<= 1;
+                    value <<= 1;
+                    if (++shifts % 8 == 0)
+                        value |= next < data.Length ? data[next++] : 0u;
+                }
+                if (i % 50 == 0)
+                    decoder = new BoolDecoder(data, decoder.Save());
+                Assert.Equal(expected, decoder.ReadBool(probability));
+            }
+        }
+    }
 }

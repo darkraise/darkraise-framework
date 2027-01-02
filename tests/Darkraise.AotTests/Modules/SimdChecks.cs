@@ -144,7 +144,16 @@ internal static partial class SimdChecks
                 "Vp9Motion.Pair",
             ],
             ["simd SampleMatch.Differences"] = ["SampleMatch.DifferencesOfRow", "SampleMatch.LoadRow"],
-            ["simd SampleMatch.Patterns"] = ["SampleMatch.PatternsOf8", "SampleMatch.Row"],
+            ["simd SampleMatch.Patterns"] =
+            [
+                "SampleMatch.LoadRow",
+                "SampleMatch.PatternsOf16",
+                "SampleMatch.PatternsOf4",
+                "SampleMatch.PatternsOf8",
+                "SampleMatch.RowV128",
+                "SampleMatch.RowV256",
+                "SampleMatch.TwoRows",
+            ],
             ["simd Vp9ForwardTransforms.Transform"] =
             [
                 "Vp9ForwardTransforms.Multiply",
@@ -209,13 +218,50 @@ internal static partial class SimdChecks
                 "HevcTransformSimd.Pair",
             ],
             ["simd IntraSimd.Interpolate"] = ["IntraSimd.Widen"],
-            ["simd JpegColor.RgbToYCbCr"] = ["JpegColor.RgbToYcc", "JpegColor.Store"],
-            ["simd JpegColor.YCbCrToRgb"] = ["JpegColor.Load128", "JpegColor.Load256", "JpegColor.YccToRgb"],
-            ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly"],
-            ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256", "JpegFdct.ShiftRight"],
-            ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
-            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
+            ["simd JpegColor.RgbToYCbCr"] =
+            [
+                "JpegColor.Load4",
+                "JpegColor.Load8",
+                "JpegColor.Pair128",
+                "JpegColor.Pair256",
+                "JpegColor.RgbToYcc",
+                "JpegColor.SpreadThree",
+                "JpegColor.Store",
+            ],
+            ["simd JpegColor.YCbCrToRgb"] =
+            [
+                "JpegColor.Load128",
+                "JpegColor.Load256",
+                "JpegColor.Pack",
+                "JpegColor.StoreThree",
+                "JpegColor.YccToRgb",
+            ],
+            ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly", "LaneBlocks.Transpose", "LaneBlocks.Turn"],
+            ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256"],
+            ["simd JpegIdct.Islow4x4"] =
+            [
+                "JpegIdct.Clamp",
+                "JpegIdct.Dequantize",
+                "JpegIdct.Fits",
+                "JpegIdct.Reduce",
+                "JpegIdct.TryIslow4x4V128",
+            ],
+            ["simd JpegIdct.Islow8x8"] =
+            [
+                "JpegIdct.Butterfly",
+                "JpegIdct.Columns",
+                "JpegIdct.Fill",
+                "JpegIdct.IsFlat",
+                "JpegIdct.Limit",
+                "JpegIdct.Rows",
+                "JpegIdct.StoreRows",
+                "JpegIdct.Trim",
+                "JpegIdct.Widen128",
+                "JpegIdct.Widen256",
+            ],
+            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D", "JxlDct.Transpose", "JxlDct.Transpose4x4", "JxlDct.Transpose8x8"],
             ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
+            ["simd JxlImageOutput.WriteBytes"] = ["JxlImageOutput.RoundedLanes"],
             ["simd JxlForwardTransforms.FromPixels"] =
             [
                 "JxlForwardDct.Load",
@@ -263,6 +309,7 @@ internal static partial class SimdChecks
                 "PixelConverter.Shuffle128",
                 "PixelConverter.Shuffle256",
                 "PixelConverter.ShufflePattern",
+                "PixelConverter.ShuffleTail",
                 "PixelConverter.Widen128",
                 "PixelConverter.Widen256",
                 "SimdOps.ShuffleIsa",
@@ -323,6 +370,7 @@ internal static partial class SimdChecks
                 "SpatialKernels.Store",
             ],
             ["simd SimdOps.MultiplyAddAdjacent"] = ["SimdOps.MultiplyAddAdjacentIsa", "SimdOps.MultiplyAddAdjacentPortable"],
+            ["simd SimdOps.MultiplyEvenShift"] = ["SimdOps.MultiplyEvenShiftIsa", "SimdOps.MultiplyEvenShiftPortable"],
             ["simd SimdOps.Shuffle"] = ["SimdOps.ShuffleIsa", "SimdOps.ShufflePortable"],
             ["simd SpatialKernels.B3Smooth"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
             ["simd SpatialKernels.Gaussian"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
@@ -333,6 +381,8 @@ internal static partial class SimdChecks
                 "Vp8Dsp.Filter2Lanes",
                 "Vp8Dsp.FilterColumns",
                 "Vp8Dsp.FilterLanes",
+                "Vp8Dsp.FilterRowsV128",
+                "Vp8Dsp.Turn",
             ],
             ["simd Vp8Dsp.FilterLoop26"] =
             [
@@ -340,9 +390,34 @@ internal static partial class SimdChecks
                 "Vp8Dsp.Filter2Lanes",
                 "Vp8Dsp.FilterColumns",
                 "Vp8Dsp.FilterLanes",
+                "Vp8Dsp.FilterRowsV128",
+                "Vp8Dsp.Turn",
+            ],
+            ["simd Vp8EncDsp.FTransform"] = ["Vp8EncDsp.InPairs", "Vp8EncDsp.get_Counter", "Vp8EncDsp.get_Rotation"],
+            ["simd Vp8EncDsp.GetSSE"] = ["Vp8EncDsp.Load4x4", "Vp8EncDsp.Squares"],
+            ["simd Vp8EncDsp.ITransform"] = ["Vp8EncDsp.ITransformOneV128", "Vp8EncDsp.Inverse"],
+            ["simd Vp8EncDsp.QuantizeBlock"] = ["Vp8EncDsp.Level", "Vp8EncDsp.LoadWords"],
+            ["simd Vp8EncDsp.TDisto4x4"] = ["Vp8EncDsp.Hadamard", "Vp8EncDsp.LoadBoth", "Vp8EncDsp.Weigh"],
+            ["simd Vp8LTransforms.PredictRun"] =
+            [
+                "Vp8LTransforms.Average",
+                "Vp8LTransforms.Clamp",
+                "Vp8LTransforms.FromLeftV128",
+                "Vp8LTransforms.Half",
+                "Vp8LTransforms.LoadPixels",
+                "Vp8LTransforms.Nearer",
+                "Vp8LTransforms.Widen",
             ],
             ["simd Vp8Dsp.SimpleVFilter16"] = ["Vp8Dsp.ClampLanes", "Vp8Dsp.Filter2Lanes", "Vp8Dsp.SimpleLanes"],
-            ["simd Vp8Dsp.Transform"] = ["Vp8Dsp.AddToRow", "Vp8Dsp.Mul1Lanes", "Vp8Dsp.Mul2Lanes", "Vp8Dsp.Transpose"],
+            ["simd Vp8Dsp.Transform"] =
+            [
+                "Vp8Dsp.AddToRow",
+                "Vp8Dsp.LoadRow",
+                "Vp8Dsp.StoreRow",
+                "Vp8Dsp.Mul1Lanes",
+                "Vp8Dsp.Mul2Lanes",
+                "Vp8Dsp.Transpose",
+            ],
             ["simd Vp8Upsampler.UpsampleLinePair"] =
             [
                 "Vp8Upsampler.Chroma",
@@ -357,6 +432,25 @@ internal static partial class SimdChecks
                 "YCbCrMatrix.Vector128Path",
                 "YCbCrMatrix.Vector256Path",
             ],
+            ["simd CoefficientWriter.InitLevels"] = ["CoefficientWriter.InitLevelsV128"],
+            ["simd Quantizer.Quantize"] = ["Quantizer.QuantizeFpV128", "Quantizer.QuantizeFpV256"],
+            ["simd Distortion.Hadamard"] =
+            [
+                "DistortionSimd.Hadamard8x8V128",
+                "DistortionSimd.HadamardColumns",
+                "DistortionSimd.Turn8x8",
+            ],
+            ["simd IntraCnnPartition.Predict"] = ["IntraCnnPartition.ConvolveV128", "IntraCnnPartition.ConvolveV256"],
+            ["simd CdefSimd.FilterBlock"] =
+            [
+                "CdefSimd.Constrain",
+                "CdefSimd.LoadRows128",
+                "CdefSimd.LoadRows256",
+                "CdefSimd.StoreRows128",
+                "CdefSimd.StoreRows256",
+                "CdefSimd.Visible",
+            ],
+            ["simd YuvToRgb.LoadSamples"] = ["YuvToRgb.Unorm"],
             ["simd YuvToRgb.MatrixRow"] =
             [
                 "YuvToRgb.PixelsV128",

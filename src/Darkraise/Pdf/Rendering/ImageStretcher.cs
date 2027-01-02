@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf.Objects;
 
@@ -16,6 +17,7 @@ namespace Darkraise.Pdf.Rendering;
 internal sealed class ImageStretcher
 {
     private const int One = 1 << 16;
+    private const int MostNarrow = int.MaxValue / 255;
 
     private readonly PdfImage _image;
     private readonly PdfWork _work;
@@ -25,7 +27,8 @@ internal sealed class ImageStretcher
     private readonly byte[] _source;
     private readonly Dictionary<int, byte[]> _rows = [];
     private readonly Stack<byte[]> _spare = [];
-    private readonly long[] _sums;
+    private readonly int[] _sums;
+    private readonly long[] _wideSums;
 
     /// <param name="image">The image.</param>
     /// <param name="width">How wide it becomes; negative to mirror it.</param>
@@ -45,7 +48,8 @@ internal sealed class ImageStretcher
         _across = new Weights(width, part.X, part.Right, image.Width, isSmooth);
         _down = new Weights(height, part.Y, part.Bottom, image.Height, isSmooth);
         _source = new byte[image.Width * image.Channels];
-        _sums = new long[part.Width * image.Channels];
+        int parts = part.Width * image.Channels;
+        (_sums, _wideSums) = _down.IsWide ? (Array.Empty<int>(), new long[parts]) : (new int[parts], []);
     }
 
     internal int Channels => _image.Channels;
@@ -72,14 +76,17 @@ internal sealed class ImageStretcher
         }
 
         // Only rows that the next one may need too are kept.
-        Span<long> sums = _sums;
+        Span<int> sums = _sums;
+        Span<long> wideSums = _wideSums;
         sums.Clear();
+        wideSums.Clear();
         for (int i = 0; i < weights.Length; i++)
         {
             ReadOnlySpan<byte> row = GetRow(start + i);
             int weight = weights[i];
-            for (int x = 0; x < sums.Length; x++)
-                sums[x] += (long)row[x] * weight;
+            StretchSimd.AddRow(row[..sums.Length], weight, sums, SimdSupport.Detected);
+            for (int x = 0; x < wideSums.Length; x++)
+                wideSums[x] += (long)row[x] * weight;
             if (i < weights.Length - 2)
             {
                 _spare.Push(_rows[start + i]);
@@ -87,8 +94,9 @@ internal sealed class ImageStretcher
             }
         }
 
-        for (int x = 0; x < sums.Length; x++)
-            pixels[x] = (byte)Math.Clamp(sums[x] >> 16, 0, 255);
+        StretchSimd.StoreRow(sums, pixels[..sums.Length], SimdSupport.Detected);
+        for (int x = 0; x < wideSums.Length; x++)
+            pixels[x] = (byte)Math.Clamp(wideSums[x] >> 16, 0, 255);
     }
 
     private byte[] GetRow(int y)
@@ -96,8 +104,16 @@ internal sealed class ImageStretcher
         if (_rows.TryGetValue(y, out byte[]? row))
             return row;
         row = _spare.TryPop(out byte[]? spare) ? spare : new byte[_part.Width * Channels];
-        _work.Charge(Math.Max(_source.Length * _image.Cost, _image.Stride) + (2L * _sums.Length));
+        _work.Charge(Math.Max(_source.Length * _image.Cost, _image.Stride) + (2L * row.Length));
         _image.ReadRow(y, _source);
+        if (_across.IsCopy && Channels != 4)
+        {
+            _across.Get(0, out int first);
+            _source.AsSpan(first * Channels, row.Length).CopyTo(row);
+            _rows[y] = row;
+            return row;
+        }
+
         switch (Channels)
         {
             case 1:
@@ -121,9 +137,18 @@ internal sealed class ImageStretcher
         for (int x = 0; x < _part.Width; x++)
         {
             ReadOnlySpan<int> weights = _across.Get(x, out int at);
+            if (weights.Length == 2)
+            {
+                // A pixel between two others, whose weights make one.
+                int left = source[at];
+                row[x] = (byte)(left + (((source[at + 1] - left) * weights[1]) >> 16));
+                continue;
+            }
+
+            ReadOnlySpan<byte> pixels = source.Slice(at, weights.Length);
             long sum = 0;
-            foreach (int weight in weights)
-                sum += (long)source[at++] * weight;
+            for (int i = 0; i < weights.Length; i++)
+                sum += (long)pixels[i] * weights[i];
             row[x] = (byte)Math.Clamp(sum >> 16, 0, 255);
         }
     }
@@ -134,22 +159,31 @@ internal sealed class ImageStretcher
         for (int x = 0; x < _part.Width; x++)
         {
             ReadOnlySpan<int> weights = _across.Get(x, out int at);
-            at *= 3;
+            ReadOnlySpan<byte> pixels = source.Slice(at * 3, weights.Length * 3);
+            Span<byte> to = row.Slice(x * 3, 3);
+            if (weights.Length == 2)
+            {
+                int second = weights[1];
+                to[0] = (byte)(pixels[0] + (((pixels[3] - pixels[0]) * second) >> 16));
+                to[1] = (byte)(pixels[1] + (((pixels[4] - pixels[1]) * second) >> 16));
+                to[2] = (byte)(pixels[2] + (((pixels[5] - pixels[2]) * second) >> 16));
+                continue;
+            }
+
             long red = 0,
                 green = 0,
                 blue = 0;
             foreach (int weight in weights)
             {
-                red += (long)source[at] * weight;
-                green += (long)source[at + 1] * weight;
-                blue += (long)source[at + 2] * weight;
-                at += 3;
+                red += (long)pixels[0] * weight;
+                green += (long)pixels[1] * weight;
+                blue += (long)pixels[2] * weight;
+                pixels = pixels[3..];
             }
 
-            int to = x * 3;
-            row[to] = (byte)Math.Clamp(red >> 16, 0, 255);
-            row[to + 1] = (byte)Math.Clamp(green >> 16, 0, 255);
-            row[to + 2] = (byte)Math.Clamp(blue >> 16, 0, 255);
+            to[0] = (byte)Math.Clamp(red >> 16, 0, 255);
+            to[1] = (byte)Math.Clamp(green >> 16, 0, 255);
+            to[2] = (byte)Math.Clamp(blue >> 16, 0, 255);
         }
     }
 
@@ -190,6 +224,12 @@ internal sealed class ImageStretcher
         private readonly int[] _firsts;
         private readonly int[] _weights;
 
+        // Whether the pixels of the result are pixels of the image that lie side by side.
+        internal bool IsCopy { get; }
+
+        // Whether a sum of weighted bytes may not fit in 32 bits.
+        internal bool IsWide { get; }
+
         internal Weights(int length, int from, int to, int sourceLength, bool isSmooth)
         {
             int count = to - from;
@@ -211,6 +251,15 @@ internal sealed class ImageStretcher
             }
 
             _weights = [.. weights];
+            IsCopy = count > 0 && _weights.Length == count && _firsts[^1] - _firsts[0] == count - 1;
+            for (int i = 0; i < count; i++)
+            {
+                IsCopy &= _weights[i] == One && _firsts[i] == _firsts[0] + i;
+                long most = 0;
+                foreach (int weight in _weights.AsSpan(_starts[i].._ends[i]))
+                    most += Math.Abs((long)weight);
+                IsWide |= most > MostNarrow;
+            }
 
             void AddPoint(List<int> weights, int i, double position)
             {

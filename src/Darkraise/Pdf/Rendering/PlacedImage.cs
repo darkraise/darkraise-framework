@@ -33,6 +33,8 @@ internal sealed class PlacedImage : IPlacedMask
     private readonly byte[] _bytes;
     private readonly Vector4[] _row;
     private int _rowY = int.MinValue;
+    private uint[] _pixels = [];
+    private int _pixelsY = int.MinValue;
 
     /// <param name="image">The image.</param>
     /// <param name="matrix">From the unit square, in which it stands upright, to the page's pixels, whose rows go down.</param>
@@ -146,8 +148,7 @@ internal sealed class PlacedImage : IPlacedMask
         if (_stretcher is not null)
         {
             _stretcher.ReadRow(y - Area.Y + _stretcher.Part.Y, _bytes);
-            for (int x = 0; x < _row.Length; x++)
-                _row[x] = GetColor(_bytes, x);
+            ReadColors(_bytes);
         }
         else if (_isOnSide)
         {
@@ -166,6 +167,54 @@ internal sealed class PlacedImage : IPlacedMask
         }
 
         return _row;
+    }
+
+    /// <summary>Whether <see cref="GetPixels"/> has the same rows: those of an opaque picture that stands upright.</summary>
+    internal bool HasPixels => _stretcher is not null && _channels != 4 && !IsMask;
+
+    /// <summary>The pixels of a row of <see cref="Area"/>, as those of a picture with bytes for red, green, blue and alpha.</summary>
+    internal ReadOnlySpan<uint> GetPixels(int y)
+    {
+        if (y == _pixelsY)
+            return _pixels;
+        const uint Opaque = 0xFF000000;
+        if (_pixels.Length == 0)
+            _pixels = new uint[Area.Width];
+        _pixelsY = y;
+        _stretcher!.ReadRow(y - Area.Y + _stretcher.Part.Y, _bytes);
+        ReadOnlySpan<byte> bytes = _bytes;
+        Span<uint> pixels = _pixels;
+        if (_channels == 1)
+        {
+            for (int x = 0; x < pixels.Length && x < bytes.Length; x++)
+                pixels[x] = (bytes[x] * 0x010101u) | Opaque;
+            return pixels;
+        }
+
+        for (int x = 0; x < pixels.Length; x++)
+        {
+            ReadOnlySpan<byte> color = bytes.Slice(x * 3, 3);
+            pixels[x] = color[0] | ((uint)color[1] << 8) | ((uint)color[2] << 16) | Opaque;
+        }
+
+        return pixels;
+    }
+
+    private void ReadColors(ReadOnlySpan<byte> bytes)
+    {
+        Span<Vector4> row = _row;
+        if (_channels != 1)
+        {
+            for (int x = 0; x < row.Length; x++)
+                row[x] = GetColor(bytes, x);
+            return;
+        }
+
+        const float Scale = 1 / 255f;
+        Vector4 alpha = IsMask ? Vector4.Zero : Vector4.UnitW,
+            shares = IsMask ? Vector4.One : new Vector4(1, 1, 1, 0);
+        for (int x = 0; x < row.Length && x < bytes.Length; x++)
+            row[x] = (shares * (bytes[x] * Scale)) + alpha;
     }
 
     private void ReadAslant(int y)
@@ -197,7 +246,7 @@ internal sealed class PlacedImage : IPlacedMask
         }
     }
 
-    private Vector4 GetColor(byte[] pixels, int index)
+    private Vector4 GetColor(ReadOnlySpan<byte> pixels, int index)
     {
         const float Scale = 1 / 255f;
         switch (_channels)

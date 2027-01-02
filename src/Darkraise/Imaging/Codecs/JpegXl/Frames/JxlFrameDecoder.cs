@@ -800,7 +800,7 @@ internal static class JxlFrameDecoder
         public JxlBitReader Reader(long id) => _single ?? Bounded(_offsets[id], _sizes[id]);
 
         private JxlBitReader Bounded(long start, long size) =>
-            new(size, (at, destination) => _codestream.Fetch(start + at, destination));
+            new(size, (at, destination) => _codestream.Fetch(start + at, destination), _codestream.Length - start);
     }
 }
 

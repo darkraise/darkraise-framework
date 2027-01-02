@@ -19,7 +19,6 @@ internal sealed partial class CffFont
 {
     private const int HeaderBytes = 4;
     private const int MaxParts = 256;
-    private const int GlyphsPerTokenCheck = 1_024;
 
     // Names are far shorter, but a string may be as long as the file, and every glyph may name the same one.
     private const int MaxStringBytes = 1_024;
@@ -211,37 +210,28 @@ internal sealed partial class CffFont
             UnderlineThickness = Top.UnderlineThickness,
         };
 
-    // The width of every glyph, for a font without hmtx. One whose program is damaged has the default width.
-    public float[] ReadWidths(LoadContext context)
+    // A glyph's width, for a font without hmtx. One whose program is damaged, or takes more than `mostWork`, has the default
+    // width.
+    public float ReadWidth(int glyph, long mostWork, out long done)
     {
-        context.Charge((long)sizeof(float) * GlyphCount, Structure);
-        float[] widths = AllocationHook.Allocate<float>(GlyphCount);
-        for (int glyph = 0; glyph < widths.Length; glyph++)
+        CffFontPart part = PartOf(glyph);
+        var work = new GlyphWork(
+            mostWork < Limits.MaxGlyphWork ? Limits with { MaxGlyphWork = (int)mostWork } : Limits,
+            CancellationToken.None
+        );
+        double width;
+        try
         {
-            if (glyph % GlyphsPerTokenCheck == 0)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-            }
-
-            CffFontPart part = PartOf(glyph);
-            var work = new GlyphWork(context.Limits, context.CancellationToken);
-            double width;
-            try
-            {
-                width = Type2Program.ReadWidth(this, glyph, work);
-            }
-            catch (Exception e) when (e is MalformedFileException or LimitExceededException)
-            {
-                width = part.Private.DefaultWidth;
-            }
-
-            // A small font can hold many glyphs that each call subroutines up to the limit of one glyph.
-            context.Charge(work.Done, Structure);
-            float advance = (float)(width * (part.Transform?.A ?? 1));
-            widths[glyph] = float.IsFinite(advance) ? advance : 0;
+            width = Type2Program.ReadWidth(this, glyph, work);
+        }
+        catch (Exception e) when (e is MalformedFileException or LimitExceededException)
+        {
+            width = part.Private.DefaultWidth;
         }
 
-        return widths;
+        done = work.Done;
+        float advance = (float)(width * (part.Transform?.A ?? 1));
+        return float.IsFinite(advance) ? advance : 0;
     }
 
     // `scales` says how far each region of the variation store applies; empty is the font's default.

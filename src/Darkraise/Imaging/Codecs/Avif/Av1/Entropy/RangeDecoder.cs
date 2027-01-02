@@ -4,16 +4,18 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 
-// libaom's od_ec_dec behind its aom_reader: the range decoder of one tile, over a 32-bit window (od_ec_window is
-// uint32_t in libaom). Bits past the end of the data read as zero, as libaom reads them; HasOverflowed tells when the
+// libaom's od_ec_dec behind its aom_reader: the range decoder of one tile, over a 64-bit window (od_ec_window is
+// uint32_t in libaom, which changes no symbol). Bits past the end of the data read as zero, as libaom reads them; HasOverflowed tells when the
 // symbols read needed more bits than the data holds.
 internal sealed class RangeDecoder
 {
-    private const int WindowSize = 32;
+    private const int WindowSize = 64;
 
     private const int ProbabilityShift = 6;
 
@@ -31,7 +33,7 @@ internal sealed class RangeDecoder
     private int _position;
 
     // dif: the top 16 bits hold the value's offset into the range, inverted; the rest are lookahead.
-    private uint _difference;
+    private ulong _difference;
 
     private uint _range;
 
@@ -50,8 +52,9 @@ internal sealed class RangeDecoder
         _start = offset;
         _end = offset + length;
         _position = offset;
-        _tellOffset = 10 - (WindowSize - 8);
-        _difference = (1u << (WindowSize - 1)) - 1;
+        // Bytes read less bits left is 15 before the first symbol, where the count of bits read starts at 1.
+        _tellOffset = -14;
+        _difference = (1ul << (WindowSize - 1)) - 1;
         _range = 0x8000;
         _count = -15;
         Refill();
@@ -69,6 +72,45 @@ internal sealed class RangeDecoder
         return symbol;
     }
 
+    // ReadSymbol of four symbols, which most of a picture's are, without a branch on the symbol.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int ReadSymbol4(Span<ushort> cdf)
+    {
+        cdf = cdf[..5];
+        ulong dif = _difference;
+        uint r = _range;
+        uint scale = r >> 8;
+        uint c0 = cdf[0];
+        uint c1 = cdf[1];
+        uint c2 = cdf[2];
+        uint v0 = (scale * (c0 >> ProbabilityShift) >> (7 - ProbabilityShift)) + (3 * MinimumProbability);
+        uint v1 = (scale * (c1 >> ProbabilityShift) >> (7 - ProbabilityShift)) + (2 * MinimumProbability);
+        uint v2 = (scale * (c2 >> ProbabilityShift) >> (7 - ProbabilityShift)) + MinimumProbability;
+        uint c = (uint)(dif >> (WindowSize - 16));
+        int above0 = (int)(c - v0) >> 31;
+        int above1 = (int)(c - v1) >> 31;
+        int above2 = (int)(c - v2) >> 31;
+        int symbol = -(above0 + above1 + above2);
+
+        // The bounds from the range down to 0, 16 bits each: the symbol's upper one and the one below it.
+        ulong bounds = r | ((ulong)v0 << 16) | ((ulong)v1 << 32) | ((ulong)v2 << 48);
+        uint u = (uint)(bounds >> (16 * symbol)) & 0xFFFF;
+        uint v = (uint)(bounds >> 16 >> (16 * symbol)) & 0xFFFF;
+        Normalize(dif - ((ulong)v << (WindowSize - 16)), u - v);
+
+        if (AllowUpdateCdf)
+        {
+            uint counter = cdf[4];
+            int rate = 5 + (int)(counter >> 4);
+            cdf[0] = Cdf.Adapted(c0, above0, rate);
+            cdf[1] = Cdf.Adapted(c1, above1, rate);
+            cdf[2] = Cdf.Adapted(c2, above2, rate);
+            cdf[4] = (ushort)(counter + (counter < 32 ? 1u : 0u));
+        }
+
+        return symbol;
+    }
+
     // aom_read: probability is the 8-bit chance of a zero, out of 256.
     internal bool ReadBool(int probability)
     {
@@ -76,8 +118,18 @@ internal sealed class RangeDecoder
         return DecodeBool(f) != 0;
     }
 
-    // aom_read_bit.
-    internal int ReadBit() => ReadBool(128) ? 1 : 0;
+    // aom_read_bit: aom_read at 128, without a branch on the bit, which no one can predict.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int ReadBit()
+    {
+        ulong dif = _difference;
+        uint r = _range;
+        uint v = (r >> 8 << 7) + MinimumProbability;
+        int one = (int)((uint)(dif >> (WindowSize - 16)) - v) >> 31;
+        uint below = v & ~(uint)one;
+        Normalize(dif - ((ulong)below << (WindowSize - 16)), (v & (uint)one) | ((r - v) & ~(uint)one));
+        return -one;
+    }
 
     // aom_read_literal: the bits from the most significant down.
     internal int ReadLiteral(int bits)
@@ -140,10 +192,10 @@ internal sealed class RangeDecoder
     // od_ec_decode_bool_q15: f is the probability that the bit is one, scaled by 32768.
     private int DecodeBool(uint f)
     {
-        uint dif = _difference;
+        ulong dif = _difference;
         uint r = _range;
         uint v = ((r >> 8) * (f >> ProbabilityShift) >> (7 - ProbabilityShift)) + MinimumProbability;
-        uint vw = v << (WindowSize - 16);
+        ulong vw = (ulong)v << (WindowSize - 16);
         int ret = 1;
         uint rNew = v;
         if (dif >= vw)
@@ -160,10 +212,10 @@ internal sealed class RangeDecoder
     // od_ec_decode_cdf_q15.
     private int DecodeCdf(ReadOnlySpan<ushort> icdf, int count)
     {
-        uint dif = _difference;
+        ulong dif = _difference;
         uint r = _range;
         int n = count - 1;
-        uint c = dif >> (WindowSize - 16);
+        uint c = (uint)(dif >> (WindowSize - 16));
         uint u;
         uint v = r;
         int ret = -1;
@@ -176,13 +228,14 @@ internal sealed class RangeDecoder
                 + (uint)(MinimumProbability * (n - ret));
         } while (c < v);
         r = u - v;
-        dif -= v << (WindowSize - 16);
+        dif -= (ulong)v << (WindowSize - 16);
         Normalize(dif, r);
         return ret;
     }
 
     // od_ec_dec_normalize: shifts the range back to 32768 <= range < 65536, shifting ones into dif.
-    private void Normalize(uint dif, uint range)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Normalize(ulong dif, uint range)
     {
         int d = BitOperations.LeadingZeroCount(range) - 16;
         _count -= d;
@@ -195,13 +248,24 @@ internal sealed class RangeDecoder
     // od_ec_dec_refill: whole bytes into the window; past the end of the data, zeros without end.
     private void Refill()
     {
-        uint dif = _difference;
+        ulong dif = _difference;
         int count = _count;
         int position = _position;
         int s = WindowSize - 9 - (count + 15);
+        if (_end - position > sizeof(ulong))
+        {
+            // The bytes that fit at once; the bits of the next one below them are cleared.
+            ulong next = BinaryPrimitives.ReadUInt64BigEndian(_data.AsSpan(position)) >> (WindowSize - 8 - s);
+            int bytes = (s >> 3) + 1;
+            _difference = dif ^ (next >> (s & 7) << (s & 7));
+            _count = count + (bytes * 8);
+            _position = position + bytes;
+            return;
+        }
+
         for (; s >= 0 && position < _end; s -= 8, position++)
         {
-            dif ^= (uint)_data[position] << s;
+            dif ^= (ulong)_data[position] << s;
             count += 8;
         }
 

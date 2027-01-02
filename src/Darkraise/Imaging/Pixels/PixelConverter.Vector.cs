@@ -44,11 +44,10 @@ public static partial class PixelConverter
                 for (int y = 0; y < rows; y++)
                 {
                     Shuffle128(
-                        from,
                         source.Slice(y * sourceStride, sourceRow),
-                        to,
+                        from.ChannelCount,
                         destination.Slice(y * destinationStride, destinationRow),
-                        width,
+                        to.ChannelCount,
                         indices,
                         alpha
                     );
@@ -105,11 +104,10 @@ public static partial class PixelConverter
                 for (int y = 0; y < rows; y++)
                 {
                     Shuffle256(
-                        from,
                         source.Slice(y * sourceStride, sourceRow),
-                        to,
+                        from.ChannelCount,
                         destination.Slice(y * destinationStride, destinationRow),
-                        width,
+                        to.ChannelCount,
                         indices256,
                         alpha256
                     );
@@ -200,17 +198,14 @@ public static partial class PixelConverter
     }
 
     private static void Shuffle128(
-        PixelFormat from,
         ReadOnlySpan<byte> line,
-        PixelFormat to,
+        int sourcePixel,
         Span<byte> output,
-        int width,
+        int targetPixel,
         Vector128<byte> indices,
         Vector128<byte> alpha
     )
     {
-        int sourcePixel = from.ChannelCount;
-        int targetPixel = to.ChannelCount;
         int x = 0;
         for (; (x * sourcePixel) + 16 <= line.Length && (x * targetPixel) + 16 <= output.Length; x += 4)
         {
@@ -218,22 +213,29 @@ public static partial class PixelConverter
             (SimdOps.Shuffle(pixels, indices) | alpha).CopyTo(output.Slice(x * targetPixel, 16));
         }
 
-        ShuffleTail(from, line, to, output, width, x);
+        ShuffleTail(line[(x * sourcePixel)..], sourcePixel, output[(x * targetPixel)..], targetPixel, indices, alpha);
     }
 
     private static void Shuffle256(
-        PixelFormat from,
         ReadOnlySpan<byte> line,
-        PixelFormat to,
+        int sourcePixel,
         Span<byte> output,
-        int width,
+        int targetPixel,
         Vector256<byte> indices,
         Vector256<byte> alpha
     )
     {
-        int sourcePixel = from.ChannelCount;
-        int targetPixel = to.ChannelCount;
         int x = 0;
+        if (sourcePixel <= 2 && targetPixel == 4)
+        {
+            // Eight pixels lie in the 16 bytes that both lanes take; the upper one starts at the fifth.
+            Vector256<byte> second = Vector256.Create(Vector128<byte>.Zero, Vector128.Create((byte)(4 * sourcePixel)));
+            for (; (x * sourcePixel) + 16 <= line.Length && (x * 4) + 32 <= output.Length; x += 8)
+            {
+                Vector256<byte> pixels = Vector256.Create(Vector128.Create(line.Slice(x * sourcePixel, 16)));
+                (SimdOps.Shuffle(pixels, indices + second) | alpha).CopyTo(output.Slice(x * 4, 32));
+            }
+        }
         for (; ((x + 4) * sourcePixel) + 16 <= line.Length && ((x + 4) * targetPixel) + 16 <= output.Length; x += 8)
         {
             Vector256<byte> pixels = Vector256.Create(
@@ -245,32 +247,35 @@ public static partial class PixelConverter
             shuffled.GetUpper().CopyTo(output.Slice((x + 4) * targetPixel, 16));
         }
 
-        ShuffleTail(from, line, to, output, width, x);
+        ShuffleTail(
+            line[(x * sourcePixel)..],
+            sourcePixel,
+            output[(x * targetPixel)..],
+            targetPixel,
+            indices.GetLower(),
+            alpha.GetLower()
+        );
     }
 
+    // The last pixels of a row, four at a time through a block that holds a whole vector.
     private static void ShuffleTail(
-        PixelFormat from,
         ReadOnlySpan<byte> line,
-        PixelFormat to,
+        int sourcePixel,
         Span<byte> output,
-        int width,
-        int x
+        int targetPixel,
+        Vector128<byte> indices,
+        Vector128<byte> alpha
     )
     {
-        if (x < width)
+        Span<byte> block = stackalloc byte[16];
+        while (line.Length > 0)
         {
-            int sourceAt = x * from.ChannelCount;
-            int targetAt = x * to.ChannelCount;
-            ConvertInteger(
-                from,
-                line[sourceAt..],
-                line.Length - sourceAt,
-                to,
-                output[targetAt..],
-                output.Length - targetAt,
-                width - x,
-                1
-            );
+            int count = Math.Min(4, line.Length / sourcePixel);
+            line[..(count * sourcePixel)].CopyTo(block);
+            (SimdOps.Shuffle(Vector128.Create<byte>(block), indices) | alpha).CopyTo(block);
+            block[..(count * targetPixel)].CopyTo(output);
+            line = line[(count * sourcePixel)..];
+            output = output[(count * targetPixel)..];
         }
     }
 

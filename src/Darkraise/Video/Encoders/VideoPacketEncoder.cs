@@ -9,7 +9,7 @@ namespace Darkraise.Video.Encoders;
 /// Encodes pictures to the packets of one track, for a <see cref="MediaWriter"/>. Pictures are given to <see cref="Write(VideoFrame)"/>
 /// or <see cref="Write(PixelBuffer, TimeSpan)"/> in the order in which they are shown; after each one, and after <see cref="Finish"/>,
 /// <see cref="TryTake"/> gives the packets that are done, which come some pictures later. One caller at a time uses it.
-/// Up to 17 pictures wait in memory, with two bytes a sample: with those that others are made from about 250 MB for 1920 x 1080 pixels.
+/// Up to 17 pictures wait in memory, with two bytes a sample: with those that others are made from about 500 MB for 1920 x 1080 pixels.
 /// </summary>
 public abstract class VideoPacketEncoder
 {

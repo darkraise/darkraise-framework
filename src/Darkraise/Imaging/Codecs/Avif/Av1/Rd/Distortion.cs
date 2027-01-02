@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 
@@ -221,6 +222,12 @@ internal static class Distortion
     // aom_hadamard_8x8: both passes in 16 bits, transposed on output.
     private static void Hadamard8x8(ReadOnlySpan<short> diff, int stride, Span<int> coeff)
     {
+        if (Av1Simd.Width != SimdWidth.Scalar)
+        {
+            DistortionSimd.Hadamard8x8V128(diff, stride, coeff);
+            return;
+        }
+
         Span<short> buffer = stackalloc short[64];
         Span<short> buffer2 = stackalloc short[64];
         for (int idx = 0; idx < 8; idx++)

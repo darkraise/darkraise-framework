@@ -20,14 +20,21 @@ internal sealed class HevcVideoEncoder(
 
     private const int Coarsest = 51;
 
-    private readonly HevcPictureEncoder _encoder = new(stream, depth, settings.Threads);
+    private readonly HevcPictureEncoder _encoder = new(stream, depth);
+    private readonly List<HevcKept> _dropped = [];
     private readonly HevcKept?[] _kept = new HevcKept?[Places];
     private long _key;
 
     // Those of VP9, so that a step and a quality mean the same.
     protected override ReadOnlySpan<short> Steps => Vp9Tables.Ac8;
 
-    protected override byte[] Encode(Picture<ushort> picture, GroupPicture place, PictureAnalysis analysis, int kept, int step)
+    protected override PlannedPicture Plan(
+        Picture<ushort> picture,
+        GroupPicture place,
+        PictureAnalysis analysis,
+        int kept,
+        int step
+    )
     {
         bool isKey = place.Before == Nothing;
         long number = place.Number;
@@ -35,7 +42,7 @@ internal sealed class HevcVideoEncoder(
             _key = number;
         int order = (int)(number - _key);
         HevcKept[] before = [.. _kept.Distinct().OfType<HevcKept>()];
-        (int[] first, int[] second) = isKey ? ([], []) : Choose(number);
+        (int[] first, int[] second) = isKey ? ([], []) : Choose(place);
         var plan = new HevcPicturePlan
         {
             Slice = new HevcSlicePlan
@@ -70,13 +77,21 @@ internal sealed class HevcVideoEncoder(
                 [.. second.Select(one => GuessesFor(one, place, analysis))],
             ],
         };
-        byte[] data = _encoder.Encode(picture, plan, out HevcKept own);
         if (kept == 0)
         {
-            _encoder.Drop(own);
-            return data;
+            return new PlannedPicture(
+                threads =>
+                {
+                    HevcKept made = _encoder.Take(order);
+                    byte[] data = _encoder.Encode(picture, plan, made, threads);
+                    _encoder.Drop(made);
+                    return data;
+                },
+                [.. first, .. second]
+            );
         }
 
+        HevcKept own = _encoder.Take(order);
         for (int i = 0; i < Places; i++)
         {
             if ((kept >> i & 1) != 0)
@@ -86,23 +101,33 @@ internal sealed class HevcVideoEncoder(
         foreach (HevcKept one in before)
         {
             if (Array.IndexOf(_kept, one) < 0)
-                _encoder.Drop(one);
+                _dropped.Add(one);
         }
 
-        return data;
+        return new PlannedPicture(threads => _encoder.Encode(picture, plan, own, threads), [.. first, .. second]);
 
         int DistanceOf(int one) => _kept[one]!.Picture.Order - order;
     }
 
-    // Finds the pictures for both lists: the nearest before it and behind it, and the best of the others.
-    private (int[] First, int[] Second) Choose(long number)
+    // Others of the group may still be made from these until all are encoded.
+    protected override void EndGroup()
     {
+        _dropped.ForEach(_encoder.Drop);
+        _dropped.Clear();
+    }
+
+    // Finds the pictures for both lists: the nearest before it and behind it, and the best of the others.
+    private (int[] First, int[] Second) Choose(GroupPicture picture)
+    {
+        long number = picture.Number;
         int past = Nearest(number, false),
             future = Nearest(number, true);
         var first = new List<int> { past };
         var others = Enumerable
             .Range(0, Places)
-            .Where(place => KeptIn(place) != Nothing && (future < 0 || KeptIn(place) != KeptIn(future)))
+            .Where(place =>
+                KeptIn(place) != Nothing && IsReady(place, picture) && (future < 0 || KeptIn(place) != KeptIn(future))
+            )
             .OrderBy(place => Math.Abs(KeptIn(place) - number) * (1 + LayerIn(place)));
         foreach (int place in others)
         {

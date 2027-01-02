@@ -218,8 +218,10 @@ internal static class Cdef
 
             int first = Math.Max(0, col - HBorder);
             int end = Math.Min(plane.Width, col + hsize + HBorder);
-            target.Fill(VeryLarge);
-            plane.Samples.AsSpan(py * plane.Width + first, end - first).CopyTo(target[(first - col + HBorder)..]);
+            int before = first - col + HBorder;
+            target[..before].Fill(VeryLarge);
+            plane.Samples.AsSpan(py * plane.Width + first, end - first).CopyTo(target[before..]);
+            target[(before + end - first)..].Fill(VeryLarge);
         }
     }
 

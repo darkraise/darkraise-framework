@@ -97,32 +97,39 @@ internal static class GifFrameDecoder
                 return null;
             pos += 1 + size;
             bool last = !Readable(source, pos);
-            // LzwDecoder does not report the input it consumed when the row fills, so it gets one byte per call: at
-            // each call it holds fewer bits than a code, so the byte is always taken.
-            for (int i = 1; i <= size; i++)
-            {
-                bool stop =
-                    i == size && last
-                        ? FeedLast(
-                            source,
-                            frame,
-                            decoder,
-                            block.Slice(i, 1),
-                            pos,
-                            ref rows,
-                            row,
-                            ref filled,
-                            out string? damage,
-                            cancellationToken
-                        )
-                        : Feed(frame, decoder, block.Slice(i, 1), ref rows, row, ref filled, out damage, cancellationToken);
-                if (stop)
-                    return damage;
-            }
+            if (
+                Feed(
+                    frame,
+                    decoder,
+                    block.Slice(1, last ? size - 1 : size),
+                    ref rows,
+                    row,
+                    ref filled,
+                    out string? damage,
+                    cancellationToken
+                )
+            )
+                return damage;
+            if (
+                last
+                && FeedLast(
+                    source,
+                    frame,
+                    decoder,
+                    block.Slice(size, 1),
+                    pos,
+                    ref rows,
+                    row,
+                    ref filled,
+                    out damage,
+                    cancellationToken
+                )
+            )
+                return damage;
         }
     }
 
-    // Feeds one byte, drawing its indices; true when the frame stops, with the damage to report or null.
+    // Feeds the bytes, drawing their indices; true when the frame stops, with the damage to report or null.
     private static bool Feed(
         GifFrameRecord frame,
         LzwDecoder decoder,
@@ -135,17 +142,15 @@ internal static class GifFrameDecoder
     )
     {
         damage = null;
-        LzwResult result = decoder.Decode(input, row.AsSpan(filled));
         while (true)
         {
+            LzwResult result = decoder.Decode(input, row.AsSpan(filled));
+            input = input[decoder.Consumed..];
             filled += result.Written;
             if (filled == row.Length && Commit(ref rows, row, ref filled, frame, cancellationToken))
                 return true;
             if (result.Status == LzwStatus.OutputFull)
-            {
-                result = decoder.Decode([], row.AsSpan(filled));
                 continue;
-            }
             damage = Damage(result.Status, rows, frame, filled);
             return damage is not null;
         }
@@ -363,11 +368,19 @@ internal static class GifFrameDecoder
                 return;
             Span<uint> target = _canvas.Slice(y * file.CanvasWidth + frame.X, Math.Min(_visible, row.Length));
             int transparent = frame.TransparentIndex;
+            ReadOnlySpan<uint> colours = _colours[..TableEntries];
+            row = row[..target.Length];
+            if (transparent is < 0 or >= TableEntries)
+            {
+                for (int x = 0; x < target.Length; x++)
+                    target[x] = colours[row[x]];
+                return;
+            }
             for (int x = 0; x < target.Length; x++)
             {
                 byte value = row[x];
                 if (value != transparent)
-                    target[x] = _colours[value];
+                    target[x] = colours[value];
             }
         }
 
