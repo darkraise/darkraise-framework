@@ -22,9 +22,7 @@ internal sealed class EmbedderOptions(CommandLine line)
     /// <summary>Whether a path is that of a model which makes vectors, a folder of sentence-transformers or a <c>.gguf</c> file.</summary>
     internal static bool IsEmbedder(string path)
     {
-        if (!File.Exists(path))
-            return File.Exists(Path.Combine(path, "modules.json"));
-        // A .gguf file never labels texts, so this reads no weights, and the refusal names the class that loads the file.
+        // Only a model that labels texts is loaded here, and the refusal of another one names the class that loads it.
         try
         {
             TextClassifier.Load(path).Dispose();
