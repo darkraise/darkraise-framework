@@ -24,8 +24,7 @@ over Web, Layout and Scripting, CI over the rest. Fonts of the book tests and `d
 ## Resume here (2027-01-02)
 
 Phase 4 and phase 5 are built and merged into `feat/webview-browser`; no other checkout or branch of this work is left. What is
-left is the CI run at the end, what it finds on Windows, and the owner's hand test
-(`2026-12-31-webview-browser-hand-test.md`).
+left is the owner's hand test (`2026-12-31-webview-browser-hand-test.md`) and the merge, which is the owner's to decide.
 
 - Round 3 of phase 4 and web fonts are done. A page's fonts (`@font-face`, `document.fonts`) are read, shaped and drawn by the core
   alone; "Fonts of the page" in `src/Darkraise/Web/README.md` tells how, with the limits. With its own fonts every recorded page
@@ -35,8 +34,15 @@ left is the CI run at the end, what it finds on Windows, and the owner's hand te
   the page" under "WebView". The fuzz runs here took 2 to 4 minutes each, and no campaign of an hour has run.
 - A click or a hover that a host sends further than a window away from what is shown works again (`c748b33373`).
 
-Not checked yet: Windows (Direct2D has never drawn a page's font, and 37 tests need it), the core suite as a whole, a strict build
-of all of core, a NativeAOT build of the browser itself, tests in `Category=Timing`.
+The CI run at the end (2027-01-02), its captures looked at in dark and light: Direct2D draws a font of a page as it draws the same
+font of Windows, at 100 % and 150 %, and all 31 states of the browser window look right but for two faults, fixed since: the
+suggestions had a scroll bar they did not need, and a capture showed black corners around the menu. The comparison of the
+page captures with Chrome's is green. The Windows suites found one fault of the engine: a tree at the depth limit overflowed a
+512 KiB stack there. Each level holds less now (396 KiB at most on Linux, 505 before), and the tests leave other systems 432 KiB.
+
+On `2bd9583321` the push run (53229293240) and all Windows suites (53229295271) are green.
+
+Not checked: a NativeAOT build of the browser itself, tests in `Category=Timing`, fuzz campaigns of an hour.
 
 Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
 the rounds in `artifacts/handoff`. They hold absolute paths to `S`, so keep that folder or change them.
@@ -58,9 +64,7 @@ Decided by the owner on 2027-01-01, all done:
 
 5. Accepted: pages from local files share the cache partition `null`. No page of a web server is ever in it.
 - `WebPage.GoAsync` to an entry that is not kept any more loses the page shown (`WebHistoryEntry.CanLoad` tells).
-- `PaintDeepNestingTests` overflowed its 512 KiB stack once under load, which ends the whole test program.
-- Never run so far: Windows (175 `WebView` tests need it), NativeAOT, the message boxes, a strict build of all of core and
-  of the control.
+- Never run so far: the browser as a NativeAOT program, and the message boxes.
 
 Decided by the owner on 2026-12-31:
 
