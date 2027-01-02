@@ -35,6 +35,15 @@ public sealed class WebPageOptions
     public WebStorage? Storage { get; init; }
 
     /// <summary>
+    /// Gets the full path of the folder for the large images and fonts of web pages while a page uses them
+    /// (<see cref="WebLimits.DiskBudget"/>); it is made when it is not there. Its files are deleted when the page lets go of them, also
+    /// when the program breaks off; only a computer that does can leave some, named <c>darkraise-page-….tmp</c>. Only the user
+    /// should be allowed to read it. Defaults to null: the system's temporary folder. A folder that takes no file is no error: the
+    /// files stay in memory.
+    /// </summary>
+    public string? TemporaryFolder { get; init; }
+
+    /// <summary>
     /// Gets the environment: the viewport in CSS pixels and its device scale, both until <see cref="WebPage.SetViewport"/>
     /// gives others, the colour scheme, reduced motion and whether the pointer can hover. Defaults to
     /// <see cref="CssMedia.Default"/>.

@@ -40,7 +40,8 @@ public sealed partial class WebPage
             NetworkDestination.Image,
             static file =>
                 file is { Reason: null, Content.Length: > 0 and <= MaxIconBytes } ? file.Content : (ReadOnlyMemory<byte>?)null,
-            bytes => done.TrySetResult(ReferenceEquals(page, _current) ? bytes : null)
+            bytes => done.TrySetResult(ReferenceEquals(page, _current) ? bytes : null),
+            most: MaxIconBytes
         );
         return done.Task;
     }

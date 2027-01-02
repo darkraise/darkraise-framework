@@ -573,6 +573,7 @@ public sealed partial class WebPage : IDisposable
             Asked = address,
             IsBlank = isBlank,
             Memory = _place?.Memory ?? new PageMemory(_options.Limits.MemoryBudget, () => _host.Now),
+            Disk = _place?.Disk ?? new PageDisk(_options.TemporaryFolder, _options.Limits.DiskBudget),
             IsFrame = _place is not null,
             TakeLess = TakeLess,
         };
@@ -590,6 +591,8 @@ public sealed partial class WebPage : IDisposable
             _host,
             identity,
             load.Memory,
+            load.Disk,
+            load.IsFrame,
             (asked, read) => FilesCounted(load, asked, read),
             load.Token
         );

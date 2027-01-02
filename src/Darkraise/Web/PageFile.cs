@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.IO;
 using Darkraise.Web.Networking;
 
 namespace Darkraise.Web;
@@ -9,7 +10,16 @@ internal sealed record PageFile
     /// <summary>Gets where it was read from: a path, a <c>data:</c> URI or the web address that answered, without its fragment.</summary>
     public required string Location { get; init; }
 
+    /// <summary>Gets what it holds; empty while that is on the disk.</summary>
     public ReadOnlyMemory<byte> Content { get; init; }
+
+    /// <summary>Gets the file on the disk that holds it, of which whoever keeps this is a user; null for one in memory.</summary>
+    public DiskFile? Disk { get; init; }
+
+    /// <summary>Gets what counts its bytes as arriving until the owner thread takes it; null for a picture and where nothing does.</summary>
+    public ArrivingFile? Arrived { get; init; }
+
+    public long Length => Disk?.Length ?? Content.Length;
 
     /// <summary>Gets a sentence saying why it was not read; null when it was.</summary>
     public string? Reason { get; init; }
@@ -41,6 +51,27 @@ internal sealed record PageFile
     public bool IsOpaque { get; init; }
 
     public bool IsWeb => Status != 0;
+
+    /// <summary>Opens it to be read where it is. What is opened belongs to this.</summary>
+    public IByteSource Open() => Disk is { } disk ? new WindowedSource(disk) : ByteSource.FromMemory(Content);
+
+    /// <summary>Gives it with its <see cref="Content"/>, off the owner thread.</summary>
+    /// <param name="most">The most bytes that are read from the disk: a larger file stays there.</param>
+    public PageFile Whole(int most = int.MaxValue)
+    {
+        if (Disk is not { } disk || disk.Length > most)
+            return this;
+        byte[] content = new byte[disk.Length];
+        try
+        {
+            disk.ReadAt(0, content);
+        }
+        catch (DiskFileException e)
+        {
+            return new PageFile { Location = Location, Reason = e.Message };
+        }
+        return this with { Content = content, Disk = null };
+    }
 
     public static PageFile Of(string location, ResourceLoadResult? read) =>
         read is { IsLoaded: true }

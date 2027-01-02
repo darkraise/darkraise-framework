@@ -21,6 +21,8 @@ internal sealed class PageFiles(
     IWebHost host,
     PageIdentity page,
     PageMemory memory,
+    PageDisk disk,
+    bool isFrame,
     Action<int, int> counted,
     CancellationToken token
 )
@@ -35,7 +37,7 @@ internal sealed class PageFiles(
     // Of a page that is shown and names files without end while it loads.
     private const int MaxCounted = 16_384;
 
-    // Of the files that nobody waits for, and of all with those whose pixels are to be read yet.
+    // In memory: of the files that nobody waits for, and of all with those whose pixels are to be read yet.
     private readonly long _maxKeptBytes = options.Limits.ImageMemoryBudget / 4;
     private readonly long _maxHeldBytes = options.Limits.ImageMemoryBudget;
     private readonly Lock _lock = new();
@@ -113,6 +115,7 @@ internal sealed class PageFiles(
                         Location = file.Location,
                         Failure = NetworkFailure.RefusedRedirect,
                         Reason = HeldRequests.Refusal,
+                        Arrived = file.Arrived,
                     };
         }
 
@@ -158,6 +161,9 @@ internal sealed class PageFiles(
     /// <param name="isLast">Whether an image is read for its pixels, after which its bytes are of less use.</param>
     /// <param name="cors">How a file is asked for that its server has to let the page read, with its referrer; null for any other.</param>
     /// <param name="gate">What the page's policies hold the file to; null for one that no element names.</param>
+    /// <param name="most">
+    /// The most bytes that the work needs in <see cref="PageFile.Content"/>: a larger file may be on the disk, until the work has ended.
+    /// </param>
     public void Read<T>(
         WebReference file,
         NetworkDestination destination,
@@ -167,7 +173,8 @@ internal sealed class PageFiles(
         string? sheet = null,
         bool isLast = false,
         CorsFetch? cors = null,
-        LoadGate? gate = null
+        LoadGate? gate = null,
+        int most = int.MaxValue
     )
     {
         gate ??= destination == NetworkDestination.Document ? null : page.Guard?.GateOf(DirectiveOf(destination));
@@ -212,9 +219,11 @@ internal sealed class PageFiles(
 
         void Deliver(PageFile read)
         {
-            T made = Make(work, read);
+            T made = Make(file => work(file.Whole(most)), read);
             host.Post(() =>
             {
+                // Before: whoever takes the file counts it from here on.
+                read.Arrived?.Dispose();
                 if (isCounted && _settled.Add(file.Location) && _isLoading)
                     counted(_named.Count, _settled.Count);
                 done(made);
@@ -318,9 +327,8 @@ internal sealed class PageFiles(
             _first.Clear();
             _others.Clear();
             _requests.Clear();
-            _kept.Clear();
-            _keptOrder.Clear();
-            Hold(-_heldBytes);
+            while (_keptOrder.First is { } kept)
+                Drop(kept);
             _reading.Dispose();
         }
     }
@@ -370,7 +378,11 @@ internal sealed class PageFiles(
             }
         }
         if (kept is not null)
-            host.RunBackground(() => deliver(kept));
+            host.RunBackground(() =>
+            {
+                deliver(kept);
+                kept.Disk?.Dispose();
+            });
         else if (next is not null)
             Start(network, next);
 
@@ -416,13 +428,28 @@ internal sealed class PageFiles(
                 MayRedirectTo = request.Redirects is { } redirects ? redirects.MayGoTo : null,
             };
             using NetworkResponse response = await network.SendHeldAsync(asked, ended).ConfigureAwait(false);
-            NetworkContent content = await response.ReadAsync(MaxBytesOf(request.Destination), null, ended).ConfigureAwait(false);
-            file = PageFile.Of(response, content) with
+            var arriving = new ArrivingFile(this, memory, disk, request.Destination, isFrame, ended);
+            bool isHeld = false;
+            try
             {
-                IsOpaque =
-                    request.Cors is null
-                    && (response.HasLeftOrigin || !page.IsOwn(request.Address) || !page.IsOwn(response.Address)),
-            };
+                (NetworkContent content, DiskFile? held) = await arriving
+                    .ReadAsync(response, MaxBytesOf(request.Destination))
+                    .ConfigureAwait(false);
+                isHeld = !request.IsImage && content.Reason is null;
+                file = PageFile.Of(response, content) with
+                {
+                    Disk = held,
+                    Arrived = isHeld ? arriving : null,
+                    IsOpaque =
+                        request.Cors is null
+                        && (response.HasLeftOrigin || !page.IsOwn(request.Address) || !page.IsOwn(response.Address)),
+                };
+            }
+            finally
+            {
+                if (!isHeld)
+                    arriving.Dispose();
+            }
         }
         // Whatever else a network throws: nobody waits for this task, and the page waits for the file.
         catch (Exception e)
@@ -455,8 +482,10 @@ internal sealed class PageFiles(
         if (next is not null)
             Start(network, next);
         Deliver(request, file);
+        file.Disk?.Dispose();
     }
 
+    // Under the lock: a file on the disk has one user more then.
     private bool TryGetKept(Request request, LoadGate? gate, [NotNullWhen(true)] out PageFile? file)
     {
         file = null;
@@ -471,6 +500,7 @@ internal sealed class PageFiles(
         _keptOrder.Remove(node);
         _keptOrder.AddLast(node);
         file = node.Value.Redirects?.Held(node.Value.File, gate) ?? node.Value.File;
+        file.Disk?.Use();
         return true;
     }
 
@@ -481,6 +511,7 @@ internal sealed class PageFiles(
             Drop(known);
         LinkedListNode<Kept> node = _keptOrder.AddLast(kept);
         _kept[kept.Key] = node;
+        kept.File.Disk?.Use();
         Hold(kept.Bytes);
         LinkedListNode<Kept>? next = _keptOrder.First;
         while (
@@ -500,7 +531,7 @@ internal sealed class PageFiles(
     /// <summary>Gets the bytes of the files kept.</summary>
     public long HeldBytes => Interlocked.Read(ref _heldBytes);
 
-    /// <summary>Lets go of kept files until the page has room, those whose pixels are to be read yet last.</summary>
+    /// <summary>Lets go of kept files until the page has room, those whose pixels are to be read yet last. Any thread.</summary>
     public void LetGo(long bytes)
     {
         lock (_lock)
@@ -517,6 +548,25 @@ internal sealed class PageFiles(
         }
     }
 
+    /// <summary>Has the pictures give way to a file that arrives. Any thread.</summary>
+    internal void MakeRoomForArrived() => host.Post(memory.MakeRoomForArrived);
+
+    /// <summary>Lets go of kept files on the disk until that has room, those whose pixels are to be read yet last. Any thread.</summary>
+    internal void MakeRoomOnDisk(long bytes)
+    {
+        lock (_lock)
+            foreach (bool isNeeded in (ReadOnlySpan<bool>)[false, true])
+            {
+                LinkedListNode<Kept>? next = _keptOrder.First;
+                while (next is { } oldest && !disk.HasRoom(bytes, isFrame))
+                {
+                    next = oldest.Next;
+                    if (oldest.Value.File.Disk is not null && oldest.Value.IsNeeded == isNeeded)
+                        Drop(oldest);
+                }
+            }
+    }
+
     private void Hold(long bytes)
     {
         Interlocked.Add(ref _heldBytes, bytes);
@@ -528,5 +578,6 @@ internal sealed class PageFiles(
         _kept.Remove(node.Value.Key);
         _keptOrder.Remove(node);
         Hold(-node.Value.Bytes);
+        node.Value.File.Disk?.Dispose();
     }
 }

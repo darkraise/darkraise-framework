@@ -56,7 +56,7 @@ public sealed partial class WebPage
     private int CountFrames() => _current?.Frames.Sum(frame => 1 + frame.Page.CountFrames()) ?? 0;
 
     // One iframe element with its page. A page that could not be shown leaves a sentence in its place.
-    private sealed class PageFrame(WebPage owner, HtmlElement element, PageMemory memory)
+    private sealed class PageFrame(WebPage owner, HtmlElement element, PageMemory memory, PageDisk disk)
     {
         public WebPage Owner { get; } = owner;
 
@@ -64,6 +64,8 @@ public sealed partial class WebPage
 
         // Of the document that it stands in, and of the window's.
         public PageMemory Memory { get; } = memory;
+
+        public PageDisk Disk { get; } = disk;
 
         public WebPage Page { get; set; } = null!;
 
@@ -120,6 +122,7 @@ public sealed partial class WebPage
             ResourceLoader = _options.ResourceLoader,
             Network = _options.Network,
             Storage = _options.Storage,
+            TemporaryFolder = _options.TemporaryFolder,
             Media = Media,
             SvgRasterizer = _options.SvgRasterizer,
             FieldEditor = _options.FieldEditor is null ? null : new FrameEditor(frame),
@@ -150,6 +153,7 @@ public sealed partial class WebPage
                     LayoutTimeout = limits.LayoutTimeout / 2,
                     SheetTimeout = limits.SheetTimeout,
                     MemoryBudget = limits.MemoryBudget,
+                    DiskBudget = limits.DiskBudget,
                     MaxResourceBytes = limits.MaxResourceBytes,
                     MaxFontBytes = limits.MaxFontBytes,
                     FontMemoryBudget = Math.Max(1, limits.FontMemoryBudget / FrameShare),
@@ -192,7 +196,7 @@ public sealed partial class WebPage
             page.Runtime.Add(PageIssueKind.Limit, $"A frame was left empty: {reason}.", page.FileName);
             return;
         }
-        var frame = new PageFrame(this, element, page.Memory);
+        var frame = new PageFrame(this, element, page.Memory, page.Disk);
         frame.Page = new WebPage(OptionsOf(frame), _host, frame);
         frame.Page.ContextMenuRequested += (_, e) => ContextMenuRequested?.Invoke(this, e);
         page.Frames.Add(frame);

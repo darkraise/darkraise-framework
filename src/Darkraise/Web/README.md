@@ -68,8 +68,8 @@ what every kind of page starts its addresses from: its own address or folder, or
 changes that. Without a network a base on the web is passed over, so that a page saved with one finds its files. An image and a
 linked style sheet start from what that was when a script or the markup named them. A page of a web server reads nothing of this computer: a `file:` reference is refused, and its loader is asked
 for `data:` alone. `PageFiles` reads the parts of a page: while it loads each web address is asked for once, 24 at a time and at
-most 16 of them for anything but style sheets and scripts, which go first. An image's bytes are kept until its pixels are read
-from them, up to `WebLimits.ImageMemoryBudget`, and after that up to a quarter of it. Once the page has loaded, a script that is
+most 16 of them for anything but style sheets and scripts, which go first. An image's file is kept until its pixels are read
+from it, in memory up to `WebLimits.ImageMemoryBudget`, and after that up to a quarter of it. Large images and fonts are on the disk ("Files on the disk"). Once the page has loaded, a script that is
 named again and a part that failed are asked for again. A style sheet asks for its parts in its own name: the referrer is its
 address, by its own `Referrer-Policy`. Style sheets must be `text/css` (in quirks mode any type
 from the page's own origin), scripts must not be an image, a sound, a video or CSV, and under `nosniff` must say that they are
@@ -298,10 +298,11 @@ its own count has changed, where it counts anyway, and keeps its own limit as th
 
 | Kind | What counts | Its own limit |
 | --- | --- | --- |
-| Images | decoded pixels, with those a decode reserves; the files kept for them; the text of their sources; the markup of SVG | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
+| Images | decoded pixels, with those a decode reserves; the files kept for them that are not on the disk; the text of their sources; the markup of SVG | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
 | Layouts | boxes, text, lines and the display lists, also those that are kept to find the element at a point, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
 | Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and as much for all frames, but see 4 |
-| Fonts | the unpacked files, until no face has them | `FontMemoryBudget` (128 MiB) |
+| Fonts | the unpacked files, until no face has them; those in memory that wait to be unpacked | `FontMemoryBudget` (128 MiB) for the unpacked ones |
+| Files that arrive | what is in memory of each until its body has ended, and for what is no image until the page's thread takes it | `MaxResourceBytes` (256 MiB) a file, `MaxFontBytes` for a font, 24 files at once in a document |
 | Style sheets | their text and addresses | 32 Mi characters a document; one that does not fit is left out |
 
 When it is full, they give way in this order, over all frames:
@@ -316,6 +317,10 @@ When it is full, they give way in this order, over all frames:
    grow have a layout that holds more than that laid out again.
    The scripts, fonts and style sheets of all frames together have at most a quarter of the whole: past that the frame that
    grows has its scripts stopped, and its fonts and sheets are not taken, so that no frame takes what the window needs.
+   A file that arrives for anything but an image takes the pixels too, and fails when it would not fit beside scripts, fonts and style
+   sheets though all else gave way. An image that is not on the disk fails when it needs more than what is left, or when those that
+   arrive in all frames would have more than a quarter of the whole. Images that still arrive in memory are ended, those of frames
+   first and then the largest, when scripts, layouts, fonts, style sheets or such a file need their room; they count nothing for these.
 4. Scripts are stopped when they, the fonts that are used and the style sheets need all of it on their own. Images never count against them.
 
 What was left out comes back by itself, with the next `Update`, which `NextWake` asks for: an image once there is a
@@ -324,6 +329,22 @@ a minute of that, the next time waits for a second, and twice as long each time,
 
 What is left out is in the report, as at the kind's own limit, until it is there. What is let go of is given back when it goes: an image or a frame taken out of the document, a page that is closed; script objects with the
 next measurement. The list of a printed document is its printer's and does not count.
+
+### Files on the disk
+
+An image or a font of a web server that grows past 1 MiB while it arrives goes on in a temporary file (`ArrivingFile`, `DiskFile`), from which an
+image is decoded (in pieces of 16 KiB or more, `WindowedSource`), also again at another size, and a font is read when it is unpacked. Both happen in the background. A script, a
+style sheet, a document and an SVG are whole in memory when they are read, and a smaller file is never on the disk.
+
+- The files are in `WebPageOptions.TemporaryFolder`, or in the system's temporary folder. Their names are random and tell nothing of
+  the page. On Windows nobody else can open one and the system deletes it with the last handle, also when the program breaks off;
+  elsewhere only the user may read it, and it has no name from the start. Nothing opens, runs or marks them.
+- A file is gone when the page lets go of it: an image's when it is dropped from the kept files or the page closes, a font's when it was
+  unpacked.
+- `WebLimits.DiskBudget` (1 GiB) holds for the page of the window and its frames together (`PageDisk`), and all frames have at most a quarter
+  of it. They do not count as memory. When it is full, kept files go, those whose pixels are to be read yet last.
+- A folder that takes no file, a full disk or a full budget leaves the file in memory, also one that is there in part. What cannot be
+  read back is reported as an image or a font that could not be loaded.
 
 ## Code from text
 

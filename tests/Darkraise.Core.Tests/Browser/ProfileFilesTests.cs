@@ -13,6 +13,20 @@ public sealed class ProfileFilesTests : IDisposable
     public void Dispose() => _disk.Dispose();
 
     [Fact]
+    public void What_pages_left_on_the_disk_is_deleted_and_nothing_else()
+    {
+        string folder = PageFolder.Of(_disk.Path);
+        PageFolder.Empty(folder);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "darkraise-page-1.tmp"), "a picture");
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), "the user's");
+
+        PageFolder.Empty(folder);
+
+        Assert.Equal(["notes.txt"], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public void A_folder_is_made_by_the_first_write_and_holds_whole_files()
     {
         var folder = new ProfileFolder(_disk["Darkraise/Browser"]);
