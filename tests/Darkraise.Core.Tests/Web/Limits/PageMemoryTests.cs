@@ -405,6 +405,35 @@ public sealed class PageMemoryTests
     }
 
     [Fact]
+    public void Frames_that_hold_too_much_lose_their_own_scripts_and_not_those_of_the_window()
+    {
+        _network.Html(FrameSites.Own, "<!doctype html><script></script>");
+        using NetworkPage page = Open("<iframe src=frame.html></iframe>", 20 * MiB, scripts: Scripts);
+
+        ScriptEngine frame = page.Frame().Dom!.Engine;
+        ScriptError? error = frame.Evaluate(Hold(8)).Error;
+        page.Run(Hold(10) + Measure);
+        page.Rest();
+
+        Assert.Equal("The scripts need more memory than the page has left", error!.Message);
+        Assert.NotNull(frame.StoppedBy);
+        Assert.Null(page.View.Dom!.Engine.StoppedBy);
+        Assert.Equal("50", page.Eval("held.length"));
+    }
+
+    [Fact]
+    public void A_style_sheet_that_does_not_fit_is_left_out()
+    {
+        _network.Give("https://site.test/a.css", "text/css", "p { color: red }" + new string(' ', 3 * MiB));
+        _network.Give("https://site.test/b.css", "text/css", "p { width: 50px }");
+        using NetworkPage page = Open("<link rel=stylesheet href=a.css><link rel=stylesheet href=b.css><p id=p>a</p>", 4 * MiB);
+
+        Assert.Equal("rgb(0, 0, 0) 50px", page.Eval("getComputedStyle(p).color + ' ' + getComputedStyle(p).width"));
+        Assert.InRange(page.View.Memory!.Held, 1, MiB);
+        Assert.Equal(["The page names more style sheets than it can read: the rest are left out."], Limits(page));
+    }
+
+    [Fact]
     public void Many_frames_share_what_there_is()
     {
         _network.Html(FrameSites.Own, string.Concat(Enumerable.Repeat("<p>text</p>", 2000)));

@@ -300,9 +300,9 @@ its own count has changed, where it counts anyway, and keeps its own limit as th
 | --- | --- | --- |
 | Images | decoded pixels, with those a decode reserves; the files kept for them; the text of their sources; the markup of SVG | `ImageMemoryBudget` (512 MiB) for the pixels and again for the files, 256 Mi characters |
 | Layouts | boxes, text, lines and the display lists, also those that are kept to find the element at a point, as `src/Darkraise/Layout/README.md` counts them | 256, 128 and 128 MiB a layout |
-| Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and once more for all frames |
+| Scripts | what was found when their heap was last measured, without the fonts | `ScriptLimits.MaxLiveBytes` (512 MiB), and as much for all frames, but see 4 |
 | Fonts | the unpacked files, until no face has them | `FontMemoryBudget` (128 MiB) |
-| Style sheets | their text and addresses | 32 Mi characters a document |
+| Style sheets | their text and addresses | 32 Mi characters a document; one that does not fit is left out |
 
 When it is full, they give way in this order, over all frames:
 
@@ -314,6 +314,8 @@ When it is full, they give way in this order, over all frames:
 3. A layout gets what scripts, fonts and style sheets leave, and at least a sixteenth of the whole for all layouts together: half of its room for boxes and text, a quarter for lines and a
    quarter for the display list, and past that it is cut as at its own limits. The window has at least half of what the frames and it share. Scripts that
    grow have a layout that holds more than that laid out again.
+   The scripts, fonts and style sheets of all frames together have at most a quarter of the whole: past that the frame that
+   grows has its scripts stopped, and its fonts and sheets are not taken, so that no frame takes what the window needs.
 4. Scripts are stopped when they, the fonts that are used and the style sheets need all of it on their own. Images never count against them.
 
 What was left out comes back by itself, with the next `Update`, which `NextWake` asks for: an image once there is a

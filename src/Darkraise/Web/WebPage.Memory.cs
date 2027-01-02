@@ -77,6 +77,8 @@ public sealed partial class WebPage
 
         internal required PageMemory Memory { get; init; }
 
+        internal required bool IsFrame { get; init; }
+
         internal required Action<Load, bool> TakeLess { get; init; }
 
         // What there was for the layout when it was cut short for that.
@@ -109,7 +111,7 @@ public sealed partial class WebPage
         private void HoldSheets(long characters)
         {
             _sheetText += characters;
-            Memory.Change(characters * sizeof(char));
+            Memory.Change(characters * sizeof(char), IsFrame);
         }
 
         private void LeaveMemory()

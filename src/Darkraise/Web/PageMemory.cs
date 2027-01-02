@@ -41,6 +41,10 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     // A page whose scripts leave no room still shows a part of itself.
     private const int LayoutShare = 16;
 
+    // What the scripts, fonts and style sheets of all frames may take. The window has room for as much as each of its own may hold,
+    // whatever the pages of other sites in it do.
+    private const int FramesShare = 4;
+
     // What was left out comes back once there is this much more room than it takes. Where that goes again soon after, the next
     // time waits, and twice as long each time: what holds much in one frame and little in the next has no picture read and no
     // page laid out again and again.
@@ -53,6 +57,7 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     private long _pictures;
     private long _layouts;
     private long _rest;
+    private long _restOfFrames;
     private bool _hasReturned = true;
     private TimeSpan? _returnedAt;
     private int _timesGone;
@@ -77,6 +82,8 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
 
     private long Spare => _holders.Sum(static holder => holder.Spare);
 
+    private long LeftOfFrames => (Max / FramesShare) - _restOfFrames;
+
     private long LeastOfLayouts => Max / LayoutShare;
 
     private long RoomOfLayouts => Math.Max(Max - _rest, LeastOfLayouts);
@@ -89,19 +96,23 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     public void ChangePictures(long by) => Interlocked.Add(ref _pictures, by);
 
     /// <summary>Scripts, fonts or style sheets came or went.</summary>
+    /// <param name="by">How much.</param>
+    /// <param name="isFrame">Whether they are of a frame.</param>
     /// <returns>False when they hold too much, though all else gave way.</returns>
-    public bool Change(long by)
+    public bool Change(long by, bool isFrame)
     {
         Interlocked.Add(ref _rest, by);
-        if (by <= 0 || Left >= 0)
+        if (isFrame)
+            _restOfFrames += by;
+        if (by <= 0 || Left >= 0 && (!isFrame || LeftOfFrames >= 0))
             return true;
         Give(0, MemoryStep.Drawn);
         if (_layouts > RoomOfLayouts)
             LayAgain(null);
-        if (HasRoom(0))
+        if (HasRoom(0, isFrame))
             return true;
         foreach (IPageMemoryHolder holder in _holders)
-            if (holder.LetGoOfFonts() && HasRoom(0))
+            if (holder.LetGoOfFonts() && HasRoom(0, isFrame))
                 return true;
         return false;
     }
@@ -121,7 +132,8 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     public void Returned() => (_hasReturned, _returnedAt) = (true, clock());
 
     /// <summary>Whether so much more of scripts, fonts or style sheets fits, when all else gives way.</summary>
-    public bool HasRoom(long bytes) => _rest + bytes + Math.Min(_layouts, LeastOfLayouts) <= Max;
+    public bool HasRoom(long bytes, bool isFrame) =>
+        _rest + bytes + Math.Min(_layouts, LeastOfLayouts) <= Max && (!isFrame || bytes <= LeftOfFrames);
 
     /// <summary>The boxes, lines and display list of a document changed, which pictures give way to.</summary>
     public void ChangeLayout(IPageMemoryHolder holder, long by)
@@ -141,6 +153,15 @@ internal sealed class PageMemory(long max, Func<TimeSpan> clock)
     {
         long left = RoomOfLayouts - (_layouts - own);
         return Math.Max(left, isWindow ? RoomOfLayouts / 2 : 0);
+    }
+
+    /// <summary>Makes room for a font, and tells how much there is then; less than it takes when there is not enough.</summary>
+    public long MakeRoomForFont(long bytes, bool isFrame)
+    {
+        long most = isFrame ? LeftOfFrames : long.MaxValue;
+        if (bytes <= most)
+            TryMakeRoom(bytes);
+        return Math.Min(most, Left);
     }
 
     /// <summary>Makes room for a picture or a font, when what the latest frames do not draw is enough for that.</summary>

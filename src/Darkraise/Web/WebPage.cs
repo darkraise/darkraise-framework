@@ -573,6 +573,7 @@ public sealed partial class WebPage : IDisposable
             Asked = address,
             IsBlank = isBlank,
             Memory = _place?.Memory ?? new PageMemory(_options.Limits.MemoryBudget, () => _host.Now),
+            IsFrame = _place is not null,
             TakeLess = TakeLess,
         };
         load.Allows = load.Entry.Document.Allows = AllowsOf(navigation);
@@ -651,6 +652,7 @@ public sealed partial class WebPage : IDisposable
             load.Identity,
             load.Files,
             load.Memory,
+            load.IsFrame,
             _meter,
             () => load.Styles.KnownRules?.FontFaces ?? [],
             () => FontsMoved(load)
@@ -1252,17 +1254,8 @@ public sealed partial class WebPage : IDisposable
             }
             if (IsFull(href))
                 Release();
-            if (IsFull(href) || !Memory.HasRoom(href.Length * (long)sizeof(char)))
-            {
-                if (!_leavesSheetsOut)
-                    Runtime.Add(
-                        PageIssueKind.Limit,
-                        "The page names more style sheets than it can read: the rest are left out.",
-                        FileName
-                    );
-                _leavesSheetsOut = true;
-                return CssLoadedSheet.LeftOut;
-            }
+            if (IsFull(href) || !Memory.HasRoom(href.Length * (long)sizeof(char), IsFrame))
+                return LeaveSheetOut();
             HoldSheets(href.Length);
             WebReference resolved = Resolve(key);
             if (!resolved.IsLoadable)
@@ -1276,8 +1269,23 @@ public sealed partial class WebPage : IDisposable
             return CssLoadedSheet.Pending;
         }
 
+        private CssLoadedSheet LeaveSheetOut()
+        {
+            if (!_leavesSheetsOut)
+                Runtime.Add(
+                    PageIssueKind.Limit,
+                    "The page names more style sheets than it can read: the rest are left out.",
+                    FileName
+                );
+            _leavesSheetsOut = true;
+            return CssLoadedSheet.LeftOut;
+        }
+
         internal void Add(SheetKey key, SheetResult result)
         {
+            long length = result.Sheet?.Text.Length ?? 0;
+            if (_sheetText + length > MaxSheetText || !Memory.HasRoom(length * sizeof(char), IsFrame))
+                result = result with { Sheet = LeaveSheetOut() };
             if (_unread.Remove(key, out SheetPlace place) && IsEarly && result.Sheet is { } sheet)
                 CanImport(sheet.Location, place);
             result.LastBuild = Styles.Builds;

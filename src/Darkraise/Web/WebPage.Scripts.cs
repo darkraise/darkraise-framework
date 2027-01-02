@@ -498,7 +498,7 @@ public sealed partial class WebPage
             Dom = new DomBindings(Engine, load.Document, this, around?.Dom);
             _main._kin.Add(this);
             if (ReferenceEquals(_main, this))
-                Engine.Realm.Heap.HostCount = load.Memory.Change;
+                Engine.Realm.Heap.HostCount = by => load.Memory.Change(by, load.IsFrame);
             _links = [.. load.Styles.SettledLinks];
             load.Images.Settled = Settled;
             load.Styles.LinkSettled = (link, loaded) => Settled(link, loaded);

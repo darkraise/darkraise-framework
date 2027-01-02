@@ -37,6 +37,7 @@ internal sealed class PageFonts
     private readonly PageIdentity _page;
     private readonly PageFiles _files;
     private readonly PageMemory _memory;
+    private readonly bool _isFrame;
     private readonly ISelectorMeter _meter;
     private readonly Func<IReadOnlyList<CssFontFace>> _rules;
     private readonly Action _moved;
@@ -66,12 +67,13 @@ internal sealed class PageFonts
         PageIdentity page,
         PageFiles files,
         PageMemory memory,
+        bool isFrame,
         ISelectorMeter meter,
         Func<IReadOnlyList<CssFontFace>> rules,
         Action moved
     )
     {
-        (_options, _host, _page, _files, _memory) = (options, host, page, files, memory);
+        (_options, _host, _page, _files, _memory, _isFrame) = (options, host, page, files, memory, isFrame);
         (_meter, _rules, _moved) = (meter, rules, moved);
         Measurer = options.LoadsFonts ? new PageFontMeasurer(options.TextMeasurer, this) : options.TextMeasurer;
     }
@@ -132,7 +134,7 @@ internal sealed class PageFonts
         long held = HeldBytes;
         if (!_isClosed)
         {
-            _memory.Change(held - _counted);
+            _memory.Change(held - _counted, _isFrame);
             _counted = held;
         }
         return held;
@@ -285,7 +287,7 @@ internal sealed class PageFonts
             _options.LoadsFonts
             && face.Given is { Length: <= ReadAtOnce } bytes
             && Count() + bytes.Length < _options.Limits.FontMemoryBudget
-            && _memory.TryMakeRoom(UnpackedShare * (long)bytes.Length)
+            && HasMemoryFor(UnpackedShare * (long)bytes.Length)
         )
         {
             (face.File, string? reason) = PageFontFile.Read(bytes, UnpackedShare * ReadAtOnce, TimeAtOnce);
@@ -428,7 +430,7 @@ internal sealed class PageFonts
     internal void Close()
     {
         _isClosed = true;
-        _memory.Change(-_counted);
+        _memory.Change(-_counted, _isFrame);
         _counted = 0;
         _asked.Clear();
         _loading.Clear();
@@ -632,10 +634,11 @@ internal sealed class PageFonts
         {
             long room = RoomFor(source);
             long most = UnpackedShare * (long)source.Bytes.Length;
-            if ((room <= 0 || !_memory.TryMakeRoom(most)) && LetGo())
+            if ((room <= 0 || !HasMemoryFor(most)) && LetGo())
                 room = RoomFor(source);
             // Of all memory the page may have, when its fonts have room among themselves.
-            bool isPageFull = room > 0 && !_memory.TryMakeRoom(most);
+            long left = room > 0 ? _memory.MakeRoomForFont(most, _isFrame) : 0;
+            bool isPageFull = room > 0 && left < most;
             if (isPageFull)
                 Fail(source, "The page holds all the memory it may.");
             else if (room <= 0 || source.Bytes.Length > _options.Limits.MaxFontBytes)
@@ -643,9 +646,11 @@ internal sealed class PageFonts
             else if (_spent > PageTime)
                 Fail(source, "Reading the page's fonts took too long.");
             else
-                Read(source, (int)Math.Min(Math.Min(room, _memory.Left), UnpackedShare * (long)_options.Limits.MaxFontBytes));
+                Read(source, (int)Math.Min(Math.Min(room, left), UnpackedShare * (long)_options.Limits.MaxFontBytes));
         }
     }
+
+    private bool HasMemoryFor(long bytes) => _memory.MakeRoomForFont(bytes, _isFrame) >= bytes;
 
     private long RoomFor(Source source) => _options.Limits.FontMemoryBudget - Count() - source.Bytes.Length;
 
