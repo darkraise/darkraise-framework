@@ -26,12 +26,25 @@ internal sealed class ModelOptions
     internal static bool IsLanguageModel(string path) =>
         File.Exists(path) || (Directory.Exists(path) && !File.Exists(Path.Combine(path, "source.spm")));
 
-    internal LanguageModel LoadLanguageModel(string path) =>
-        _beams is null && _category is null && !_usesWholeVocabulary && !IsSpaceRangers
-            ? LanguageModel.Load(path, _device.Configure)
-            : throw new UsageException("--beams, --category, --whole-vocabulary and --space-rangers are for translators");
+    internal LanguageModel LoadLanguageModel(string path)
+    {
+        RefuseThoseOfTranslators();
+        return LanguageModel.Load(path, _device.Configure);
+    }
+
+    internal EmbeddingModel LoadEmbedder(string path)
+    {
+        RefuseThoseOfTranslators();
+        return EmbeddingModel.Load(path, _device.Configure);
+    }
 
     internal MarianTranslator Load(string path) => MarianTranslator.Load(path, Configure);
+
+    private void RefuseThoseOfTranslators()
+    {
+        if (_beams is not null || _category is not null || _usesWholeVocabulary || IsSpaceRangers)
+            throw new UsageException("--beams, --category, --whole-vocabulary and --space-rangers are for translators");
+    }
 
     private void Configure(MarianTranslatorOptions options)
     {

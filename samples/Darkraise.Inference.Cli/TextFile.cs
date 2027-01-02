@@ -137,10 +137,10 @@ internal static class TextFile
     }
 
     /// <summary>Writes a JSON value to the standard output.</summary>
-    internal static void Write(Action<Utf8JsonWriter> write)
+    internal static void Write(Action<Utf8JsonWriter> write, bool isIndented = true)
     {
         ArrayBufferWriter<byte> buffer = new();
-        JsonWriterOptions options = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        JsonWriterOptions options = new() { Indented = isIndented, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         using (Utf8JsonWriter writer = new(buffer, options))
             write(writer);
         Console.Out.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));

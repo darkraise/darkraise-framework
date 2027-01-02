@@ -27,6 +27,10 @@ internal sealed class CommandLine
         "--seed",
         "--system",
         "--schema",
+        "--input",
+        "--dimensions",
+        "--query-prompt",
+        "--document-prompt",
     ];
 
     private readonly List<string> _arguments = [];

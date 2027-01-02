@@ -10,15 +10,20 @@ internal static class InfoCommand
     {
         ModelOptions options = new(line);
         string path = line.TakeArguments(1, 1)[0];
-        if (ModelOptions.IsLanguageModel(path))
+        if (EmbedderOptions.IsEmbedder(path))
+        {
+            using EmbeddingModel model = options.LoadEmbedder(path);
+            WriteModel(model.Info, model.Device, "vectors", $"{model.Dimensions} numbers");
+        }
+        else if (ModelOptions.IsLanguageModel(path))
         {
             using LanguageModel model = options.LoadLanguageModel(path);
-            WriteModel(model.Info, model.Device, "chat template", model.Info.HasChatTemplate);
+            WriteModel(model.Info, model.Device, "chat template", YesOrNo(model.Info.HasChatTemplate));
         }
         else
         {
             using MarianTranslator translator = options.Load(path);
-            WriteModel(translator.Info, translator.Device, "markers", translator.Info.KnowsMarkers);
+            WriteModel(translator.Info, translator.Device, "markers", YesOrNo(translator.Info.KnowsMarkers));
         }
 
         foreach (GpuDevice card in GpuDevices.List())
@@ -26,7 +31,7 @@ internal static class InfoCommand
         return Task.FromResult(0);
     }
 
-    private static void WriteModel(LocalModelInfo info, ComputeDevice device, string ability, bool hasAbility)
+    private static void WriteModel(LocalModelInfo info, ComputeDevice device, string ability, string value)
     {
         Write("name", info.Name);
         Write("architecture", info.Architecture);
@@ -34,11 +39,13 @@ internal static class InfoCommand
         Write("layers", info.LayerCount.ToString(CultureInfo.InvariantCulture));
         Write("context", $"{info.ContextLength} tokens");
         Write("weights", info.WeightTypes);
-        Write(ability, hasAbility ? "yes" : "no");
+        Write(ability, value);
         Write("device", $"{device.Name} ({device.Backend}, {device.Details})");
         if (device.FallbackReason is { } reason)
             Write("fallback", reason);
     }
+
+    private static string YesOrNo(bool value) => value ? "yes" : "no";
 
     private static void Write(string name, string value) => Console.Out.WriteLine($"{name + ':', -15}{value}");
 }

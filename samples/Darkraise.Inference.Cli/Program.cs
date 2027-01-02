@@ -17,8 +17,11 @@ internal static class Program
                                                     the texts that have tags or values
                darklm run MODEL [TEXT]...           answers a message with a language model, a .gguf file or the folder of a
                                                     model of transformers; without a text, the standard input is the message
+               darklm embed MODEL [TEXT]...         writes a list with the vector of each text, as JSON; without a text, of the
+                                                    lines of the standard input or of --file FILE, which can be a .json list
                darklm bench MODEL FILE              --rounds N times, 5 without it; a language model reads the text of the
-                                                    file, then writes --max-tokens N tokens, 64 without it
+                                                    file, then writes --max-tokens N tokens, 64 without it and 2 or above; a
+                                                    model for embed reads the texts of the file
                darklm proofread FILE                writes the errors of an .epub book, or of the lines of a text, as JSON;
                                                     --out TARGET writes a copy in which they are corrected
                darklm proofread FILE --accept ISSUES.json --out TARGET
@@ -40,6 +43,11 @@ internal static class Program
                --context N         the most tokens of message and answer together, 4096 at most without it
                --temperature X     0 always takes the likeliest token; without it as the model wants it
                --seed N            the same seed gives the same answer, 0 or above
+        options of embed:
+               --input KIND        query or document: what the texts are for, when the model tells them apart
+               --query-prompt TEXT, --document-prompt TEXT
+                                   what stands before them, when the files of the model do not say it
+               --dimensions N      shorter vectors
         options of a MODEL that is the folder of a translator:
                --beams N           the translations that are followed at the same time, 4 without it
                --space-rangers     keeps the tags and values of the texts of Space Rangers
@@ -66,6 +74,7 @@ internal static class Program
             "translate" => TranslateCommand.RunAsync,
             "evaluate" => EvaluateCommand.RunAsync,
             "run" => RunCommand.RunAsync,
+            "embed" => EmbedCommand.RunAsync,
             "bench" => BenchCommand.RunAsync,
             "proofread" => ProofreadCommand.RunAsync,
             _ => null,

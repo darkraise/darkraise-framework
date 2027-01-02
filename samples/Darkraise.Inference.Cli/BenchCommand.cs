@@ -2,25 +2,76 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Darkraise.Inference.Translation;
+using Darkraise.Llm;
 
 namespace Darkraise.Inference.Cli;
 
-/// <summary>Measures how fast texts are translated, and writes numbers only.</summary>
+/// <summary>Measures how fast a model works, and writes numbers only.</summary>
 internal static class BenchCommand
 {
     private const int UsualAnswer = 64;
+
+    // The first token of an answer belongs to the time of the prompt.
+    private const int LeastAnswer = 2;
 
     internal static async Task<int> RunAsync(CommandLine line)
     {
         ModelOptions options = new(line);
         int rounds = line.TakeNumber("--rounds") ?? 5;
-        int? answer = line.TakeNumber("--max-tokens");
+        int? answer = line.TakeNumber("--max-tokens", LeastAnswer);
         IReadOnlyList<string> arguments = line.TakeArguments(2, 2);
-        if (ModelOptions.IsLanguageModel(arguments[0]))
+        bool isEmbedder = EmbedderOptions.IsEmbedder(arguments[0]);
+        if (!isEmbedder && ModelOptions.IsLanguageModel(arguments[0]))
             return await ContinueAsync(options, arguments[0], TextFile.Read(arguments[1], out _), rounds, answer ?? UsualAnswer);
         if (answer is not null)
             throw new UsageException("--max-tokens is for a language model");
-        return await TranslateAsync(options, arguments[0], TextFile.ReadTexts(arguments[1]), rounds);
+        List<string> texts = TextFile.ReadTexts(arguments[1]);
+        return isEmbedder
+            ? await EmbedAsync(options, arguments[0], texts, rounds)
+            : await TranslateAsync(options, arguments[0], texts, rounds);
+    }
+
+    private static async Task<int> EmbedAsync(ModelOptions options, string path, List<string> texts, int rounds)
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+        using EmbeddingModel model = options.LoadEmbedder(path);
+        DeviceOptions.Report(model.Device);
+        double loading = clock.Elapsed.TotalSeconds;
+        List<double> measured = [];
+        long tokens = 0;
+        for (int round = 0; round < rounds; round++)
+        {
+            clock.Restart();
+            LlmResult<EmbeddingBatch> result = await model.EmbedAsync(texts);
+            measured.Add(clock.Elapsed.TotalSeconds);
+            if (result.Error is { } error)
+            {
+                Console.Error.WriteLine($"darklm: {error.Message}");
+                return 1;
+            }
+
+            tokens = result.Value!.Usage!.InputTokens;
+        }
+
+        TextFile.Write(json =>
+        {
+            json.WriteStartObject();
+            WriteModel(json, model.Info, model.Device, loading);
+            json.WriteNumber("texts", texts.Count);
+            json.WriteNumber("tokens", tokens);
+            json.WriteStartArray("rounds");
+            foreach (double seconds in measured)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("seconds", Math.Round(seconds, 3));
+                json.WriteNumber("tokensPerSecond", Math.Round(tokens / seconds, 1));
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        });
+        return 0;
     }
 
     private static async Task<int> TranslateAsync(ModelOptions options, string path, List<string> texts, int rounds)
@@ -68,32 +119,39 @@ internal static class BenchCommand
         using LanguageModel model = options.LoadLanguageModel(path);
         DeviceOptions.Report(model.Device);
         double loading = clock.Elapsed.TotalSeconds;
-        List<(int PromptTokens, double PromptSeconds, int AnswerTokens, double AnswerSeconds)> measured = [];
+        List<(GenerationResult Result, int Updates, double PromptSeconds, double AnswerSeconds)> measured = [];
         for (int round = 0; round < rounds; round++)
         {
             // Another beginning, or the model would not read the prompt again.
             string prompt = string.Create(CultureInfo.InvariantCulture, $"{round + 1}. {text}");
-            GenerationResult read = await RunAsync(1);
-            double reading = clock.Elapsed.TotalSeconds;
-            GenerationResult written = await RunAsync(answer);
-            if ((read.Error ?? written.Error) is { } error)
+            GenerationResult? result = null;
+            int updates = 0;
+            double first = 0,
+                last = 0;
+            clock.Restart();
+            await foreach (GenerationUpdate update in model.StreamAsync(prompt, new() { MaxTokens = answer, Temperature = 0 }))
+            {
+                result = update.Result;
+                if (update.Text.Length == 0)
+                    continue;
+                last = clock.Elapsed.TotalSeconds;
+                if (updates++ == 0)
+                    first = last;
+            }
+
+            if (result!.Error is { } error)
             {
                 Console.Error.WriteLine($"darklm: {error}");
                 return 1;
             }
 
-            measured.Add((read.PromptTokens - read.CachedTokens, reading, written.AnswerTokens, clock.Elapsed.TotalSeconds));
-
-            async Task<GenerationResult> RunAsync(int tokens)
+            if (updates < 2)
             {
-                clock.Restart();
-                GenerationResult? result = null;
-                await foreach (
-                    GenerationUpdate update in model.StreamAsync(prompt, new() { MaxTokens = tokens, Temperature = 0 })
-                )
-                    result = update.Result;
-                return result!;
+                Console.Error.WriteLine("darklm: the model wrote too little after this text to measure it");
+                return 1;
             }
+
+            measured.Add((result, updates, first, last - first));
         }
 
         TextFile.Write(json =>
@@ -101,13 +159,16 @@ internal static class BenchCommand
             json.WriteStartObject();
             WriteModel(json, model.Info, model.Device, loading);
             json.WriteStartArray("rounds");
-            foreach ((int promptTokens, double promptSeconds, int answerTokens, double answerSeconds) in measured)
+            foreach ((GenerationResult result, int updates, double promptSeconds, double answerSeconds) in measured)
             {
+                int promptTokens = result.PromptTokens - result.CachedTokens;
                 json.WriteStartObject();
                 json.WriteNumber("promptTokens", promptTokens);
                 json.WriteNumber("promptTokensPerSecond", Math.Round(promptTokens / promptSeconds, 1));
-                json.WriteNumber("answerTokens", answerTokens);
-                json.WriteNumber("answerTokensPerSecond", Math.Round(answerTokens / answerSeconds, 1));
+                json.WriteNumber("answerTokens", result.AnswerTokens);
+                // With fewer of them than tokens some were held back, which moves the first or the last time.
+                json.WriteNumber("updates", updates);
+                json.WriteNumber("answerTokensPerSecond", Math.Round((result.AnswerTokens - 1) / answerSeconds, 1));
                 json.WriteEndObject();
             }
 
