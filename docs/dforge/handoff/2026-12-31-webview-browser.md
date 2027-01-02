@@ -42,6 +42,18 @@ page captures with Chrome's is green. The Windows suites found one fault of the 
 
 On `2bd9583321` the push run (53229293240) and all Windows suites (53229295271) are green.
 
+Decided by the owner on 2027-01-02, before the merge, and built:
+
+- One memory limit for each page with its frames, `WebLimits.MemoryBudget`, 1 GiB ("Memory" in `src/Darkraise/Web/README.md`).
+  The scripts, fonts and sheets of all frames have a quarter of it.
+- A compressed body unpacks to at most 1 GiB or 50 times what has arrived, whichever is more, also a file to save.
+- The loading rules of a Content-Security-Policy. 22 of the 30 recorded pages name such a policy, and all 30 come out with the
+  same numbers as before.
+
+On `ff1c67704b` all Windows suites and the page pictures (53245582618) are green, and so is the push run (53245582063), at its third
+attempt: twice a row `remote.rekey-*` of `RemoteRowsRunTests` counted 2 key exchanges where 3 were due. This branch does not touch
+them, and they failed on `feat/imaging-vertical` on 2027-01-01 too. The test is for the Remote worktree to mend.
+
 Not checked: a NativeAOT build of the browser itself, tests in `Category=Timing`, fuzz campaigns of an hour.
 
 Tools, outside git: scripts in `/var/tmp/claude/claude-0/s/071789503591/scratchpad` (`S` below), with copies and the reports of
