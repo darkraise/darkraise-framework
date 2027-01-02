@@ -66,15 +66,15 @@ Done.
 ## 5. Data module
 
 - Programme plan: `docs/dforge/plans/2026-12-17-data-programme.md`. **Start from the note** `docs/dforge/work/2026-12-22-1407-data-sqlite-sql/handoff.md` in the data worktree; it has the state of each part and the exact commands. The newest plans are only in that worktree and stay uncommitted until their work is.
-- About 1,000 changed files there are not committed to the branch. A copy is kept in the local ref `refs/wip/data-checkout`; notes, scripts and plans in `artifacts/data-programme`.
+- Everything that is done is committed on the branch, which is not merged into `master` yet. A copy of the uncommitted plans is kept in the local ref `refs/wip/data-checkout`; notes and scripts in `artifacts/data-programme`.
 
 | Epic | Done | Left |
 |---|---|---|
-| SQLite SQL front end (29 phases) | 1 to 11 committed; most of 12 to 26 written and reviewed | finish joins, foreign keys, pragmas; fixes for aggregates, windows, compounds, alter, update; reviews; 27 to 29; report |
-| Server drivers and saving (14 phases) | 1, 11, 14 committed; 2, 5, 6, 7, 8 written | finish 3, 4, 9, 10; then 12 and 13 |
-| SQLite provider (24 phases) | 7 and early files of 4, 6, 8, 9 | the rest, after the front end |
-| Migrations (23 phases) | 1, 2a, 2b written | fixes for 1 and 2b; 3 to 21 |
-| Performance (phases to 20) | 1 to 5a merged | 5b and on, after the epics above |
+| SQLite SQL front end (29 phases) | all | the gates of the end |
+| Server drivers and saving (14 phases) | all | the gates of the end |
+| SQLite provider (24 phases) | 1 to 19 | 20 and 21 being built; 22 (CI), 23 (documents) |
+| Migrations (23 phases) | 1 to 14, 16, 17, 19 | 15 and 18 being built; 20 (CI), 21 (documents) |
+| Performance (phases to 20) | 1 to 5a | 5b and on, after the epics above |
 | Release (35 phases) | plan drafted, not reviewed | everything; its last step makes the API stable |
 
 - First warm measurements against EF Core: 37 of 39 rows are within their bars. Over: `data.sqlserver.orm.list-tracked` (1.24). Undecided: `data.sqlserver.orm.projection-wide` (1.23).
