@@ -15,7 +15,7 @@ Run it in the worktree the item names.
 | 2 | Webview | finished and expanded (`2026-12-28-webview-expansion.md`), merged and pushed; the faster script engine too, 2026-12-30 | `feat/webview-js-speed` | `darkraise-framework-webview` |
 | 3 | Remote (SSH, SFTP, Telnet) | all 12 parts built and merged | `origin/feat/remote-windows-suite` | none on this host |
 | 4 | Imaging and documents | built but for small rests, merged into local `master` 2026-12-31, not pushed; waits for its CI run | `feat/imaging-book-pages` | `darkraise-framework-imaging` |
-| 5 | Data module (Entity Framework) | building: SQL front end, hardening, `UseSqlite` with every shared row (phases 1 to 19) and migrations (all but phases 15, 18, 20 and 21) are on the branch, which has `master` merged (2027-01-02); running: interchange with EF Core files, migrations under crashes, the job store on migrations, sample and benchmarks; then CI and documents, performance, release | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
+| 5 | Data module (Entity Framework) | building: SQL front end, hardening, `UseSqlite` with its sample and benchmarks (phases 1 to 21) and migrations with the job store on them (phases 1 to 19) are on the branch (2027-01-02); running: CI and documents; then performance, release | `feat/data-sqlite-sql` | `darkraise-framework-ef` |
 | 6 | Syntax engine (tree-sitter) | building, paused by the owner on 2026-12-27 | `dforge/2026-12-26-2314-syntax-engine-json` | `darkraise-framework-tree-sitter` |
 | 7 | Asset viewer | built and merged; acceptance and release open | `master` | `darkraise-framework` |
 | 8 | Framework improvement | M0 to M2 closed, M3 to M16 not started | none yet | to be decided |
@@ -72,8 +72,8 @@ Done.
 |---|---|---|
 | SQLite SQL front end (29 phases) | all | the gates of the end |
 | Server drivers and saving (14 phases) | all | the gates of the end |
-| SQLite provider (24 phases) | 1 to 19 | 20 and 21 being built; 22 (CI), 23 (documents) |
-| Migrations (23 phases) | 1 to 14, 16, 17, 19 | 15 and 18 being built; 20 (CI), 21 (documents) |
+| SQLite provider (24 phases) | 1 to 21 | 22 (CI) and 23 (documents) being built |
+| Migrations (23 phases) | 1 to 19 | 20 (CI) and 21 (documents) being built |
 | Performance (phases to 20) | 1 to 5a | 5b and on, after the epics above |
 | Release (35 phases) | plan drafted, not reviewed | everything; its last step makes the API stable |
 
