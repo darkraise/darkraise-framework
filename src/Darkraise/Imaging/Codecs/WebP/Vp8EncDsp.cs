@@ -101,19 +101,26 @@ internal static partial class Vp8EncDsp
     )
     {
         Span<int> distribution = stackalloc int[MaxCoeffThresh + 1];
-        Span<short> output = stackalloc short[16];
-        for (int j = startBlock; j < endBlock; ++j)
+        Span<short> output = stackalloc short[32];
+        for (int j = startBlock; j < endBlock; j += 2)
         {
-            FTransform(reference[DspScan[j]..], pred[DspScan[j]..], output);
-            for (int k = 0; k < 16; ++k)
-            {
-                int sign = output[k] >> 31;
-                int v = ((output[k] ^ sign) - sign) >> 3;
-                int clippedValue = v > MaxCoeffThresh ? MaxCoeffThresh : v;
-                ++distribution[clippedValue];
-            }
+            FTransform2(reference[DspScan[j]..], pred[DspScan[j]..], output);
+            if (Vp8Dsp.Vectors)
+                ClippedLevelsV128(output);
+            else
+                ClippedLevelsScalar(output);
+            foreach (short level in output)
+                ++distribution[level];
         }
+
         return SetHistogramData(distribution);
+    }
+
+    // The magnitude of each coefficient in eighths, MaxCoeffThresh at most.
+    internal static void ClippedLevelsScalar(Span<short> levels)
+    {
+        for (int k = 0; k < levels.Length; ++k)
+            levels[k] = (short)Math.Min(Math.Abs((int)levels[k]) >> 3, MaxCoeffThresh);
     }
 
     private static int Mul1(int a) => ((a * 20091) >> 16) + a;
@@ -159,6 +166,12 @@ internal static partial class Vp8EncDsp
 
     public static void ITransform(ReadOnlySpan<byte> reference, ReadOnlySpan<short> input, Span<byte> dst, bool doTwo)
     {
+        if (doTwo && Vp8Dsp.Vectors)
+        {
+            ITransform2V128(reference, input, dst);
+            return;
+        }
+
         ITransformOne(reference, input, dst);
         if (doTwo)
         {
@@ -208,6 +221,12 @@ internal static partial class Vp8EncDsp
 
     public static void FTransform2(ReadOnlySpan<byte> src, ReadOnlySpan<byte> reference, Span<short> output)
     {
+        if (Vp8Dsp.Vectors)
+        {
+            FTransform2V128(src, reference, output);
+            return;
+        }
+
         FTransform(src, reference, output);
         FTransform(src[4..], reference[4..], output[16..]);
     }
@@ -321,6 +340,12 @@ internal static partial class Vp8EncDsp
         {
             if (top != null)
             {
+                if (Vp8Dsp.Vectors)
+                {
+                    TrueMotionV128(dst, left.AsSpan(leftOff - 1, size + 1), top.AsSpan(topOff, size));
+                    return;
+                }
+
                 int clip = 255 - left[leftOff - 1];
                 for (int y = 0; y < size; ++y)
                 {

@@ -68,6 +68,7 @@ internal static class CoefficientReader
     // av1_get_txb_entropy_context byte for the above and left contexts. chromaTxType is av1_get_tx_type's type for a
     // chroma block. Returns the eob.
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int Read(
         RangeDecoder reader,
         FrameContext fc,

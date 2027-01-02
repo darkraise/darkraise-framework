@@ -14,12 +14,40 @@ namespace Darkraise.Imaging.Codecs.WebP;
 // The inverse transforms in 128-bit lanes, each equal to its scalar twin.
 internal static partial class Vp8LTransforms
 {
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void PredictRunV128(int mode, uint[] input, int at, uint[] output, int o, int width, int count)
     {
         int end = o + count;
         if (mode is 1 or 5 or 6 or 7 or (>= 10 and <= 13))
         {
-            FromLeftV128(mode, input.AsSpan(at, count), output, o, width);
+            ReadOnlySpan<uint> pixels = input.AsSpan(at, count);
+            switch (mode)
+            {
+                case 1:
+                    SumV128(pixels, output, o);
+                    break;
+                case 5:
+                    FromLeftV128<LeftTopRightTop>(pixels, output, o, width);
+                    break;
+                case 6:
+                    FromLeftV128<LeftTopLeft>(pixels, output, o, width);
+                    break;
+                case 7:
+                    FromLeftV128<LeftTop>(pixels, output, o, width);
+                    break;
+                case 10:
+                    FromLeftV128<AllFour>(pixels, output, o, width);
+                    break;
+                case 11:
+                    FromLeftV128<NearerOne>(pixels, output, o, width);
+                    break;
+                case 12:
+                    FromLeftV128<Plane>(pixels, output, o, width);
+                    break;
+                default:
+                    FromLeftV128<HalfPlane>(pixels, output, o, width);
+                    break;
+            }
             return;
         }
 
@@ -41,31 +69,132 @@ internal static partial class Vp8LTransforms
         PredictRunScalar(mode, input, at, output, o, width, end - o);
     }
 
+    // Mode 1, where each pixel is the sum of all before it: four at a time.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void SumV128(ReadOnlySpan<uint> input, uint[] output, int o)
+    {
+        ref uint from = ref MemoryMarshal.GetReference(input);
+        ref uint to = ref MemoryMarshal.GetReference(output.AsSpan(o, input.Length));
+        uint left = output[o - 1];
+        int x = 0;
+        for (; x + 4 <= input.Length; x += 4)
+        {
+            Vector128<uint> sum = Vector128.LoadUnsafe(ref from, (nuint)x);
+            sum = (sum.AsByte() + Vector128.Shuffle(sum, Vector128.Create(4u, 0, 1, 2)).AsByte()).AsUInt32();
+            sum = (sum.AsByte() + Vector128.Shuffle(sum, Vector128.Create(4u, 4, 0, 1)).AsByte()).AsUInt32();
+            sum = (sum.AsByte() + Vector128.Create(left).AsByte()).AsUInt32();
+            sum.StoreUnsafe(ref to, (nuint)x);
+            left = Unsafe.Add(ref to, x + 3);
+        }
+
+        for (; x < input.Length; x++)
+            Unsafe.Add(ref to, x) = left = AddPixels(Unsafe.Add(ref from, x), left);
+    }
+
+    private interface IPredictor
+    {
+        static abstract Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        );
+    }
+
+    private readonly struct LeftTopRightTop : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => (((left + topRight) >> 1) + top) >> 1;
+    }
+
+    private readonly struct LeftTopLeft : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => (left + topLeft) >> 1;
+    }
+
+    private readonly struct LeftTop : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => (left + top) >> 1;
+    }
+
+    private readonly struct AllFour : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => (((left + topLeft) >> 1) + ((top + topRight) >> 1)) >> 1;
+    }
+
+    private readonly struct NearerOne : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => Nearer(left, top, topLeft);
+    }
+
+    private readonly struct Plane : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => Clamp(left + top - topLeft);
+    }
+
+    private readonly struct HalfPlane : IPredictor
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<short> Predict(
+            Vector128<short> left,
+            Vector128<short> topLeft,
+            Vector128<short> top,
+            Vector128<short> topRight
+        ) => Half((left + top) >> 1, topLeft);
+    }
+
     // The modes that read the pixel before, one pixel at a time with a 16-bit lane for each component.
-    private static void FromLeftV128(int mode, ReadOnlySpan<uint> input, uint[] output, int o, int width)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void FromLeftV128<TPredictor>(ReadOnlySpan<uint> input, uint[] output, int o, int width)
+        where TPredictor : struct, IPredictor
     {
         Vector128<short> mask = Vector128.Create((short)0xff);
-        ReadOnlySpan<uint> above = output.AsSpan(o - width - 1, input.Length + 2);
-        Span<uint> row = output.AsSpan(o, input.Length);
+        ref uint from = ref MemoryMarshal.GetReference(input);
+        ref uint above = ref MemoryMarshal.GetReference(output.AsSpan(o - width - 1, input.Length + 2));
+        ref uint row = ref MemoryMarshal.GetReference(output.AsSpan(o, input.Length));
         Vector128<short> left = Widen(output[o - 1]),
-            topLeft = Widen(above[0]),
-            top = Widen(above[1]);
-        for (int x = 0; x < row.Length; x++)
+            topLeft = Widen(above),
+            top = Widen(Unsafe.Add(ref above, 1));
+        for (int x = 0; x < input.Length; x++)
         {
-            Vector128<short> topRight = Widen(above[x + 2]);
-            Vector128<short> predicted = mode switch
-            {
-                1 => left,
-                5 => (((left + topRight) >> 1) + top) >> 1,
-                6 => (left + topLeft) >> 1,
-                7 => (left + top) >> 1,
-                10 => (((left + topLeft) >> 1) + ((top + topRight) >> 1)) >> 1,
-                11 => Nearer(left, top, topLeft),
-                12 => Clamp(left + top - topLeft),
-                _ => Half((left + top) >> 1, topLeft),
-            };
-            left = (predicted + Widen(input[x])) & mask;
-            row[x] = Vector128.Narrow(left, left).AsUInt32().ToScalar();
+            Vector128<short> topRight = Widen(Unsafe.Add(ref above, x + 2));
+            left = (TPredictor.Predict(left, topLeft, top, topRight) + Widen(Unsafe.Add(ref from, x))) & mask;
+            Unsafe.Add(ref row, x) = Vector128.Narrow(left, left).AsUInt32().ToScalar();
             topLeft = top;
             top = topRight;
         }
@@ -104,6 +233,7 @@ internal static partial class Vp8LTransforms
         return sums.ToScalar() + sums.GetElement(1) <= 0 ? top : left;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void AddGreenToBlueAndRedV128(uint[] input, int inOffset, int pixels, uint[] output, int outOffset)
     {
         int i = 0;
@@ -116,6 +246,7 @@ internal static partial class Vp8LTransforms
         AddGreenToBlueAndRedScalar(input, inOffset + i, pixels - i, output, outOffset + i);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void ColorRunV128(uint code, uint[] input, int at, uint[] output, int o, int count)
     {
         Vector128<short> greenToRed = Vector128.Create((sbyte)code & 0xffff).AsInt16(),

@@ -148,6 +148,7 @@ internal static class CoefficientWriter
     }
 
     // av1_write_coeffs_txb, with the luma transform type av1_write_tx_type writes for an intra block.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Write(
         RangeEncoder w,
         FrameContext fc,
@@ -317,6 +318,7 @@ internal static class CoefficientWriter
     internal static ushort Counted(int level) => (ushort)(Math.Min(level, sbyte.MaxValue) | (Math.Min(level, 3) << CappedShift));
 
     // av1_txb_init_levels: each coefficient's level, each column padded by TX_PAD_HOR zeros, then zero rows below.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void InitLevels(ReadOnlySpan<int> coeffs, int width, int height, Span<ushort> levels)
     {
         levels.Clear();

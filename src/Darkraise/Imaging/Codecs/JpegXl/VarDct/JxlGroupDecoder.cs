@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
@@ -120,6 +121,7 @@ internal sealed class JxlGroupDecoder
 
     // The group of blocks at (x0, y0), width x height, read from readers, one per pass; shifts are the passes'
     // coefficient shifts.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Decode(
         JxlVarDctFrame frame,
         JxlBitReader[] readers,
@@ -376,6 +378,7 @@ internal sealed class JxlGroupDecoder
 
     // DecodeACVarBlock: the number of non-zero coefficients, predicted from the blocks above and to the left, then each
     // coefficient in the channel's order until that many were read.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReadVarBlock(
         JxlEntropyDecoder decoder,
         JxlEntropyCode code,
@@ -435,6 +438,7 @@ internal sealed class JxlGroupDecoder
         decoder.ReadHybridUintClustered(context < code.Contexts ? code.Cluster(context) : 0);
 
     // DequantBlock and DequantLane: X and B dequantised with their luma correlation added.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Dequantize(JxlVarDctFrame frame, JxlAcStrategyType type, int size, float scaled, float xcc, float bcc)
     {
         float scaledX = scaled * _xDmMultiplier;
@@ -443,6 +447,7 @@ internal sealed class JxlGroupDecoder
         Dequantize(_quantized, _block, table.AsSpan(offset), size, (scaledX, scaled, scaledB), (xcc, bcc), _biases);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Dequantize(
         ReadOnlySpan<int> quantized,
         Span<float> block,
@@ -463,6 +468,7 @@ internal sealed class JxlGroupDecoder
     }
 
     // The coefficients of the three channels from k while a whole lane fits; returns where it stopped.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int Dequantize<T>(
         ReadOnlySpan<int> quantized,
         Span<float> block,

@@ -93,6 +93,58 @@ internal ref struct BoolDecoder
         return bit;
     }
 
+    // The decoder's window, for a loop that reads many bits: its fields stay in registers where the decoder's do not. What is
+    // read from it is given back with Leave.
+    public readonly Window Enter() => new(_value, _extra, _range);
+
+    // Gives the bits consumed when the last bit was read from the window.
+    public long Leave(in Window window)
+    {
+        _value = window.Value;
+        _extra = window.Extra;
+        _range = window.Range;
+        return (8 * _loaded) - 8 - window.Before;
+    }
+
+    internal struct Window(ulong value, int extra, uint range)
+    {
+        internal ulong Value = value;
+        internal int Extra = extra;
+        internal int Before = extra;
+        internal uint Range = range;
+
+        // A bit of probability 0 to 255; decoder is the one that was entered.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool ReadBool(ref BoolDecoder decoder, uint probability)
+        {
+            if (Extra < 0)
+                this = decoder.Loaded(this);
+            Before = Extra;
+            uint split = (Range * probability) >> 8;
+            bool bit = ((uint)(Value >> Extra) & 0xFFFFFF) > split;
+            uint range = split + 1;
+            if (bit)
+            {
+                Value -= (ulong)range << Extra;
+                range = Range - split;
+            }
+
+            int shift = BitOperations.LeadingZeroCount(range) - 24;
+            Range = (range << shift) - 1;
+            Extra -= shift;
+            return bit;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Window Loaded(Window window)
+    {
+        _value = window.Value;
+        _extra = window.Extra;
+        Load();
+        return new Window(_value, _extra, window.Range);
+    }
+
     // An n-bit unsigned value, high bit first, each bit at probability 128.
     public uint ReadLiteral(int n)
     {

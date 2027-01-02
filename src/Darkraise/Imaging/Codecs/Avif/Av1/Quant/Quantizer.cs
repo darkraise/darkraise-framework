@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
@@ -280,6 +281,7 @@ internal sealed class Quantizer
 
     // The lowbd form over whole blocks, whose products fit in 32 bits: every coefficient as an AC one, then the DC one
     // again. order holds one more than each position's place in the scan.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int QuantizeFpVectors(
         ReadOnlySpan<int> coeffs,
         Span<int> qcoeffs,
@@ -384,6 +386,7 @@ internal sealed class Quantizer
     // aom_quantize_b_helper_c (lowbd) and aom_highbd_quantize_b_helper_c without a matrix: the lowbd form clamps the
     // rounded magnitude to int16. A coefficient inside the zero bin quantises to zero in both, so the lowbd pre-scan
     // from the end changes nothing but the work done.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private int QuantizeB(
         ReadOnlySpan<int> coeffs,
         Span<int> qcoeffs,

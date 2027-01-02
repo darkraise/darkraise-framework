@@ -140,6 +140,7 @@ internal static class ForwardTransform
         };
 
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Columns<T>(ReadOnlySpan<short> residual, int stride, Span<int> buffer, in Pass pass)
         where T : unmanaged, ITransformLane<T>
     {
@@ -239,6 +240,7 @@ internal static class ForwardTransform
     }
 
     // fwd_txfm_type_to_func over av1_txfm_type_ls: a flipped ADST is the ADST on flipped data.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Kernel<T>(TxType1D type, int size, Span<T> input, Span<T> output, int cosBit)
         where T : unmanaged, ITransformLane<T>
     {

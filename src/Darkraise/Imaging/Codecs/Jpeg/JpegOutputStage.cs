@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.Dct;
 using Darkraise.Imaging.Pixels;
@@ -93,17 +94,30 @@ internal sealed class JpegOutputStage
     private readonly bool _wide;
     private readonly int _rowBytes;
     private readonly byte[] _band;
+    private readonly RgbLayout _layout;
     private readonly ushort[]? _widen;
     private int _nextRow;
+
+    // The whole picture, when its rows go there and not to the sink.
+    private Memory<byte> _direct;
 
     /// <summary>Plans the output of <paramref name="frame"/>.</summary>
     /// <param name="frame">The frame.</param>
     /// <param name="colorSpace">The colour space <see cref="JpegColorSpaceRules.Resolve"/> chose.</param>
     /// <param name="scale">The scale; a lossless frame takes only the full scale.</param>
     /// <param name="sink">Receives the rows.</param>
+    /// <param name="layout">The layout of the pixels of an 8-bit YCbCr frame.</param>
+    /// <param name="direct">Whether the rows go to the memory that <see cref="Begin"/> takes, and not to the sink.</param>
     /// <exception cref="UnsupportedFormatException">A component's sampling factors do not divide the frame's largest ones.</exception>
     /// <exception cref="NotSupportedException">The frame is lossless and needs a colour conversion or is scaled, or its colour space does not match its component count.</exception>
-    public JpegOutputStage(JpegFrame frame, JpegColorSpace colorSpace, JpegScalePlan scale, IPixelSink sink)
+    public JpegOutputStage(
+        JpegFrame frame,
+        JpegColorSpace colorSpace,
+        JpegScalePlan scale,
+        IPixelSink sink,
+        RgbLayout layout = RgbLayout.Rgb,
+        bool direct = false
+    )
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(scale);
@@ -129,15 +143,21 @@ internal sealed class JpegOutputStage
         _sink = sink;
         _bandHeight = frame.Lossless ? frame.MaxV : frame.MaxV * scale.MinSize;
         _wide = frame.Precision > 8;
+        _layout = layout;
+        if (layout != RgbLayout.Rgb)
+            channels = 4;
         _rowBytes = _width * channels * (_wide ? 2 : 1);
         if (frame.Precision is not (8 or 16))
             _widen = WideningTable(frame.Precision, frame.Precision <= 8 ? 8 : 16);
-        _band = new byte[_rowBytes * _bandHeight];
+        _band = direct ? [] : new byte[_rowBytes * _bandHeight];
         _planes = new Plane[frame.Components.Length];
         for (int i = 0; i < _planes.Length; i++)
             _planes[i] = PlanComponent(frame, frame.Components[i], scale.ComponentSizes[i], scale.MinSize);
         _context = Array.Exists(_planes, p => p.Method is Upsampling.H1V2Fancy or Upsampling.H2V2Fancy);
     }
+
+    /// <summary>Takes the memory of the whole picture, rows without a gap.</summary>
+    public void Begin(Memory<byte> picture) => _direct = picture;
 
     /// <summary>Each component's IDCT size, by frame component index.</summary>
     internal IReadOnlyList<int> ComponentIdctSizes => [.. _planes.Select(p => p.IdctSize)];
@@ -337,6 +357,7 @@ internal sealed class JpegOutputStage
 
     // decompress_onepass: only the blocks inside the component's own block area are transformed, each by the IDCT of its
     // scaled size (jddctmgr.c: jpeg_idct_islow, _4x4, _2x2 or _1x1).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Idct(JpegCoefficientStore store, Plane plane, int mcuRow, Span<byte> slot)
     {
         JpegComponent component = plane.Component;
@@ -415,15 +436,17 @@ internal sealed class JpegOutputStage
         JpegTestHooks.OnMcuRow?.Invoke("output");
         int top = band * _bandHeight;
         int count = Math.Min(_bandHeight, _height - top);
+        Span<byte> rows = _direct.IsEmpty ? _band : _direct.Span[(top * _rowBytes)..];
         for (int i = 0; i < count; i++)
         {
-            Span<byte> output = _band.AsSpan(i * _rowBytes, _rowBytes);
+            Span<byte> output = rows.Slice(i * _rowBytes, _rowBytes);
             if (_wide)
                 ConvertWide(MemoryMarshal.Cast<byte, ushort>(output), top + i);
             else
                 Convert(output, top + i);
         }
-        _sink.WriteRows(0, top, count, _band.AsSpan(0, count * _rowBytes), _rowBytes);
+        if (_direct.IsEmpty)
+            _sink.WriteRows(0, top, count, _band.AsSpan(0, count * _rowBytes), _rowBytes);
     }
 
     // color_convert for one 8-bit output row: grayscale and RGB and CMYK copied, YCbCr and YCCK converted.
@@ -433,7 +456,7 @@ internal sealed class JpegOutputStage
         switch (_colorSpace)
         {
             case JpegColorSpace.YCbCr:
-                JpegColor.YCbCrToRgb(Row(0), Row(1), Row(2), output, width, RgbLayout.Rgb);
+                JpegColor.YCbCrToRgb(Row(0), Row(1), Row(2), output, width, _layout);
                 return;
             case JpegColorSpace.Ycck:
                 JpegColor.YcckToCmyk(Row(0), Row(1), Row(2), Row(3), output, width);

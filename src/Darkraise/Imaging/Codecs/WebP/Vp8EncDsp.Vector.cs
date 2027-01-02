@@ -165,44 +165,47 @@ internal static partial class Vp8EncDsp
         return (a0 + a1, a3 + a2, a3 - a2, a0 - a1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int QuantizeBlockV128(Span<short> input, Span<short> output, Vp8Matrix mtx)
     {
-        Vector128<short> in0 = Vector128.Create<short>(input[..8]),
-            in1 = Vector128.Create<short>(input.Slice(8, 8));
-        Vector128<short> low = Vector128.Narrow(
-                Level(Vector128.WidenLower(in0), mtx, 0),
-                Level(Vector128.WidenUpper(in0), mtx, 4)
-            ),
-            high = Vector128.Narrow(Level(Vector128.WidenLower(in1), mtx, 8), Level(Vector128.WidenUpper(in1), mtx, 12));
-        (low * Vector128.Create<ushort>(mtx.Q.AsSpan(0, 8)).AsInt16()).CopyTo(input);
-        (high * Vector128.Create<ushort>(mtx.Q.AsSpan(8, 8)).AsInt16()).CopyTo(input[8..]);
+        ref short coefficients = ref MemoryMarshal.GetReference(input[..16]);
+        ref short levels = ref MemoryMarshal.GetReference(output[..16]);
+        Vector128<short> low = Level(ref coefficients, mtx, 0),
+            high = Level(ref coefficients, mtx, 8);
+        ref ushort q = ref MemoryMarshal.GetArrayDataReference(mtx.Q);
+        (low * Vector128.LoadUnsafe(ref q).AsInt16()).StoreUnsafe(ref coefficients);
+        (high * Vector128.LoadUnsafe(ref q, 8).AsInt16()).StoreUnsafe(ref coefficients, 8);
 
         // The zigzag order takes position 8 into the first half and 7 into the second.
         Vector128<short> first = Vector128.Shuffle(low, Vector128.Create(0, 1, 4, 8, 5, 2, 3, 6)).WithElement(3, high[0]);
         Vector128<short> second = Vector128.Shuffle(high, Vector128.Create(1, 4, 5, 2, 8, 3, 6, 7)).WithElement(4, low[7]);
-        first.CopyTo(output);
-        second.CopyTo(output[8..]);
+        first.StoreUnsafe(ref levels);
+        second.StoreUnsafe(ref levels, 8);
         return (first | second) == Vector128<short>.Zero ? 0 : 1;
     }
 
-    // The signed levels of four coefficients, 0 for one that does not pass its threshold.
+    // The signed levels of eight coefficients. One that does not pass its threshold needs no test: the threshold is the
+    // largest value whose quotient is 0.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<int> Level(Vector128<int> coefficients, Vp8Matrix mtx, int at)
+    private static Vector128<short> Level(ref short coefficients, Vp8Matrix mtx, int at)
     {
-        Vector128<int> sign = coefficients >> 31;
-        Vector128<uint> magnitude = ((coefficients ^ sign) - sign).AsUInt32() + LoadWords(mtx.Sharpen, at);
-        Vector128<uint> passes = Vector128.GreaterThan(magnitude, Vector128.Create<uint>(mtx.ZThresh.AsSpan(at, 4)));
-        Vector128<uint> quotient =
-            ((magnitude * LoadWords(mtx.IQ, at)) + Vector128.Create<uint>(mtx.Bias.AsSpan(at, 4))) >>> QFix;
-        Vector128<int> level = (Vector128.Min(quotient, Vector128.Create((uint)MaxLevel)) & passes).AsInt32();
+        Vector128<short> value = Vector128.LoadUnsafe(ref coefficients, (nuint)at);
+        Vector128<short> sign = value >> 15;
+        Vector128<ushort> magnitude =
+            ((value ^ sign) - sign).AsUInt16()
+            + Vector128.LoadUnsafe(ref MemoryMarshal.GetArrayDataReference(mtx.Sharpen), (nuint)at);
+        Vector128<ushort> reciprocal = Vector128.LoadUnsafe(ref MemoryMarshal.GetArrayDataReference(mtx.IQ), (nuint)at);
+        Vector128<short> lower = (magnitude * reciprocal).AsInt16(),
+            upper = SimdOps.MultiplyHigh(magnitude, reciprocal).AsInt16();
+        ref uint bias = ref MemoryMarshal.GetArrayDataReference(mtx.Bias);
+        Vector128<uint> first = (SimdOps.ZipLower(lower, upper).AsUInt32() + Vector128.LoadUnsafe(ref bias, (nuint)at)) >>> QFix,
+            second = (SimdOps.ZipUpper(lower, upper).AsUInt32() + Vector128.LoadUnsafe(ref bias, (nuint)at + 4)) >>> QFix;
+        Vector128<short> level = Vector128.Min(
+            Vector128.Narrow(first.AsInt32(), second.AsInt32()),
+            Vector128.Create((short)MaxLevel)
+        );
         return (level ^ sign) - sign;
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<uint> LoadWords(ushort[] words, int at) =>
-        Vector128.WidenLower(
-            Vector128.CreateScalar(MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(words.AsSpan(at, 4)))).AsUInt16()
-        );
 
     internal static int GetSSEV128(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, int w, int h)
     {
@@ -241,6 +244,40 @@ internal static partial class Vp8EncDsp
         Vector128<short> low = Vector128.WidenLower(a).AsInt16() - Vector128.WidenLower(b).AsInt16(),
             high = Vector128.WidenUpper(a).AsInt16() - Vector128.WidenUpper(b).AsInt16();
         return SimdOps.MultiplyAddAdjacent(low, low) + SimdOps.MultiplyAddAdjacent(high, high);
+    }
+
+    internal static void ClippedLevelsV128(Span<short> levels)
+    {
+        for (int at = 0; at < levels.Length; at += 8)
+        {
+            Vector128<short> value = Vector128.Create((ReadOnlySpan<short>)levels.Slice(at, 8));
+            Vector128<short> sign = value >> 15;
+            Vector128
+                .Min(((value ^ sign) - sign).AsUInt16() >>> 3, Vector128.Create((ushort)MaxCoeffThresh))
+                .AsInt16()
+                .CopyTo(levels[at..]);
+        }
+    }
+
+    // left begins with the sample above the block's corner; the block is as wide as top, 8 or 16.
+    internal static void TrueMotionV128(Span<byte> dst, ReadOnlySpan<byte> left, ReadOnlySpan<byte> top)
+    {
+        Vector128<short> low = Vector128.WidenLower(Vector128.CreateScalar(MemoryMarshal.Read<ulong>(top)).AsByte()).AsInt16(),
+            high = top.Length == 16
+                ? Vector128.WidenLower(Vector128.CreateScalar(MemoryMarshal.Read<ulong>(top[8..])).AsByte()).AsInt16()
+                : low;
+        for (int y = 0; y < top.Length; y++)
+        {
+            Vector128<short> step = Vector128.Create((short)(left[y + 1] - left[0]));
+            Vector128<byte> row = Vector128.Narrow(Clipped(low + step), Clipped(high + step));
+            if (top.Length == 16)
+                row.CopyTo(dst.Slice(y * Bps, 16));
+            else
+                MemoryMarshal.Write(dst[(y * Bps)..], row.AsUInt64().ToScalar());
+        }
+
+        static Vector128<ushort> Clipped(Vector128<short> samples) =>
+            Vector128.Min(Vector128.Max(samples, Vector128<short>.Zero), Vector128.Create((short)255)).AsUInt16();
     }
 
     // A bit for each of 16 coefficients that is not zero.

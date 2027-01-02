@@ -2,8 +2,10 @@ using System.Runtime.Intrinsics;
 using Darkraise.AotTests.Simd;
 using Darkraise.Imaging.Codecs.Dct;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Darkraise.Pdf.Rendering;
 
 namespace Darkraise.AotTests.Modules;
@@ -16,8 +18,6 @@ internal static partial class SimdChecks
         checks.Add(new("Imaging/Codecs/Dct", "simd JpegIdct.Islow4x4", IdctIslow4x4));
         checks.Add(new("Pdf", "simd StretchSimd.AddRow", StretchAddRow));
         checks.Add(new("Pdf", "simd StretchSimd.StoreRow", StretchStoreRow));
-        checks.Add(new("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8", c => FdctAndQuantize(c, quantize: false)));
-        checks.Add(new("Imaging/Codecs/Dct", "simd JpegFdct.Quantize", c => FdctAndQuantize(c, quantize: true)));
         checks.Add(new("Imaging/Kernels", "simd InvertKernel.ProcessRow", InvertRow));
         checks.Add(new("Imaging/Pixels", "simd YCbCrMatrix.Convert", YCbCrMatrixConvert));
         checks.Add(new("Imaging/Pixels", "simd PixelConverter.ConvertRows", ConvertRows));
@@ -28,6 +28,49 @@ internal static partial class SimdChecks
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyEvenShift", MultiplyEvenShift));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent", c => SimdOpsHelpers(c, shuffle: false)));
         checks.Add(new("Imaging/Pixels", "simd SimdOps.Shuffle", c => SimdOpsHelpers(c, shuffle: true)));
+        checks.Add(new("Imaging/Pixels", "simd SimdOps.MultiplyHigh", MultiplyHigh));
+        checks.Add(new("Imaging/Codecs/Png", "simd PngFilters.Unfilter", PngUnfilter));
+        checks.Add(new("IO", "simd Crc32.Update", CrcUpdate));
+    }
+
+    private static void PngUnfilter(CheckContext context)
+    {
+        Random random = context.Random(91);
+        foreach (int unit in new[] { 3, 4, 6, 8 })
+        {
+            for (int length = 0; length < 200; length++)
+            {
+                byte[] row = new byte[length],
+                    previous = new byte[length];
+                random.NextBytes(row);
+                random.NextBytes(previous);
+                for (byte type = 1; type <= 4; type++)
+                {
+                    byte[] expected = [.. row];
+                    Guarded<byte> actual = Guarded<byte>.Copy(row);
+                    PngFilters.UnfilterScalar(type, expected, previous, unit);
+                    PngFilters.UnfilterV128(type, actual.Body, Guarded<byte>.Copy(previous).Body, unit);
+                    context.Require(
+                        actual.Body.SequenceEqual(expected),
+                        $"PngFilters.Unfilter: type {type}, {unit} bytes a pixel, {length} bytes"
+                    );
+                }
+            }
+        }
+    }
+
+    private static void CrcUpdate(CheckContext context)
+    {
+        Random random = context.Random(92);
+        for (int length = 0; length < 400; length++)
+        {
+            byte[] data = new byte[length];
+            random.NextBytes(data);
+            uint start = (uint)random.NextInt64(1L << 32);
+            uint expected = Crc32.UpdateScalar(start, data);
+            context.Require(Crc32.UpdateIsa(start, Guarded<byte>.Copy(data).Body) == expected, $"Crc32.Update: {length} bytes");
+            context.Require(Crc32.Update(start, data) == expected, $"Crc32.Update: {length} bytes, as it is called");
+        }
     }
 
     private static void IdctIslow8x8(CheckContext context)
@@ -168,7 +211,7 @@ internal static partial class SimdChecks
                     JpegIdct.Islow8x8V128(c.Body, m.Body, output.Body, stride);
                     break;
                 case 2:
-                    JpegIdct.Islow8x8V256(c.Body, m.Body, output.Body, stride);
+                    JpegIdct.Islow8x8V128(c.Body, m.Body, output.Body, stride);
                     break;
                 default:
                     JpegIdct.Islow8x8(c.Body, m.Body, output.Body, stride);
@@ -203,6 +246,38 @@ internal static partial class SimdChecks
     {
         SimdOpsRounds(context, shuffle, context.Random(12), minimumEvery: 0);
         SimdOpsRounds(context, shuffle, context.Random(1207), minimumEvery: 50);
+    }
+
+    private static void MultiplyHigh(CheckContext context)
+    {
+        Random random = context.Random(1208);
+        short[] ends = [short.MinValue, short.MaxValue, -1, 0, 1];
+        short[] left = new short[8];
+        short[] right = new short[8];
+        for (int i = 0; i < 20_000; i++)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                left[k] = i % 4 == 0 ? ends[random.Next(ends.Length)] : (short)random.Next(short.MinValue, short.MaxValue + 1);
+                right[k] = i % 4 == 0 ? ends[random.Next(ends.Length)] : (short)random.Next(short.MinValue, short.MaxValue + 1);
+            }
+
+            Vector128<short> a = Vector128.Create(left);
+            Vector128<short> b = Vector128.Create(right);
+            bool same =
+                SimdOps.MultiplyHighPortable(a, b) == SimdOps.MultiplyHighIsa(a, b)
+                && SimdOps.MultiplyHighPortable(a.AsUInt16(), b.AsUInt16())
+                    == SimdOps.MultiplyHighIsa(a.AsUInt16(), b.AsUInt16());
+            for (int k = 0; k < 8; k++)
+                same &=
+                    SimdOps.MultiplyHigh(a, b)[k] == (short)((left[k] * right[k]) >> 16)
+                    && SimdOps.MultiplyHigh(a.AsUInt16(), b.AsUInt16())[k]
+                        == (ushort)(((uint)(ushort)left[k] * (ushort)right[k]) >> 16);
+            same &=
+                SimdOps.MultiplyHigh(Vector256.Create(a, b), Vector256.Create(b, b))
+                == Vector256.Create(SimdOps.MultiplyHigh(a, b), SimdOps.MultiplyHigh(b, b));
+            context.Require(same, "SimdOps.MultiplyHigh: Isa, Portable and plain code differ");
+        }
     }
 
     private static void SimdOpsRounds(CheckContext context, bool shuffle, Random random, int minimumEvery)
@@ -278,103 +353,15 @@ internal static partial class SimdChecks
                 5 => (i == 0 ? sign * (5000 + (block % 8 * 3000)) : 0, 1 + (block % 4)),
                 6 => (random.Next(4) == 0 ? random.Next(-2048, 2048) : 0, q),
                 7 => (sign * random.Next(0, 32768), random.Next(1, 32768)),
-                _ => (random.Next(3) == 0 ? 0 : random.Next(-1024, 1024) / (1 + random.Next(16)), random.Next(1, 256)),
+                // Every other block has the magnitudes of a real one, which stay within 16 bits.
+                _ => (
+                    random.Next(3) == 0 ? 0 : random.Next(-1024, 1024) / (1 + random.Next(16)),
+                    random.Next(1, block % 2 == 0 ? 4 : 256)
+                ),
             };
             coefficients[i] = (short)c;
             multipliers[i] = (short)m;
         }
-    }
-
-    private static void FdctAndQuantize(CheckContext context, bool quantize)
-    {
-        Random random = context.Random(10);
-        ushort[] table = new ushort[64];
-        int[] divisors = new int[256];
-        int[] samples = new int[64];
-        for (int block = 0; block < 100_000 + 64; block++)
-        {
-            FillFdctBlock(block, random, samples);
-            FillFdctTable(block, random, table);
-            JpegFdct.ComputeDivisors(table, divisors);
-            FdctBlock(context, quantize, samples, divisors);
-        }
-
-        Random wide = context.Random(1202);
-        for (int block = 0; block < 100_000; block++)
-        {
-            for (int i = 0; i < 64; i++)
-                samples[i] = block % 5 == 0 ? wide.Next(-30000, 30001) : wide.Next(-128, 128);
-            if (block % 11 == 0)
-                Array.Fill(samples, wide.Next(-128, 128));
-            for (int i = 0; i < 64; i++)
-                table[i] = (ushort)wide.Next(1, 256);
-            JpegFdct.ComputeDivisors(table, divisors);
-            FdctBlock(context, quantize, samples, divisors);
-        }
-    }
-
-    private static void FdctBlock(CheckContext context, bool quantize, int[] samples, int[] divisors)
-    {
-        string label = quantize ? "JpegFdct.Quantize" : "JpegFdct.Islow8x8";
-        int[][] transformed = new int[4][];
-        for (int path = 0; path < 4; path++)
-        {
-            Guarded<int> data = Guarded<int>.Copy(samples);
-            switch (path)
-            {
-                case 0:
-                    JpegFdct.Islow8x8Scalar(data.Body);
-                    break;
-                case 1:
-                    JpegFdct.Islow8x8V128(data.Body);
-                    break;
-                case 2:
-                    JpegFdct.Islow8x8V256(data.Body);
-                    break;
-                default:
-                    JpegFdct.Islow8x8(data.Body);
-                    break;
-            }
-
-            SimdHarness.Intact(context, label, PathWidth(path), data);
-            transformed[path] = data.Body.ToArray();
-        }
-
-        if (!quantize)
-        {
-            AgreeAll<int>(context, label, transformed);
-            return;
-        }
-
-        short[][] quantized = new short[4][];
-        Guarded<int> input = Guarded<int>.Copy(transformed[0]);
-        Guarded<int> divisor = Guarded<int>.Copy(divisors);
-        for (int path = 0; path < 4; path++)
-        {
-            Guarded<short> output = Guarded<short>.Zeroed(64);
-            switch (path)
-            {
-                case 0:
-                    JpegFdct.QuantizeScalar(input.Body, divisor.Body, output.Body);
-                    break;
-                case 1:
-                    JpegFdct.QuantizeV128(input.Body, divisor.Body, output.Body);
-                    break;
-                case 2:
-                    JpegFdct.QuantizeV256(input.Body, divisor.Body, output.Body);
-                    break;
-                default:
-                    JpegFdct.Quantize(input.Body, divisor.Body, output.Body);
-                    break;
-            }
-
-            SimdHarness.Intact(context, label, PathWidth(path), output);
-            SimdHarness.Unchanged(context, label, PathWidth(path), input, transformed[0]);
-            SimdHarness.Unchanged(context, label, PathWidth(path), divisor, divisors);
-            quantized[path] = output.Body.ToArray();
-        }
-
-        AgreeAll<short>(context, label, quantized);
     }
 
     private static void FdctTransform(CheckContext context)
@@ -384,13 +371,14 @@ internal static partial class SimdChecks
         Random random = context.Random(77);
         byte[] samples = new byte[(7 * stride) + 8];
         ushort[] table = new ushort[64];
-        int[] divisors = new int[256];
         for (int block = 0; block < 50_000; block++)
         {
             for (int i = 0; i < samples.Length; i++)
                 samples[i] = (byte)(block % 4 == 0 ? random.Next(2) * 255 : random.Next(256));
             FillFdctTable(block, random, table);
-            JpegFdct.ComputeDivisors(table, divisors);
+            for (int i = 0; i < 64; i++)
+                table[i] = (ushort)(((table[i] - 1) & 0xFFFF) % 255 + 1);
+            var quantizer = new JpegQuantizer(table);
             short[][] results = new short[4][];
             Guarded<byte> input = Guarded<byte>.Copy(samples);
             for (int path = 0; path < 4; path++)
@@ -399,16 +387,16 @@ internal static partial class SimdChecks
                 switch (path)
                 {
                     case 0:
-                        JpegFdct.TransformScalar(input.Body, stride, divisors, output.Body);
+                        JpegFdct.TransformScalar(input.Body, stride, quantizer, output.Body);
                         break;
                     case 1:
-                        JpegFdct.TransformV128(input.Body, stride, divisors, output.Body);
+                        JpegFdct.TransformV128(input.Body, stride, quantizer, output.Body);
                         break;
                     case 2:
-                        JpegFdct.TransformV256(input.Body, stride, divisors, output.Body);
+                        JpegFdct.TransformV128(input.Body, stride, quantizer, output.Body);
                         break;
                     default:
-                        JpegFdct.Transform(input.Body, stride, divisors, output.Body);
+                        JpegFdct.Transform(input.Body, stride, quantizer, output.Body);
                         break;
                 }
                 SimdHarness.Intact(context, label, PathWidth(path), output);

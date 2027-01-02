@@ -7,6 +7,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.IO.Bits;
 
@@ -19,6 +20,9 @@ internal static partial class HuffmanScanEncoder
 {
     // A coefficient of an 8-bit image needs at most data_precision + 2 = 10 bits; a DC difference one more.
     private const int MaxCoefficientBits = 10;
+
+    // 64 codes of at most 16 bits with 11 more behind each.
+    private const int MaxBlockBytes = 64 * 27 / 8;
 
     internal sealed class DerivedTable
     {
@@ -63,31 +67,37 @@ internal static partial class HuffmanScanEncoder
         return derived;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void EncodeBlock(MsbBitWriter writer, ReadOnlySpan<short> block, int lastDc, DerivedTable dc, DerivedTable ac)
     {
+        ulong held;
+        int count;
+        int at = 0;
+        ref byte stage = ref writer.Take(MaxBlockBytes, out held, out count);
+
         int diff = block[0] - lastDc;
         int bits = Magnitude(diff);
-        PutRaw(writer, dc, bits, Additional(diff), bits);
+        MsbBitWriter.Put(ref stage, ref at, ref held, ref count, Code(dc, bits, Additional(diff), bits, out int size), size);
 
         ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
         int last = 0;
-        writer.Take(out ulong held, out int count);
         for (ulong left = NonZeroAc(block, 0); left != 0; left &= left - 1)
         {
             int k = BitOperations.TrailingZeroCount(left);
             int run = k - last - 1;
             last = k;
             for (; run > 15; run -= 16)
-                Put(writer, ac, 0xF0, 0, 0, ref held, ref count);
+                MsbBitWriter.Put(ref stage, ref at, ref held, ref count, Code(ac, 0xF0, 0, 0, out size), size);
             int value = block[naturalOrder[k]];
             bits = Magnitude(value);
             if (bits > MaxCoefficientBits)
-                throw new InvalidOperationException("A DCT coefficient is out of range.");
-            Put(writer, ac, (run << 4) + bits, Additional(value), bits, ref held, ref count);
+                ThrowCoefficient();
+            ulong code = Code(ac, (run << 4) + bits, Additional(value), bits, out size);
+            MsbBitWriter.Put(ref stage, ref at, ref held, ref count, code, size);
         }
         if (last < 63)
-            Put(writer, ac, 0, 0, 0, ref held, ref count);
-        writer.PutBack(held, count);
+            MsbBitWriter.Put(ref stage, ref at, ref held, ref count, Code(ac, 0, 0, 0, out size), size);
+        writer.PutBack(at, held, count);
     }
 
     public static void CountBlock(ReadOnlySpan<short> block, int lastDc, Span<long> dcCounts, Span<long> acCounts)
@@ -105,7 +115,7 @@ internal static partial class HuffmanScanEncoder
                 acCounts[0xF0]++;
             int bits = Magnitude(block[naturalOrder[k]]);
             if (bits > MaxCoefficientBits)
-                throw new InvalidOperationException("A DCT coefficient is out of range.");
+                ThrowCoefficient();
             acCounts[(run << 4) + bits]++;
         }
         if (last < 63)
@@ -182,24 +192,55 @@ internal static partial class HuffmanScanEncoder
         ];
 
     // A bit for each AC coefficient whose magnitude is not zero without its lowest bits, by its zigzag position.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static ulong NonZeroAc(ReadOnlySpan<short> block, int lowBits)
     {
+        ulong natural = NonZero(block, lowBits);
+        ulong zigzag = 0;
+        ref ulong positions = ref MemoryMarshal.GetArrayDataReference(ZigzagBits);
+        for (int i = 0; i < 64; i += 4, natural >>= 4)
+            zigzag |= Unsafe.Add(ref positions, (i * 4) + (int)(natural & 15));
+        return zigzag & ~1UL;
+    }
+
+    // For each four coefficients in natural order, the zigzag bits of their 16 combinations.
+    private static readonly ulong[] ZigzagBits = BuildZigzagBits();
+
+    private static ulong[] BuildZigzagBits()
+    {
+        ulong[] table = new ulong[256];
+        for (int i = 0; i < 64; i++)
+        for (int set = 0; set < 16; set++)
+            if ((set >> (i & 3) & 1) != 0)
+                table[((i >> 2) * 16) + set] |= 1UL << ZigzagOrder[i];
+        return table;
+    }
+
+    // The same by the block's own order, the first coefficient too.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong NonZero(ReadOnlySpan<short> block, int lowBits)
+    {
         block = block[..64];
-        ulong natural = 0;
+        ulong found = 0;
         for (int i = 0; i < 64; i += 16)
         {
             Vector128<sbyte> sixteen = Vector128.NarrowWithSaturation(
                 Vector128.Abs(Vector128.Create(block.Slice(i, 8))) >>> lowBits,
                 Vector128.Abs(Vector128.Create(block.Slice(i + 8, 8))) >>> lowBits
             );
-            natural |= (ulong)(ushort)~Vector128.Equals(sixteen, Vector128<sbyte>.Zero).ExtractMostSignificantBits() << i;
+            found |= (ulong)(ushort)~Vector128.Equals(sixteen, Vector128<sbyte>.Zero).ExtractMostSignificantBits() << i;
         }
+        return found;
+    }
 
-        ReadOnlySpan<byte> zigzagOrder = ZigzagOrder;
-        ulong zigzag = 0;
-        for (natural &= ~1UL; natural != 0; natural &= natural - 1)
-            zigzag |= 1UL << zigzagOrder[BitOperations.TrailingZeroCount(natural)];
-        return zigzag;
+    /// <summary>A block in natural order, put into zigzag order.</summary>
+    public static void ToZigzag(Span<short> block)
+    {
+        Span<short> natural = stackalloc short[64];
+        block[..64].CopyTo(natural);
+        ReadOnlySpan<byte> naturalOrder = HuffmanScanDecoder.NaturalOrder;
+        for (int k = 0; k < 64; k++)
+            block[k] = natural[naturalOrder[k] & 63];
     }
 
     public static void Finish(MsbBitWriter writer)
@@ -227,35 +268,23 @@ internal static partial class HuffmanScanEncoder
 
     private static void PutRaw(MsbBitWriter writer, DerivedTable table, int symbol, uint additional, int bits)
     {
-        writer.Take(out ulong held, out int count);
-        Put(writer, table, symbol, additional, bits, ref held, ref count);
-        writer.PutBack(held, count);
+        uint code = Code(table, symbol, additional, bits, out int size);
+        writer.Write(code, size);
     }
 
-    // The symbol's code and the low bits of additional behind it, 31 bits at most, into the bits taken from the writer.
+    // The symbol's code and the low bits of additional behind it, 31 bits at most.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Put(
-        MsbBitWriter writer,
-        DerivedTable table,
-        int symbol,
-        uint additional,
-        int bits,
-        ref ulong held,
-        ref int count
-    )
+    private static uint Code(DerivedTable table, int symbol, uint additional, int bits, out int size)
     {
-        int size = table.Sizes[symbol];
-        if (size == 0)
+        int length = table.Sizes[symbol];
+        if (length == 0)
             ThrowNoCode(symbol);
-        uint code = (table.Codes[symbol] << bits) | (additional & ((1u << bits) - 1));
-        held = (held << (size + bits)) | code;
-        count += size + bits;
-        if (count >= 32)
-        {
-            writer.PutBack(held, count);
-            writer.Take(out held, out count);
-        }
+        size = length + bits;
+        return (table.Codes[symbol] << bits) | (additional & ((1u << bits) - 1));
     }
+
+    [DoesNotReturn]
+    private static void ThrowCoefficient() => throw new InvalidOperationException("A DCT coefficient is out of range.");
 
     [DoesNotReturn]
     private static void ThrowNoCode(int symbol) =>

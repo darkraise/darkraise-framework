@@ -201,6 +201,7 @@ internal static class DistortionSimd
         return sad + Vector128.Sum(acc);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static uint SadV256(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height)
     {
         if (width < 16)

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Imaging.Codecs.WebP;
 
@@ -931,6 +932,10 @@ internal static class Vp8EncQuant
         Vp8ModeScore rdBest = it.ScoreI4Best;
         ReadOnlySpan<ushort> fixedCostsI4 = FixedCostsI4Table;
         Span<short> tmpLevels = stackalloc short[16];
+        Span<short> pairLevels = stackalloc short[32];
+        Span<byte> pairRebuilt = stackalloc byte[3 * Bps + 8];
+        Vp8EncDsp.Trial trial = default,
+            secondTrial = default;
 
         if (enc.MaxI4HeaderBits == 0)
         {
@@ -955,7 +960,50 @@ internal static class Vp8EncQuant
 
             InitScore(rdI4);
             MakeIntra4Preds(it);
-            for (int mode = 0; mode < NumBModes; ++mode)
+            bool pairs = Vp8Dsp.Vectors && !it.DoTrellis;
+            int sourceTexture = pairs && tlambda != 0 ? Vp8EncDsp.Texture(src, WeightY) : 0;
+            for (int mode = 0; pairs && mode < NumBModes; ++mode)
+            {
+                int side = mode & 1;
+                if (side == 0)
+                    Vp8EncDsp.TryPair(
+                        src,
+                        it.YuvP.AsSpan(I4ModeOffsets[mode]),
+                        it.YuvP.AsSpan(I4ModeOffsets[mode + 1]),
+                        dqm.Y1,
+                        sourceTexture,
+                        tlambda != 0 ? WeightY : default,
+                        pairLevels,
+                        pairRebuilt,
+                        out trial,
+                        out secondTrial
+                    );
+                else
+                    trial = secondTrial;
+
+                // ScoreI4Mode without the object: the same sums, and most modes end at the first score.
+                Span<short> levels = pairLevels.Slice(16 * side, 16);
+                long distortion = trial.Error + (tlambda != 0 ? Mult8B(tlambda, trial.Texture) : 0);
+                long header = fixedCostsI4[modeCosts + mode];
+                long rate = mode > 0 && IsFlat(levels, kNumBlocks, FlatnessLimitI4) ? FlatnessPenalty * kNumBlocks : 0;
+                if (bestMode >= 0 && (rate + header) * lambda + RdDistoMult * distortion >= rdI4.Score)
+                    continue;
+                rate += GetCostLuma4(it, levels);
+                long score = (rate + header) * lambda + RdDistoMult * distortion;
+                if (bestMode >= 0 && score >= rdI4.Score)
+                    continue;
+                rdI4.D = trial.Error;
+                rdI4.SD = distortion - trial.Error;
+                rdI4.R = rate;
+                rdI4.H = header;
+                rdI4.Nz = (uint)(trial.NonZero << it.I4);
+                rdI4.Score = score;
+                bestMode = mode;
+                Vp8EncDsp.Copy4x4(pairRebuilt[(4 * side)..], bestBlock.AsSpan(bestBlockOff));
+                levels.CopyTo(rdBest.YAcLevels.AsSpan(it.I4 * 16, 16));
+            }
+
+            for (int mode = 0; !pairs && mode < NumBModes; ++mode)
             {
                 Vp8ModeScore rdTmp = it.ScoreI4Mode;
 
@@ -1343,6 +1391,7 @@ internal static class Vp8EncQuant
     }
 
     // VP8GetResidualCost (GetResidualCost_C).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static int GetResidualCost(int ctx0, ref Vp8Residual res)
     {
         int n = res.First;

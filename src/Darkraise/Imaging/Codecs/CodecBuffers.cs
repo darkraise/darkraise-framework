@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs;
@@ -32,15 +33,29 @@ internal static class CodecBuffers
     public static byte[] Rent(int length)
     {
         AllocationHook.Report(length);
-        return length > LargestShared ? RentLarge(length) : ArrayPool<byte>.Shared.Rent(length);
+        return length > LargestShared ? Large<byte>.Rent(length) : ArrayPool<byte>.Shared.Rent(length);
     }
 
     public static void Return(byte[] buffer)
     {
         if (buffer.Length > LargestShared)
-            ReturnLarge(buffer);
+            Large<byte>.Return(buffer, LargeLimitBytes);
         else
             ArrayPool<byte>.Shared.Return(buffer);
+    }
+
+    public static uint[] RentPixels(int count)
+    {
+        AllocationHook.Report((long)count * sizeof(uint));
+        return count > LargestShared / sizeof(uint) ? Large<uint>.Rent(count) : ArrayPool<uint>.Shared.Rent(count);
+    }
+
+    public static void ReturnPixels(uint[] pixels)
+    {
+        if (pixels.Length > LargestShared / sizeof(uint))
+            Large<uint>.Return(pixels, LargePixelsLimitBytes);
+        else
+            ArrayPool<uint>.Shared.Return(pixels);
     }
 
     // The shared pool keeps up to eight arrays of each size for every core, and one more for every thread. For whole
@@ -50,44 +65,54 @@ internal static class CodecBuffers
 
     internal const long LargeLimitBytes = 64L * 1024 * 1024;
 
-    private static readonly Lock s_largeGate = new();
-    private static readonly List<byte[]> s_large = [];
-    private static long s_largeBytes;
+    private const long LargePixelsLimitBytes = LargeLimitBytes / 2;
 
-    internal static long LargeBytesForTest => Interlocked.Read(ref s_largeBytes);
+    internal static long LargeBytesForTest => Large<byte>.KeptBytes;
 
-    private static byte[] RentLarge(int length)
+    private static class Large<T>
+        where T : unmanaged
     {
-        lock (s_largeGate)
+        private static readonly Lock s_gate = new();
+        private static readonly List<T[]> s_kept = [];
+        private static long s_keptBytes;
+
+        internal static long KeptBytes => Interlocked.Read(ref s_keptBytes);
+
+        internal static T[] Rent(int length)
         {
-            for (int i = s_large.Count - 1; i >= 0; i--)
+            lock (s_gate)
             {
-                // One more than twice as long would keep much more alive than is used.
-                byte[] kept = s_large[i];
-                if (kept.Length < length || kept.Length / 2 > length)
-                    continue;
-                s_large.RemoveAt(i);
-                s_largeBytes -= kept.Length;
-                return kept;
+                for (int i = s_kept.Count - 1; i >= 0; i--)
+                {
+                    // One more than twice as long would keep much more alive than is used.
+                    T[] kept = s_kept[i];
+                    if (kept.Length < length || kept.Length / 2 > length)
+                        continue;
+                    s_kept.RemoveAt(i);
+                    s_keptBytes -= Bytes(kept);
+                    return kept;
+                }
+            }
+
+            return GC.AllocateUninitializedArray<T>(length);
+        }
+
+        internal static void Return(T[] buffer, long limitBytes)
+        {
+            if (Bytes(buffer) > limitBytes / 2)
+                return;
+            lock (s_gate)
+            {
+                s_kept.Add(buffer);
+                s_keptBytes += Bytes(buffer);
+                int old = 0;
+                while (s_keptBytes > limitBytes)
+                    s_keptBytes -= Bytes(s_kept[old++]);
+                s_kept.RemoveRange(0, old);
             }
         }
 
-        return GC.AllocateUninitializedArray<byte>(length);
-    }
-
-    private static void ReturnLarge(byte[] buffer)
-    {
-        if (buffer.Length > LargeLimitBytes / 2)
-            return;
-        lock (s_largeGate)
-        {
-            s_large.Add(buffer);
-            s_largeBytes += buffer.Length;
-            int old = 0;
-            while (s_largeBytes > LargeLimitBytes)
-                s_largeBytes -= s_large[old++].Length;
-            s_large.RemoveRange(0, old);
-        }
+        private static long Bytes(T[] buffer) => (long)buffer.Length * Unsafe.SizeOf<T>();
     }
 
     public static byte[] Allocate(int length)

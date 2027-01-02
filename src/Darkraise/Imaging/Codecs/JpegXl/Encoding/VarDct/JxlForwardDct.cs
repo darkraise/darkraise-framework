@@ -27,6 +27,7 @@ internal static class JxlForwardDct
 
     // rows x cols samples, fromStride apart, to their coefficients scaled by 1 / (rows cols): rows x cols of them when
     // rows < cols, else cols x rows. Both sides are 4 to 256 and powers of two.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Forward(int rows, int cols, ReadOnlySpan<float> from, int fromStride, Span<float> to, Span<float> scratch)
     {
         Debug.Assert(rows is >= 4 and <= 256 && cols is >= 4 and <= 256, "The forward transform starts at four points.");
@@ -50,6 +51,7 @@ internal static class JxlForwardDct
     }
 
     // Coefficients as Forward leaves them, overwritten, to rows x cols samples toStride apart. Both sides are 1 to 32.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Inverse(int rows, int cols, Span<float> from, Span<float> to, int toStride, Span<float> scratch)
     {
         ref float source = ref Checked(from, rows, cols, cols);
@@ -79,6 +81,7 @@ internal static class JxlForwardDct
     private static ref float Checked(Span<float> block, int rows, int cols, int stride) =>
         ref MemoryMarshal.GetReference(block[..(((rows - 1) * stride) + cols)]);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void ForwardColumns(int n, int columns, ref float from, nuint fromStride, ref float to, ref float work)
     {
         if (columns == 4)
@@ -101,6 +104,7 @@ internal static class JxlForwardDct
     }
 
     // DCT1DWrapper over one vector of columns.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void ForwardColumns<T>(int n, ref float from, nuint fromStride, ref float to, nuint toStride, ref float work)
         where T : struct, IColumns
     {
@@ -170,6 +174,7 @@ internal static class JxlForwardDct
     }
 
     // DCT1DImpl<n>, n at least 8, in place; work holds 2n vectors.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Forward(int n, ref float values, ref float work)
     {
         if (n == 8)
@@ -323,6 +328,7 @@ internal static class JxlForwardDct
     }
 
     // IDCT1DImpl<n> in place; work holds 2n vectors.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Inverse(int n, ref float values, ref float work)
     {
         if (n == 1)

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
@@ -401,6 +402,7 @@ internal sealed class JxlInputProfile
     }
 
     // TF_SRGB::DisplayFromEncoded: a rational polynomial, not the power function. The reference's samples come from it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void FromSrgb(ReadOnlySpan<ushort> samples, float scale, Span<float> linear)
     {
         int whole = samples.Length & ~(Lanes - 1);
@@ -422,6 +424,7 @@ internal sealed class JxlInputProfile
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static JxlFloat8 FromSrgb(Vector128<ushort> samples, float scale)
     {
         Vector256<uint> wide = Vector256.Create(Vector128.WidenLower(samples), Vector128.WidenUpper(samples));

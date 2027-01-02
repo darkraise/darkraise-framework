@@ -112,6 +112,7 @@ internal static class Trellis
     // new end of block; rate is the block's coefficient rate with txTypeCost, the intra transform type's cost where
     // libaom adds one (luma, a set of more than one type, a lossy block), or 0.
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int Optimize(
         ReadOnlySpan<int> tcoeffs,
         Span<int> qcoeffs,

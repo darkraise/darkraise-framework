@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Pixels;
 
@@ -20,6 +21,7 @@ internal static class RgbToYuv
 
     // Writes Width * Height luma samples and, unless the source is gray, the chroma samples, their counts rounded up;
     // strides are in samples. A gray source leaves cb and cr alone.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Convert(
         PixelBuffer source,
         in RgbToYuvSettings settings,

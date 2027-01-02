@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Imaging.Codecs.Gif;
 
@@ -217,6 +218,7 @@ internal static class GifPaletteBuilder
         return Frame(shared.Palette, shared.Count, transparent, indices, exact);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static GifColourTable Colours(
         ReadOnlySpan<uint> pixels,
         int width,
@@ -243,6 +245,7 @@ internal static class GifPaletteBuilder
         return table;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Assign(
         ReadOnlySpan<uint> pixels,
         ReadOnlySpan<bool> draw,

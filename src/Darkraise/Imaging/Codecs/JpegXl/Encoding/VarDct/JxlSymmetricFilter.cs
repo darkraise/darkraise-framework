@@ -72,6 +72,7 @@ internal static class JxlSymmetricFilter
         to[^1] = from[^2];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void FilterRow(
         ReadOnlySpan<float> center,
         ReadOnlySpan<float> above,

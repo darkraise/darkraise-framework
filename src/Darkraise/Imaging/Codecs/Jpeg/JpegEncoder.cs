@@ -234,12 +234,7 @@ internal static class JpegEncoder
         ushort[][] quant = source.Gray
             ? [ScaleTable(LuminanceQuant, scale)]
             : [ScaleTable(LuminanceQuant, scale), ScaleTable(ChrominanceQuant, scale)];
-        int[][] divisors = new int[quant.Length][];
-        for (int t = 0; t < quant.Length; t++)
-        {
-            divisors[t] = new int[256];
-            JpegFdct.ComputeDivisors(quant[t], divisors[t]);
-        }
+        JpegQuantizer[] quantizers = Array.ConvertAll(quant, table => new JpegQuantizer(table));
 
         var written = new ArrayBufferWriter<byte>();
         var markers = new JpegMarkerWriter(written);
@@ -264,11 +259,12 @@ internal static class JpegEncoder
                 cancellationToken.ThrowIfCancellationRequested();
                 RowHook?.Invoke(row);
                 source.Fill(row);
-                coefficients.Compute(row, imcuRows, source, divisors);
+                coefficients.Compute(row, imcuRows, source, quantizers);
             }
         }
         if (options.Progressive)
         {
+            coefficients.ToZigzag();
             WriteFrameHeader(markers, components, quant, buffer.Width, buffer.Height, JpegMarkerWriter.Sof2);
             EncodeScans(written, markers, components, coefficients, quant.Length, imcuRows, cancellationToken);
             markers.WriteEoi();
@@ -301,7 +297,7 @@ internal static class JpegEncoder
             ac[t] = HuffmanScanEncoder.Derive(acTables[t], dc: false);
         }
         var bits = new MsbBitWriter(written, ByteStuffing.Jpeg);
-        int[] lastDc = new int[components.Length];
+        var writer = new BlockWriter(bits, components, dc, ac);
         for (int row = 0; row < imcuRows; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -309,17 +305,9 @@ internal static class JpegEncoder
             if (!options.OptimizeHuffman)
             {
                 source.Fill(row);
-                coefficients.Compute(row, imcuRows, source, divisors);
+                coefficients.Compute(row, imcuRows, source, quantizers);
             }
-            coefficients.ForEachBlock(
-                row,
-                (ci, block) =>
-                {
-                    var component = components[ci];
-                    HuffmanScanEncoder.EncodeBlock(bits, block, lastDc[ci], dc[component.DcTable], ac[component.AcTable]);
-                    lastDc[ci] = block[0];
-                }
-            );
+            coefficients.ForEachBlock(row, writer);
         }
         HuffmanScanEncoder.Finish(bits);
         markers.WriteEoi();
@@ -374,19 +362,11 @@ internal static class JpegEncoder
             dcCounts[t] = new long[257];
             acCounts[t] = new long[257];
         }
-        int[] lastDc = new int[components.Length];
+        var counter = new BlockCounter(components, dcCounts, acCounts);
         for (int row = 0; row < imcuRows; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            coefficients.ForEachBlock(
-                row,
-                (ci, block) =>
-                {
-                    var component = components[ci];
-                    HuffmanScanEncoder.CountBlock(block, lastDc[ci], dcCounts[component.DcTable], acCounts[component.AcTable]);
-                    lastDc[ci] = block[0];
-                }
-            );
+            coefficients.ForEachBlock(row, counter);
         }
         var dc = new JpegHuffmanTable[tables];
         var ac = new JpegHuffmanTable[tables];
@@ -487,7 +467,7 @@ internal static class JpegEncoder
                 for (int t = 0; t < tableCount; t++)
                     counts[t] = new long[257];
                 var gather = HuffmanScanEncoder.ProgressiveScan.Gather(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, counts);
-                coefficients.ForEachScanBlock(scan.Components, imcuRows, gather.EncodeBlock, cancellationToken);
+                coefficients.ForEachScanBlock(scan.Components, imcuRows, new ScanVisitor(gather), cancellationToken);
                 gather.Finish();
                 foreach (int t in tables)
                 {
@@ -502,7 +482,7 @@ internal static class JpegEncoder
             markers.WriteSos(scanComponents, scan.Ss, scan.Se, scan.Ah, scan.Al);
             var bits = new MsbBitWriter(written, ByteStuffing.Jpeg);
             var encoder = HuffmanScanEncoder.ProgressiveScan.Write(scan.Ss, scan.Se, scan.Ah, scan.Al, tables, derived, bits);
-            coefficients.ForEachScanBlock(scan.Components, imcuRows, encoder.EncodeBlock, cancellationToken);
+            coefficients.ForEachScanBlock(scan.Components, imcuRows, new ScanVisitor(encoder), cancellationToken);
             encoder.Finish();
         }
     }
@@ -669,6 +649,46 @@ internal static class JpegEncoder
         }
     }
 
+    // A struct, so that the loops over the blocks are compiled for each and call nothing through a delegate.
+    private interface IBlockVisitor
+    {
+        void Visit(int component, ReadOnlySpan<short> block);
+    }
+
+    private readonly struct BlockWriter(
+        MsbBitWriter bits,
+        JpegEncodeComponent[] components,
+        HuffmanScanEncoder.DerivedTable[] dc,
+        HuffmanScanEncoder.DerivedTable[] ac
+    ) : IBlockVisitor
+    {
+        private readonly int[] _lastDc = new int[components.Length];
+
+        public void Visit(int component, ReadOnlySpan<short> block)
+        {
+            JpegEncodeComponent tables = components[component];
+            HuffmanScanEncoder.EncodeBlock(bits, block, _lastDc[component], dc[tables.DcTable], ac[tables.AcTable]);
+            _lastDc[component] = block[0];
+        }
+    }
+
+    private readonly struct BlockCounter(JpegEncodeComponent[] components, long[][] dcCounts, long[][] acCounts) : IBlockVisitor
+    {
+        private readonly int[] _lastDc = new int[components.Length];
+
+        public void Visit(int component, ReadOnlySpan<short> block)
+        {
+            JpegEncodeComponent tables = components[component];
+            HuffmanScanEncoder.CountBlock(block, _lastDc[component], dcCounts[tables.DcTable], acCounts[tables.AcTable]);
+            _lastDc[component] = block[0];
+        }
+    }
+
+    private readonly struct ScanVisitor(HuffmanScanEncoder.ProgressiveScan scan) : IBlockVisitor
+    {
+        public void Visit(int component, ReadOnlySpan<short> block) => scan.EncodeBlock(component, block);
+    }
+
     // Quantized coefficient blocks in natural order, BlocksAcross per block row, for the iMCU rows held: one for a
     // single-pass encode, all of them when a statistics pass reads them first.
     private sealed class CoefficientRows
@@ -690,13 +710,13 @@ internal static class JpegEncoder
         }
 
         // jccoefct.c compress_first_pass: the DCT of every real block of the iMCU row, then the dummy blocks.
-        public void Compute(int imcuRow, int imcuRows, SampleSource source, int[][] divisors)
+        public void Compute(int imcuRow, int imcuRows, SampleSource source, JpegQuantizer[] quantizers)
         {
             bool lastRow = imcuRow == imcuRows - 1;
             for (int ci = 0; ci < _components.Length; ci++)
             {
                 var component = _components[ci];
-                int[] divisor = divisors[component.QuantTable];
+                JpegQuantizer quantizer = quantizers[component.QuantTable];
                 byte[] samples = source.Samples[ci];
                 int sampleWidth = component.SampleWidth;
                 int realRows = component.V;
@@ -710,7 +730,7 @@ internal static class JpegEncoder
                         JpegFdct.Transform(
                             samples.AsSpan((blockRow * 8 * sampleWidth) + (bx * 8)),
                             sampleWidth,
-                            divisor,
+                            quantizer,
                             row.Slice(bx * 64, 64)
                         );
                     }
@@ -736,9 +756,19 @@ internal static class JpegEncoder
             }
         }
 
+        /// <summary>Puts every block into zigzag order, for scans that read each several times.</summary>
+        public void ToZigzag()
+        {
+            foreach (short[][] component in _rows)
+            foreach (short[] row in component)
+                for (int at = 0; at < row.Length; at += 64)
+                    HuffmanScanEncoder.ToZigzag(row.AsSpan(at, 64));
+        }
+
         // The blocks of one iMCU row in scan order: MCU by MCU, each component's V rows of H blocks, for an
         // interleaved scan; block by block for a single component.
-        public void ForEachBlock(int imcuRow, Action<int, ReadOnlySpan<short>> visit)
+        public void ForEachBlock<TVisitor>(int imcuRow, TVisitor visitor)
+            where TVisitor : struct, IBlockVisitor
         {
             if (_components.Length == 1)
             {
@@ -747,7 +777,7 @@ internal static class JpegEncoder
                 {
                     ReadOnlySpan<short> row = Row(0, (imcuRow * component.V) + blockRow);
                     for (int bx = 0; bx < component.WidthInBlocks; bx++)
-                        visit(0, row.Slice(bx * 64, 64));
+                        visitor.Visit(0, row.Slice(bx * 64, 64));
                 }
                 return;
             }
@@ -761,7 +791,7 @@ internal static class JpegEncoder
                     {
                         ReadOnlySpan<short> row = Row(ci, (imcuRow * component.V) + y);
                         for (int x = 0; x < component.H; x++)
-                            visit(ci, row.Slice(((mcu * component.H) + x) * 64, 64));
+                            visitor.Visit(ci, row.Slice(((mcu * component.H) + x) * 64, 64));
                     }
                 }
             }
@@ -770,12 +800,13 @@ internal static class JpegEncoder
         // The blocks of one scan over the whole image: interleaved MCUs, dummy blocks included, for several components;
         // only the real blocks, row by row, for one (jcmaster.c per_scan_setup and jccoefct.c compress_output). The
         // visitor gets each block's index among the scan's components.
-        public void ForEachScanBlock(
+        public void ForEachScanBlock<TVisitor>(
             int[] scanComponents,
             int imcuRows,
-            Action<int, ReadOnlySpan<short>> visit,
+            TVisitor visitor,
             CancellationToken cancellationToken
         )
+            where TVisitor : struct, IBlockVisitor
         {
             if (scanComponents.Length == 1)
             {
@@ -786,7 +817,7 @@ internal static class JpegEncoder
                     cancellationToken.ThrowIfCancellationRequested();
                     ReadOnlySpan<short> row = Row(ci, blockRow);
                     for (int bx = 0; bx < component.WidthInBlocks; bx++)
-                        visit(0, row.Slice(bx * 64, 64));
+                        visitor.Visit(0, row.Slice(bx * 64, 64));
                 }
                 return;
             }
@@ -804,7 +835,7 @@ internal static class JpegEncoder
                         {
                             ReadOnlySpan<short> row = Row(ci, (imcuRow * component.V) + y);
                             for (int x = 0; x < component.H; x++)
-                                visit(i, row.Slice(((mcu * component.H) + x) * 64, 64));
+                                visitor.Visit(i, row.Slice(((mcu * component.H) + x) * 64, 64));
                         }
                     }
                 }

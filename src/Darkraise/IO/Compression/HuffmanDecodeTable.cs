@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.IO.Bits;
 
@@ -85,7 +86,7 @@ internal sealed class HuffmanDecodeTable
             lastUsed = s;
         }
         if (used == 1)
-            return new HuffmanDecodeTable([], 0, 0, lastUsed, order);
+            return new HuffmanDecodeTable([(uint)lastUsed << PayloadShift], 0, 0, lastUsed, order);
         CheckCodeSpace(counts, allowIncomplete);
 
         var symbols = new int[used];
@@ -133,6 +134,27 @@ internal sealed class HuffmanDecodeTable
         if ((entry & LengthMask) == 0)
             ThrowUnassigned(Reverse(bits, _peekBits));
         reader.Consume((int)(entry & LengthMask));
+        return (int)(entry >> PayloadShift);
+    }
+
+    // The only symbol of a code with one, which takes no bits, or -1.
+    internal int Single => _single;
+
+    // Decodes a symbol of a complete code, least significant bit first, from a window with as many valid bits as its longest.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int Decode(ref LsbBitReader.Window window)
+    {
+        uint[] entries = _entries;
+        uint entry = entries[(uint)window.Bits & ((1u << _primaryBits) - 1)];
+        if ((entry & PointerFlag) != 0)
+        {
+            uint suffix = (uint)(window.Bits >> _primaryBits) & ((1u << (int)(entry & LengthMask)) - 1);
+            entry = entries[(entry >> PayloadShift) + suffix];
+        }
+
+        int length = (int)(entry & LengthMask);
+        window.Bits >>= length;
+        window.Count -= length;
         return (int)(entry >> PayloadShift);
     }
 

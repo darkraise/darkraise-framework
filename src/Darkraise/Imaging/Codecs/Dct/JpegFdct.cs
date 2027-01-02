@@ -35,24 +35,17 @@ internal static partial class JpegFdct
     private static readonly SimdWidth Width = SimdSupport.Detected;
 
     /// <summary>The quantized coefficients of a block of 8-bit samples: level shift, transform and quantization.</summary>
-    public static void Transform(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    public static void Transform(ReadOnlySpan<byte> samples, int stride, JpegQuantizer quantizer, Span<short> output)
     {
-        switch (Width)
-        {
-            case SimdWidth.V256:
-                TransformV256(samples, stride, divisors, output);
-                break;
-            case SimdWidth.V128:
-                TransformV128(samples, stride, divisors, output);
-                break;
-            default:
-                TransformScalar(samples, stride, divisors, output);
-                break;
-        }
+        if (Width == SimdWidth.Scalar)
+            TransformScalar(samples, stride, quantizer, output);
+        else
+            TransformV128(samples, stride, quantizer, output);
     }
 
-    public static void TransformScalar(ReadOnlySpan<byte> samples, int stride, ReadOnlySpan<int> divisors, Span<short> output)
+    public static void TransformScalar(ReadOnlySpan<byte> samples, int stride, JpegQuantizer quantizer, Span<short> output)
     {
+        CheckTransform(samples.Length, stride, output.Length);
         Span<int> block = stackalloc int[64];
         for (int y = 0; y < 8; y++)
         {
@@ -61,23 +54,7 @@ internal static partial class JpegFdct
                 block[(y * 8) + x] = line[x] - 128;
         }
         Islow8x8Scalar(block);
-        QuantizeScalar(block, divisors, output);
-    }
-
-    public static void Islow8x8(Span<int> block)
-    {
-        switch (Width)
-        {
-            case SimdWidth.V256:
-                Islow8x8V256(block);
-                break;
-            case SimdWidth.V128:
-                Islow8x8V128(block);
-                break;
-            default:
-                Islow8x8Scalar(block);
-                break;
-        }
+        QuantizeScalar(block, quantizer.Divisors, output);
     }
 
     public static void Islow8x8Scalar(Span<int> block)
@@ -97,22 +74,6 @@ internal static partial class JpegFdct
             throw new ArgumentException("A divisor table holds 4 rows of 64 values.", nameof(divisors));
         for (int i = 0; i < 64; i++)
             ComputeReciprocal((ushort)(quantTable[i] << 3), divisors, i);
-    }
-
-    public static void Quantize(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, Span<short> output)
-    {
-        switch (Width)
-        {
-            case SimdWidth.V256:
-                QuantizeV256(block, divisors, output);
-                break;
-            case SimdWidth.V128:
-                QuantizeV128(block, divisors, output);
-                break;
-            default:
-                QuantizeScalar(block, divisors, output);
-                break;
-        }
     }
 
     public static void QuantizeScalar(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, Span<short> output)
@@ -222,6 +183,15 @@ internal static partial class JpegFdct
     }
 
     private static int Descale(int x, int n) => (x + (1 << (n - 1))) >> n;
+
+    private static void CheckTransform(int samples, int stride, int output)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(stride, 8);
+        if (samples < (7L * stride) + 8)
+            throw new ArgumentException("A block is eight rows of eight samples.", nameof(samples));
+        if (output < 64)
+            throw new ArgumentException("The output holds 64 coefficients.", nameof(output));
+    }
 
     private static void CheckBlock(int block)
     {

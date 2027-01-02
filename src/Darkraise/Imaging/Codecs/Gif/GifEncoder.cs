@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO.Compression;
@@ -265,6 +266,7 @@ internal static class GifEncoder
     }
 
     // Validates a pulled frame and thresholds it into an owned copy; returns its delay in centiseconds.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static int Pull(EncodeFrame frames, int width, int height, Span<uint> into, CancellationToken ct)
     {
         PixelBuffer buffer = frames.Buffer;
@@ -470,6 +472,7 @@ internal static class GifEncoder
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static GifIndexedFrame Index(
         Plan plan,
         ReadOnlySpan<uint> previous,

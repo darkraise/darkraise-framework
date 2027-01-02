@@ -160,6 +160,7 @@ internal static class InverseTransform
 
     // The row pass, one row per lane: the coded coefficients (zero outside the coded area) into buffer's rows.
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Rows<T>(
         ReadOnlySpan<int> dqcoeffs,
         Span<int> buffer,
@@ -315,6 +316,7 @@ internal static class InverseTransform
     }
 
     // inv_txfm_type_to_func over av1_txfm_type_ls: a flipped ADST is the ADST with flipped data.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Kernel<T>(TxType1D type, int size, ReadOnlySpan<T> input, Span<T> output, int range)
         where T : unmanaged, ITransformLane<T>
     {

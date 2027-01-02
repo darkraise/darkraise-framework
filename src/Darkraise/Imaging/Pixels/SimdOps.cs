@@ -30,6 +30,26 @@ internal static class SimdOps
         return Vector128.Create(a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ZipLower(Vector128<byte> a, Vector128<byte> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackLow(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(a, b);
+        return (Vector128.WidenLower(a) | (Vector128.WidenLower(b) << 8)).AsByte();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<byte> ZipUpper(Vector128<byte> a, Vector128<byte> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(a, b);
+        return (Vector128.WidenUpper(a) | (Vector128.WidenUpper(b) << 8)).AsByte();
+    }
+
     // The same by halves of 128 bits, as the instructions of 256 bits do.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Vector256<short> ZipLower(Vector256<short> a, Vector256<short> b) =>
@@ -75,6 +95,27 @@ internal static class SimdOps
         Avx2.IsSupported
             ? Avx2.UnpackHigh(a, b)
             : Vector256.Create(ZipUpper(a.GetLower(), b.GetLower()), ZipUpper(a.GetUpper(), b.GetUpper()));
+
+    // punpcklqdq and punpckhqdq. GetLower and GetUpper would pass through memory.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<long> ZipLower(Vector128<long> a, Vector128<long> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackLow(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(a, b);
+        return Vector128.Create(a[0], b[0]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<long> ZipUpper(Vector128<long> a, Vector128<long> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.UnpackHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(a, b);
+        return Vector128.Create(a[1], b[1]);
+    }
 
     // pmuludq and vpsrlvq: the even lanes of a times those of b, 64 bits wide, each shifted right by a count under 64.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -170,6 +211,61 @@ internal static class SimdOps
             bi = b.AsInt32();
         return (((ai << 16) >> 16) * ((bi << 16) >> 16)) + ((ai >> 16) * (bi >> 16));
     }
+
+    // pmulhuw: the upper 16 bits of each product.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<ushort> MultiplyHigh(Vector128<ushort> a, Vector128<ushort> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<ushort> MultiplyHighIsa(Vector128<ushort> a, Vector128<ushort> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.MultiplyHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.UnzipOdd(
+                AdvSimd.MultiplyWideningLower(a.GetLower(), b.GetLower()).AsUInt16(),
+                AdvSimd.MultiplyWideningUpper(a, b).AsUInt16()
+            );
+        return MultiplyHighPortable(a, b);
+    }
+
+    // pmulhw: the same of signed values.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> MultiplyHigh(Vector128<short> a, Vector128<short> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector128<short> MultiplyHighIsa(Vector128<short> a, Vector128<short> b)
+    {
+        if (Sse2.IsSupported)
+            return Sse2.MultiplyHigh(a, b);
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.UnzipOdd(
+                AdvSimd.MultiplyWideningLower(a.GetLower(), b.GetLower()).AsInt16(),
+                AdvSimd.MultiplyWideningUpper(a, b).AsInt16()
+            );
+        return MultiplyHighPortable(a, b);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> MultiplyHigh(Vector256<short> a, Vector256<short> b) => MultiplyHighIsa(a, b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<short> MultiplyHighIsa(Vector256<short> a, Vector256<short> b) =>
+        Avx2.IsSupported
+            ? Avx2.MultiplyHigh(a, b)
+            : Vector256.Create(MultiplyHighIsa(a.GetLower(), b.GetLower()), MultiplyHighIsa(a.GetUpper(), b.GetUpper()));
+
+    internal static Vector128<short> MultiplyHighPortable(Vector128<short> a, Vector128<short> b) =>
+        Vector128.Narrow(
+            (Vector128.WidenLower(a) * Vector128.WidenLower(b)) >> 16,
+            (Vector128.WidenUpper(a) * Vector128.WidenUpper(b)) >> 16
+        );
+
+    internal static Vector128<ushort> MultiplyHighPortable(Vector128<ushort> a, Vector128<ushort> b) =>
+        Vector128.Narrow(
+            (Vector128.WidenLower(a) * Vector128.WidenLower(b)) >>> 16,
+            (Vector128.WidenUpper(a) * Vector128.WidenUpper(b)) >>> 16
+        );
 
     // pshufb: each byte is x[index & 15], or 0 where the index has its top bit set; the 256-bit form shuffles within
     // each 128-bit lane, as Avx2.Shuffle does.

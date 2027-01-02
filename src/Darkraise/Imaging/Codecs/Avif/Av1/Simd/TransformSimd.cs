@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Pixels;
 
@@ -98,6 +99,7 @@ internal static class TransformSimd
         RoundShiftArrayScalar(values[i..], bit);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void RoundShiftArrayV256(Span<int> values, int bit)
     {
         int i = 0;

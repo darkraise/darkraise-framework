@@ -4,6 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Darkraise.Imaging.Codecs.WebP;
 
 // libwebp's single-threaded frame reconstruction (mt_method 0, one cache row, no dithering, no cropping):
@@ -140,12 +143,21 @@ internal sealed class Vp8Frame
         }
     }
 
-    // VP8ProcessRow with mt_method 0: reconstruct the row just parsed, filter it and emit its finished rows into the
-    // full-size planes.
-    internal void ProcessRow(int mbY, Vp8Decoder decoder, Span<byte> y, int yStride, Span<byte> u, Span<byte> v, int uvStride)
+    // VP8ProcessRow with mt_method 0: reconstruct the row just parsed, filter it and emit its finished rows into planes
+    // that begin with luma row firstRow.
+    internal void ProcessRow(
+        int mbY,
+        Vp8Decoder decoder,
+        Span<byte> y,
+        int yStride,
+        Span<byte> u,
+        Span<byte> v,
+        int uvStride,
+        int firstRow = 0
+    )
     {
         ReconstructRow(mbY, decoder);
-        FinishRow(mbY, decoder, y, yStride, u, v, uvStride);
+        FinishRow(mbY, decoder, y, yStride, u, v, uvStride, firstRow);
     }
 
     private static int CheckMode(int mbX, int mbY, int mode) =>
@@ -153,6 +165,7 @@ internal sealed class Vp8Frame
         : mbX == 0 ? (mbY == 0 ? 6 : 5)
         : (mbY == 0 ? 4 : 0);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReconstructRow(int mbY, Vp8Decoder decoder)
     {
         Span<byte> yuv = _yuv;
@@ -189,13 +202,9 @@ internal sealed class Vp8Frame
             // Rotate in the left samples of the previous block, four at a time as libwebp does.
             if (mbX > 0)
             {
-                for (int j = -1; j < 16; ++j)
-                    yuv.Slice(YOff + j * Bps + 12, 4).CopyTo(yuv[(YOff + j * Bps - 4)..]);
-                for (int j = -1; j < 8; ++j)
-                {
-                    yuv.Slice(UOff + j * Bps + 4, 4).CopyTo(yuv[(UOff + j * Bps - 4)..]);
-                    yuv.Slice(VOff + j * Bps + 4, 4).CopyTo(yuv[(VOff + j * Bps - 4)..]);
-                }
+                CopyBlock<uint>(yuv[(YOff - Bps + 12)..], yuv[(YOff - Bps - 4)..], Bps, 17);
+                CopyBlock<uint>(yuv[(UOff - Bps + 4)..], yuv[(UOff - Bps - 4)..], Bps, 9);
+                CopyBlock<uint>(yuv[(VOff - Bps + 4)..], yuv[(VOff - Bps - 4)..], Bps, 9);
             }
 
             uint bits = block.NonZeroY;
@@ -252,14 +261,21 @@ internal sealed class Vp8Frame
 
             int yOut = _extraRows * _yStride + 16 * mbX;
             int uvOut = _extraRows / 2 * _uvStride + 8 * mbX;
-            for (int j = 0; j < 16; ++j)
-                yuv.Slice(YOff + j * Bps, 16).CopyTo(_cacheY.AsSpan(yOut + j * _yStride));
-            for (int j = 0; j < 8; ++j)
-            {
-                yuv.Slice(UOff + j * Bps, 8).CopyTo(_cacheU.AsSpan(uvOut + j * _uvStride));
-                yuv.Slice(VOff + j * Bps, 8).CopyTo(_cacheV.AsSpan(uvOut + j * _uvStride));
-            }
+            CopyBlock<UInt128>(yuv[YOff..], _cacheY.AsSpan(yOut), _yStride, 16);
+            CopyBlock<ulong>(yuv[UOff..], _cacheU.AsSpan(uvOut), _uvStride, 8);
+            CopyBlock<ulong>(yuv[VOff..], _cacheV.AsSpan(uvOut), _uvStride, 8);
         }
+    }
+
+    // Rows of Bps bytes to rows of stride bytes, a T from each.
+    private static void CopyBlock<T>(ReadOnlySpan<byte> source, Span<byte> target, int stride, int rows)
+        where T : unmanaged
+    {
+        int size = Unsafe.SizeOf<T>();
+        ref byte from = ref MemoryMarshal.GetReference(source[..((rows - 1) * Bps + size)]);
+        ref byte to = ref MemoryMarshal.GetReference(target[..((rows - 1) * stride + size)]);
+        for (int j = 0; j < rows; j++)
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref to, j * stride), Unsafe.ReadUnaligned<T>(ref Unsafe.Add(ref from, j * Bps)));
     }
 
     private static void DoTransform(uint bits, ReadOnlySpan<short> src, Span<byte> buffer, int dst)
@@ -319,33 +335,38 @@ internal sealed class Vp8Frame
             if (mbX > 0)
             {
                 Vp8Dsp.HFilter16(_cacheY, yDst, _yStride, limit + 4, ilevel, hev);
-                Vp8Dsp.HFilter8(_cacheU, uvDst, _uvStride, limit + 4, ilevel, hev);
-                Vp8Dsp.HFilter8(_cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
+                Vp8Dsp.HFilter8(_cacheU, _cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
             }
             if (inner)
             {
                 Vp8Dsp.HFilter16i(_cacheY, yDst, _yStride, limit, ilevel, hev);
-                Vp8Dsp.HFilter8i(_cacheU, uvDst, _uvStride, limit, ilevel, hev);
-                Vp8Dsp.HFilter8i(_cacheV, uvDst, _uvStride, limit, ilevel, hev);
+                Vp8Dsp.HFilter8i(_cacheU, _cacheV, uvDst, _uvStride, limit, ilevel, hev);
             }
             if (mbY > 0)
             {
                 Vp8Dsp.VFilter16(_cacheY, yDst, _yStride, limit + 4, ilevel, hev);
-                Vp8Dsp.VFilter8(_cacheU, uvDst, _uvStride, limit + 4, ilevel, hev);
-                Vp8Dsp.VFilter8(_cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
+                Vp8Dsp.VFilter8(_cacheU, _cacheV, uvDst, _uvStride, limit + 4, ilevel, hev);
             }
             if (inner)
             {
                 Vp8Dsp.VFilter16i(_cacheY, yDst, _yStride, limit, ilevel, hev);
-                Vp8Dsp.VFilter8i(_cacheU, uvDst, _uvStride, limit, ilevel, hev);
-                Vp8Dsp.VFilter8i(_cacheV, uvDst, _uvStride, limit, ilevel, hev);
+                Vp8Dsp.VFilter8i(_cacheU, _cacheV, uvDst, _uvStride, limit, ilevel, hev);
             }
         }
     }
 
     // FinishRow: filter, emit rows [yStart, yEnd) as EmitYUV copies them, then rotate the held-back rows to the top of
     // the cache.
-    private void FinishRow(int mbY, Vp8Decoder decoder, Span<byte> y, int yStride, Span<byte> u, Span<byte> v, int uvStride)
+    private void FinishRow(
+        int mbY,
+        Vp8Decoder decoder,
+        Span<byte> y,
+        int yStride,
+        Span<byte> u,
+        Span<byte> v,
+        int uvStride,
+        int planeRow
+    )
     {
         int ySize = _extraRows * _yStride;
         int uvSize = _extraRows / 2 * _uvStride;
@@ -381,8 +402,8 @@ internal sealed class Vp8Frame
             int uvWidth = (width + 1) / 2;
             int rows = yEnd - yStart;
             for (int j = 0; j < rows; ++j)
-                _cacheY.AsSpan(ySource + j * _yStride, width).CopyTo(y[((yStart + j) * yStride)..]);
-            int uvStart = yStart >> 1;
+                _cacheY.AsSpan(ySource + j * _yStride, width).CopyTo(y[((yStart - planeRow + j) * yStride)..]);
+            int uvStart = (yStart - planeRow) >> 1;
             int uvRows = (rows + 1) / 2;
             for (int j = 0; j < uvRows; ++j)
             {

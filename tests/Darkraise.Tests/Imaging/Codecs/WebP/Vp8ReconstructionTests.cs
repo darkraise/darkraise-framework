@@ -419,6 +419,8 @@ public sealed partial class Vp8ReconstructionTests
         byte[] plane = FilterPlane(random);
         byte[] expected = (byte[])plane.Clone();
         byte[] original = (byte[])plane.Clone();
+        byte[] other = FilterPlane(new Random(seed));
+        byte[] expectedOther = (byte[])other.Clone();
         int at = 8 * FilterStride + 8;
         int s = FilterStride;
         int thresh = random.Next(8, 40);
@@ -464,22 +466,27 @@ public sealed partial class Vp8ReconstructionTests
                     RfcEdge(expected, at + 4 * k, 1, s, 16, e => RfcSubblockEdge(e, thresh, ithresh, hev));
                 break;
             case "complex-v8":
-                Vp8Dsp.VFilter8(plane, at, s, thresh, ithresh, hev);
+                Vp8Dsp.VFilter8(plane, other, at, s, thresh, ithresh, hev);
                 RfcEdge(expected, at, s, 1, 8, e => RfcMacroblockEdge(e, thresh, ithresh, hev));
+                RfcEdge(expectedOther, at, s, 1, 8, e => RfcMacroblockEdge(e, thresh, ithresh, hev));
                 break;
             case "complex-h8":
-                Vp8Dsp.HFilter8(plane, at, s, thresh, ithresh, hev);
+                Vp8Dsp.HFilter8(plane, other, at, s, thresh, ithresh, hev);
                 RfcEdge(expected, at, 1, s, 8, e => RfcMacroblockEdge(e, thresh, ithresh, hev));
+                RfcEdge(expectedOther, at, 1, s, 8, e => RfcMacroblockEdge(e, thresh, ithresh, hev));
                 break;
             case "complex-v8i":
-                Vp8Dsp.VFilter8i(plane, at, s, thresh, ithresh, hev);
+                Vp8Dsp.VFilter8i(plane, other, at, s, thresh, ithresh, hev);
                 RfcEdge(expected, at + 4 * s, s, 1, 8, e => RfcSubblockEdge(e, thresh, ithresh, hev));
+                RfcEdge(expectedOther, at + 4 * s, s, 1, 8, e => RfcSubblockEdge(e, thresh, ithresh, hev));
                 break;
             default:
-                Vp8Dsp.HFilter8i(plane, at, s, thresh, ithresh, hev);
+                Vp8Dsp.HFilter8i(plane, other, at, s, thresh, ithresh, hev);
                 RfcEdge(expected, at + 4, 1, s, 8, e => RfcSubblockEdge(e, thresh, ithresh, hev));
+                RfcEdge(expectedOther, at + 4, 1, s, 8, e => RfcSubblockEdge(e, thresh, ithresh, hev));
                 break;
         }
+        Assert.Equal(expectedOther, other);
         Assert.Equal(expected, plane);
         return !plane.AsSpan().SequenceEqual(original);
     }

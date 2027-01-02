@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
 namespace Darkraise.Imaging.Pixels;
@@ -14,6 +15,7 @@ namespace Darkraise.Imaging.Pixels;
 // pair of downsampler inputs is a 16-bit lane read the same way.
 internal static partial class JpegResample
 {
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void UpsampleH2V1FancyV256(ReadOnlySpan<byte> input, int inputWidth, Span<byte> output)
     {
         CheckWidth(inputWidth, 1);
@@ -37,6 +39,7 @@ internal static partial class JpegResample
         H2V1FancyScalarRange(input, inputWidth, output, i, inputWidth);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void UpsampleH2V1FancyV128(ReadOnlySpan<byte> input, int inputWidth, Span<byte> output)
     {
         CheckWidth(inputWidth, 1);
@@ -60,6 +63,7 @@ internal static partial class JpegResample
         H2V1FancyScalarRange(input, inputWidth, output, i, inputWidth);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void UpsampleH2V2FancyV256(
         ReadOnlySpan<byte> nearer,
         ReadOnlySpan<byte> further,
@@ -83,6 +87,7 @@ internal static partial class JpegResample
         H2V2FancyScalarRange(nearer, further, inputWidth, output, i, inputWidth);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void UpsampleH2V2FancyV128(
         ReadOnlySpan<byte> nearer,
         ReadOnlySpan<byte> further,
@@ -106,6 +111,7 @@ internal static partial class JpegResample
         H2V2FancyScalarRange(nearer, further, inputWidth, output, i, inputWidth);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DownsampleH2V1V256(ReadOnlySpan<byte> input, int outputWidth, Span<byte> output)
     {
         CheckDown(input.Length, outputWidth, output.Length);
@@ -122,6 +128,7 @@ internal static partial class JpegResample
         H2V1Down(input, outputWidth, output, k);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DownsampleH2V1V128(ReadOnlySpan<byte> input, int outputWidth, Span<byte> output)
     {
         CheckDown(input.Length, outputWidth, output.Length);
@@ -138,6 +145,7 @@ internal static partial class JpegResample
         H2V1Down(input, outputWidth, output, k);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DownsampleH2V2V256(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int outputWidth, Span<byte> output)
     {
         CheckDown(row0.Length, outputWidth, output.Length);
@@ -154,6 +162,7 @@ internal static partial class JpegResample
         H2V2Down(row0, row1, outputWidth, output, k);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void DownsampleH2V2V128(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int outputWidth, Span<byte> output)
     {
         CheckDown(row0.Length, outputWidth, output.Length);
@@ -170,6 +179,7 @@ internal static partial class JpegResample
         H2V2Down(row0, row1, outputWidth, output, k);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector256<ushort> H2V1Pair(Vector256<ushort> current, Vector256<ushort> left, Vector256<ushort> right)
     {
         Vector256<ushort> triple = current * 3;
@@ -178,6 +188,7 @@ internal static partial class JpegResample
         return even | (odd << 8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ushort> H2V1Pair(Vector128<ushort> current, Vector128<ushort> left, Vector128<ushort> right)
     {
         Vector128<ushort> triple = current * 3;
@@ -186,6 +197,7 @@ internal static partial class JpegResample
         return even | (odd << 8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector256<ushort> H2V2Pair(Vector256<ushort> current, Vector256<ushort> left, Vector256<ushort> right)
     {
         Vector256<ushort> triple = current * 3;
@@ -194,6 +206,7 @@ internal static partial class JpegResample
         return even | (odd << 8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ushort> H2V2Pair(Vector128<ushort> current, Vector128<ushort> left, Vector128<ushort> right)
     {
         Vector128<ushort> triple = current * 3;
@@ -203,6 +216,7 @@ internal static partial class JpegResample
     }
 
     // 3 * nearer + further over the 32 (or 16) columns from start, in two halves.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static (Vector256<ushort>, Vector256<ushort>) ColumnSums256(
         ReadOnlySpan<byte> nearer,
         ReadOnlySpan<byte> further,
@@ -214,6 +228,7 @@ internal static partial class JpegResample
         return ((n0 * 3) + f0, (n1 * 3) + f1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static (Vector128<ushort>, Vector128<ushort>) ColumnSums128(
         ReadOnlySpan<byte> nearer,
         ReadOnlySpan<byte> further,
@@ -226,6 +241,7 @@ internal static partial class JpegResample
     }
 
     // The four-sample sums of the 16 (or 8) output columns whose inputs start at start.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector256<ushort> PairSums256(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int start)
     {
         Vector256<ushort> a = Vector256.Create<byte>(row0.Slice(start, 32)).AsUInt16();
@@ -234,6 +250,7 @@ internal static partial class JpegResample
         return (a & mask) + (a >> 8) + (b & mask) + (b >> 8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<ushort> PairSums128(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int start)
     {
         Vector128<ushort> a = Vector128.Create<byte>(row0.Slice(start, 16)).AsUInt16();
